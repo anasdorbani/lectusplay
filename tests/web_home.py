@@ -4,6 +4,7 @@ from playwright.async_api import Error, expect
 
 R = pathlib.Path(__file__).resolve().parents[1]
 pics = os.environ.get('PICTURES')
+LONG = 60000          # a computer of GitHub has no graphics card, and draws every page with its few processors
 
 
 def free():
@@ -16,16 +17,19 @@ class Home:
     """One LectusPlay Home. Those that are `made` begin with Mia and her TV service, and the child Leo."""
     def __init__(self, program, at, made=True, service=None, env={}):
         self.program, self.env = program, env
-        self.port, self.data = free(), pathlib.Path(at)
-        self.url = f'http://127.0.0.1:{self.port}'
+        self.data = pathlib.Path(at)
         (self.data / 'films').mkdir(parents=True)
         shutil.copy(R / 'tests/media/short.mp4', self.data / 'films/Own Film (2021).mp4')
-        self.start()
+        for _ in range(5):
+            self.port = free()
+            self.url = f'http://127.0.0.1:{self.port}'
+            if self.start(): break                      # another test may have taken the port just then
         if made: self.make(*service)
 
     def start(self):
         self.run = subprocess.Popen([self.program, '--data', str(self.data), '--port', str(self.port), '--films', str(self.data / 'films')], stdout=subprocess.DEVNULL, env={**os.environ, **self.env})
-        for _ in range(200):
+        for _ in range(400):
+            if self.run.poll() is not None: return None
             try: return self.ask('/v1/hello')
             except OSError: time.sleep(.05)
 
@@ -86,8 +90,8 @@ class Page:
         await self.ready()
 
     async def ready(self):
-        await self.g.wait_for_selector('flutter-view', state='attached', timeout=20000)
-        await self.g.wait_for_selector('#mark', state='detached', timeout=20000)
+        await self.g.wait_for_selector('flutter-view', state='attached', timeout=LONG)
+        await self.g.wait_for_selector('#mark', state='detached', timeout=LONG)
 
     def at(self, name, role='button', exact=False):
         return self.g.get_by_role(role, name=name if isinstance(name, re.Pattern) else re.compile(f"^{re.escape(name)}{'$' if exact else ''}"))
@@ -106,10 +110,25 @@ class Page:
     async def type(self, label, text):
         i = self.g.locator(f':is(input,textarea)[aria-label^="{label}"]').first
         await expect(i).to_be_enabled()
-        await i.click(force=True)
-        await self.g.wait_for_timeout(200)
-        await self.g.keyboard.press('Control+a')
-        await self.g.keyboard.type(text)
+        async def there():
+            await i.click(force=True)
+            await self.g.wait_for_timeout(200)
+        await self.write(text, there)
+
+    async def write(self, text, before=None):
+        """Into the field that has the keys, until it is there: a page that is still on its way takes the letters late, or not at all."""
+        for more in range(8):
+            if before: await before()
+            for _ in range(20):
+                if await self.g.evaluate("/INPUT|TEXTAREA/.test(document.activeElement.tagName)"): break
+                await self.g.wait_for_timeout(100)
+            await self.g.wait_for_timeout(more * 400)
+            await self.g.keyboard.press('Control+a')
+            await self.g.keyboard.type(text)
+            for _ in range(20):                         # the browser types into a field of its own, which Flutter lays over the drawn one
+                if await self.g.evaluate('document.activeElement.value') == text: return
+                await self.g.wait_for_timeout(100)
+        raise AssertionError(f'nothing takes {text}')
 
     async def sees(self, *names, exact=False):
         for n in names:
@@ -130,7 +149,7 @@ class Page:
     async def video(self): return await self.g.evaluate("[...document.querySelectorAll('video')].map(v => ({at: v.currentTime, long: v.duration, wide: v.videoWidth, still: v.paused, from: v.currentSrc}))")
 
     async def plays(self, seconds=.5, wide=1280, after=0):
-        for _ in range(80):
+        for _ in range(400):
             v = [x for x in await self.video() if x['at'] > after + seconds and x['wide'] == (wide or x['wide']) and not x['still']]
             if v: return v[0]
             await self.g.wait_for_timeout(100)
@@ -152,7 +171,7 @@ async def new_page(chrome, home, errors, w=1440, h=900, state=None):
     # says at every start that somebody listens
     await c.add_init_script("setInterval(() => { const e = document.querySelector('flt-semantics-placeholder'), r = e?.getBoundingClientRect(); e?.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2})) }, 400)")
     g = await c.new_page()
-    g.set_default_timeout(10000)
+    g.set_default_timeout(LONG)
     g.on('console', lambda m: m.type == 'error' and not re.search('Failed to load resource|ERR_CONNECTION_REFUSED', m.text) and errors.append(m.text))
     g.on('pageerror', lambda e: errors.append(f'{e} {e.stack}'))
     return Page(g, home)

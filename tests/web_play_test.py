@@ -6,7 +6,7 @@ from web_home import Home, Page, free, new_page
 
 program, only = sys.argv[1], os.environ.get('ONLY', '')
 began = time.time()
-expect.set_options(timeout=20000)
+expect.set_options(timeout=60000)
 FF = shutil.which('ffmpeg')          # makes the clips; Home has the one of HOME_FFMPEG, when that is given
 X264, X265 = '-c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50', '-c:v libx265 -preset ultrafast -pix_fmt yuv420p -x265-params log-level=error -tag:v hvc1'
 TWO = '-map 0 -map 1 -map 2 -metadata:s:a:0 language=eng -metadata:s:a:1 language=fre'
@@ -81,8 +81,7 @@ async def plays(m, sound=True, after=0., before=1e9):
 async def find(m, name):
     await m.tap('Search', exact=True)
     await m.g.wait_for_timeout(700)
-    await m.g.keyboard.press('Control+a')
-    await m.g.keyboard.type(name)
+    await m.write(name)
     await m.tap('Everything')
     await m.g.mouse.move(900, 700)          # off the strip, or it stays open over the first one
     await m.g.wait_for_timeout(700)
@@ -90,7 +89,11 @@ async def find(m, name):
 
 
 async def film(m, home, name, file, changed, with_ffmpeg):
-    await find(m, name)
+    for more in range(3):
+        await find(m, name)
+        try: await expect(m.at('Play', exact=True).first).to_be_attached(timeout=15000); break
+        except AssertionError:                  # the strip slid over it at that moment
+            if more == 2: raise
     await m.tap('Play', exact=True)
     if name == 'Hidden Valley' and not await m.g.evaluate("MediaSource.isTypeSupported('video/mp4; codecs=\"hvc1.2.4.L153.B0\"')"):
         await m.says('can’t be played here')

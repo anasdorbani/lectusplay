@@ -6,7 +6,7 @@ from web_home import Home, free, new_page
 
 R = pathlib.Path(__file__).resolve().parents[1]
 program = sys.argv[1]
-expect.set_options(timeout=20000)
+expect.set_options(timeout=60000)
 began = time.time()
 errors = []
 tv, jelly = free(), free()
@@ -57,7 +57,7 @@ async def main(first, second, third, fourth):
             await m.sees('Who’s watching')
             await m.tap('Search', exact=True)
             await m.g.wait_for_timeout(500)
-            await m.g.keyboard.type('own film')
+            await m.write('own film')
             await m.tap('Own Film')
             await m.tap('Play', exact=True)
             await m.plays(wide=None)
@@ -269,7 +269,7 @@ async def main(first, second, third, fourth):
                 if n == 'History': await m.g.keyboard.press('Escape')
             await m.tap('Search', exact=True)
             await m.g.wait_for_timeout(500)
-            await m.g.keyboard.type('metropolis')
+            await m.write('metropolis')
             await m.sees('Metropolis')
             await m.lacks('Nosferatu')
             await m.snap('search')
