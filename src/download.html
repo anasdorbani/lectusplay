@@ -5,7 +5,7 @@
     <h1>Download LectusPlay</h1>
     <p class="act"><a class="btn" id="own" href="#all"><!--ic:load--><span>Choose your device</span></a><a class="quiet" id="then" href="#all" hidden>Opening it the first time</a></p>
     <span id="os" hidden><span class="tv"><!--ic:tv--></span><span class="android"><!--ic:android--></span><span class="iphone"><!--ic:apple--></span><span class="mac"><!--ic:apple--></span><span class="windows"><!--ic:windows--></span><span class="linux"><!--ic:linux--></span></span>
-    <p class="small">Version {VERSION}. Free, no account. <a href="changes.html">What is new</a></p>
+    <p class="small">Version {VERSION}. Free, and nothing to sign up for. <a href="changes.html">What is new</a></p>
   </div>
 </section>
 
@@ -18,8 +18,9 @@
     <li><!--ic:apple--><a data-for="mac" href="{FILES}LectusPlay-Mac.dmg">Mac</a><span>macOS 12 or later, Apple and Intel</span><!--ic:load--></li>
     <li><!--ic:linux--><a data-for="linux" href="{FILES}LectusPlay-Linux.AppImage">Linux</a><span>AppImage or .deb, 64-bit</span><!--ic:load--></li>
     <li><!--ic:apple--><a data-for="iphone" href="#iphone">iPhone and iPad</a><span>Later, from the App Store</span><!--ic:down--></li>
-    <li><!--ic:server--><a href="#home">LectusPlay Home</a><span>For a computer or server in your house. Only if you want your devices to stay together</span><!--ic:down--></li>
+    <li><!--ic:server--><a href="#home">In your browser</a><span>LectusPlay Home, for a computer or server in your house. It also keeps your devices together</span><!--ic:down--></li>
   </ul>
+  <p>On a computer you choose: <strong>the app</strong> plays every kind of film and can record, <a href="#home"><strong>the browser</strong></a> needs nothing on the computers that open it. It is the same LectusPlay, and you can have both.</p>
   <p class="small">Google Play and the App Store come later. Every file is also on the <a href="{REPO}/releases/latest">page of the release</a>.</p>
 </section>
 
@@ -89,10 +90,10 @@
 </section>
 
 <section class="wrap step" id="home">
-  <h2>LectusPlay Home</h2>
+  <h2>In your browser, with LectusPlay Home</h2>
   <div>
-    <p>A small program for a computer in the house that is on when you watch: a server, a NAS, a Raspberry Pi or an old laptop. It keeps your place, lists, services and people the same on every device. You don’t need it to use LectusPlay.</p>
-    <p><strong>The quickest way:</strong> in LectusPlay on a computer, open Settings, Your devices, and turn on <strong>Use this computer as the home</strong>. It works while LectusPlay is open there.</p>
+    <p>A small program for a computer in the house that is on when you watch: a server, a NAS, a Raspberry Pi or a laptop. Every browser at home then opens LectusPlay from there, and it keeps your place, lists, services and people the same on every device. The apps work without it too. For 4K and very old films <a href="guide.html#what-a-browser-plays">the app plays more</a>.</p>
+    <p><strong>Only to keep devices together,</strong> you need nothing more: in LectusPlay on a computer, TV, tablet or phone, open Settings, Your devices, and turn on <strong>Use this computer as the home</strong>.</p>
 
     <h3 id="docker">With Docker, on Linux or a NAS</h3>
     <div class="cmd"><pre tabindex="0"><code>docker run -d --name lectusplay-home --network host --restart unless-stopped -v lectusplay-home:/data ghcr.io/anasdorbani/lectusplay-home</code></pre><button type="button">Copy</button></div>
@@ -125,8 +126,12 @@ chmod +x lectusplay-home-macos
     <p>To give your own films to every device, add <code>--films</code> and the folder behind <code>install</code>.</p>
 
     <h3 id="after">Then</h3>
-    <p>Open LectusPlay on any device in the house, Settings, Your devices. It finds the computer by itself. The guide has <a href="guide.html#keep-your-devices-together">the rest</a>.</p>
-    <p>The address of that computer with <code>:18333</code> behind it, opened in any browser, gives this page’s downloads at home. Don’t open that port to the internet: it is made for your own network and for Tailscale.</p>
+    <ol>
+      <li>Open <code>http://localhost:18333</code> on that computer, or its address with <code>:18333</code> behind it on any other. That is LectusPlay.</li>
+      <li>Create your account, add your TV service, and start watching.</li>
+      <li>In the app on your other devices, press <strong>Sign in to my home</strong> and use the same name and password.</li>
+    </ol>
+    <p>The guide has <a href="guide.html#keep-your-devices-together">the rest</a>. With <code>/get</code> behind the address you find this page’s downloads at home. Don’t open that port to the internet: it is made for your own network and for Tailscale.</p>
   </div>
 </section>
 </main>
