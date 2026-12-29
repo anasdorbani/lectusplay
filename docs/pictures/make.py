@@ -13,7 +13,7 @@ want = set(sys.argv[1:]) or {'tv', 'app'}
 APP = {
     'desk-home': 'home-computer', 'desk-rows': 'lower-computer', 'desk-soon': 'low-computer', 'desk-film': 'versions-computer', 'desk-movies': 'movies-computer', 'desk-show': 'show-computer',
     'desk-live': 'DeskLive', 'desk-guide': 'DeskProgrammes', 'desk-player': 'DeskPlayer', 'desk-search': 'search-computer', 'desk-add': 'add-computer', 'desk-welcome': 'start-welcome-desk',
-    'desk-person': 'start-person-desk', 'desk-admin': 'admin-person-computer', 'desk-groups': 'admin-groups-computer', 'desk-devices': ('set-devices-computer', (.335, .195, .87, .405)), 'desk-reviews': 'reviews-computer',
+    'desk-person': 'start-person-desk', 'desk-admin': 'admin-person-computer', 'desk-groups': 'admin-groups-computer', 'desk-devices': ('set-devices-computer', (.335, .325, .87, .525)), 'desk-reviews': 'reviews-computer',
     'who': ('start-who-big', (.1, 0.445, .9, .8)), 'tab-home': 'home-upright', 'tab-live': 'UprightLive', 'tab-player': 'TabPlayer', 'tab-player-up': 'UprightPlayer',
     'phone-home': 'home-phone', 'phone-live': 'Live', 'phone-film': 'film-phone', 'phone-player': 'Player', 'phone-remote': 'remote-phone', 'phone-over': 'admin-timeup-phone',
     'desk-signin': 'login-computer', 'desk-first': 'login-new-computer', 'desk-allow': 'allow-computer', 'desk-here': ('home-here-computer', (.275, .285, .725, .54)),
