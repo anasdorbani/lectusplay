@@ -1,0 +1,132 @@
+<main id="main">
+<section class="get wrap">
+  <div class="wall"><img src="pictures/wall.webp" srcset="pictures/wall-small.webp 700w, pictures/wall.webp 1200w" sizes="(max-width: 900px) 100vw, 900px" width="1200" height="675" alt=""></div>
+  <div class="which">
+    <h1>Download LectusPlay</h1>
+    <p class="act"><a class="btn" id="own" href="#all"><!--ic:load--><span>Choose your device</span></a><a class="quiet" id="then" href="#all" hidden>Opening it the first time</a></p>
+    <span id="os" hidden><span class="tv"><!--ic:tv--></span><span class="android"><!--ic:android--></span><span class="iphone"><!--ic:apple--></span><span class="mac"><!--ic:apple--></span><span class="windows"><!--ic:windows--></span><span class="linux"><!--ic:linux--></span></span>
+    <p class="small">Version {VERSION}. Free, no account. <a href="changes.html">What is new</a></p>
+  </div>
+</section>
+
+<section class="wrap" id="all">
+  <h2 class="hide">All devices</h2>
+  <ul class="files">
+    <li><!--ic:tv--><a data-for="tv" href="{FILES}LectusPlay-TV.apk">Fire TV and Android TV</a><span>Fire OS 6 or Android 7.1, or later</span><!--ic:load--></li>
+    <li><!--ic:android--><a data-for="android" href="{FILES}LectusPlay-Android.apk">Android</a><span>Phones and tablets, Android 7 or later</span><!--ic:load--></li>
+    <li><!--ic:windows--><a data-for="windows" href="{FILES}LectusPlay-Windows.exe">Windows</a><span>Windows 10 or later, 64-bit</span><!--ic:load--></li>
+    <li><!--ic:apple--><a data-for="mac" href="{FILES}LectusPlay-Mac.dmg">Mac</a><span>macOS 12 or later, Apple and Intel</span><!--ic:load--></li>
+    <li><!--ic:linux--><a data-for="linux" href="{FILES}LectusPlay-Linux.AppImage">Linux</a><span>AppImage or .deb, 64-bit</span><!--ic:load--></li>
+    <li><!--ic:apple--><a data-for="iphone" href="#iphone">iPhone and iPad</a><span>Later, from the App Store</span><!--ic:down--></li>
+    <li><!--ic:server--><a href="#home">LectusPlay Home</a><span>For a computer or server in your house. Only if you want your devices to stay together</span><!--ic:down--></li>
+  </ul>
+  <p class="small">Google Play and the App Store come later. Every file is also on the <a href="{REPO}/releases/latest">page of the release</a>.</p>
+</section>
+
+<section class="wrap step" id="tv">
+  <h2>Fire TV and Android TV</h2>
+  <div>
+    <ol>
+      <li>On the TV, get <strong>Downloader</strong> from the TV’s own app store. It is free.</li>
+      <li>Let it install apps. On a Fire TV: Settings, My Fire TV, Developer options, Install unknown apps, Downloader. If Developer options is not there: About, then press OK seven times on the name of your Fire TV. On an Android TV the TV asks you in step 4.</li>
+      <li>Open Downloader and type <code>{SITE}/tv</code></li>
+      <li>Press <strong>Download</strong> on that page, then <strong>Install</strong>.</li>
+    </ol>
+    <p>Do you have LectusPlay Home already? Then type its address in step 3 instead, such as <code>192.168.1.20:18333</code>. New versions come by themselves later: LectusPlay says so on Home.</p>
+  </div>
+</section>
+
+<section class="wrap step" id="android">
+  <h2>Android</h2>
+  <div>
+    <ol>
+      <li>Open the file you downloaded.</li>
+      <li>The phone asks once whether your browser may install apps. Allow it, go back, and press <strong>Install</strong>.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="wrap step" id="windows">
+  <h2>Windows</h2>
+  <div>
+    <ol>
+      <li>Open <code>LectusPlay-Windows.exe</code>.</li>
+      <li>Windows does not know this app yet and shows a blue window. Press <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="wrap step" id="mac">
+  <h2>Mac</h2>
+  <div>
+    <p>LectusPlay is not registered with Apple yet, so the Mac asks once more than usual.</p>
+    <ol>
+      <li>Open the file and drag LectusPlay into Applications.</li>
+      <li>Open LectusPlay. The Mac says that it could not check it. Press <strong>Done</strong>.</li>
+      <li>Open System Settings, <strong>Privacy &amp; Security</strong>, scroll down, and press <strong>Open Anyway</strong> beside LectusPlay. Confirm with your password.</li>
+    </ol>
+    <p>After that it opens like any other app.</p>
+  </div>
+</section>
+
+<section class="wrap step" id="linux">
+  <h2>Linux</h2>
+  <div>
+    <p>Make the file executable, then open it. In the file manager: Properties, allow running as a program. Or in a terminal:</p>
+    <div class="cmd"><pre tabindex="0"><code>chmod +x LectusPlay-Linux.AppImage
+./LectusPlay-Linux.AppImage</code></pre><button type="button">Copy</button></div>
+    <p>For Debian and Ubuntu there is also a <a href="{FILES}LectusPlay-Linux.deb">.deb file</a>.</p>
+  </div>
+</section>
+
+<section class="wrap step" id="iphone">
+  <h2>iPhone and iPad</h2>
+  <div>
+    <p>There is no simple way yet. The app is made for iPhone and iPad with iOS 15 or later, and will come through TestFlight and the App Store.</p>
+    <p>If you know how to sign apps yourself, there is an <a href="{FILES}LectusPlay-iPhone-unsigned.ipa">unsigned file</a>. It does not install without that.</p>
+    <p>Until then, an iPhone works as the <a href="guide.html#use-your-phone-as-the-remote">remote for your TV</a> in its browser.</p>
+  </div>
+</section>
+
+<section class="wrap step" id="home">
+  <h2>LectusPlay Home</h2>
+  <div>
+    <p>A small program for a computer in the house that is on when you watch: a server, a NAS, a Raspberry Pi or an old laptop. It keeps your place, lists, services and people the same on every device. You don’t need it to use LectusPlay.</p>
+    <p><strong>The quickest way:</strong> in LectusPlay on a computer, open Settings, Your devices, and turn on <strong>Use this computer as the home</strong>. It works while LectusPlay is open there.</p>
+
+    <h3 id="docker">With Docker, on Linux or a NAS</h3>
+    <div class="cmd"><pre tabindex="0"><code>docker run -d --name lectusplay-home --network host --restart unless-stopped -v lectusplay-home:/data ghcr.io/anasdorbani/lectusplay-home</code></pre><button type="button">Copy</button></div>
+    <p>Or as <code>compose.yaml</code>, started with <code>docker compose up -d</code>:</p>
+    <div class="cmd"><pre tabindex="0"><code>services:
+  lectusplay-home:
+    image: ghcr.io/anasdorbani/lectusplay-home
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - data:/data
+volumes:
+  data:</code></pre><button type="button">Copy</button></div>
+
+    <h3 id="program">Without Docker</h3>
+    <p>One file, with nothing else to install. The word <code>install</code> lets it start with the computer, <code>remove</code> ends that, and <code>status</code> tells how it is.</p>
+    <h4>Linux</h4>
+    <div class="cmd"><pre tabindex="0"><code>curl -LO {FILES}lectusplay-home-linux-x64
+chmod +x lectusplay-home-linux-x64
+./lectusplay-home-linux-x64 install</code></pre><button type="button">Copy</button></div>
+    <p>On a Raspberry Pi and other ARM computers: <a href="{FILES}lectusplay-home-linux-arm64">lectusplay-home-linux-arm64</a>.</p>
+    <h4>Mac</h4>
+    <div class="cmd"><pre tabindex="0"><code>curl -LO {FILES}lectusplay-home-macos
+chmod +x lectusplay-home-macos
+./lectusplay-home-macos install</code></pre><button type="button">Copy</button></div>
+    <h4>Windows</h4>
+    <p>Get <a href="{FILES}lectusplay-home-windows.exe">lectusplay-home-windows.exe</a>, then in PowerShell, in the folder where it is:</p>
+    <div class="cmd"><pre tabindex="0"><code>.\lectusplay-home-windows.exe install</code></pre><button type="button">Copy</button></div>
+
+    <p>To give your own films to every device, add <code>--films</code> and the folder behind <code>install</code>.</p>
+
+    <h3 id="after">Then</h3>
+    <p>Open LectusPlay on any device in the house, Settings, Your devices. It finds the computer by itself. The guide has <a href="guide.html#keep-your-devices-together">the rest</a>.</p>
+    <p>The address of that computer with <code>:18333</code> behind it, opened in any browser, gives this page’s downloads at home. Don’t open that port to the internet: it is made for your own network and for Tailscale.</p>
+  </div>
+</section>
+</main>
