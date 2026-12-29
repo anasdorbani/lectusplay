@@ -92,7 +92,7 @@ extension _More on _PlayerScreenState {
     return [
       if (!live && playing.episode != null) SideRow('More like this', () => go(() => _open(similar: true)), icon: 'layers'),
       if (e.canFloat) SideRow('Small window', () => go(e.float), icon: 'popup'),
-      SideRow('Play on the TV', () => go(_remote), icon: 'remote'),
+      if (!kIsWeb) SideRow('Play on the TV', () => go(_remote), icon: 'remote'),
       SideRow('Sleep timer', () => side.open(_sleepPage), icon: 'moon', value: left == null ? 'Off' : spell(left.inMinutes + 1), end: next),
       if (!live) SideRow('Speed', () => side.open(_speedPage), icon: 'speed', value: '${_plain(e.speed)}×', end: next),
       SideRow('Picture shape', () => side.open(_shapePage), icon: 'shape', value: e.fit.label, end: next),

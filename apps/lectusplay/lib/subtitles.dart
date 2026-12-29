@@ -5,6 +5,9 @@ import 'dart:typed_data';
 
 import 'data.dart';
 
+/// How a browser gets a file; null everywhere else (lib/main_web.dart).
+Future<List<int>> Function(String url, {Map<String, String> headers, Object? body})? fetched;
+
 /// What is said, and when, in ms.
 class Said {
   const Said(this.from, this.to, this.text, {this.above = false});
@@ -125,6 +128,7 @@ class Online {
   String get _subdl => lib.choice('subdl.key', '');
 
   static Future<List<int>> _bytes(String url, {Map<String, String> headers = const {}, Object? body, int most = 8 << 20}) async {
+    if (fetched case final f?) return f(url, headers: headers, body: body);
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 12)..userAgent = 'LectusPlay';
     try {
       final q = body == null ? await c.getUrl(Uri.parse(url)) : await c.postUrl(Uri.parse(url));

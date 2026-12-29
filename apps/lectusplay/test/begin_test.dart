@@ -75,7 +75,7 @@ class Desk extends Demo {
   @override
   List<Service> get services => [...super.services, ..._more];
   void arrived() { _more.add(Service(id: 9, name: 'My TV', channels: 620, movies: 11000, shows: 860, updated: now)); notifyListeners(); }
-  void joined() { _all..clear()..addAll(four); notifyListeners(); }
+  void joined() { _all..clear()..addAll([for (final p in four) Person(id: p.id, name: p.name, face: p.face, color: p.color, kids: p.kids, admin: p.id == '0')]); notifyListeners(); }
   @override
   Stream<List<Step>> signIn(SignIn login, {int? service}) { logins.add(login); flow = StreamController(); return flow.stream; }
 }
@@ -132,12 +132,17 @@ void main() {
   group('pictures', () {
     for (final MapEntry(key: n, value: s) in sizes.entries) {
       check('welcome, $n', (t) async { await picture(t, await open(t, Desk(empty: true), size: s), 'start-welcome-$n'); });
+      check('account, $n', (t) async {
+        final key = await open(t, Desk(empty: true), size: s);
+        await t.tap(find.bySemanticsLabel('Get started')); await settle(t);
+        await picture(t, key, 'start-account-$n');
+      });
       check('who, $n', (t) async { await picture(t, await open(t, Desk(people: four), size: s), 'start-who-$n'); });
       check('person, $n', (t) async {
         final lib = Desk(empty: true)..choose('start', 'person')..choose('startLogin', '{"playlist":"http://tv.example.com/list.m3u"}');
         final key = await open(t, lib, size: s);
         lib.flow.add(inside);
-        await t.enterText(find.byType(EditableText), 'Noor');
+        await t.enterText(find.byType(EditableText).first, 'Noor');
         final c = t.widget<Tint>(find.byWidgetPredicate((w) => w is Tint && w.color == colors[8])); expect(c.on, isFalse);
         t.widget<RoundChoice>(find.ancestor(of: find.byWidget(c), matching: find.byType(RoundChoice))).onTap!();
         t.widget<RoundChoice>(find.byWidgetPredicate((w) => w is RoundChoice && w.label == label(4))).onTap!();
@@ -208,12 +213,61 @@ void main() {
   });
 
   group('the first time', () {
-    check('welcome, login, name, and Home as soon as there are titles', (t) async {
-      final lib = Desk(empty: true);
+    check('an account, a service, and Home', (t) async {
+      final h = DemoHome.one, had = h.names, lib = Desk(empty: true);
+      h.joined = false; h.names = const []; h.said.clear(); addTearDown(() { h.joined = true; h.names = had; });
       await open(t, lib);
       expect(find.byType(WelcomePage), findsOneWidget);
-      expect(find.byType(Shell), findsNothing);
       await t.tap(find.bySemanticsLabel('Get started')); await settle(t);
+      expect(find.text('Create your account'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Back')); await settle(t);
+      await t.tap(find.bySemanticsLabel('Get started')); await settle(t);
+      await t.tap(find.text('Continue')); await settle(t);
+      expect(find.text('Type your name'), findsOneWidget);
+      await t.enterText(find.byType(EditableText).first, 'Noor'); await t.enterText(find.byType(EditableText).last, 'short');
+      await t.tap(find.text('Continue')); await settle(t);
+      expect([find.text('At least 6 characters').evaluate().length, h.said], [1, isEmpty]);
+      // The app was closed: the name is still there, the password is not.
+      leave(t); comeBack(t); await settle(t);
+      await t.pumpWidget(const SizedBox()); await open(t, lib);
+      expect([find.text('Noor').evaluate().length, t.widget<EditableText>(find.byType(EditableText).last).controller.text], [1, '']);
+      await t.enterText(find.byType(EditableText).last, 'correct horse');
+      await t.tap(find.text('Continue')); await settle(t);
+      expect([h.said, find.byType(AddScreen).evaluate().length, lib.me.name], [['setLogin 0 Noor correct horse'], 1, 'Noor']);
+      await login(t);
+      lib.flow.add(inside); await settle(t);
+      expect(find.byType(PersonPage), findsNothing); // nobody is asked twice
+      lib.arrived(); await settle(t); await settle(t);
+      for (final p in [WelcomePage, PersonPage, WhoPage, SignInScreen]) { expect(find.byType(p), findsNothing); }
+      expect([find.byType(Shell).evaluate().length, lib.choice('start', '')], [1, '']);
+    });
+
+    check('an account without a password; and that of a new home, which needs one', (t) async {
+      final h = DemoHome.one, had = h.names;
+      h.joined = false; h.names = const []; h.said.clear(); addTearDown(() { h.joined = true; h.names = had; h.fresh = null; });
+      await open(t, Desk(empty: true));
+      await t.tap(find.bySemanticsLabel('Get started')); await settle(t);
+      expect(find.text('Password, optional'), findsOneWidget);
+      await t.enterText(find.byType(EditableText).first, 'Noor');
+      await t.tap(find.text('Continue')); await settle(t);
+      expect([find.byType(AddScreen).evaluate().length, h.said], [1, isEmpty]);
+      await t.pumpWidget(const SizedBox());
+      h.fresh = '192.168.1.20:18333';
+      await open(t, Desk(empty: true));
+      await t.tap(find.bySemanticsLabel('Get started')); await settle(t);
+      expect(find.text('Password, optional'), findsNothing);
+      await t.enterText(find.byType(EditableText).first, 'Noor');
+      await t.tap(find.text('Continue')); await settle(t);
+      expect([find.text('Choose a password').evaluate().length, h.said], [1, isEmpty]);
+      await t.enterText(find.byType(EditableText).last, 'correct horse');
+      await t.tap(find.text('Continue')); await settle(t);
+      expect([find.byType(AddScreen).evaluate().length, h.said], [1, ['setUp 192.168.1.20:18333 Noor correct horse']]);
+    });
+
+    check('login, name, and Home as soon as there are titles', (t) async {
+      final lib = Desk(empty: true)..choose('start', 'add'); // as before the account came first
+      await open(t, lib);
+      expect(find.byType(Shell), findsNothing);
       await login(t);
       lib.flow.add(const [Step('Signing in')]); await settle(t);
       expect(find.byType(SignInScreen), findsOneWidget); // not before the login works
@@ -224,7 +278,7 @@ void main() {
       expect(lib.flow.hasListener, isTrue);
       await t.tap(find.text('Start watching')); await settle(t);
       expect(find.text('Type your name'), findsOneWidget);
-      await t.enterText(find.byType(EditableText), 'Noor');
+      await t.enterText(find.byType(EditableText).first, 'Noor');
       await t.tap(find.bySemanticsLabel(label(4)));
       await t.tap(find.bySemanticsLabel(colors[2])); await settle(t);
       expect({for (final f in t.widgetList<Face>(find.byType(Face))) f.color}, {colors[2]}); // all at once
@@ -245,8 +299,8 @@ void main() {
       Future<void> press(LogicalKeyboardKey k) async { await t.sendKeyEvent(k); await t.pump(); }
       (String, String) now() { final f = t.widgetList<Face>(find.byType(Face)).firstWhere((f) => f.on); return (f.face, f.color); }
       expect(now(), (faces[0], colors[0])); // the first person gets the first of both
-      await t.enterText(find.byType(EditableText), 'Noor');
-      await press(LogicalKeyboardKey.arrowDown); await press(LogicalKeyboardKey.arrowRight); await press(LogicalKeyboardKey.arrowRight);
+      await t.enterText(find.byType(EditableText).first, 'Noor');
+      await press(LogicalKeyboardKey.arrowDown); await press(LogicalKeyboardKey.arrowDown); await press(LogicalKeyboardKey.arrowRight); await press(LogicalKeyboardKey.arrowRight);
       expect(now(), (faces[0], colors[2]));
       await press(LogicalKeyboardKey.arrowDown); await press(LogicalKeyboardKey.arrowDown); await press(LogicalKeyboardKey.arrowRight);
       expect(now(), (faces[7], colors[2]));
@@ -256,8 +310,8 @@ void main() {
 
     check('what breaks is said in one sentence and tried again', (t) async {
       final lib = Desk(empty: true);
+      lib.choose('start', 'add'); // as before the account came first
       await open(t, lib, size: sizes['phone']!);
-      await t.tap(find.bySemanticsLabel('Get started')); await settle(t);
       await login(t);
       lib.flow.add(inside); await settle(t);
       lib.flow.addError('gone'); await settle(t);
@@ -276,14 +330,12 @@ void main() {
 
     check('goes on where it was left', (t) async {
       final lib = Desk(empty: true);
-      await open(t, lib);
-      await t.tap(find.bySemanticsLabel('Get started')); await settle(t);
-      await t.pumpWidget(const SizedBox());
+      lib.choose('start', 'add');
       await open(t, lib);
       expect(find.byType(AddScreen), findsOneWidget);
       await login(t);
       lib.flow.add(inside); await settle(t);
-      await t.enterText(find.byType(EditableText), 'Noor');
+      await t.enterText(find.byType(EditableText).first, 'Noor');
       leave(t); comeBack(t); await settle(t);
       await t.pumpWidget(const SizedBox()); Arriving.one.forget(stop: true);
       await open(t, lib); // the lists begin again by themselves, the name is still there
@@ -345,6 +397,33 @@ void main() {
       final page = t.element(find.byType(LoginPage));
       DemoHome.one.joined = true; Navigator.of(page).pop(); await settle(t);
       expect(find.byType(AddScreen), findsOneWidget);
+    });
+
+    check('a home without anything in it: who is not the admin hears that it comes, and it opens by itself', (t) async {
+      final lib = Desk(empty: true, pin: '4711');
+      await open(t, lib);
+      DemoHome.one.joined = false; addTearDown(() => DemoHome.one.joined = true);
+      await t.tap(find.bySemanticsLabel('Sign in to my home')); await settle(t);
+      lib.joined(); DemoHome.one.joined = true;
+      Start.enter(lib, '7'); Navigator.of(t.element(find.byType(LoginPage))).popUntil((r) => r.isFirst); await settle(t);
+      expect(find.byType(AddScreen), findsNothing);
+      expect([find.text('Nothing to watch yet'), find.text('Sam adds a TV service, then it opens here by itself.')], everyElement(findsOneWidget));
+      expect(find.bySemanticsLabel('Get started'), findsNothing);
+      lib.arrived(); await settle(t); await settle(t);
+      for (final p in [WelcomePage, WhoPage, PersonPage, PinPage]) { expect(find.byType(p), findsNothing); }
+      expect(lib.me.name, 'Noor');
+    });
+
+    check('the admin of a home without anything in it, with a PIN: adding, and then nothing asks for it', (t) async {
+      final lib = Desk(empty: true, pin: '4711');
+      await open(t, lib);
+      DemoHome.one.joined = false; addTearDown(() => DemoHome.one.joined = true);
+      await t.tap(find.bySemanticsLabel('Sign in to my home')); await settle(t);
+      lib.joined(); DemoHome.one.joined = true;
+      Start.enter(lib, '0'); Navigator.of(t.element(find.byType(LoginPage))).popUntil((r) => r.isFirst); await settle(t);
+      expect(find.byType(AddScreen), findsOneWidget);
+      lib.arrived(); await settle(t); await settle(t);
+      for (final p in [AddScreen, WelcomePage, WhoPage, PersonPage, PinPage]) { expect(find.byType(p), findsNothing); }
     });
 
     check('who had the app before keeps everything and begins with Home', (t) async {
@@ -461,7 +540,7 @@ void main() {
       await open(t, lib);
       await t.tap(find.bySemanticsLabel('Add somebody')); await settle(t);
       expect(find.byType(PersonEdit), findsOneWidget);
-      await t.enterText(find.byType(EditableText), 'Robin'); await t.testTextInput.receiveAction(TextInputAction.done); await settle(t);
+      await t.enterText(find.byType(EditableText).first, 'Robin'); await t.testTextInput.receiveAction(TextInputAction.done); await settle(t);
       expect(find.byType(PersonEdit), findsNothing);
       expect(find.text('Robin'), findsOneWidget);
       await t.tap(find.bySemanticsLabel('Change people')); await settle(t);

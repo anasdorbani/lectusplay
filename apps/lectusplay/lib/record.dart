@@ -78,7 +78,7 @@ class Plans extends ChangeNotifier {
   bool mayName(Channel c) => switch (lib) { final Limits l => l.mayName(c.id), _ => true };
   Iterable<Recording> get running => _jobs.values;
 
-  static Future<int> _free(String folder) async { try { return await freeBytes(folder: folder); } catch (_) { return -1; } }
+  static Future<int> _free(String folder) async { try { return (await freeBytes(folder: folder)).toInt(); } catch (_) { return -1; } }
 
   static Future<Plans> start(Library lib, Directory dir) async {
     final p = Plans(lib: lib, file: File('${dir.path}/recordings.json'), folder: await place());
@@ -88,7 +88,7 @@ class Plans extends ChangeNotifier {
 
   /// A folder people find: Videos on a computer, Movies on an Android phone.
   static Future<Directory?> place() async {
-    if (Platform.isIOS) return null;
+    if (kIsWeb || Platform.isIOS) return null;
     final home = Platform.environment['HOME'] ?? '', tries = <String>[];
     if (Platform.isLinux) {
       try { tries.add('${(await Process.run('xdg-user-dir', ['VIDEOS'])).stdout}'.trim()); } on ProcessException { /* not every desktop has it */ }

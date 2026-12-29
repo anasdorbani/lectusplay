@@ -35,7 +35,7 @@ final class PeopleScreen extends Page {
         logins();
     }
 
-    private void logins() { if (tv.home.joined()) tv.ask(() -> tv.home.logins(), (m, why) -> { logins = m; if (m != null && !closed && app.screen() == this) refill(); }); }
+    private void logins() { tv.ask(() -> tv.home.logins(), (m, why) -> { logins = m; if (m != null && !closed && app.screen() == this) refill(); }); }
 
     private Tv.Person person() { List<Tv.Person> l = tv.people(); for (Tv.Person p : l) if (p.id == at) return p; at = l.get(0).id; return l.get(0); }
 
@@ -118,7 +118,7 @@ final class PeopleScreen extends Page {
             row(R.drawable.ic_timer, "Time", l.time(), () -> chooseTime(p));
         }
         row(R.drawable.ic_padlock, "PIN to come in", tv.hasPin(p.id) ? "On" : "Off", () -> pin(p));
-        if (tv.home.joined()) { final String had = logins == null || logins.get(p.id) == null ? "" : logins.get(p.id); row(R.drawable.ic_key, "Sign in", logins == null ? "" : had.isEmpty() ? "Off" : had, () -> app.askAdmin("Only the admin changes this.", () -> app.go(new LoginScreen(app, p.id, p.name, had, false, x -> { if (logins == null) logins = new java.util.HashMap<>(); if (x == null) logins.remove(p.id); else logins.put(p.id, x); app.pop(); })))); }
+        { final String had = logins == null || logins.get(p.id) == null ? "" : logins.get(p.id); row(R.drawable.ic_key, "Password", logins == null ? "" : had.isEmpty() ? "Not set" : "Set", () -> app.askAdmin("Only the admin changes this.", () -> app.go(new LoginScreen(app, p.id, p.name, had, x -> { if (logins == null) logins = new java.util.HashMap<>(); if (x == null) logins.remove(p.id); else logins.put(p.id, x); app.pop(); })))); }
         if (!boss) {
             flip(R.drawable.ic_record, "Recording", l.record, x -> x.record = !x.record);
             flip(R.drawable.ic_gear, "May change settings", l.settings, x -> x.settings = !x.settings);

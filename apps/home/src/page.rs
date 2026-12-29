@@ -102,8 +102,8 @@ fn note(apps: &Path, file: &str) -> String {
     if !v.is_empty() && v.len() < 12 && v.bytes().all(|b| b.is_ascii_digit() || b == b'.') { format!("Version {v}, {size}") } else { size }
 }
 
-/// `host` is how the device that looks reaches this computer, and safe to show.
-pub fn get(agent: &str, host: &str, apps: &Path) -> String {
+/// `host` is how the device that looks reaches this computer, and safe to show. `web` when LectusPlay itself opens here in a browser.
+pub fn get(agent: &str, host: &str, apps: &Path, web: bool) -> String {
     let it = looks(agent);
     if it == Looks::Tv {
         return PAGES[1].replace("{note}", &format!("<p class='soft'>{}</p>", note(apps, FILES[0])));
@@ -119,7 +119,7 @@ pub fn get(agent: &str, host: &str, apps: &Path) -> String {
         format!("<a class='big' href='/get/{file}'>{icon}Download for {name}</a>{have}<p class='soft{wide}'>{note}</p>")
     });
     let rows: String = APPS.iter().filter(|a| a.0 != it).map(|(_, icon, name, file)| format!("<a href='/get/{file}'>{icon}<span>{name}</span>{LOAD}</a>")).collect();
-    PAGES[0].replace("{button}", &button).replace("{apps}", &rows).replace("{host}", host)
+    PAGES[0].replace("{button}", &button).replace("{apps}", &rows).replace("{host}", host).replace("{open}", if web { "<a class=\"in\" href=\"/\">Open in this browser</a>" } else { "" })
 }
 
 #[cfg(test)]
@@ -149,16 +149,16 @@ mod tests {
         let d = std::env::temp_dir().join(format!("lp-page-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         for a in ["AFTMM; AFTMM", "Android", "Macintosh", "iPhone", "curl"] {
-            let p = get(a, "192.168.1.20:18333", &d);
+            let p = get(a, "192.168.1.20:18333", &d, true);
             let body = &p[p.find("</style>").unwrap()..];
             assert!(!body.contains('{') && !p.contains("src:url(http") && p.len() < 230_000, "{}", p.len());
             assert_eq!(p.matches("{").count(), p.matches("}").count());
         }
-        assert!(get("Macintosh", "h", &d).contains("The newest version"));
+        assert!(get("Macintosh", "h", &d, true).contains("The newest version"));
         std::fs::write(d.join(FILES[2]), vec![0; 3 << 20]).unwrap();
-        assert!(get("Macintosh", "h", &d).contains(">3 MB<"));
+        assert!(get("Macintosh", "h", &d, true).contains(">3 MB<"));
         std::fs::write(d.join("version"), "v1.0\n").unwrap();
-        assert!(get("Macintosh", "h", &d).contains("Version 1.0, 3 MB"));
+        assert!(get("Macintosh", "h", &d, true).contains("Version 1.0, 3 MB"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

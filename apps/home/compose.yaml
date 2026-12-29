@@ -1,6 +1,6 @@
 services:
   home:
-    build: { context: .., dockerfile: home/Dockerfile }
+    build: { context: ../.., dockerfile: apps/home/Dockerfile }
     image: ghcr.io/anasdorbani/lectusplay-home:latest
     container_name: lectusplay-home
     # The computer's own network, so that devices find it by itself and Tailscale works too.

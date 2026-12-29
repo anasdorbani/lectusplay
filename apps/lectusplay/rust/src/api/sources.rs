@@ -100,10 +100,21 @@ pub(crate) enum Other {
 
 /// Home, once api/home.rs opened it.
 static HOME: Mutex<Option<Arc<core::Home>>> = Mutex::new(None);
+#[allow(dead_code)] // Home itself has no other
 pub(crate) fn home_is(h: &Arc<core::Home>) {
     *HOME.lock().unwrap() = Some(h.clone());
 }
+/// The address and key of Home for Home itself, where its web app runs: nobody has joined there.
+static ITSELF: Mutex<Option<(String, String)>> = Mutex::new(None);
+#[frb(ignore)]
+#[allow(dead_code)]
+pub fn home_itself(way: Option<(String, String)>) {
+    *ITSELF.lock().unwrap() = way;
+}
 fn way() -> Result<(String, String), Problem> {
+    if let Some(w) = ITSELF.lock().unwrap().clone() {
+        return Ok(w);
+    }
     let h = HOME.lock().unwrap().clone();
     h.and_then(|h| h.way().ok()).ok_or_else(|| Problem::server("LectusPlay Home does not answer. Is its computer on, and are you at home?", "No answer"))
 }

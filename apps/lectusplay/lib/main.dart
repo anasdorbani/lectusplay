@@ -10,7 +10,7 @@ import 'data.dart';
 import 'demo.dart';
 import 'engine.dart';
 import 'engines/media3.dart';
-import 'engines/mpv.dart';
+import 'engines/mpv.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
 import 'faces.dart';
 import 'home.dart' show HomeHere;
 import 'links.dart';
@@ -47,7 +47,7 @@ Future<void> main(List<String> args) async {
 
 /// Now, each time the app comes back to the front, and every hour while it stays open: [Real.begin] knows what is due.
 void keepFresh(Real library) {
-  AppLifecycleListener(onResume: library.begin);
+  AppLifecycleListener(onResume: () { HomeHere.one.awake(); library.begin(); });
   Timer.periodic(const Duration(hours: 1), (_) => library.begin());
   library.begin();
 }

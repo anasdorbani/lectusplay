@@ -10,7 +10,7 @@ import 'package:lectusplay/home.dart';
 import 'package:lectusplay/home_sync.dart';
 import 'package:lectusplay/links.dart';
 import 'package:lectusplay/outside.dart';
-import 'package:lectusplay/parts.dart' show MainButton;
+import 'package:lectusplay/parts.dart' show Ic, MainButton;
 import 'package:lectusplay/rust/frb_generated.dart';
 import 'package:lectusplay/screens/devices.dart';
 import 'package:lectusplay/screens/login.dart';
@@ -39,6 +39,8 @@ class Here extends HomeHere {
   String why = '';
   NoHome? wrong;
   @override
+  String it = 'computer';
+  @override
   bool get there => true;
   @override
   String get address => on ? '192.168.1.31:18333' : '';
@@ -49,7 +51,7 @@ class Here extends HomeHere {
 }
 
 /// For this test, this computer can be the home.
-Here here({bool on = false}) { addTearDown(() => HomeHere.one = HomeHere()); return HomeHere.one = Here()..on = on; }
+Here here({bool on = false, String it = 'computer'}) { addTearDown(() => HomeHere.one = HomeHere()); return HomeHere.one = Here()..on = on..it = it; }
 const fresh = FoundHome(address: '192.168.1.20', id: 'h', name: 'LectusPlay Home', new_: true);
 Finder go(String n) => find.widgetWithText(MainButton, n);
 Finder field(String n) => find.descendant(of: find.byWidgetPredicate((w) => w is Entry && w.name == n), matching: find.byType(EditableText));
@@ -70,6 +72,10 @@ void main() {
       testWidgets('not joined on $n', (t) => look(t, 'devices-alone-$n', s, library: House(DemoHome(joined: false)), home: const DevicesScreen()));
       testWidgets('this computer can be the home on $n', (t) { here(); return look(t, 'home-here-$n', s, library: House(DemoHome(joined: false)), home: const DevicesScreen()); });
       testWidgets('this computer is the home on $n', (t) { here(on: true); return look(t, 'home-on-$n', s, library: House(DemoHome()), home: const DevicesScreen()); });
+      for (final it in ['iPhone', 'tablet']) {
+        testWidgets('a home on a(n) $it, off, on $n', (t) { here(it: it); return look(t, 'home-here-$it-$n', s, library: House(DemoHome(joined: false)), home: const DevicesScreen()); });
+        testWidgets('a home on a(n) $it, on, on $n', (t) { here(on: true, it: it); return look(t, 'home-on-$it-$n', s, library: House(DemoHome()), home: const DevicesScreen()); });
+      }
       testWidgets('a server on $n', (t) => look(t, 'server-$n', s, home: const ServerPage()));
       testWidgets('asking on $n', (t) => look(t, 'join-$n', s, library: House(DemoHome(joined: false)), home: const JoinHome()));
       testWidgets('nothing found on $n', (t) => look(t, 'join-none-$n', s, library: House(DemoHome(joined: false)..near = const []), home: const JoinHome()));
@@ -144,18 +150,40 @@ void main() {
     final h = DemoHome(joined: false)..near = const [FoundHome(address: '192.168.1.20', id: 'h', name: 'LectusPlay Home', new_: false)]..wrong = const NoHome(code: 'login', words: 'x');
     await show(t, const LoginPage(), lib: House(h)); await wait(t);
     await t.enterText(field('Name'), 'Sam'); await t.enterText(field('Password'), 'password'); await t.tap(go('Sign in')); await wait(t);
-    expect(find.text('Nobody has a login there yet. Use a code'), findsOneWidget);
+    expect(find.text('Nobody has an account there yet. Use a code'), findsOneWidget);
   });
 
-  testWidgets('a new home: make the login, and go on after a mistake without joining twice', (t) async {
+  testWidgets('a new home: make the account, and go on after a mistake', (t) async {
     final h = DemoHome(joined: false)..near = const [fresh];
     await show(t, const LoginPage(), lib: House(h)); await wait(t);
-    expect([find.text('Make your login'), find.text('New, on this network'), find.text('Without a login')], everyElement(findsOneWidget));
+    expect([find.text('Set up your home'), find.text('New, on this network'), find.text('Without an account')], everyElement(findsOneWidget));
     expect(find.text('Type a code'), findsNothing);
-    await t.enterText(field('Name'), 'Sam'); await t.enterText(field('Password'), 'short'); await t.tap(press('Start this home')); await wait(t);
+    await t.enterText(field('Name'), 'Sam'); await t.enterText(field('Password'), 'short'); await t.tap(press('Create account')); await wait(t);
     expect([find.text('At least 6 characters').evaluate().length, h.said], [1, isEmpty]);
-    await t.enterText(field('Password'), 'password'); await t.tap(press('Start this home')); await wait(t);
-    expect(h.said, ['join 192.168.1.20 ', 'setLogin 0 Sam password']);
+    await t.enterText(field('Password'), 'password'); await t.tap(press('Create account')); await wait(t);
+    expect(h.said, ['setUp 192.168.1.20 Sam password']);
+  });
+
+  testWidgets('a new home takes the account of this device, and nothing is typed', (t) async {
+    final h = DemoHome(joined: false)..near = const [fresh]..account = 'Noor';
+    await show(t, const LoginPage(), lib: House(h)); await wait(t);
+    expect(find.text('Your account goes there, Noor. You sign in with it on your other devices.'), findsOneWidget);
+    expect([find.byType(Entry), find.text('Without an account')], everyElement(findsNothing));
+    h.wrong = const NoHome(code: 'code', words: 'x'); // somebody was faster
+    await t.tap(press('Connect')); await wait(t);
+    expect([find.text('Somebody has set it up already. Sign in').evaluate().length, find.byType(Entry).evaluate().length], [1, 2]);
+    await t.pumpWidget(const SizedBox());
+    h.said.clear();
+    await show(t, const LoginPage(), lib: House(h)); await wait(t);
+    await t.tap(press('Connect')); await wait(t);
+    expect([h.said, h.joined], [['join 192.168.1.20 '], true]);
+    // This device as the home: it does not ask at all.
+    h.joined = false; h.said.clear(); final c = here(it: 'tablet');
+    await t.pumpWidget(const SizedBox());
+    await show(t, const DevicesScreen(), lib: House(h), size: const Size(900, 1600)); await wait(t);
+    await t.tap(press('Use this tablet as the home, off')); await wait(t);
+    expect([c.on, h.joined, h.said.where((s) => s != 'sync')], [true, true, ['join 127.0.0.1:18333 ']]);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('signing in with a code goes to the same home', (t) async {
@@ -184,6 +212,50 @@ void main() {
     await t.tap(press('This computer is the home, on')); await wait(t);
     await t.tap(find.text('Stop')); await wait(t);
     expect([h.joined, c.on], [false, false]);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a phone is the home: what that means is said, and the account comes next', (t) async {
+    final h = DemoHome(joined: false)..names = const [], c = here(it: 'iPhone'), lib = House(h);
+    await show(t, const DevicesScreen(), lib: lib, size: const Size(390, 1600)); await wait(t);
+    expect(find.text('It works while LectusPlay is open on this iPhone. A computer or a TV that stays on is better'), findsOneWidget);
+    await t.tap(press('Use this iPhone as the home, off')); await wait(t);
+    expect([c.on, h.joined, find.byType(LoginPage).evaluate().length, find.text('Set up your home').evaluate().length], [true, false, 1, 1]);
+    await t.enterText(field('Name'), 'Sam'); await t.enterText(field('Password'), 'password'); await t.tap(press('Create account')); await wait(t);
+    expect(h.said, ['setUp 127.0.0.1:18333 Sam password']);
+    expect([find.byType(LoginPage).evaluate().length, find.text('This iPhone is the home').evaluate().length], [0, 1]);
+    expect(find.text('192.168.1.31. It works while LectusPlay is open on this iPhone'), findsOneWidget);
+    // Once there is an account, nothing asks again.
+    c.on = false; h.joined = false; h.tell(); await wait(t);
+    await t.tap(press('Use this iPhone as the home, off')); await wait(t);
+    expect([h.joined, find.byType(LoginPage).evaluate().length], [true, 0]);
+    c.it = 'phone'; c.on = false; h.joined = false; h.tell(); await wait(t);
+    expect(find.text('It goes on in the background and uses battery. A computer or a TV that stays on is better'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('LectusPlay in any browser, for everybody and only where the home gives it: the address of the home, never this device’s own; and a browser among the devices', (t) async {
+    final went = <String>[], was = Outside.open;
+    Outside.open = (u) async { went.add(u); return true; }; addTearDown(() => Outside.open = was);
+    final h = DemoHome()..all = [HomeDeviceOut(id: 'd', name: 'Safari on Mac', kind: 'browser', seen: 0, this_: false)];
+    await show(t, const DevicesScreen(), lib: House(h), size: const Size(900, 1600)); await wait(t);
+    expect(find.text('http://192.168.1.20:18333'), findsOneWidget);
+    await t.tap(press('Open in a browser')); await wait(t);
+    expect(find.byWidgetPredicate((w) => w is Ic && w.name == 'globe'), findsNWidgets(2));
+    await t.tap(find.text('Safari on Mac')); await wait(t);
+    expect(find.text('It has to sign in again.'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    h.address = '127.0.0.1:18333';
+    final c = here(on: true);
+    await show(t, const DevicesScreen(), lib: House(h), size: const Size(900, 1600)); await wait(t);
+    await t.tap(press('Open in a browser')); await wait(t);
+    expect(went, ['http://192.168.1.20:18333', 'http://192.168.1.31:18333']);
+    c.on = false; h.admin = false; h.address = '192.168.1.20'; h.tell(); await wait(t);
+    expect(press('Open in a browser'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    h.web = false; // a phone or a TV is the home
+    await show(t, const DevicesScreen(), lib: House(h), size: const Size(900, 1600)); await wait(t);
+    expect(press('Open in a browser'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -274,9 +346,36 @@ void main() {
     await show(t, const JoinHome(), lib: House(h));
     await wait(t);
     expect(h.said, isEmpty);
+    // Without an account one is made first.
+    await t.tap(find.text('LectusPlay Home')); await wait(t);
+    expect([h.said, find.byType(JoinHome).evaluate().length], [isEmpty, 0]);
+    expect([find.text('Choose a password. You sign in with it on your other devices.'), find.text('Without an account')], everyElement(findsOneWidget));
+    await t.enterText(field('Name'), 'Sam'); await t.enterText(field('Password'), 'password'); await t.tap(press('Create account')); await wait(t);
+    expect(h.said, ['setUp 192.168.1.20 Sam password']);
+    // One that is kept here goes along.
+    await t.pumpWidget(const SizedBox());
+    h..joined = false..account = 'Sam'..said.clear();
+    await show(t, const JoinHome(), lib: House(h)); await wait(t);
     await t.tap(find.text('LectusPlay Home')); await wait(t);
     expect(h.said, ['join 192.168.1.20 ']);
     expect(find.text('You’re in'), findsOneWidget);
+  });
+
+  testWidgets('joining: a typed code or address of a home that is new leads to the account, on the page it came from', (t) async {
+    final h = DemoHome(joined: false)..near = const []..names = const [];
+    await show(t, const LoginPage(), lib: House(h)); await wait(t);
+    await t.enterText(field('Address of your home'), '192.168.1.9');
+    await t.tap(press('Type a code')); await wait(t);
+    await t.enterText(find.byType(EditableText), '482913'); await wait(t);
+    expect([h.said, find.byType(JoinHome).evaluate().length, find.byType(LoginPage).evaluate().length], [isEmpty, 0, 1]);
+    expect(find.text('Choose a password. You sign in with it on your other devices.'), findsOneWidget);
+    await t.tap(press('Without an account')); await wait(t);
+    expect([h.said, h.joined], [['join 192.168.1.9 '], true]);
+    await t.pumpWidget(const SizedBox());
+    h..joined = false..said.clear()..wrong = const NoHome(code: 'new', words: 'x');
+    await show(t, const JoinHome(), lib: House(h)); await wait(t);
+    await t.enterText(find.byType(EditableText), '192.168.1.9'); await t.tap(press('Join')); await wait(t);
+    expect([h.said, find.byType(LoginPage).evaluate().length], [['ask 192.168.1.9'], 1]);
   });
 
   testWidgets('joining: an address, a wrong code, the right one', (t) async {
@@ -325,6 +424,18 @@ void main() {
       await follow(t, join('192.168.1.20:18333'));
       expect(h.said, ['join 192.168.1.20:18333 $key']);
       expect(find.text('You’re in'), findsOneWidget);
+    });
+
+    testWidgets('a home that is new wants an account first, or takes the one that is kept', (t) async {
+      final h = DemoHome(joined: false)..names = const [];
+      await show(t, const Scaffold(body: SizedBox()), lib: House(h, empty: true));
+      await follow(t, join('192.168.1.24:18333'));
+      expect([h.said, find.text('Choose a password. You sign in with it on your other devices.').evaluate().length], [isEmpty, 1]);
+      await t.enterText(field('Name'), 'Sam'); await t.enterText(field('Password'), 'password'); await t.tap(press('Create account')); await wait(t);
+      expect([h.said, find.byType(LoginPage).evaluate().length, find.text('You’re in').evaluate().length], [['setUp 192.168.1.24:18333 Sam password'], 0, 0]);
+      h..joined = false..names = const []..account = 'Sam'..said.clear();
+      await follow(t, join('192.168.1.25:18333'));
+      expect([h.said, find.text('You’re in').evaluate().length], [['join 192.168.1.25:18333 '], 1]);
     });
 
     testWidgets('one with services of its own, or another home, asks', (t) async {

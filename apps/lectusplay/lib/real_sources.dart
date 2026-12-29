@@ -16,12 +16,12 @@ mixin _Sources on Library {
 
   // ---- for the core
 
-  static String _platform() => switch (Platform.operatingSystem) { 'macos' => 'Mac', 'ios' => 'iPhone', 'windows' => 'Windows', 'android' => 'Android', _ => 'Linux' };
+  static String _platform() => kIsWeb ? 'Browser' : switch (Platform.operatingSystem) { 'macos' => 'Mac', 'ios' => 'iPhone', 'windows' => 'Windows', 'android' => 'Android', _ => 'Linux' };
   src.DeviceIn get _device {
     // Made once: a media server lists this app by it, and a new one would sign the old one out.
     final id = (_lib._mine['device'] ??= [for (var i = 0; i < 16; i++) Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')].join()) as String;
-    final host = Platform.localHostname;
-    return src.DeviceIn(id: id, name: host.isEmpty || host == 'localhost' ? _platform() : host, version: version, all: !Platform.isAndroid);
+    final host = kIsWeb ? '' : Platform.localHostname;
+    return src.DeviceIn(id: id, name: host.isEmpty || host == 'localhost' ? _platform() : host, version: version, all: !kIsWeb && !Platform.isAndroid);
   }
 
   src.OtherIn? _otherIn(Map<String, dynamic> s) {
@@ -54,7 +54,7 @@ mixin _Sources on Library {
       yield const [Step('That did not work', failed: true, note: 'The file could not be read. Choose it again.')];
       return;
     }
-    yield* _lib._run({...m, 'id': old?['id'] ?? _lib._services.fold<int>(0, (a, x) => max(a, x['id'] as int)) + 1, 'on': true}, trying: true);
+    yield* _lib._run({...m, 'id': old?['id'] ?? HomeSync.numberFor(HomeSync.sidOf(m) ?? '', [for (final x in _lib._services) x['id'] as int]), 'on': true}, trying: true);
   }
 
   /// A folder has nobody to sign in to, and no guide.
@@ -123,7 +123,7 @@ mixin _Sources on Library {
     final (m, old) = await _made(Source.links(l), null);
     if (old == null) {
       if (!on) return;
-      all.add({...m, 'id': all.cast<Map>().fold<int>(0, (a, x) => max(a, x['id'] as int)) + 1, 'on': true, 'updated': now.millisecondsSinceEpoch});
+      all.add({...m, 'id': HomeSync.numberFor(HomeSync.sidOf(m) ?? '', [for (final x in all.cast<Map>()) x['id'] as int]), 'on': true, 'updated': now.millisecondsSinceEpoch});
     } else if (l.isEmpty) {
       return remove(old['id'] as int);
     } else {
@@ -169,7 +169,7 @@ mixin _Sources on Library {
   /// The places at the server are those of the person who signed in there.
   bool _isMine(Map<String, dynamic>? s) => s != null && (s['who'] ?? '0') == me.id;
 
-  late final served = Served((session, what, ms, paused) => src.tell(core: _lib._core, session: session as src.SessionOut, what: what, at: ms, paused: paused));
+  late final served = Served((session, what, ms, paused) => src.tell(core: _lib._core, session: session as src.SessionOut, what: what, at: PlatformInt64Util.from(ms), paused: paused));
 
   // ---- places and marks, from the server
 
@@ -200,10 +200,10 @@ mixin _Sources on Library {
     var any = false;
     for (final x in l) { by.putIfAbsent(x.title.key, () => []).add(x); }
     for (final e in by.entries) {
-      final seen = [for (final x in e.value) if (!x.next && x.when.toInt() > cleared) x]..sort((a, b) => b.when.compareTo(a.when)), next = e.value.where((x) => x.next).firstOrNull;
+      final seen = [for (final x in e.value) if (!x.next && x.when.toInt() > cleared) x]..sort((a, b) => b.when.toInt().compareTo(a.when.toInt())), next = e.value.where((x) => x.next).firstOrNull;
       if (seen.isEmpty) continue;
       final last = seen.first, old = h[e.key] as Map?, item = _lib._item(last.title), parts = <String, dynamic>{...?old?['parts'] as Map?};
-      for (final x in seen) { if (x.episode case final p?) parts['${p.season}x${p.number}'] = x.done ? 1 : x.length > 0 ? (x.at / x.length).clamp(0, 1).toDouble() : 0; }
+      for (final x in seen) { if (x.episode case final p?) parts['${p.season}x${p.number}'] = x.done ? 1 : x.length.toInt() > 0 ? (x.at.toInt() / x.length.toInt()).clamp(0, 1).toDouble() : 0; }
       Map<String, dynamic> episode(EpisodeOut p) => {'id': p.id, 'season': p.season, 'number': p.number, 'name': p.name.isEmpty ? 'Episode ${p.number}' : p.name, 'picture': p.picture};
       final m = <String, dynamic>{...Real._card(item), if ((old?['wide'] as String? ?? '').isNotEmpty) 'wide': old!['wide'], 'at': last.at.toInt(), 'length': last.length.toInt(), 'when': last.when.toInt(), 'version': '${old?['version'] ?? ''}'.startsWith(last.version) ? old!['version'] : last.version, 'parts': parts, 'done': last.done, 'srv': true,
         if (last.episode case final p?) 'episode': episode(p)};
@@ -266,9 +266,9 @@ class _Door implements MediaDoor {
   @override
   Stream<MediaPlaceOf> find() async* {
     var own = <String>[];
-    try { own = [for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4)) for (final a in n.addresses) a.address]; } catch (_) { /* then only by its shout */ }
+    if (!kIsWeb) try { own = [for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4)) for (final a in n.addresses) a.address]; } catch (_) { /* then only by its shout */ }
     // An iPhone needs a permission of Apple for asking everybody at once.
-    yield* _d.find(own: own, shout: Platform.isIOS ? 0 : udp, port: port).map(_of);
+    yield* _d.find(own: own, shout: !kIsWeb && Platform.isIOS ? 0 : udp, port: port).map(_of);
   }
 
   @override

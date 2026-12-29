@@ -90,8 +90,24 @@
    "title": "Who\u2019s watching, phone",
    "radius": 36
   },
-  "LoginDesk.dc.html": {
+  "SetupDesk.dc.html": {
    "x": 0,
+   "y": 1500,
+   "w": 1440,
+   "h": 900,
+   "title": "A new Home, laptop: open its address, make the account",
+   "radius": 24
+  },
+  "SetupPhone.dc.html": {
+   "x": 1520,
+   "y": 1500,
+   "w": 390,
+   "h": 844,
+   "title": "A new Home, phone",
+   "radius": 36
+  },
+  "LoginDesk.dc.html": {
+   "x": 1990,
    "y": 1500,
    "w": 1440,
    "h": 900,
@@ -99,7 +115,7 @@
    "radius": 24
   },
   "LoginNewDesk.dc.html": {
-   "x": 1520,
+   "x": 3510,
    "y": 1500,
    "w": 1440,
    "h": 900,
@@ -107,7 +123,7 @@
    "radius": 24
   },
   "LoginPhone.dc.html": {
-   "x": 3040,
+   "x": 5030,
    "y": 1500,
    "w": 390,
    "h": 844,
@@ -115,7 +131,7 @@
    "radius": 36
   },
   "LoginTv.dc.html": {
-   "x": 3510,
+   "x": 5500,
    "y": 1500,
    "w": 1920,
    "h": 1080,
@@ -123,7 +139,7 @@
    "radius": 24
   },
   "HomeHere.dc.html": {
-   "x": 5510,
+   "x": 7500,
    "y": 1500,
    "w": 1440,
    "h": 900,
@@ -131,7 +147,7 @@
    "radius": 24
   },
   "HomeOn.dc.html": {
-   "x": 7030,
+   "x": 9020,
    "y": 1500,
    "w": 1440,
    "h": 900,
@@ -139,7 +155,7 @@
    "radius": 24
   },
   "GetDesk.dc.html": {
-   "x": 8550,
+   "x": 10540,
    "y": 1500,
    "w": 1440,
    "h": 900,
@@ -147,7 +163,7 @@
    "radius": 24
   },
   "GetPhone.dc.html": {
-   "x": 10070,
+   "x": 12060,
    "y": 1500,
    "w": 390,
    "h": 844,
@@ -155,7 +171,7 @@
    "radius": 36
   },
   "GetTv.dc.html": {
-   "x": 10540,
+   "x": 12530,
    "y": 1500,
    "w": 1920,
    "h": 1080,
@@ -658,6 +674,8 @@
   "WhoDesk.dc.html",
   "WhoTab.dc.html",
   "WhoPhone.dc.html",
+  "SetupDesk.dc.html",
+  "SetupPhone.dc.html",
   "LoginDesk.dc.html",
   "LoginNewDesk.dc.html",
   "LoginPhone.dc.html",
@@ -741,7 +759,7 @@
    "y": 1270,
    "text": "Your home: signing in, making one, and every app from one page",
    "kind": "title1",
-   "maxW": 12460
+   "maxW": 14450
   },
   "row2": {
    "x": 0,

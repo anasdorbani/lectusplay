@@ -1,10 +1,11 @@
 //! Signing in with a name and a password (docs/home.md). Home knows neither the password nor anything one could sign in with.
 
-use crate::keep::{All, Keep, Why, good, hex, random, tidy_name};
-use crate::login::{Mac, ROUNDS, equal, same_name, stored, turned, unhex};
+use crate::keep::{All, Keep, LEFT, Why, good, hex, random, tidy_name};
+use crate::login::{Mac, ROUNDS, equal, key, same_name, stored, turned, unhex};
 use crate::records::{Json, map, number, text};
-use std::io;
+use std::io::{self, Write};
 use std::net::IpAddr;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 const NONCE: Duration = Duration::from_secs(60);
@@ -55,6 +56,11 @@ pub fn admin<'a>(people: impl Iterator<Item = (&'a str, bool)>, no_0: bool) -> S
     }
 }
 
+/// Whether it can be the number of a person.
+fn number_of(who: &str) -> bool {
+    !who.is_empty() && who.len() <= 20 && who.bytes().all(|b| b.is_ascii_digit())
+}
+
 impl All {
     /// How many seconds this name or address has to wait after too many wrong ones.
     fn wait(&mut self, name: &str, from: IpAddr) -> Result<(), Why> {
@@ -65,7 +71,7 @@ impl All {
         named.max(from).map_or(Ok(()), |s| Err(Why::Wait(s)))
     }
 
-    fn admin(&self) -> String {
+    pub fn admin(&self) -> String {
         let people: Vec<_> = self.records.iter().filter_map(|(k, x)| Some((k.strip_prefix("person|")?, x.r.v.as_deref().and_then(Json::read)?.yes("admin")))).collect();
         admin(people.into_iter(), self.records.get("person|0").is_some_and(|x| x.r.v.is_none()))
     }
@@ -80,7 +86,85 @@ impl All {
     }
 }
 
+/// For somebody who forgot the password and sits at the computer of Home: the running program takes it up at the next sign-in.
+pub fn leave_password(data: &Path, name: &str, password: &str) -> Result<(), String> {
+    if password.chars().count() < 6 {
+        return Err("The password needs at least 6 characters.".into());
+    }
+    if !data.join("home.jsonl").is_file() {
+        return Err(format!("There is no LectusPlay Home in {}. Say where it is with --data.", data.display()));
+    }
+    let salt = random::<16>();
+    let line = Login { name: tidy_name(name), salt: hex(&salt), rounds: ROUNDS, stored: stored(&key(password, &salt, ROUNDS)) }.line("");
+    let write = || {
+        let (at, new) = (data.join(LEFT), data.join("new-password.part"));
+        let _ = std::fs::remove_file(&new);
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+        o.open(&new)?.write_all(line.as_bytes())?;
+        std::fs::rename(new, at)
+    };
+    write().map_err(|e: io::Error| format!("The password cannot be written: {e}"))
+}
+
 impl Keep {
+    /// Takes up what `lectusplay-home password` left: for the login or the person with that name, otherwise for the admin.
+    fn take_left(&self, a: &mut All) {
+        let Ok(s) = std::fs::read_to_string(&self.left) else { return };
+        let _ = std::fs::remove_file(&self.left);
+        let Some(mut l) = Json::read(s.trim()).as_ref().and_then(Login::of) else { return };
+        let name = same_name(&l.name);
+        let person = || {
+            let named = |v: &str| Json::read(v).is_some_and(|v| same_name(v.str("name")) == name);
+            a.records.iter().filter(|(_, x)| x.r.v.as_deref().is_some_and(named)).find_map(|(k, _)| k.strip_prefix("person|"))
+        };
+        let who = a.logins.iter().find(|(_, x)| same_name(&x.name) == name).map(|x| x.0.as_str()).or_else(person).map_or_else(|| a.admin(), String::from);
+        if let (Some(had), false) = (a.logins.get(&who), a.logins.iter().any(|(w, x)| *w == who && same_name(&x.name) == name)) {
+            l.name = had.name.clone();
+        }
+        if a.log.add(&l.line(&who)).is_ok() {
+            a.wrong.clear();
+            a.logins.insert(who, l);
+        }
+    }
+
+    pub fn is_new(&self) -> bool {
+        self.all().is_new()
+    }
+
+    /// The first account, made on the page of Home before anything has joined. That person is the admin.
+    pub fn set_up(&self, j: &Json, id: &str, device: &str, kind: &str) -> Result<(String, String), Why> {
+        let l = Login::of(j).filter(|_| good(id, kind)).ok_or(Why::Bad)?;
+        let mut a = self.all();
+        if !a.is_new() {
+            return Err(Why::Own);
+        }
+        // An account that was made on a device keeps the number and the picture it has there.
+        let who = if number_of(j.str("who")) { j.str("who").to_string() } else { a.admin() };
+        let mut v = match a.records.get(&format!("person|{who}")).and_then(|x| x.r.v.as_deref()).and_then(Json::read) {
+            Some(Json::Map(m)) => m,
+            _ => Default::default(),
+        };
+        for k in ["face", "color"] {
+            let given = j.str(k);
+            if !given.is_empty() && given.len() < 40 {
+                v.insert(k.into(), text(given));
+            }
+            v.entry(k.into()).or_insert_with(|| text(if k == "face" { "popcorn" } else { "Purple" }));
+        }
+        v.insert("name".into(), text(&l.name));
+        v.insert("admin".into(), Json::Bool(true));
+        v.insert("kids".into(), Json::Bool(false));
+        a.put(&format!("person|{who}"), &Json::Map(v))?;
+        a.log.add(&l.line(&who))?;
+        a.logins.insert(who.clone(), l);
+        let token = a.let_in(id, device, kind, &who)?;
+        self.news.notify_all();
+        Ok((token, who))
+    }
+
     /// Whether there is one.
     pub fn has_logins(&self) -> bool {
         !self.all().logins.is_empty()
@@ -93,6 +177,7 @@ impl Keep {
             return Err(Why::Bad);
         }
         let mut a = self.all();
+        self.take_left(&mut a);
         a.wait(&name, from)?;
         a.tries.retain(|t| t.made.elapsed() < NONCE);
         if let (true, Some(n)) = (a.tries.iter().filter(|t| t.from == from).count() >= OPEN_FROM, a.tries.iter().position(|t| t.from == from)) {
@@ -142,8 +227,11 @@ impl Keep {
     }
 
     pub fn set_login(&self, device: &str, who: &str, j: &Json) -> Result<(), Why> {
-        let l = Login::of(j).ok_or(Why::Bad)?;
-        if who.is_empty() || who.len() > 20 || !who.bytes().all(|b| b.is_ascii_digit()) {
+        // Only a name: the password stays as it is.
+        let named = j.get("stored").is_none().then(|| j.str("name")).filter(|n| !n.trim().is_empty());
+        let had = named.and_then(|n| Some(Login { name: tidy_name(n), ..self.all().logins.get(who)?.clone() }));
+        let l = had.or_else(|| Login::of(j)).ok_or(Why::Bad)?;
+        if !number_of(who) {
             return Err(Why::Bad);
         }
         let mut a = self.all();
@@ -171,7 +259,7 @@ impl Keep {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::login;
 
@@ -181,7 +269,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         (Keep::open(&d, "x").unwrap(), d)
     }
-    fn made(name: &str, password: &str) -> Json {
+    pub fn made(name: &str, password: &str) -> Json {
         let salt = random::<16>();
         map([("name", text(name)), ("salt", text(&hex(&salt))), ("rounds", number(ROUNDS)), ("stored", text(&hex(&stored(&login::key(password, &salt, ROUNDS)))))])
     }
@@ -269,6 +357,52 @@ mod tests {
         (0..40).for_each(|_| drop(k.login(from(4), "Ben")));
         assert!(k.all().tries.iter().any(|t| t.nonce == first) && k.all().tries.len() < 20);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_first_account_and_a_forgotten_password() {
+        let (k, d) = keep("first");
+        let from: IpAddr = "192.168.1.9".parse().unwrap();
+        assert!(k.is_new());
+        let (token, who) = k.set_up(&made("Sam", "correct horse"), &"a".repeat(16), "Safari", "browser").unwrap();
+        assert_eq!(who, "0");
+        let me = k.who(&token).unwrap();
+        assert!(!k.is_new() && k.sync(0, &[]).unwrap().contains("{\"k\":\"person|0\""));
+        assert_eq!(k.set_up(&made("Eve", "correct horse"), &"b".repeat(16), "x", "browser").unwrap_err(), Why::Own);
+        assert_eq!(k.join("", "", &"b".repeat(16), "x", "tv").unwrap_err(), Why::Code);
+        // The browser signs out: still nobody else can take it over, and a device can ask to come in.
+        k.let_go(&me).unwrap();
+        assert!(!k.is_new() && k.ask(from, &"b".repeat(16), "x", "tv").is_ok());
+        assert_eq!(k.join("", "", &"b".repeat(16), "x", "tv").unwrap_err(), Why::Code);
+        let me = k.who(&sign_in(&k, from, "sam", "correct horse", &"a".repeat(16)).unwrap().0).unwrap();
+        // Another name, the same password.
+        k.set_login(&me, "0", &Json::read("{\"name\":\"Samuel\"}").unwrap()).unwrap();
+        assert!(sign_in(&k, from, "Samuel", "correct horse", &"a".repeat(16)).is_ok());
+        assert_eq!(k.set_login(&me, "5", &Json::read("{\"name\":\"Noor\"}").unwrap()).unwrap_err(), Why::Bad);
+        // Forgotten: whoever sits at the computer of Home makes a new one.
+        assert!(leave_password(&d, "Samuel", "short").is_err() && leave_password(&d.join("no"), "Samuel", "long enough").is_err());
+        leave_password(&d, "samuel", "new password").unwrap();
+        assert_eq!(sign_in(&k, from, "Samuel", "correct horse", &"a".repeat(16)).unwrap_err(), Why::Login);
+        assert!(sign_in(&k, from, "Samuel", "new password", &"a".repeat(16)).is_ok());
+        assert!(!d.join(LEFT).exists());
+        drop(k);
+        assert!(sign_in(&Keep::open(&d, "x").unwrap(), from, "Samuel", "new password", &"a".repeat(16)).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_account_moves_from_a_device() {
+        let (k, d) = keep("moves");
+        let Json::Map(mut j) = made("Noor", "correct horse") else { panic!() };
+        for (a, b) in [("who", "1234567"), ("face", "tomcat"), ("color", "Pink")] {
+            j.insert(a.into(), text(b));
+        }
+        assert_eq!(k.set_up(&Json::Map(j), &"a".repeat(16), "TV", "tv").unwrap().1, "1234567");
+        assert_eq!(k.all().admin(), "1234567");
+        let all = k.sync(0, &[]).unwrap();
+        assert!(all.contains("person|1234567") && all.contains("tomcat") && all.contains("Pink") && !all.contains("person|0"), "{all}");
+        assert_eq!(sign_in(&k, "192.168.1.9".parse().unwrap(), "noor", "correct horse", &"b".repeat(16)).unwrap().1, "1234567");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

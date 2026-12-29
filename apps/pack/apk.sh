@@ -25,7 +25,9 @@ signed() { # apk
 }
 case $what in
   tv)
+    "$here/home_tv.sh"
     (cd "$repo" && "$here/again.sh" gradle --no-daemon -q :app:assembleRelease)
+    [ "$(python3 -m zipfile -l "$repo/app/build/outputs/apk/release/app-release.apk" | grep -c liblectusplay_home.so)" = 3 ] || { echo "::error::LectusPlay Home is not in the TV app for every processor"; exit 1; }
     signed "$repo/app/build/outputs/apk/release/app-release.apk"
     cp "$repo/app/build/outputs/apk/release/app-release.apk" "$out/LectusPlay-TV.apk" ;;
   android)

@@ -26,6 +26,10 @@ final class Sources extends Page {
         card(3, "Folder", "Films on LectusPlay Home", R.drawable.ic_folder, this::folder);
         card(4, "Link", "One film or channel", R.drawable.ic_link, this::link);
         card(5, "From another device", "Everything you have there", R.drawable.ic_sync, () -> Start.join(app));      // SYNC: the page of the sync goes behind Start.join
+        if (tv.home.joined() && tv.services.isEmpty()) {
+            if (tv.home.web()) addView(ui.text("Or add it in any browser at " + tv.home.page() + ". It then comes here by itself.", 28, 500, Ui.SOFT), ui.at(Ui.LEFT, TOP + 2 * HIGH + GAP + 36, 1500, -2));
+            Loading.every(this, () -> { if (!closed && !tv.services.isEmpty() && app.screen() == this && app.panel() == null) app.goHome(); });      // it did
+        }
         for (int i = 0; i < 3; i++) menu(cards[i]);
         for (int i = 0; i < 6; i++) {
             if (i % 3 == 2) cards[i].setNextFocusRightId(cards[i].getId());

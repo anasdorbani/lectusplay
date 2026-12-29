@@ -2,6 +2,7 @@
 
 use crate::address::Url;
 use crate::lists::Headers;
+use crate::problem::Problem;
 use rustls::pki_types::ServerName;
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -144,15 +145,19 @@ static TLS: LazyLock<Option<Arc<rustls::ClientConfig>>> = LazyLock::new(|| {
     Some(Arc::new(c.with_root_certificates(roots).with_no_client_auth()))
 });
 
+/// Says whether this host, at this address and port, may be asked.
+pub type Guard = Arc<dyn Fn(&str, SocketAddr) -> bool + Send + Sync>;
+
 /// Looks the host up and connects, on a thread of its own, since neither can be stopped otherwise.
-fn connect(u: &Url, a: &Ask) -> Result<TcpStream, Fail> {
-    let (host, port, wait) = (u.host.clone(), u.port, a.connect);
+fn connect(u: &Url, a: &Ask, may: Option<&Guard>) -> Result<TcpStream, Fail> {
+    let (host, port, wait, may) = (u.host.clone(), u.port, a.connect, may.cloned());
     let (to, from) = mpsc::channel();
     std::thread::Builder::new()
         .name("connect".into())
         .spawn(move || {
             let l: Vec<SocketAddr> = match (host.as_str(), port).to_socket_addrs() {
-                Ok(l) => l.collect(),
+                // Looked up once and connected to just that, so that a name cannot lead elsewhere the second time.
+                Ok(l) => l.filter(|x| may.as_ref().is_none_or(|m| m(&host, *x))).collect(),
                 Err(_) => return to.send(Err(Fail::Unknown)),
             };
             let mut why = Fail::Unknown;
@@ -183,6 +188,7 @@ pub(crate) struct Body {
     r: BufReader<Box<dyn Both>>,
     how: How,
     sum: u64,
+    most: u64,
 }
 enum How {
     Length(u64),
@@ -234,7 +240,7 @@ impl Read for Body {
             _ => {}
         }
         self.sum += n as u64;
-        if self.sum > LARGEST {
+        if self.sum > self.most {
             return Err(io::Error::new(ErrorKind::InvalidData, "too large"));
         }
         Ok(n)
@@ -280,7 +286,71 @@ fn once(u: &Url, a: &Ask) -> Result<(u16, Option<String>, Body), Fail> {
 }
 
 fn say(u: &Url, a: &Ask, p: &Post) -> Result<(u16, Option<String>, Body), Fail> {
-    let s = connect(u, a)?;
+    let (code, l, body) = raw(u, a, p, "gzip", None)?;
+    Ok((code, l.into_iter().find(|h| h.0 == "location").map(|h| h.1), body))
+}
+
+/// An answer that is passed on as it comes, such as a film to a browser: its code, its headers with small names, and what follows.
+pub struct Passed {
+    pub code: u16,
+    pub headers: Vec<(String, String)>,
+    /// Where it came from in the end.
+    pub url: String,
+    body: Body,
+}
+impl Passed {
+    pub fn head(&self, name: &str) -> &str {
+        self.headers.iter().find(|h| h.0 == name).map_or("", |h| &h.1)
+    }
+}
+impl Read for Passed {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        self.body.read(b)
+    }
+}
+
+/// Asks for something to pass it on, and follows a few redirects, but only to where `may` lets it. `headers` are sent only to the place they are for.
+/// What goes wrong is said without the address, as there is a login in it.
+pub fn pass(url: &str, agent: &str, headers: &[(String, String)], range: &str, may: &Guard, cancel: &Cancel) -> Result<Passed, Problem> {
+    let a = Ask { agent, headers: None, connect: Duration::from_secs(10), wait: Duration::from_secs(20), cancel };
+    let go = || {
+        let mut u = Url::parse(url).ok_or(Fail::Bad)?;
+        let first = u.host.clone();
+        for _ in 0..6 {
+            let mut l: Vec<(&str, &str)> = if u.host == first { headers.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect() } else { vec![] };
+            if !range.is_empty() {
+                l.push(("Range", range));
+            }
+            let (code, headers, mut body) = raw(&u, &a, &Post { method: "GET", headers: &l, body: "" }, "identity", Some(may))?;
+            body.most = u64::MAX;
+            if let (301..=308, Some(to)) = (code, headers.iter().find(|h| h.0 == "location")) {
+                u = u.join(&to.1).ok_or(Fail::Bad)?;
+                continue;
+            }
+            return Ok(Passed { code, headers, url: u.whole(), body });
+        }
+        Err(Fail::Bad)
+    };
+    go().map_err(|f: Fail| match f {
+        Fail::Cancelled => Problem::cancelled(),
+        Fail::Refused(n) => Problem::server(format!("The service said {n}."), format!("{n}")),
+        Fail::Unsafe => Problem::server("The service has no good certificate.", "Not safe"),
+        _ => Problem::server("The service does not answer.", "No answer"),
+    })
+}
+
+/// Where a playlist's own line leads, from the address it came from.
+pub fn joined(from: &str, to: &str) -> Option<String> {
+    Some(Url::parse(from)?.join(to)?.whole())
+}
+/// The host of an address, in small letters, and the port.
+pub fn place_of(url: &str) -> Option<(String, u16)> {
+    Url::parse(url).map(|u| (u.host, u.port))
+}
+
+type Raw = (u16, Vec<(String, String)>, Body);
+fn raw(u: &Url, a: &Ask, p: &Post, packed: &str, may: Option<&Guard>) -> Result<Raw, Fail> {
+    let s = connect(u, a, may)?;
     let _ = s.set_nodelay(true);
     s.set_read_timeout(Some(TICK)).and(s.set_write_timeout(Some(TICK))).map_err(|_| Fail::Unreachable)?;
     let line = Line { s, wait: a.wait, cancel: a.cancel.clone() };
@@ -295,7 +365,7 @@ fn say(u: &Url, a: &Ask, p: &Post) -> Result<(u16, Option<String>, Body), Fail> 
     let h = a.headers.clone().unwrap_or_default();
     let agent = if h.user_agent.is_empty() { a.agent } else { &h.user_agent };
     let clean = |s: &str| s.chars().filter(|c| (' '..='~').contains(c)).collect::<String>();
-    let mut q = format!("{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {}\r\nAccept: */*\r\nAccept-Encoding: gzip\r\nConnection: close\r\n", p.method, u.path, u.place(), clean(agent));
+    let mut q = format!("{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {}\r\nAccept: */*\r\nAccept-Encoding: {packed}\r\nConnection: close\r\n", p.method, u.path, u.place(), clean(agent));
     if !h.referer.is_empty() {
         q += &format!("Referer: {}\r\n", clean(&h.referer));
     }
@@ -339,7 +409,8 @@ fn say(u: &Url, a: &Ask, p: &Post) -> Result<(u16, Option<String>, Body), Fail> 
     } else {
         get("Content-Length").and_then(|x| x.parse().ok()).map_or(How::UntilClosed, How::Length)
     };
-    Ok((code, get("Location"), Body { r, how, sum: 0 }))
+    let all = answer.headers.iter().map(|h| (h.name.to_ascii_lowercase(), String::from_utf8_lossy(h.value).trim().to_string())).collect();
+    Ok((code, all, Body { r, how, sum: 0, most: LARGEST }))
 }
 
 /// Looks at the bytes: servers forget to say that something is packed, or say so when it is not. Some guides are packed twice.

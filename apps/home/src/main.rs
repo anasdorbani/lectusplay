@@ -1,5 +1,5 @@
 //! The program: runs until it is ended, or `install`, `remove` and `status`.
-use lectusplay_home::{NAME, Options, PORT, answers, data_folder, service, start};
+use lectusplay_home::{NAME, Options, PORT, answers, data_folder, leave_password, service, start};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -9,6 +9,7 @@ const HELP: &str = "LectusPlay Home keeps the LectusPlay apps of one home togeth
   lectusplay-home install    starts it now, and with the computer
   lectusplay-home remove     ends that; its data stays
   lectusplay-home status     says whether it runs
+  lectusplay-home password NAME   a new password for somebody who forgot it
 
 Choices, also for install:
   --data FOLDER    where it keeps its data   (HOME_DATA)
@@ -17,6 +18,7 @@ Choices, also for install:
   --films FOLDER   films for all devices   (HOME_FILMS)";
 
 fn main() {
+    let mut who = String::new();
     let (mut what, mut port, mut data, mut name, mut films) = (String::new(), None, None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -29,6 +31,10 @@ fn main() {
             "--version" => return println!("{}", env!("CARGO_PKG_VERSION")),
             _ if what.is_empty() && !a.starts_with('-') => {
                 what = a;
+                continue;
+            }
+            _ if what == "password" && who.is_empty() && !a.starts_with('-') => {
+                who = a;
                 continue;
             }
             _ => fail(&format!("{a} is not known.\n\n{HELP}")),
@@ -61,6 +67,16 @@ fn main() {
             println!("{}", if runs { format!("LectusPlay Home is running on port {port}.") } else { "LectusPlay Home is not running.".into() });
             println!("{}", if on { "It starts with the computer." } else { "It does not start with the computer: lectusplay-home install" });
             std::process::exit(if runs { 0 } else { 3 });
+        }
+        "password" => {
+            if who.is_empty() {
+                fail("Whose? lectusplay-home password NAME");
+            }
+            print!("New password for {who} (it shows while you type): ");
+            let _ = std::io::stdout().flush();
+            let mut p = String::new();
+            let _ = std::io::stdin().read_line(&mut p);
+            said(leave_password(&o.data, &who, p.trim_end_matches(['\r', '\n'])).map(|()| format!("Done. Sign in as {who} with it.")));
         }
         // How Windows starts it at the login, without a window.
         "behind" => said(service::behind(&o)),

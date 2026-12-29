@@ -8,7 +8,15 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `asks`, `found`, `fresh`, `no`, `pause`, `record`
+// These functions are ignored because they are not marked as `pub`: `asks`, `found`, `fresh`, `kept`, `no`, `pause`, `record`
+
+/// For a device without a Home. The codes "name" and "short".
+Future<LoginKept> makeLogin({required String name, required String password}) =>
+    RustLib.instance.api.crateApiHomeMakeLogin(name: name, password: password);
+
+/// What answers at this address.
+Future<FoundHome> homeAt({required String address}) =>
+    RustLib.instance.api.crateApiHomeHomeAt(address: address);
 
 /// Starts it. The code "port" when another program has the port.
 Future<void> homeHereStart({
@@ -94,7 +102,6 @@ abstract class HomeLink implements RustOpaqueInterface {
   /// Tells what happens at home, as long as somebody listens or until `quiet`. Has a thread of its own, since it mostly waits.
   Stream<LiveOut> live();
 
-  /// Joins with a name and a password, and gives the person they belong to.
   Future<String> login({
     required String address,
     required String name,
@@ -113,6 +120,8 @@ abstract class HomeLink implements RustOpaqueInterface {
   /// Gives the records as they are afterwards.
   Future<List<RecordOut>> put({required List<ChangeIn> all});
 
+  Future<void> putLogin({required String who, required LoginKept login});
+
   void quiet();
 
   Future<List<RecordOut>> records();
@@ -123,6 +132,18 @@ abstract class HomeLink implements RustOpaqueInterface {
     required String who,
     required String name,
     required String password,
+  });
+
+  /// Joins with a name and a password, and gives the person they belong to.
+  /// The first account of a new Home, made before on this device, and joins. "own" when somebody was faster.
+  Future<String> setUp({
+    required String address,
+    required LoginKept login,
+    required String who,
+    required String face,
+    required String color,
+    required String device,
+    required String kind,
   });
 
   HomeState state();
@@ -224,12 +245,16 @@ class FoundHome {
   /// Somebody can sign in with a name and a password.
   final bool logins;
 
+  /// Its address shows the whole app in a browser.
+  final bool web;
+
   const FoundHome({
     required this.address,
     required this.id,
     required this.name,
     required this.new_,
     this.logins = false,
+    this.web = false,
   });
 
   @override
@@ -238,7 +263,8 @@ class FoundHome {
       id.hashCode ^
       name.hashCode ^
       new_.hashCode ^
-      logins.hashCode;
+      logins.hashCode ^
+      web.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -249,7 +275,8 @@ class FoundHome {
           id == other.id &&
           name == other.name &&
           new_ == other.new_ &&
-          logins == other.logins;
+          logins == other.logins &&
+          web == other.web;
 }
 
 class GuestOut {
@@ -433,6 +460,35 @@ class LiveOut {
           asks == other.asks &&
           away == other.away &&
           gone == other.gone;
+}
+
+/// What is kept of a name and a password; the password is not in it.
+class LoginKept {
+  final String name;
+  final String salt;
+  final int rounds;
+  final String stored;
+
+  const LoginKept({
+    required this.name,
+    required this.salt,
+    required this.rounds,
+    required this.stored,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^ salt.hashCode ^ rounds.hashCode ^ stored.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoginKept &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          salt == other.salt &&
+          rounds == other.rounds &&
+          stored == other.stored;
 }
 
 class LoginOut {

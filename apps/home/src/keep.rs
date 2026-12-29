@@ -7,7 +7,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -18,6 +19,7 @@ const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
 /// How long a removal is remembered, for devices that were away.
 const REMOVED: i64 = 400 * DAY;
+pub(crate) const LEFT: &str = "new-password";
 const CODE: Duration = Duration::from_secs(300);
 const WRONG: u8 = 5;
 const HOUR: Duration = Duration::from_secs(3600);
@@ -100,6 +102,8 @@ pub(crate) struct All {
 }
 
 pub struct Keep {
+    /// A login that `lectusplay-home password` left there.
+    pub(crate) left: PathBuf,
     pub id: String,
     pub name: String,
     pub(crate) all: Mutex<All>,
@@ -157,7 +161,7 @@ pub(crate) fn tidy_name(name: &str) -> String {
     if n.is_empty() { "Device".into() } else { n }
 }
 pub(crate) fn good(id: &str, kind: &str) -> bool {
-    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(kind, "tv" | "computer" | "phone" | "tablet")
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(kind, "tv" | "computer" | "phone" | "tablet" | "browser")
 }
 
 impl All {
@@ -167,6 +171,19 @@ impl All {
         self.log.add(&device_line(id, &d))?;
         self.devices.insert(id.into(), d);
         Ok(token)
+    }
+
+    /// Whether nobody is here yet: whoever comes first is the admin.
+    pub fn is_new(&self) -> bool {
+        self.devices.is_empty() && self.logins.is_empty()
+    }
+
+    /// One record of Home's own.
+    pub fn put(&mut self, k: &str, v: &Json) -> io::Result<()> {
+        let (r, rev) = (Record::new(now().max(self.records.get(k).map_or(0, |x| x.r.t + 1)), v), self.rev + 1);
+        self.log.add(&(r.line(k, &format!(",\"r\":{rev}")) + "\n"))?;
+        self.set(k.into(), r, rev);
+        Ok(())
     }
 
     /// The questions that nobody answered yet.
@@ -277,7 +294,7 @@ impl Keep {
             a.made_up = hex(&random::<16>());
         }
         a.tidy(&id)?;
-        Ok(Keep { id, name: name.into(), all: Mutex::new(a), news: Condvar::new() })
+        Ok(Keep { left: dir.join(LEFT), id, name: name.into(), all: Mutex::new(a), news: Condvar::new() })
     }
 
     pub(crate) fn all(&self) -> MutexGuard<'_, All> {
@@ -295,7 +312,7 @@ impl Keep {
             return Err(Why::Bad);
         }
         let mut a = self.all();
-        if !a.devices.is_empty() {
+        if !a.is_new() {
             let c = a.code.as_mut().filter(|c| c.made.elapsed() < CODE).ok_or(Why::Code)?;
             if !key.is_empty() {
                 // Nobody guesses it, so a wrong one is an old one, and ends nothing.
@@ -322,7 +339,7 @@ impl Keep {
             return Err(Why::Bad);
         }
         let mut a = self.all();
-        if a.devices.is_empty() {
+        if a.is_new() {
             return Err(Why::New);
         }
         a.asked.retain(|x| x.1.elapsed() < HOUR);
@@ -425,6 +442,54 @@ impl Keep {
         a.devices.remove(id);
         self.news.notify_all();
         Ok(true)
+    }
+
+    // ---- for the web app (watch/)
+
+    /// A browser that signed in has a cookie in place of its token, which ends here. The cookie is made of this new hash, so letting the browser go ends it too.
+    #[allow(dead_code)]
+    pub(crate) fn swap(&self, id: &str) -> Result<String, Why> {
+        let mut a = self.all();
+        let mut d = a.devices.get(id).ok_or(Why::Bad)?.clone();
+        d.hash = hash(&hex(&random::<32>()));
+        a.log.add(&device_line(id, &d))?;
+        let h = d.hash.clone();
+        a.devices.insert(id.into(), d);
+        Ok(h)
+    }
+    /// The hash of a device, and who signed in on it. It counts as a sign of life.
+    #[allow(dead_code)]
+    pub(crate) fn browser(&self, id: &str) -> Option<(String, String)> {
+        let mut a = self.all();
+        let d = a.devices.get_mut(id)?;
+        d.seen = now();
+        Some((d.hash.clone(), d.who.clone()))
+    }
+    #[allow(dead_code)]
+    pub(crate) fn admin(&self) -> String {
+        self.all().admin()
+    }
+    #[allow(dead_code)]
+    pub(crate) fn value(&self, k: &str) -> Option<String> {
+        self.all().records.get(k)?.r.v.clone()
+    }
+    /// What is newer than `since`, with its time; gives how far that is.
+    #[allow(dead_code)]
+    pub(crate) fn newer(&self, since: u64, give: &mut dyn FnMut(&str, i64, Option<&str>)) -> u64 {
+        let a = self.all();
+        if since < a.rev {
+            for k in a.order.range(since + 1..).map(|x| x.1) {
+                let r = &a.records[k].r;
+                give(k, r.t, r.v.as_deref());
+            }
+        }
+        a.rev
+    }
+    /// As `wait`, for a browser, which has no token. It ends at once when `over`.
+    #[allow(dead_code)]
+    pub(crate) fn wait_for(&self, id: &str, since: u64, known: &[String], most: Duration, over: &AtomicBool) -> Option<(u64, Vec<Asked>)> {
+        let known: Vec<&str> = known.iter().map(|s| s.as_str()).collect();
+        self.waits(since, &known, most, &|a| a.devices.contains_key(id), &|| over.load(Ordering::SeqCst))
     }
 
     /// Takes what a device brings and gives what is newer than `since`, as the text of the answer.
@@ -531,16 +596,20 @@ impl Keep {
 
     /// Comes back when something is newer, when the open questions are not those that are `known`, or when the time is over; with nothing when the device is let go meanwhile.
     pub fn wait(&self, since: u64, known: &[&str], token: &str, most: Duration) -> Option<(u64, Vec<Asked>)> {
-        let (h, end) = (hash(token), Instant::now() + most);
+        let h = hash(token);
+        self.waits(since, known, most, &|a| a.devices.values().any(|d| d.hash == h), &|| false)
+    }
+    fn waits(&self, since: u64, known: &[&str], most: Duration, there: &dyn Fn(&All) -> bool, over: &dyn Fn() -> bool) -> Option<(u64, Vec<Asked>)> {
+        let end = Instant::now() + most;
         let mut a = self.all();
         loop {
-            if !a.devices.values().any(|d| d.hash == h) {
+            if !there(&a) {
                 return None;
             }
             let left = end.saturating_duration_since(Instant::now());
             let open = a.open();
             let same = open.len() == known.len() && open.iter().all(|x| known.contains(&x.id.as_str()));
-            if a.rev != since || !same || left.is_zero() || a.over {
+            if a.rev != since || !same || left.is_zero() || a.over || over() {
                 return Some((a.rev, open));
             }
             a = self.news.wait_timeout(a, left).unwrap_or_else(|e| e.into_inner()).0;

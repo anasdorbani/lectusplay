@@ -96,7 +96,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
   bool away = false;
 
   Slot? get lead => widget.lead.isEmpty ? null : widget.lead[at % widget.lead.length];
-  Slot? get shown => words ?? lead ?? widget.lanes.where((l) => l.count > 0 && l.cut != Cut.app).map((l) => l.at(0)).firstOrNull;
+  Slot? get shown => words ?? lead ?? widget.lanes.where((l) => l.count > 0 && l.cut != Cut.app && (!_big || l.at(0).item != null)).map((l) => l.at(0)).firstOrNull;
   Slot? get light => lit ?? (words == null ? shown : null) ?? lead;
 
   @override
@@ -132,7 +132,8 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     if (widget.lead.length > 1) _tell(widget.lead[(at + 1) % widget.lead.length]); // the next one is ready before its turn
   }
 
-  bool _reel = false;
+  /// How a phone held upright shows it: posters to swipe through, or one that fills the top, which only a film or a show has.
+  bool _reel = false, _big = false;
 
   void _lit(Slot s) {
     if (s.id == words?.id) return;
@@ -227,8 +228,8 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     final left = bar.left > 0 ? bar.left : room.side + pad.left, right = tall ? room.side : bar.left > 0 && !flat ? z.right + pad.right : room.side + pad.right;
     final poster = tall ? 102.0 : flat ? 96.0 : z.poster, gap = room == Room.phone ? 10.0 : z.gap, head = room == Room.phone ? 20.0 : z.head;
     final lanes = [for (final l in widget.lanes) if (!l.empty) _strand(l, poster, gap, head, room == Room.phone)];
+    _reel = tall && !widget.wide; _big = tall && widget.wide;
     final s = shown, l = light, i = l?.item == null ? null : _full(l!.item!);
-    _reel = tall && !widget.wide;
 
     final Widget rows;
     if (lanes.isEmpty) {
@@ -244,7 +245,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     final Widget top = tall
       ? widget.wide ? _poster(size, pad, left) : _slide(pad, left)
       : SizedBox(height: fixed ? null : flat ? 236 : _rows(z), child: _beside(s, z, left: left, right: right, flat: flat));
-    return Lit(i?.poster ?? l?.tonight?.film.poster ?? '', name: i?.name ?? l?.channel?.name ?? l?.app?.name ?? l?.soon?.name ?? '', strength: widget.wide && !tall && (i?.wide.isNotEmpty ?? false) ? .4 : .8, child: Focus(
+    return Lit(i?.poster ?? l?.tonight?.film.poster ?? '', name: i?.name ?? l?.channel?.name ?? l?.app?.name ?? l?.soon?.name ?? '', strength: _big && i != null ? 0 : widget.wide && (i?.wide.isNotEmpty ?? false) ? .4 : .8, child: Focus(
       focusNode: root, autofocus: true, onKeyEvent: _key,
       child: NotificationListener<ScrollStartNotification>(
         onNotification: (n) { if (n.metrics.axis == Axis.vertical && tick.isAnimating && n.dragDetails != null) tick.stop(); return false; },
@@ -327,7 +328,9 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
   // A phone: one big poster under everything.
   Widget _poster(Size size, EdgeInsets pad, double left) {
     final s = shown, i = s?.item == null ? null : _full(s!.item!), high = max(420.0, size.height * .66);
-    final picture = i?.poster ?? s?.tonight?.film.poster ?? '';
+    final picture = i?.poster ?? '';
+    // Channels alone: they begin right under the logo.
+    if (i == null && !widget.loading) return Padding(padding: const EdgeInsets.only(bottom: 20), child: _header(pad, left));
     return SizedBox(height: high + 8, child: GestureDetector(
       onHorizontalDragEnd: widget.lead.length < 2 ? null : (d) { final v = d.primaryVelocity ?? 0; if (v.abs() > 200) _set(at + (v < 0 ? 1 : -1)); },
       onTap: i == null ? null : () => Go.title(context, i),

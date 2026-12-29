@@ -13,13 +13,11 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 flutter_rust_bridge = "=2.13.0"
 qrcodegen = "1.8"
 lectusplay_core = { path = "../../core" }
+# "Use this device as the home"
+lectusplay-home = { path = "../../home" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-# "Use this computer as the home"
-[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
-lectusplay-home = { path = "../../home" }
 
 [profile.release]
 lto = "thin"

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
@@ -7,7 +8,7 @@ import '../parts.dart';
 import '../strip.dart';
 import '../version.dart';
 import 'admin.dart';
-import 'devices.dart' show DevicesPane;
+import 'devices.dart' show DevicesPane, signOut;
 import 'people.dart';
 import 'pin.dart';
 import 'services.dart';
@@ -16,14 +17,16 @@ import 'settings_pages.dart';
 /// The subjects: what they are called in code, their icon and their name.
 const _parts = [
   ('services', 'server', 'TV services'), ('devices', 'sync', 'Your devices'), ('people', 'user', 'People'), ('player', 'play', 'Player'), ('subtitles', 'subs', 'Subtitles'), ('channels', 'tv', 'Channels and guide'),
-  ('look', 'palette', 'Look'), ('accounts', 'key', 'Connected accounts'), ('remote', 'remote', 'Phone remote'), ('backup', 'save', 'Backup'), ('about', 'info', 'About'),
+  ('look', 'palette', 'Look'), ('accounts', 'key', 'Connected accounts'),
+  // Home keeps what a backup would, and a page cannot reach a TV.
+  if (!kIsWeb) ...[('remote', 'remote', 'Phone remote'), ('backup', 'save', 'Backup')], ('about', 'info', 'About'), if (kIsWeb) ('out', 'unplug', 'Sign out'),
 ];
 
 /// Only the admin has these. Others do not see that they exist.
 const _admins = {'services', 'devices', 'people'};
 
 /// What is left for somebody who may not change settings: what is their own.
-const _own = {'me', 'subtitles', 'look', 'about'};
+const _own = {'me', 'subtitles', 'look', 'about', 'out'};
 
 List<(String, String, String)> _partsOf(Library lib) => [
   if (!lib.me.admin) ('me', 'user', 'Name and picture'),
@@ -73,6 +76,7 @@ class _SettingsState extends State<SettingsScreen> {
 
   void _go(String id) {
     if (id == 'remote') return Go.remote(context);
+    if (id == 'out') { signOut(context); return; }
     if (id == 'people' && _beside) { Go.to(context, const PeopleScreen()); return; }
     if (id == 'me') { Go.to(context, PersonEdit(LibraryOf.read(context).me)); return; }
     if (_beside) { setState(() => part = id); } else { Go.to(context, _Page(id)); }

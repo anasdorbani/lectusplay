@@ -6,7 +6,7 @@ import 'setup.dart';
 /// It has the passwords in it.
 
 /// What of the person's file is in it. The name of this device and its place at LectusPlay Home are not: they belong to one device.
-const backed = {'services', 'saved', 'history', 'recent', 'searches', 'bells', 'choices', 'keys', 'people', 'who', 'own', 'pins', 'pin', 'salt', 'pinOf', 'hidden', 'limits', 'used', 'more'};
+const backed = {'services', 'saved', 'history', 'recent', 'searches', 'bells', 'choices', 'keys', 'people', 'who', 'own', 'pins', 'logins', 'pin', 'salt', 'pinOf', 'hidden', 'limits', 'used', 'more'};
 
 const _languages = {'Any': '', 'English': 'en', 'French': 'fr', 'Arabic': 'ar', 'Spanish': 'es', 'German': 'de', 'Italian': 'it', 'Portuguese': 'pt', 'Turkish': 'tr'};
 const _often = {'Every day': 'day', 'Every week': 'week', 'Off': 'never'};

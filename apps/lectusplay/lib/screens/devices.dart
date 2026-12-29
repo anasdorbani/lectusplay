@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,8 +23,14 @@ import 'time_up.dart' show askAdmin;
 Homes homeOf(Library lib) => lib is HomeHost ? (lib as HomeHost).home : DemoHome.one;
 
 String _why(Object e) => e is NoHome ? e.words : 'That did not work. Try again.';
-String _icon(String kind) => switch (kind) { 'tv' => 'tv', 'computer' => 'desktop', _ => 'phone' };
+String _icon(String kind) => switch (kind) { 'tv' => 'tv', 'computer' => 'desktop', 'browser' => 'globe', _ => 'phone' };
 void _open(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => page));
+
+/// In a browser everybody can go: then it asks for a name and a password again.
+Future<void> signOut(BuildContext context) async {
+  if (!await sure(context, 'Sign out?', 'This browser asks for a name and a password again.', 'Sign out') || !context.mounted) return;
+  try { await homeOf(LibraryOf.read(context)).leave(); } catch (e) { if (context.mounted) say(context, _why(e)); }
+}
 
 /// "Your devices" as a page of its own.
 class DevicesScreen extends StatelessWidget {
@@ -57,7 +64,7 @@ class _Choice extends StatelessWidget {
   });
 }
 
-/// "Use this computer as the home", on computers only. This device joins it like any other.
+/// "Use this computer as the home", or this phone or tablet. This device joins it like any other.
 class _ThisOne extends StatelessWidget {
   const _ThisOne(this.home);
   final Homes home;
@@ -71,14 +78,26 @@ class _ThisOne extends StatelessWidget {
     }
     try {
       await here.start();
+      if (!here.on || home.joined) return;
+      // Nobody can sign in on another device before there is an account: one that is kept here goes along, otherwise it is made now.
+      if (home.account == null) {
+        final f = await home.at(here.own);
+        if (f.new_ && context.mounted) await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => LoginPage(here: true, found: [f])));
+      }
       if (here.on && !home.joined) await home.join(here.own);
     } catch (e) { if (context.mounted) say(context, _why(e)); }
   }
 
   @override
   Widget build(BuildContext context) {
-    final here = HomeHere.one, name = here.on ? 'This computer is the home' : 'Use this computer as the home';
-    return _Choice('desktop', name, here.why.isNotEmpty ? here.why : here.on ? '${here.address.split(':').first}. The others stay in step while it is open' : 'The others stay in step while LectusPlay is open here', bad: here.why.isNotEmpty, toggle: true,
+    final here = HomeHere.one, it = here.it, name = here.on ? 'This $it is the home' : 'Use this $it as the home';
+    // Where it is no computer, something better is said before it is switched on.
+    final how = switch (it) {
+      'computer' => here.on ? 'The others stay in step while it is open' : 'The others stay in step while LectusPlay is open here',
+      'phone' || 'tablet' => 'It goes on in the background and uses battery${here.on ? '' : '. A computer or a TV that stays on is better'}',
+      _ => 'It works while LectusPlay is open on this $it${here.on ? '' : '. A computer or a TV that stays on is better'}',
+    };
+    return _Choice(it == 'computer' ? 'desktop' : 'phone', name, here.why.isNotEmpty ? here.why : here.on ? '${here.address.split(':').first}. $how' : how, bad: here.why.isNotEmpty, toggle: true,
       here.busy || home.busy && !here.on ? const SizedBox(width: 52, height: 32, child: Center(child: Turning())) : Semantics(toggled: here.on, child: Press(label: '$name, ${here.on ? 'on' : 'off'}', radius: 18, onTap: () => _turn(context), child: Toggle(here.on))));
   }
 }
@@ -162,6 +181,9 @@ class _JoinedState extends State<_Joined> {
   @override
   void dispose() { again.cancel(); super.dispose(); }
 
+  /// A browser that opens the address of this Home gets the whole app. Not when the Home is a phone or a TV.
+  bool shows = false;
+
   Future<void> _look() async {
     try {
       final l = await home.devices();
@@ -169,6 +191,8 @@ class _JoinedState extends State<_Joined> {
       final fresh = home.admin && (code == null || l.length > devices.length || DateTime.now().difference(made) > const Duration(minutes: 4, seconds: 30));
       if (fresh && mounted) { made = DateTime.now(); code = await home.code(); squares = home.squares(code!.link); }
       if (mounted) setState(() => devices = l);
+      final p = _page;
+      if (p.isNotEmpty && !shows) { final f = await home.at(p); if (mounted && f.web) setState(() => shows = true); }
     } catch (_) { if (mounted && (code != null || devices.isEmpty)) setState(() => code = null); }
   }
 
@@ -183,12 +207,18 @@ class _JoinedState extends State<_Joined> {
     return s == null ? home.address : '${home.address}. Up to date ${_since(DateTime.now().difference(s))}';
   }
 
+  /// Home's own page, where any browser finds it: never the address this device has for itself.
+  String get _page {
+    final a = HomeHere.one.on ? HomeHere.one.address : home.address;
+    return kIsWeb || a.isEmpty || a.startsWith('127.') ? '' : a.contains(':') ? a : '$a:${Homes.usualPort}';
+  }
+
   static String _since(Duration d) => d.inMinutes < 1 ? 'a moment ago' : ago(d).toLowerCase();
 
   Widget _device(HomeDeviceOut d) {
-    final away = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(d.seen)), when = d.this_ ? 'This one' : away.inSeconds < 60 ? 'Now' : ago(away);
+    final away = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(d.seen.toInt())), when = d.this_ ? 'This one' : away.inSeconds < 60 ? 'Now' : ago(away);
     return Line(_icon(d.kind), d.name, value: when, end: Dot(d.this_ || away.inMinutes < 15 ? Health.good : Health.unknown), onTap: d.this_ || !home.admin ? null : () async {
-      if (!await sure(context, 'Remove ${d.name}?', 'It keeps what it has, but nothing new comes to it.', 'Remove')) return;
+      if (!await sure(context, 'Remove ${d.name}?', d.kind == 'browser' ? 'It has to sign in again.' : 'It keeps what it has, but nothing new comes to it.', 'Remove')) return;
       try { await home.letGo(d.id); await _look(); } catch (e) { if (mounted) say(context, _why(e)); }
     });
   }
@@ -205,19 +235,22 @@ class _JoinedState extends State<_Joined> {
         home.busy ? const SizedBox(width: 46, height: 46, child: Center(child: Turning())) : Round('reload', 'Bring everything up to date now', _sync, size: 46),
       ])),
       const SizedBox(height: 26),
+      if (shows && _page.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 14), child: _Choice('globe', 'http://$_page', 'LectusPlay, in any browser',
+        iconPill('right', 'Open in a browser', () async { if (!await Outside.open('http://$_page') && context.mounted) say(context, 'No browser could be opened.'); }))),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(children: [for (final d in devices) _device(d)])),
       const SizedBox(height: 18),
       if (!home.admin) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text('Only the admin adds devices and changes what is shared', style: type(16, 500, Hue.soft, 22)))
       else if (code case final c?) Padding(padding: EdgeInsets.symmetric(horizontal: wide ? 0 : 20), child: _add(c, wide)),
       const SizedBox(height: 18),
-      if (home.admin) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(spacing: 2, children: [
+      // A browser has nothing of its own that it could keep to itself.
+      if (home.admin && !kIsWeb) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(spacing: 2, children: [
         for (final (what, name, icon) in Homes.kinds) () {
           final on = !home.off.contains(what);
           return Line(icon, name, said: '$name, ${on ? 'on' : 'off'}', end: Toggle(on), onTap: () => home.takesPart(what, !on));
         }(),
       ])),
-      if (home.admin && !HomeHere.one.on) const Rule(14, 14),
-      if (home.admin && !HomeHere.one.on) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Line('unplug', 'Leave', onTap: () async {
+      if (home.admin && !HomeHere.one.on && !kIsWeb) const Rule(14, 14),
+      if (home.admin && !HomeHere.one.on && !kIsWeb) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Line('unplug', 'Leave', onTap: () async {
         if (await sure(context, 'Leave ${home.name}?', 'What is on this device stays here. Its changes no longer go to the others.', 'Leave')) unawaited(home.leave());
       })),
     ]);
@@ -288,7 +321,10 @@ enum _Step { looking, asking, typing, joining, done }
 /// "From another device": finds LectusPlay Home, joins without typing, and calls [onDone] once people, services, lists and progress are here (people came first, then services).
 /// A page of its own with everything it needs; without [onDone] it closes itself.
 class JoinHome extends StatefulWidget {
-  const JoinHome({super.key, this.onDone, this.at, this.code = false});
+  const JoinHome({super.key, this.onDone, this.onNew, this.at, this.code = false});
+
+  /// The home is new and no account is kept here: one is made first, on the [LoginPage] this came from or on one of its own.
+  final ValueChanged<FoundHome>? onNew;
   final VoidCallback? onDone;
 
   /// The home, when it is known already; with [code] its code is typed at once.
@@ -353,7 +389,7 @@ class _JoinState extends State<JoinHome> {
   Future<void> _choose(FoundHome f) async {
     home.stopFinding();
     setState(() { at = f; wrong = null; asked = null; });
-    if (f.new_) return _join();
+    if (f.new_) return _new(f);
     final turn = ++_turn;
     setState(() => step = _Step.asking);
     try {
@@ -364,10 +400,16 @@ class _JoinState extends State<JoinHome> {
       if (mounted && turn == _turn) _done();
     } catch (e) {
       if (!mounted || turn != _turn || step == _Step.done || step == _Step.joining) return;
-      if (e is NoHome && e.code == 'new') return _join();
+      if (e is NoHome && e.code == 'new') return _new(f);
       // Too many ask, or nobody answered: digits still work.
       setState(() { wrong = _why(e); if (e is NoHome && const {'away', 'other'}.contains(e.code)) { step = _Step.looking; over = typing = true; } });
     }
+  }
+
+  void _new(FoundHome f) {
+    if (home.account != null) { digits.clear(); _join(); return; } // it goes along
+    final to = FoundHome(address: f.address, id: f.id, name: f.name, new_: true);
+    widget.onNew != null ? widget.onNew!(to) : Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => LoginPage(found: [to])));
   }
 
   Future<void> _join() async {
@@ -375,6 +417,12 @@ class _JoinState extends State<JoinHome> {
     FocusScope.of(context).unfocus();
     setState(() { step = _Step.joining; wrong = null; });
     try {
+      if (code.isNotEmpty) {
+        // Nobody can have a code of a home where nobody is.
+        final f = await home.at(at!.address);
+        if (!mounted) return;
+        if (f.new_) return _new(f);
+      }
       await home.join(at!.address, code: code);
       home.stopAsking();
       if (mounted) _done(first: at!.new_);
@@ -438,7 +486,7 @@ class _JoinState extends State<JoinHome> {
     _words(scans ? 'Press “Let it in” on any device where LectusPlay is open' : 'Or press “Let it in” on any device where LectusPlay is open'), const SizedBox(height: 34),
     if (asked case final q?) MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [Text(q.digits, style: type(60, 700, const Color(0xFFFFFFFF), 66)), const SizedBox(width: 22), Flexible(child: Text('This number shows there too', style: type(18, 500, Hue.soft, 24)))]))
     else if (wrong == null) const SizedBox(height: 66, child: Align(alignment: Alignment.centerLeft, child: Turning())),
-    if (scans && asked != null) Padding(padding: const EdgeInsets.only(top: 22), child: Text('Or open Settings, Your devices there, and point the camera of this one at the code', style: type(16, 500, Hue.soft, 23))),
+    if (scans && asked != null && !kIsWeb) Padding(padding: const EdgeInsets.only(top: 22), child: Text('Or open Settings, Your devices there, and point the camera of this one at the code', style: type(16, 500, Hue.soft, 23))),
     _bad(),
     const SizedBox(height: 34),
     Wrap(spacing: 12, runSpacing: 12, children: [if (wrong != null) Pill('Ask again', () => _choose(at!)), Pill('Type a code', () { setState(() { step = _Step.typing; wrong = null; }); WidgetsBinding.instance.addPostFrameCallback((_) => field.requestFocus()); })]),
@@ -515,7 +563,7 @@ class _FrontState extends State<HomeFront> {
   @override
   void initState() {
     super.initState();
-    life = AppLifecycleListener(onResume: () => home?.front(true), onPause: () => home?.front(false));
+    life = AppLifecycleListener(onResume: () => home?.front(true), onPause: () => home?.front(false), onHide: () { if (kIsWeb) scheduleMicrotask(() => home?.hurry()); });
     if (lib case final HomeHost h) {
       home = h.home..addListener(_guests);
       lib.addListener(_guests); // somebody else may watch now
@@ -547,7 +595,7 @@ class _FrontState extends State<HomeFront> {
     // Never inside the change that brought it here.
     await Future<void>.delayed(Duration.zero);
     if (!c.mounted) { asks = ''; return; }
-    final where = switch (g.kind) { 'tv' => 'the TV', 'computer' => 'the computer', 'tablet' => 'the tablet', _ => 'the phone' };
+    final where = switch (g.kind) { 'tv' => 'the TV', 'computer' => 'the computer', 'tablet' => 'the tablet', 'browser' => 'the browser', _ => 'the phone' };
     final ok = await _card<bool>(c, (c) {
       _shut = () { if (c.mounted && (ModalRoute.of(c)?.isCurrent ?? false)) Navigator.of(c).pop(); };
       void say(bool ok) { _mine = true; Navigator.of(c).pop(ok); }
@@ -602,7 +650,11 @@ class _FrontState extends State<HomeFront> {
         primary('Join', () => Navigator.of(c).pop(true)), _second('No', () => Navigator.of(c).pop(false))]));
       if (ok != true) return;
     }
-    try { await h.join(at, key: key); } catch (e) { return _say(e is NoHome && e.code == 'code' ? 'This code is too old. A new one is on the other device' : _why(e)); }
+    try {
+      final f = await h.at(at), pages = _pages;
+      if (f.new_ && h.account == null) { await pages?.push(MaterialPageRoute<void>(builder: (_) => LoginPage(found: [f]))); return; }
+      await h.join(at, key: f.new_ ? '' : key);
+    } catch (e) { return _say(e is NoHome && e.code == 'code' ? 'This code is too old. A new one is on the other device' : _why(e)); }
     final now = _pages?.context;
     if (now == null || !now.mounted) return;
     await _card<void>(now, (c) => _sheet('check', 'You’re in', 'Your people, lists and progress are here', buttons: [primary('Start watching', () => Navigator.of(c).pop())]));

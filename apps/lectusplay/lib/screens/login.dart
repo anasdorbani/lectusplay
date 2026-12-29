@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,20 +9,25 @@ import '../data.dart';
 import '../demo_home.dart';
 import '../home_sync.dart';
 import '../look.dart';
+import '../outside.dart';
 import '../parts.dart';
 import '../rust/api/home.dart' show typedAddress;
 import '../start.dart';
 import 'devices.dart';
 import 'services.dart';
 import 'sign_in.dart' show Entry, Turning;
+import 'time_up.dart' show askAdmin;
 
-/// Signing in to a home with a name and a password. The home is found by itself; on a new one the first person makes their login, or goes on without.
+/// Signing in to a home with a name and a password. The home is found by itself; on a new one the first person makes the account of the admin, or goes on without.
 /// Afterwards the app is open as that person. Who joined with a code or without a login only comes back from here.
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.found = const []});
+  const LoginPage({super.key, this.found = const [], this.here = false});
 
   /// Homes that were found already; otherwise it looks for them.
   final List<FoundHome> found;
+
+  /// This device is the home itself: the page only closes itself afterwards.
+  final bool here;
   @override
   State<LoginPage> createState() => _LoginState();
 }
@@ -36,16 +42,24 @@ class _LoginState extends State<LoginPage> {
   late List<FoundHome> found = widget.found;
   late FoundHome? at = found.firstOrNull;
 
-  /// [over]: looked everywhere. [typing]: the address is typed. [joined]: only the login of a new home is missing.
-  late bool over = found.isNotEmpty, typing = false, busy = false, shown = false, joined = false;
+  /// [over]: looked everywhere. [typing]: the address is typed.
+  late bool over = found.isNotEmpty, typing = false, busy = false, shown = false;
   int seconds = 0;
   String? noHome, noName, noPassword;
   bool get make => !typing && (at?.new_ ?? false);
+
+  /// The account of this device goes to a new home: nothing has to be typed.
+  bool get brings => make && home.account != null;
+  Person get _admin => lib.people.firstWhere((p) => p.admin, orElse: () => lib.people.first);
+
+  /// Who has a name here only chooses a password.
+  void _fill() { if (make && name.text.isEmpty && _admin.name != 'Me') name.text = _admin.name; }
 
   @override
   void initState() {
     super.initState();
     Start.hold();
+    _fill();
     if (found.isEmpty) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _look(); });
   }
 
@@ -64,13 +78,13 @@ class _LoginState extends State<LoginPage> {
     setState(() { over = typing = false; found = const []; at = null; noHome = null; });
     void end() { if (mounted && !over) setState(() { over = true; typing = at == null; }); }
     _sub = home.find().listen((l) {
-      if (l.found case final f? when mounted) setState(() { found = [...found, f]; at ??= f; });
+      if (l.found case final f? when mounted) setState(() { found = [...found, f]; at ??= f; _fill(); });
     }, onError: (_) => end(), onDone: end);
   }
 
   /// The other homes, or an address.
   void _choose() => panel<void>(context, 'Your home', (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    for (final f in found) Line('server', f.name, value: f.address, chosen: !typing && f == at, onTap: () { Navigator.pop(c); setState(() { at = f; typing = false; noHome = null; }); }),
+    for (final f in found) Line('server', f.name, value: f.address, chosen: !typing && f == at, onTap: () { Navigator.pop(c); setState(() { at = f; typing = false; noHome = null; _fill(); }); }),
     Line('pencil', 'Type an address', onTap: () { Navigator.pop(c); setState(() { typing = true; noHome = null; }); }),
     Line('reload', 'Look again', onTap: () { Navigator.pop(c); _look(); }),
   ]));
@@ -84,6 +98,7 @@ class _LoginState extends State<LoginPage> {
 
   Future<void> _go() async {
     if (busy || seconds > 0) return;
+    if (brings) return _bring(at!);
     final n = name.text.trim(), p = password.text, to = _where();
     setState(() {
       noName = n.isEmpty ? 'Type your name' : null;
@@ -96,15 +111,13 @@ class _LoginState extends State<LoginPage> {
     try {
       final String who;
       if (make) {
-        if (!joined) { await home.join(to.address); joined = true; }
-        final admin = lib.people.firstWhere((p) => p.admin, orElse: () => lib.people.first);
-        await home.firstLogin(admin.id, n, p);
-        if (admin.name == 'Me') lib.savePerson(admin.but(name: n));
-        who = admin.id;
+        who = _admin.id;
+        await home.setUp(to.address, n, p);
       } else {
         who = await home.login(to.address, n, p);
       }
       TextInput.finishAutofillContext();
+      if (widget.here) { if (mounted) Navigator.pop(context); return; }
       Start.enter(lib, who);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } catch (e) {
@@ -112,13 +125,24 @@ class _LoginState extends State<LoginPage> {
     }
   }
 
+  /// Whoever watches here goes on watching: nobody becomes the admin by this.
+  Future<void> _bring(FoundHome to) async {
+    if (!await askAdmin(context) || !mounted) return;
+    setState(() { busy = true; noHome = null; });
+    try {
+      await home.join(to.address);
+      if (mounted) widget.here ? Navigator.pop(context) : Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) { if (mounted) _wrong(e, to); }
+  }
+
   void _wrong(Object e, FoundHome to) {
     final code = e is NoHome ? e.code : '', words = e is NoHome ? e.words : 'That did not work. Try again.';
     setState(() {
       busy = false;
       switch (code) {
-        case 'new': at = FoundHome(address: to.address, id: to.id, name: to.name, new_: true); typing = false; // nobody is there yet
-        case 'login': noPassword = to.id.isNotEmpty && !to.logins ? 'Nobody has a login there yet. Use a code' : 'The name or the password is not right';
+        case 'new': at = FoundHome(address: to.address, id: to.id, name: to.name, new_: true); typing = false; _fill(); // nobody is there yet
+        case 'own' || 'code' when make: at = FoundHome(address: to.address, id: to.id, name: to.name, new_: false, logins: true); noHome = 'Somebody has set it up already. Sign in'; // meanwhile
+        case 'login': noPassword = to.id.isNotEmpty && !to.logins ? 'Nobody has an account there yet. Use a code' : 'The name or the password is not right';
         case 'many': _wait(words);
         case 'name': noName = words;
         case 'short': noPassword = words;
@@ -138,14 +162,13 @@ class _LoginState extends State<LoginPage> {
   }
 
   Future<void> _without() async {
-    if (joined) return Navigator.pop(context);
     setState(() { busy = true; noHome = null; });
     try { await home.join(at!.address); if (mounted) Navigator.pop(context); } catch (e) { if (mounted) _wrong(e, at!); }
   }
 
   void _code(bool code) {
     final pages = Navigator.of(context), to = typing && address.text.trim().isEmpty ? null : _where();
-    pages.push(MaterialPageRoute<void>(builder: (_) => JoinHome(at: to, code: code, onDone: () => pages..pop()..pop())));
+    pages.push(MaterialPageRoute<void>(builder: (_) => JoinHome(at: to, code: code, onDone: () => pages..pop()..pop(), onNew: (f) { pages.pop(); setState(() { at = f; typing = false; noHome = null; _fill(); }); })));
   }
 
   // ---- what it looks like
@@ -170,29 +193,31 @@ class _LoginState extends State<LoginPage> {
   }
 
   Widget _form(double size) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Semantics(header: true, child: Text(make ? 'Make your login' : 'Sign in', style: type(size, 700, const Color(0xFFFFFFFF), (size * 1.2).roundToDouble(), -.5))),
+    Semantics(header: true, child: Text(make ? 'Set up your home' : 'Sign in', style: type(size, 700, const Color(0xFFFFFFFF), (size * 1.2).roundToDouble(), -.5))),
+    if (make) Padding(padding: const EdgeInsets.only(top: 6), child: Text(brings ? 'Your account goes there, ${home.account}. You sign in with it on your other devices.' : 'Choose a password. You sign in with it on your other devices.', style: type(16, 500, Hue.soft, 23))),
     const SizedBox(height: 20),
     if (typing) ...[
       if (over && found.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text('No home was found by itself. Is it on, and in the same network?', style: type(16, 500, Hue.soft, 23))),
       Entry('Address of your home', address, error: noHome, keyboard: TextInputType.url, enabled: !busy, onDone: names.requestFocus,
         button: Round('reload', 'Look again', busy ? null : _look, inner: 20, color: const Color(0x00000000))),
     ] else ...[
-      _place(),
+      if (!kIsWeb) _place(), // the one this page came from
       if (noHome case final n?) Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true, child: Text(n, style: type(14, 600, Hue.bad, 18)))),
     ],
-    const SizedBox(height: 20),
+    if (!brings) ...[if (!kIsWeb) const SizedBox(height: 20),
     Entry('Name', name, focus: names, error: noName, keyboard: TextInputType.name, hints: [make ? AutofillHints.newUsername : AutofillHints.username], enabled: !busy, onDone: passwords.requestFocus, onChanged: (_) { if (noName != null) setState(() => noName = null); }),
     const SizedBox(height: 20),
     Entry('Password', password, focus: passwords, error: seconds > 0 ? 'Too many tries. Wait ${seconds >= 60 ? '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}' : '$seconds s'}' : noPassword, hidden: !shown, hints: [make ? AutofillHints.newPassword : AutofillHints.password],
       enabled: !busy, last: true, onDone: _go, onChanged: (_) { if (noPassword != null) setState(() => noPassword = null); },
-      button: Round(shown ? 'eye_off' : 'eye', shown ? 'Hide the password' : 'Show the password', () => setState(() => shown = !shown), inner: 22, color: const Color(0x00000000))),
+      button: Round(shown ? 'eye_off' : 'eye', shown ? 'Hide the password' : 'Show the password', () => setState(() => shown = !shown), inner: 22, color: const Color(0x00000000)))],
     const SizedBox(height: 28),
     if (busy) const SizedBox(height: 58, child: Center(child: Turning()))
-    else AnimatedOpacity(opacity: seconds > 0 ? .4 : 1, duration: const Duration(milliseconds: 150), child: primary(make ? 'Start this home' : 'Sign in', seconds > 0 ? null : _go, height: 58, size: 18)),
+    else AnimatedOpacity(opacity: seconds > 0 ? .4 : 1, duration: const Duration(milliseconds: 150), child: primary(brings ? 'Connect' : make ? 'Create account' : 'Sign in', seconds > 0 ? null : _go, height: 58, size: 18)),
     const SizedBox(height: 30),
-    Wrap(spacing: 12, runSpacing: 10, children: make ? [iconPill('right', 'Without a login', busy ? null : _without)] : [
-      iconPill(Room.touch ? 'qr' : 'remote', Room.touch ? 'Scan a code' : 'Use my phone', busy ? null : () => _code(false)),
+    if (!brings) Wrap(spacing: 12, runSpacing: 10, children: make ? [iconPill('right', 'Without an account', busy ? null : _without)] : [
+      iconPill(Room.touch && !kIsWeb ? 'qr' : 'remote', kIsWeb ? 'Use another device' : Room.touch ? 'Scan a code' : 'Use my phone', busy ? null : () => _code(false)),
       iconPill('key', 'Type a code', busy ? null : () => _code(true)),
+      if (kIsWeb) iconPill('open', 'Get the apps', () => Outside.open('${Uri.base.resolve('/get')}')),
     ]),
   ]);
 
@@ -202,9 +227,9 @@ class _LoginState extends State<LoginPage> {
       const Ic('server', size: 36), const SizedBox(width: 17),
       Expanded(child: f == null ? Text('Looking for your home', style: type(19, 600, Hue.soft)) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(f.name.isEmpty ? f.address : f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(19, 700)), Text(sub, style: type(15, 500, Hue.soft, 20))])),
       const SizedBox(width: 12),
-      if (f == null) const Turning() else if (!joined && (!make || found.length > 1)) const Ic('down', size: 22, color: Hue.soft),
+      if (f == null) const Turning() else if (!make || found.length > 1) const Ic('down', size: 22, color: Hue.soft),
     ]);
-    return Press(label: f == null ? 'Looking for your home. Type an address' : make && found.length < 2 ? '${f.name}, $sub' : '${f.name}, $sub. Choose another', radius: 14, onTap: busy || joined || make && found.length < 2 ? null : _choose, child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 46), child: row));
+    return Press(label: f == null ? 'Looking for your home. Type an address' : make && found.length < 2 ? '${f.name}, $sub' : '${f.name}, $sub. Choose another', radius: 14, onTap: busy || make && found.length < 2 ? null : _choose, child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 46), child: row));
   }
 }
 
@@ -259,12 +284,12 @@ class _LoginEditState extends State<LoginEdit> {
   }
 
   Future<void> _remove() async {
-    if (await sure(context, 'Remove the login?', '${widget.person.name} can no longer sign in with a password. Devices that are in stay in.', 'Remove') && mounted) await _do((h) => h.removeLogin(widget.person.id));
+    if (await sure(context, 'Remove the password?', '${widget.person.name} can no longer sign in with a password. Devices that are in stay in.', 'Remove') && mounted) await _do((h) => h.removeLogin(widget.person.id));
   }
 
   @override
-  Widget build(BuildContext context) => Plain('Sign in', children: [Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Text('With this ${LibraryOf.of(context).me.id == widget.person.id ? 'you sign' : '${widget.person.name} signs'} in on a new device.', style: type(16, 500, Hue.soft, 23)), const SizedBox(height: 22),
+  Widget build(BuildContext context) => Plain(LibraryOf.of(context).me.id == widget.person.id ? 'Your password' : 'Password for ${widget.person.name}', children: [Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    Text('With it ${LibraryOf.of(context).me.id == widget.person.id ? 'you sign' : '${widget.person.name} signs'} in on any other device${homeOf(LibraryOf.of(context)).joined ? '' : ', once this one has a LectusPlay Home'}.', style: type(16, 500, Hue.soft, 23)), const SizedBox(height: 22),
     Entry('Name', name, error: noName, keyboard: TextInputType.name, hints: const [AutofillHints.username], enabled: !busy, onDone: a.requestFocus), const SizedBox(height: 18),
     Entry('New password', first, focus: a, error: noFirst, hidden: !shown, hints: const [AutofillHints.newPassword], enabled: !busy, onDone: b.requestFocus,
       button: Round(shown ? 'eye_off' : 'eye', shown ? 'Hide the password' : 'Show the password', () => setState(() => shown = !shown), inner: 22, color: const Color(0x00000000))), const SizedBox(height: 18),
@@ -274,12 +299,11 @@ class _LoginEditState extends State<LoginEdit> {
   ])))]);
 }
 
-/// The names of the logins by person, for the rows that lead to [LoginEdit]. Null while there is no home that knows them.
+/// The names of the logins by person, for the rows that lead to [LoginEdit]. Null while the home does not say them.
 mixin LoginNames<T extends StatefulWidget> on State<T> {
   Map<String, String>? signs;
   Future<void> loadLogins() async {
     final home = homeOf(LibraryOf.read(context));
-    if (!home.joined) return;
     try { final l = await home.logins(); if (mounted) setState(() => signs = {for (final x in l) x.who: x.name}); } catch (_) { /* no row while the home does not answer */ }
   }
 

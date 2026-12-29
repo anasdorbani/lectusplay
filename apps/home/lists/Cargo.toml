@@ -1,0 +1,17 @@
+[package]
+name = "lectusplay-lists"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The app's own way to the core (apps/lectusplay/rust/src/api), for the web app of LectusPlay Home."
+
+[dependencies]
+flutter_rust_bridge = { path = "frb", package = "lectusplay-plain" }
+lectusplay_core = { path = "../../core" }
+qrcodegen = "1.8"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[workspace]

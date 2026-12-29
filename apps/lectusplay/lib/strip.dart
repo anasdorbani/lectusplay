@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
@@ -29,7 +30,7 @@ class Strip extends StatefulWidget {
   /// The page was opened from another one, so an arrow back stands in place of the logo.
   final bool back;
   static const width = 76.0, open = 218.0;
-  static const places = [('search', 'Search'), ('home', 'Home'), ('tv', 'Live TV'), ('film', 'Movies'), ('shows', 'Shows'), ('heart', 'My list'), ('clock', 'History'), ('phone', 'Remote')];
+  static const places = [('search', 'Search'), ('home', 'Home'), ('tv', 'Live TV'), ('film', 'Movies'), ('shows', 'Shows'), ('heart', 'My list'), ('clock', 'History'), if (!kIsWeb) ('phone', 'Remote')]; // a page cannot reach a TV
   @override
   State<Strip> createState() => _StripState();
 }

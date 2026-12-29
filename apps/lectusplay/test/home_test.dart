@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
+import 'package:lectusplay/backup.dart';
 import 'package:lectusplay/home.dart' show HomeHere;
 import 'package:lectusplay/home_sync.dart' show HomeSync;
 import 'package:lectusplay/real.dart';
@@ -463,7 +464,7 @@ void main() {
     final ben = a.savePerson(const Person(name: 'Ben', face: 'duke'))!, b = await device();
     await expectLater(b.home.login(s.at, 'Anna', 'correct horse'), why('new'));
     await a.home.join(s.at);
-    await a.home.firstLogin('0', 'Anna', 'correct horse');
+    await a.home.setLogin('0', 'Anna', 'correct horse');
     await a.home.setLogin(ben.id, 'Ben', 'été 2026');
     await expectLater(a.home.setLogin(ben.id, 'anna ', '123456'), why('name'));
     await expectLater(a.home.setLogin(ben.id, 'Ben', '12345'), why('short'));
@@ -489,6 +490,83 @@ void main() {
     expect([for (final l in await a.home.logins()) l.name], ['Anna']);
   });
 
+  test('signing in to a home that has an account and nothing to watch: who it is is known at once, and the services come later', () async {
+    final a = await device();
+    a.savePerson(const Person(id: '0', name: 'Anna', face: 'sofa'));
+    final ben = a.savePerson(const Person(name: 'Ben', face: 'duke'))!, b = await device(), c = await device();
+    await a.home.join(s.at);
+    await a.home.setLogin('0', 'Anna', 'correct horse');
+    await a.home.setLogin(ben.id, 'Ben', 'a good one');
+    await b.home.login(s.at, 'Ben', 'a good one'); await c.home.login(s.at, 'Anna', 'correct horse');
+    expect([b.me.name, b.me.admin, b.services.length], ['Ben', false, 0]);
+    expect([c.me.name, c.me.admin, c.services.length], ['Anna', true, 0]);
+  });
+
+  test('an account made without a home goes to a new one, and opens everything on a second device', () async {
+    final d = folder(), a = await device(['test'], d);
+    expect([a.home.account, await a.home.logins()], [null, isEmpty]);
+    a.savePerson(const Person(id: '0', name: 'Noor', face: 'sofa', color: 'Teal'));
+    await expectLater(a.home.setLogin('0', 'Noor', '12345'), why('short'));
+    await a.home.setLogin('0', 'Noor', 'correct horse');
+    final ben = a.savePerson(const Person(name: 'Ben', face: 'duke'))!, kim = a.savePerson(const Person(name: 'Kim', face: 'fox'))!;
+    await expectLater(a.home.setLogin(ben.id, ' noor', '123456'), why('name'));
+    await a.home.setLogin(ben.id, 'Ben', '123456'); await a.home.setLogin(kim.id, 'Kim', '123456');
+    await a.home.removeLogin(kim.id);
+    // Never the password itself, and the name goes with the person.
+    a.savePerson(a.people[1].but(name: 'Benny'));
+    expect({for (final l in await a.home.logins()) l.who: l.name}, {'0': 'Noor', ben.id: 'Benny'});
+    final it = a.homeFile['logins'] as Map;
+    expect(readBackup(makeBackup(a.homeFile))['logins'], it);
+    expect((it['0'] as Map).keys, unorderedEquals(['name', 'salt', 'rounds', 'stored']));
+    expect(jsonEncode(a.homeFile).contains('correct horse'), false);
+
+    expect((await a.home.at(s.at)).new_, true);
+    await a.home.join(s.at);
+    expect([a.home.joined, a.home.account, a.homeFile['logins'], a.me.name, a.me.face, a.me.color], [true, null, null, 'Noor', 'sofa', 'Teal']);
+    expect({for (final l in await a.home.logins()) l.who: l.name}, {'0': 'Noor', ben.id: 'Benny'});
+
+    final b = await device(), c = await device();
+    expect(await b.home.login(s.at, 'noor', 'correct horse'), '0');
+    expect([b.me.name, b.me.face, b.home.admin, b.services.length], ['Noor', 'sofa', true, 1]);
+    expect(await c.home.login(s.at, 'Benny', '123456'), ben.id);
+    expect([c.me.name, c.home.admin], ['Benny', false]);
+  });
+
+  test('a home that is not new keeps what it has: the account of the device gives way', () async {
+    final a = await device(), b = await device();
+    a.savePerson(const Person(id: '0', name: 'Anna', face: 'sofa'));
+    await a.home.setUp(s.at, 'Anna', 'correct horse');
+    b.savePerson(const Person(id: '0', name: 'Sam', face: 'duke'));
+    await b.home.setLogin('0', 'Sam', 'something else');
+    final kim = b.savePerson(const Person(name: 'Kim', face: 'fox'))!;
+    await b.home.setLogin(kim.id, 'Kim', '123456');
+    await expectLater(b.home.join(s.at), why('code'));
+    expect([b.home.joined, b.home.account], [false, 'Sam']);
+    await joinWith(a, b, s);
+    expect({for (final l in await b.home.logins()) l.who: l.name}, {'0': 'Anna', kim.id: 'Kim'});
+    expect(b.homeFile['logins'], null);
+    await expectLater((await device()).home.login(s.at, 'Sam', 'something else'), why('login'));
+  });
+
+  test('the home with an account and only this device, off and on again: it comes back in without a code', () async {
+    final d = folder(), here = HomeHere.one;
+    addTearDown(() async { await here.stop(); HomeHere.one = HomeHere(); });
+    await here.begin(d.path, port: await free());
+    await here.start();
+    final a = await device();
+    await a.home.setUp(here.own, 'Noor', 'correct horse');
+    for (var i = 0; i < 2; i++) {
+      await a.home.leave(); await here.stop();
+      await here.start();
+      expect((await a.home.at(here.own)).new_, false);
+      await a.home.join(here.own);
+      expect([a.home.joined, a.me.name, [for (final l in await a.home.logins()) l.name], (await a.home.devices()).length], [true, 'Noor', ['Noor'], 1]);
+    }
+    // For this device only: another one still needs a code.
+    HomeHere.one = HomeHere();
+    try { await expectLater((await device()).home.join(here.own), why('code')); } finally { HomeHere.one = here; }
+  });
+
   test('this computer is the home', () async {
     final d = folder(), at = await free(), here = HomeHere.one;
     addTearDown(() async { await here.stop(); HomeHere.one = HomeHere(); });
@@ -509,6 +587,13 @@ void main() {
     // Again, with the same devices: this one comes in without a code.
     await here.start(); await a.home.join(here.own); await b.home.sync();
     expect((await a.home.devices()).length, 2);
+    // An iPhone took the port away while the app slept: it is opened anew, and nothing happens while all is well.
+    await here.awake(); await b.home.sync();
+    await homeHereStop();
+    await expectLater(b.home.sync(), why('away'));
+    await here.awake();
+    expect([here.on, here.why], [true, '']);
+    await b.home.sync();
     // It starts with the app again; and the port can be taken.
     final next = HomeHere(), other = HomeHere();
     await next.begin(d.path, port: at);

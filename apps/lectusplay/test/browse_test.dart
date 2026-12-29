@@ -34,6 +34,34 @@ class Spy extends Demo {
   }
 }
 
+/// The first evening with a service that has none of the newest titles, or that has only channels.
+class First extends Spy {
+  First({this.films = true});
+  final bool films;
+  @override
+  List<Latest> get latest => const [];
+  @override
+  List<Resume> get resume => const [];
+  @override
+  List<Item> get top => const [];
+  @override
+  List<Coming> get soon => const [];
+  @override
+  List<Tonight> get tonight => const [];
+  @override
+  List<Item> get awards => const [];
+  @override
+  List<Item> get short => const [];
+  @override
+  List<Been> get history => const [];
+  @override
+  List<Suggested> suggestions(String section) => const [];
+  @override
+  Future<List<Shelf>> shelves(Kind kind) async => const [];
+  @override
+  Future<Pageful> page(Kind kind, Ask ask, {int from = 0, int count = 60}) async => films ? super.page(kind, ask, from: from, count: count) : const Pageful([], 0);
+}
+
 /// A service with 20,000 films, or one that answers late.
 class Many extends Spy {
   final late = <String, Completer<Found>>{};
@@ -156,6 +184,16 @@ void main() {
         expect(icon('Settings').hitTestable(), findsOneWidget);
       });
     }
+    page('the top is never empty on the first evening', (t) async {
+      await put(t, First(), const Shell());
+      expect(find.text('On now'), findsOneWidget);
+      expect(find.text('Play').hitTestable(), findsOneWidget);
+    });
+    page('a service with channels alone begins with them', (t) async {
+      await put(t, First(films: false), const Shell());
+      expect(find.text('Play'), findsNothing);
+      expect(t.getTopLeft(find.text('Channels you watch')).dy, lessThan(110));
+    });
     page('rows without anything are left out', (t) async {
       await put(t, Spy(empty: true), const Shell(), size: computer);
       for (final s in ['Continue', 'Top 10 this week', 'Soon in cinemas', 'Films on TV tonight', 'Award winners']) { expect(find.text(s), findsNothing); }

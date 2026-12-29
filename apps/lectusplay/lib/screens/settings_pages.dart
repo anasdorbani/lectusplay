@@ -108,7 +108,7 @@ class ChannelsPane extends StatelessWidget {
     return _rows([
       Line('order', 'Order of channels', value: lib.byName ? 'By name' : 'By number', onTap: () => lib.byName = !lib.byName),
       _pick(context, 'calendar', 'Keep the guide for', 'guideback', '3', const {'1': '1 day back', '3': '3 days back', '7': '7 days back'}),
-      Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),
+      if (!kIsWeb) Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),
     ]);
   }
 }
@@ -151,8 +151,9 @@ class AccountsPane extends StatelessWidget {
     return _rows([
       _flip(context, 'star', 'Suggestions and reviews', 'discover'),
       const Rule(8, 8),
+      if (!kIsWeb) ...[ // Home asks for everybody, without a key
       key(_logo('TMDB'), 'TMDB', 'Pictures, trailers, reviews', 'https://www.themoviedb.org/settings/api', const [('tmdb.key', 'API key', false)]),
-      key(_logo('IMDb'), 'OMDb', 'Marks', 'https://www.omdbapi.com/apikey.aspx', const [('omdb.key', 'API key', false)]),
+      key(_logo('IMDb'), 'OMDb', 'Marks', 'https://www.omdbapi.com/apikey.aspx', const [('omdb.key', 'API key', false)])],
       Line(null, 'Trakt', lead: _logo('Trakt'), value: signed ? 'Signed in' : ready ? 'Sign in' : 'What you watched', onTap: () async {
         if (signed) { if (await sure(context, 'Sign out of Trakt?', 'What you watch is no longer told there.', 'Sign out')) set.traktLeave(); return; }
         if (!ready) {
@@ -165,9 +166,9 @@ class AccountsPane extends StatelessWidget {
         }
         if (context.mounted) await panel<void>(context, 'Sign in to Trakt', (_) => TraktCode(set));
       }),
-      const Rule(8, 8),
+      if (!kIsWeb) ...[const Rule(8, 8),
       key(null, 'OpenSubtitles', 'More subtitles', 'https://www.opensubtitles.com/consumers', const [('os.key', 'API key', false), ('os.user', 'Username', false), ('os.pass', 'Password', true)]),
-      key(null, 'SubDL', 'More subtitles', 'https://subdl.com/panel/api', const [('subdl.key', 'API key', false)]),
+      key(null, 'SubDL', 'More subtitles', 'https://subdl.com/panel/api', const [('subdl.key', 'API key', false)])],
     ]);
   }
 }
@@ -284,14 +285,15 @@ class _AboutState extends State<AboutPane> {
   @override
   Widget build(BuildContext context) => _rows([
     Padding(padding: const EdgeInsets.only(top: 4, bottom: 14), child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [const Flexible(child: FittedBox(child: Logo(height: 40))), const SizedBox(width: 14), Text(version, style: type(17, 500, Hue.soft))])),
-    // There the store does it.
-    if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+    // There the store does it, and a page is as new as its Home.
+    if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS) ...[
       Line('reload', 'Look for a new version', onTap: busy ? null : _look, end: busy ? const SizedBox(width: 24, height: 24, child: Turning()) : null),
       _flip(context, 'bell', 'Tell me about new versions', 'updates'),
     ],
+    if (kIsWeb) Line('open', 'Get the apps', value: 'TV, phone, computer', said: 'Get the apps', onTap: () => Outside.open('${Uri.base.resolve('/get')}')),
     Line('list', 'Licences', value: 'MIT', said: 'Licences', onTap: () => showLicensePage(context: context, applicationName: 'LectusPlay', applicationVersion: version, applicationLegalese: 'MIT licence', useRootNavigator: true)),
     Padding(padding: const EdgeInsets.only(top: 10), child: Text(
-      'Playback uses mpv and FFmpeg (LGPL 2.1), on Android Media3 (Apache 2.0). Icons by Lucide (ISC). This product uses the TMDB API but is not endorsed or certified by TMDB. '
+      '${kIsWeb ? 'Playback uses hls.js and mpegts.js (Apache 2.0)' : 'Playback uses mpv and FFmpeg (LGPL 2.1), on Android Media3 (Apache 2.0)'}. Icons by Lucide (ISC). This product uses the TMDB API but is not endorsed or certified by TMDB. '
       'Suggestions, marks and critics’ words come from Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0).', style: type(15, 500, Hue.dim, 22))),
   ]);
 }

@@ -25,16 +25,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Somebody's name and picture: the first person while the lists load, a new one, or one to change. */
+/** Somebody's name and picture: the first person, with a password if they want one, a new one, or one to change. */
 @SuppressLint("ViewConstructor")
 final class PersonScreen extends Page {
     private static final int X = 748;
-    /** The first time: the lists load below, and Home comes after it. */
-    private final boolean first;
+    /** The first time. With a service already the lists load below and Home comes after it; else `alone`, and what to watch comes after it. */
+    private final boolean first, alone;
     private final Tv.Person who;
     private final Consumer<Tv.Person> then;
     private final Faces.Face large;
     private final EditText name;
+    /** Only the first time, and it may stay empty: for signing in on other devices once there is a home. The app never asks for it, that is what the PIN is for. */
+    private EditText password;
+    private TextView say;
     private final Faces.Face[] faces = new Faces.Face[Faces.names().size()], colours = new Faces.Face[Faces.colours().size()];
     private final LinearLayout child;
     private final TextView go;
@@ -53,6 +56,7 @@ final class PersonScreen extends Page {
     private PersonScreen(MainActivity app, boolean first, Tv.Person who, Consumer<Tv.Person> then) {
         super(app, null);
         this.first = first;
+        alone = first && tv.services.isEmpty();
         this.who = who;
         this.then = then;
         String called = who == null ? "" : who.name;
@@ -70,7 +74,7 @@ final class PersonScreen extends Page {
         } catch (JSONException ignored) { }
 
         addView(large = new Faces.Face(app, face, color), ui.at(262, 360, 360, 360));
-        addView(ui.title(first ? "Who are you?" : who == null ? "Who is it?" : "Change " + who.name, 68), ui.at(X, 143, 910, -2));
+        addView(ui.title(first ? "Create your account" : who == null ? "Who is it?" : "Change " + who.name, 68), ui.at(X, 143, 910, -2));
         name = new EditText(app);
         name.setTypeface(ui.face(600));
         name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(31));
@@ -91,6 +95,7 @@ final class PersonScreen extends Page {
         name.setOnClickListener(v -> ime(true));
         name.setOnEditorActionListener((v, a, k) -> {
             if (k != null && k.getAction() != KeyEvent.ACTION_DOWN) return true;
+            if (password != null) { password.requestFocus(); ime(true); return true; }
             ime(false);
             chosenColour().requestFocus();
             return true;
@@ -101,7 +106,8 @@ final class PersonScreen extends Page {
             @Override public void afterTextChanged(Editable s) { draft(); }
         });
         name.setId(generateViewId());
-        addView(name, ui.at(X, 260, 686, 94));
+        addView(name, ui.at(X, 260, first ? 480 : 686, 94));
+        if (first) secret();
 
         // The colour follows the highlight and repaints everybody at once; the row is entered at the one they have.
         final int wide = Math.min(92, 920 / colours.length);
@@ -141,8 +147,8 @@ final class PersonScreen extends Page {
         addView(child, ui.at(X - 16, 797, -2, 52));
 
         LinearLayout last = ui.line();
-        last.addView(go = ui.pill(first ? "Start watching" : who == null ? "Add" : "Save", 75, 28, Ui.CHOSEN, Ui.TEXT, this::go), ui.lp(-2, 75, 0, 0));
-        if (first) {
+        last.addView(go = ui.pill(alone ? "Continue" : first ? "Start watching" : who == null ? "Add" : "Save", 75, 28, Ui.CHOSEN, Ui.TEXT, this::go), ui.lp(-2, 75, 0, 0));
+        if (first && !alone) {
             last.addView(again = ui.pill("Try again", 75, 28, Ui.GLASS, Ui.TEXT, this::retry), ui.lp(-2, 75, 14, 0));
             Ui.gone(again, true);
         } else if (who != null && who.id != tv.admin() && tv.people().size() > 1) last.addView(ui.tool("Remove", R.drawable.ic_trash, 75, Ui.GLASS, this::remove), ui.lp(-2, 75, 14, 0));
@@ -168,7 +174,50 @@ final class PersonScreen extends Page {
         child.setNextFocusRightId(child.getId());
         paint();
         near(Faces.colours().indexOf(color));
-        if (first) lists();
+        if (first && !alone) lists();
+    }
+
+    private void secret() {
+        password = new EditText(app);
+        password.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(31));
+        password.setTextColor(Color.WHITE);
+        password.setHintTextColor(Ui.DIM);
+        password.setHint("Password, optional");
+        password.setSingleLine(true);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setTypeface(ui.face(600));
+        password.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        password.setSaveEnabled(false);
+        password.setContentDescription("Password, optional");
+        password.setBackground(box(false));
+        password.setOnFocusChangeListener((v, on) -> password.setBackground(box(on)));
+        password.setOnClickListener(v -> ime(true));
+        password.setOnEditorActionListener((v, a, k) -> {
+            if (k != null && k.getAction() != KeyEvent.ACTION_DOWN) return true;
+            ime(false);
+            if (enough()) chosenColour().requestFocus();
+            return true;
+        });
+        LoginForm.Secret f = new LoginForm.Secret(app, password);
+        addView(f, ui.at(X + 504, 260, 556, 94));
+        addView(say = ui.text("", 22, 600, Loading.WARN), ui.at(X + 504, 226, 556, -2));
+        name.setNextFocusRightId(password.getId());
+        password.setNextFocusLeftId(name.getId());
+        for (View v : new View[]{password, f.eye}) v.setNextFocusUpId(v.getId());
+        name.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+    }
+    /** Nothing, or enough of it. */
+    private boolean enough() {
+        String p = password.getText().toString();
+        boolean ok = p.isEmpty() || p.codePointCount(0, p.length()) >= Login.SHORTEST;
+        wrong(ok ? "" : "At least " + Login.SHORTEST + " characters, or none", password);
+        return ok;
+    }
+    /** Above the field it is about. */
+    private void wrong(String words, EditText at) {
+        say.setText(words);
+        say.setTranslationX(at == name ? -ui.px(504) : 0);
+        if (!words.isEmpty()) at.requestFocus();
     }
 
     private Faces.Face round(String name, String colour, String says) {
@@ -219,7 +268,7 @@ final class PersonScreen extends Page {
 
     private void ime(boolean on) {
         InputMethodManager m = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (on) m.showSoftInput(name, 0); else m.hideSoftInputFromWindow(getWindowToken(), 0);
+        if (on) m.showSoftInput(password != null && password.isFocused() ? password : name, 0); else m.hideSoftInputFromWindow(getWindowToken(), 0);
     }
 
     // ---------------------------------------------------------------- done
@@ -227,6 +276,9 @@ final class PersonScreen extends Page {
     private void go() {
         ime(false);
         if (gone) return;
+        if (first && !enough()) return;
+        if (first && typed().isEmpty() && (password.length() > 0 || alone && !kids)) { wrong("Type your name", name); return; }
+        if (alone) { mine(); Start.made(app); return; }
         if (first) { if (titles() > 0) begin(); else { if (trouble() != null) retry(); waiting = true; look(); } return; }
         if (typed().isEmpty()) { name.requestFocus(); ime(true); return; }
         if (who == null) { done(tv.add(typed(), face, color, kids)); return; }
@@ -268,19 +320,26 @@ final class PersonScreen extends Page {
     }
 
     /** From here on the app is theirs. */
-    private void begin() {
+    private void mine() {
         gone = true;
         List<Tv.Person> l = tv.people();
         Tv.Person me = l.get(0);
         for (Tv.Person p : l) if (p.id == tv.who()) me = p;
-        me.name = typed().isEmpty() ? "Me" : typed();
+        me.name = !typed().isEmpty() ? typed() : alone ? "Kids" : "Me";
         me.face = face;
         me.color = color;
         me.kids = kids;
         tv.people(l);
-        tv.keep("start", Start.DONE);
+        final String called = me.name, secret = password.getText().toString();
+        final int id = me.id;
+        if (!secret.isEmpty()) tv.ask(() -> { tv.home.login(id, called, secret); return true; }, (ok, why) -> { if (why != null) app.say("The password was not saved. Set it in Settings, People", R.drawable.ic_alert, 6000); });
         tv.keep("metwho", true);
         tv.keep("draft", "{}");
+    }
+
+    private void begin() {
+        mine();
+        tv.keep("start", Start.DONE);
         if (kids) app.discover.forget();
         HomeScreen h = new HomeScreen(app, false);
         app.under(h);
@@ -373,13 +432,14 @@ final class PersonScreen extends Page {
 
     @Override public boolean key(KeyEvent e) {
         // In a field "down" would first go to the end of the word.
-        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && name.isFocused()) { if (e.getAction() == KeyEvent.ACTION_DOWN) chosenColour().requestFocus(); return true; }
+        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && (name.isFocused() || password != null && ((View) password.getParent()).hasFocus())) { if (e.getAction() == KeyEvent.ACTION_DOWN) chosenColour().requestFocus(); return true; }
         return Start.mute(e);
     }
 
     @Override public boolean back() {
         if (gone) return true;
         if (!first) return false;
+        if (alone) { tv.keep("start", ""); app.show(new WelcomeScreen(app)); return true; }
         if (waiting) { waiting = false; look(); return true; }
         TvDb.Service s = tv.first();
         app.show(new WelcomeScreen(app));                           // "Get started" there comes straight back here

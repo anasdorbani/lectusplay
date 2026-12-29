@@ -33,15 +33,23 @@ On Docker Desktop write `-p 18333:18333` in place of `--network host`. Or use [c
 
 `install` copies the program to its place, starts it, and lets it start with the computer; nobody needs to be an administrator. `status` says whether it runs. `remove` ends it and keeps its data. For a newer version do the same again, with the same choices.
 
+## Set it up
+
+Open `http://<its address>:18333` in any browser, on a phone or a laptop. That is LectusPlay itself, the same as on your devices. Create your account there with a name and a password: you are the admin. Then add your TV service and start watching. In Settings you add the people at home, with a password each, and see which devices are in.
+
+Then install LectusPlay on your other devices and sign in with the same name and password: everything is there.
+
+Forgot your password? Press "Forgot it?" and let the browser in from a device that is signed in, or make a new one on the computer itself: `lectusplay-home password NAME` (in Docker `docker exec -it lectusplay-home /lectusplay-home password NAME`).
+
 ## Get the apps
 
-Open `http://<its address>:18333` on any device: it offers the app for that device. On a TV, install Downloader from the TV's own store and type the address in it.
+Open `http://<its address>:18333/get` on any device: it offers the app for that device. On a TV, install Downloader from the TV's own store and type the address without `/get` in it.
 
 The files come from the newest release on GitHub. For devices without internet put them into the folder `apps` in its data, with their usual names, and a file `version` with the number in it.
 
 ## Your devices
 
-Open LectusPlay, Settings, Your devices. It finds the computer by itself. The first device joins at once and makes a login. After that, sign in with your name and password, or without typing:
+Open LectusPlay, Settings, Your devices. It finds the computer by itself. Sign in with your name and password, or without typing:
 
 - **Phone or tablet:** point its camera at the code on a device that has joined.
 - **TV or computer:** it shows a code for your phone, or press "Let it in" on any device where LectusPlay is open.
@@ -67,5 +75,6 @@ A subtitle file next to a film counts when it has the same name: `Nosferatu.mkv`
 - Everything is in one file, `home.jsonl`, in the folder for its data. The logins of your TV services are in it, so only this program may read it. Copy it to keep a copy.
 - It never gets your password, only something to check it with.
 - It only answers devices of your home network and Tailscale. Don't open its port to the internet: it speaks plain HTTP.
-- To build it yourself: `cargo build --release` in this folder, or `docker compose up -d --build`.
+- In a browser some films have a sound that browsers cannot play. The Docker image converts it by itself. Elsewhere Home does when `ffmpeg` is installed on the computer. More in the [guide](../../docs/guide.md#what-a-browser-plays).
+- To build it yourself: `cargo build --release` in this folder, or `docker compose up -d --build`. Run `../pack/web.sh` first, or it has no web app.
 - How devices talk to it is in [docs/home.md](../../docs/home.md).

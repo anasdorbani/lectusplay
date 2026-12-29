@@ -62,13 +62,14 @@ public class HomeTest {
         Tv.reset();
         HomeScreen.lastFocused = HomeScreen.lastSite = null;
         android.os.SystemClock.setCurrentTimeMillis(1798239600000L);
-        for (String p : new String[]{"couch", "phones", "home"}) c().getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().commit();
+        for (String p : new String[]{"couch", "phones", "home", "here"}) c().getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().commit();
         c().getSharedPreferences("tv", Context.MODE_PRIVATE).edit().clear().putString("discover", "false").putString("intro", "false").putString("start", "done").putString("askwho", "false").commit();
     }
 
     @After public void end() throws Exception {
         if (on != null) try { on.pause().stop().destroy(); } catch (RuntimeException already) { /* closed by the test */ }
         ShadowLooper.idleMainLooper(1000, TimeUnit.MILLISECONDS);
+        HomeHere.end();
         if (fake != null) fake.s.close();
         if (real != null) { real.destroy(); real.waitFor(); }
     }
@@ -162,13 +163,18 @@ public class HomeTest {
 
     private String fake() throws Exception { fake = new Fake(); return "127.0.0.1:" + fake.s.getLocalPort(); }
 
-    /** The real program, on a free port with an empty folder; skipped when it is not built. */
-    private String real() throws Exception {
+    private static File program() {
         File p = new File("");
         for (File d = new File("").getAbsoluteFile(); !p.canExecute() && d != null; d = d.getParentFile()) p = new File(d, "apps/home/target/release/lectusplay-home");
         Assume.assumeTrue("apps/home is not built", p.canExecute());
-        int port;
-        try (ServerSocket s = new ServerSocket(0)) { port = s.getLocalPort(); }
+        return p;
+    }
+    private static int free() throws Exception { try (ServerSocket s = new ServerSocket(0)) { return s.getLocalPort(); } }
+
+    /** The real program, on a free port with an empty folder; skipped when it is not built. */
+    private String real() throws Exception {
+        File p = program();
+        int port = free();
         File data = Files.createTempDirectory("lp-home-test").toFile();
         data.deleteOnExit();
         ProcessBuilder b = new ProcessBuilder(p.getPath()).redirectErrorStream(true).redirectOutput(new File(data, "said"));
@@ -303,9 +309,9 @@ public class HomeTest {
         assertEquals("Join", label(focus()));
         picture("home-first");
         press(OK);
-        until("a login for the next devices", () -> app.screen() instanceof LoginScreen && app.tv.home.joined());
-        picture("home-make-login");
-        press(BACK);                                                // it can wait
+        until("an account for the next devices", () -> shows("Choose a password"));
+        assertFalse(app.tv.home.joined());
+        box("Name").setText("Anna"); press(DOWN); box("New password").setText(WORDS); picture("home-account"); press(DOWN, OK);
         until("joined", () -> app.screen() instanceof SettingsScreen);
         String sid = app.tv.services.get(0).sid;
         // A second device comes with the code from the first.
@@ -629,32 +635,335 @@ public class HomeTest {
         service();
         app.go(new JoinScreen(app, () -> app.showSettings("Your devices"))); idle();
         until("found", () -> shows("Not now")); press(OK);
-        until("make your login", () -> app.screen() instanceof LoginScreen);
-        assertTrue(shows("Make your login"));
+        until("the first account", () -> shows("Choose a password"));
         box("New password").setText("short"); press(DOWN, OK);
         assertTrue(shows("at least 6 characters"));
         box("New password").setText(WORDS); press(DOWN, OK);
         until("made", () -> app.screen() instanceof SettingsScreen);
         assertEquals("Anna", app.tv.home.logins().get(0));
         app.go(new PeopleScreen(app, app.tv.people().get(1))); idle();
-        until("Ben has none", () -> shows("Sign in") && shows("Off"));
+        until("Ben has none", () -> shows("Password") && shows("Not set"));
         press(RIGHT);
-        for (int i = 0; i < 12 && !label(focus()).equals("Sign in"); i++) press(DOWN);
+        for (int i = 0; i < 12 && !label(focus()).equals("Password"); i++) press(DOWN);
         picture("login-people");
         press(OK);
-        assertTrue(shows("Sign in for Ben"));
+        assertTrue(shows("Password for Ben"));
         press(UP); box("Name").setText("anna"); press(DOWN); box("New password").setText(WORDS); press(DOWN, OK);
         until("Anna has that name", () -> shows("Somebody else has that name already."));
         press(UP, UP); box("Name").setText("Benny"); picture("login-ben"); press(DOWN, DOWN, OK);
-        until("back", () -> app.screen() instanceof PeopleScreen && shows("Benny"));
+        until("back", () -> app.screen() instanceof PeopleScreen && shows("Set") && !shows("Not set"));
         Other mac = new Other(at, "0123456789abcdef", "MacBook", "computer");
         JSONObject n = mac.json("POST", "/v1/login", "{\"name\":\"benny\"}");
         JSONObject r = mac.json("POST", "/v1/login/" + n.getString("nonce"), new JSONObject().put("proof", Login.proof(Login.key(WORDS, n.getString("salt"), n.getInt("rounds")), n.getString("nonce"), mac.id)).put("device", new JSONObject().put("id", mac.id).put("name", "MacBook").put("kind", "computer")).toString());
         assertEquals("5", r.getString("who"));
         // Taking it away.
-        press(OK); until("his page", () -> app.screen() instanceof LoginScreen); String was = label(focus()); press(DOWN); was += ", " + label(focus()); press(DOWN); assertEquals(was, "Take it away", label(focus())); press(OK);
-        until("none again", () -> app.screen() instanceof PeopleScreen && !shows("Benny"));
+        press(OK); until("his page", () -> app.screen() instanceof LoginScreen); assertTrue("the name is in there", shows("Benny")); String was = label(focus()); press(DOWN); was += ", " + label(focus()); press(DOWN); assertEquals(was, "Take it away", label(focus())); press(OK);
+        until("none again", () -> app.screen() instanceof PeopleScreen && shows("Not set"));
         assertNull(app.tv.home.logins().get(5));
+    }
+
+    /** Accounts from a time without a home: they move there, and nothing is typed again. */
+    @Test public void movesItsAccounts() throws Exception { move(fake()); }
+    @Test public void movesItsAccountsToTheRealOne() throws Exception { move(real()); }
+    @Test public void movesItsAccountsToAnOlderHome() throws Exception { String at = fake(); fake.old = true; move(at); }
+    private void move(String at) throws Exception {
+        c().getSharedPreferences("tv", 0).edit().putString("people", "[{\"id\":4,\"name\":\"Anna\",\"face\":\"" + Faces.of(3) + "\",\"color\":\"Pink\",\"admin\":true},{\"id\":9,\"name\":\"Ben\"}]").putString("who", "4").commit();
+        launch(at);
+        service();
+        assertTrue("a TV from before has no account, and works", app.screen() instanceof HomeScreen && app.tv.home.logins().isEmpty());
+        app.go(new PeopleScreen(app, app.tv.people().get(0))); idle();
+        until("no password", () -> shows("Password") && shows("Not set"));
+        press(RIGHT);
+        for (int i = 0; i < 12 && !label(focus()).equals("Password"); i++) press(DOWN);
+        press(OK);
+        assertTrue(shows("Password for Anna")); assertTrue(shows("once this TV has a home")); picture("login-alone");
+        press(UP); box("Name").setText("Annie"); press(DOWN); box("New password").setText(WORDS); press(DOWN, OK);
+        until("kept", () -> app.screen() instanceof PeopleScreen && shows("Set") && !shows("Not set"));
+        try { app.tv.home.login(9, "ANNIE", WORDS); fail(); } catch (Home.No e) { assertEquals("name", e.kind); }
+        app.tv.home.login(9, "Ben", "another one");
+        JSONObject l = app.tv.db.kept("login|4");
+        assertEquals("Annie", l.getString("name")); assertEquals(4, l.length()); assertFalse(l.toString().contains("horse"));
+        assertFalse("not asked for when the app opens", app.tv.locked());
+        app.go(new JoinScreen(app, () -> app.showSettings("Your devices"))); idle();
+        until("found", () -> shows("Not now")); press(OK);
+        until("joined, and nothing typed", () -> app.screen() instanceof SettingsScreen && app.tv.home.joined());
+        until("both are there", () -> app.tv.home.logins().size() == 2);
+        until("and no longer kept here", () -> app.tv.db.keptAll("login|").isEmpty());
+        Other mac = new Other(at, "0123456789abcdef", "MacBook", "computer");
+        assertEquals("4", enter(mac, "annie", WORDS));
+        assertEquals("Anna", mac.v("person|4").getString("name")); assertEquals(Faces.of(3), mac.v("person|4").getString("face")); assertEquals("Pink", mac.v("person|4").getString("color"));
+        until("Ben too", () -> mac.v("person|9") != null);
+        for (String k : mac.all().keySet()) assertFalse("a login is no record: " + k, k.startsWith("login") || k.equals("person|0"));
+        assertEquals("9", enter(new Other(at, "0123456789abcdee", "Phone", "phone"), "ben", "another one"));
+        assertEquals("[Anna, Ben]", names()); assertEquals(4, app.tv.who());
+    }
+    private static String enter(Other o, String name, String password) throws Exception {
+        JSONObject n = o.json("POST", "/v1/login", new JSONObject().put("name", name).toString());
+        JSONObject r = o.json("POST", "/v1/login/" + n.getString("nonce"), new JSONObject().put("proof", Login.proof(Login.key(password, n.getString("salt"), n.getInt("rounds")), n.getString("nonce"), o.id))
+                .put("device", new JSONObject().put("id", o.id).put("name", o.name).put("kind", o.kind)).toString());
+        o.token = r.optString("token");
+        return r.optString("who");
+    }
+
+    /** A new TV and a new home: the account is made on the TV, then it asks what to watch. */
+    @Test public void startsANewHome() throws Exception {
+        String at = fake();
+        c().getSharedPreferences("tv", 0).edit().remove("start").commit();
+        launch(at);
+        press(RIGHT, OK);
+        until("found", () -> shows("Not now")); press(OK);
+        until("the account", () -> shows("Choose a password"));
+        box("Name").setText("Noor"); press(DOWN); box("New password").setText(WORDS); press(DOWN, OK);
+        until("what to add", () -> app.screen() instanceof Sources);
+        assertEquals("[Noor]", names());
+    }
+
+    /** Without an account there, and without a name yet: that comes next, then what to watch. And an account from before is not asked for again. */
+    @Test public void theNameComesFirstThereToo() throws Exception {
+        String at = fake();
+        c().getSharedPreferences("tv", 0).edit().remove("start").commit();
+        launch(at);
+        press(RIGHT, OK);
+        until("found", () -> shows("Not now")); press(OK);
+        until("the account", () -> shows("Choose a password"));
+        press(DOWN, DOWN, DOWN); assertEquals("Without an account", label(focus())); press(OK);
+        until("the name", () -> app.screen() instanceof PersonScreen && app.tv.home.joined());
+        box("Name").setText("Noor"); box("Name").setSelection(4); press(RIGHT); box("Password, optional").setText(WORDS); press(DOWN, DOWN, DOWN, DOWN, DOWN); assertEquals("Continue", label(focus())); press(OK);
+        assertTrue(app.screen() instanceof Sources); assertEquals("[Noor]", names());
+        until("the home has the password", () -> app.tv.home.logins().containsValue("Noor") && app.tv.db.keptAll("login|").isEmpty());
+    }
+    @Test public void theAccountGoesAlong() throws Exception {
+        String at = fake();
+        c().getSharedPreferences("tv", 0).edit().remove("start").commit();
+        launch(at);
+        press(OK);
+        box("Name").setText("Noor"); box("Name").setSelection(4); press(RIGHT); box("Password, optional").setText(WORDS); press(DOWN, DOWN, DOWN, DOWN, DOWN, OK);
+        assertTrue(app.screen() instanceof Sources); until("kept", () -> app.tv.home.known());
+        press(BACK, RIGHT); assertEquals("Sign in to my home", label(focus())); press(OK);
+        until("found", () -> shows("Not now")); press(OK);
+        until("what to watch, and nothing typed", () -> app.tv.home.joined() && app.screen() instanceof Sources);
+        assertEquals("{0=Noor}", app.tv.home.logins().toString()); assertEquals("[Noor]", names());
+    }
+
+    /** An account made on the page of Home, and nothing to watch yet: the TV asks for that, and what is added elsewhere loads by itself. */
+    @Test public void signsInToAnEmptyHome() throws Exception { empty(true); }
+    /** The home on a phone, or an older one: nothing to open in a browser, and what is added on another device comes all the same. */
+    @Test public void signsInToAnEmptyHomeWithoutAWebApp() throws Exception { empty(false); }
+    private void empty(boolean web) throws Exception {
+        String at = fake();
+        fake.web = web;
+        Other page = new Other(at, "ffeeddccbbaa0011", "Browser", "browser");
+        page.join("");
+        page.set("person|0", new JSONObject().put("name", "Anna").put("kids", false));
+        page.call("PUT", "/v1/logins/0", Login.make("Anna", WORDS).toString());
+        c().getSharedPreferences("tv", 0).edit().remove("start").commit();
+        launch(at);
+        press(RIGHT, OK);
+        until("both ways in", () -> shows("Your phone shows"));
+        box("Name").setText("anna"); press(DOWN); box("Password").setText(WORDS); press(DOWN, OK);
+        until("what to add", () -> app.screen() instanceof Sources);
+        assertEquals("nobody is asked to let it in any more", 0, page.json("GET", "/v1/wait?since=999999&known=", null).getJSONArray("asks").length());
+        assertEquals("TV service", label(focus()));
+        assertEquals(web, shows("Or add it in any browser at " + at)); assertEquals(web, shows("in any browser"));
+        picture("home-empty");
+        press(BACK);
+        assertTrue(app.screen() instanceof HomeScreen);
+        assertEquals("Add your TV service", label(focus()));
+        press(RIGHT); assertEquals(web ? "On another device" : "Type it on your phone", label(focus())); picture(web ? "home-empty-home" : "home-empty-plain");
+        if (web) { press(OK); assertTrue(shows("Open " + at + " in any browser")); }
+        press(LEFT); press(OK); assertTrue(app.screen() instanceof Sources);
+        TvDb.Service s = TvTest.service("test", "x");
+        page.set("service|" + Records.sid(s), new JSONObject().put("type", "xtream").put("name", "At home").put("addresses", new JSONArray().put(s.server)).put("user", s.user).put("pass", s.pass).put("url", "").put("guide", "").put("on", true));
+        until("it loads by itself", () -> app.screen() instanceof HomeScreen && app.tv.services.size() == 1 && app.tv.ready && app.tv.doing == null && !app.tv.catalog.movies.isEmpty());
+        until("and shows it", () -> !shows("Add your TV service"));
+    }
+
+    // ---------------------------------------------------------------- this TV as the home
+
+    private int here(File program) throws Exception {
+        int port = free();
+        c().getSharedPreferences("tv", 0).edit().putString("test.program", program.getPath()).putString("test.home.port", "" + port).commit();
+        return port;
+    }
+    /** To the row and OK. */
+    private void turn(String row) {
+        app.showSettings("Your devices"); idle();
+        press(RIGHT);
+        for (int i = 0; i < 9 && !label(focus()).startsWith(row); i++) press(DOWN);
+        assertTrue(label(focus()), label(focus()).startsWith(row));
+        press(OK);
+    }
+    private static boolean open(int port) { try (Socket s = new Socket("127.0.0.1", port)) { return true; } catch (java.io.IOException e) { return false; } }
+
+    @Test public void isTheHomeItself() throws Exception {
+        int port = here(program());
+        c().getSharedPreferences("tv", 0).edit().putString("people", "[{\"id\":0,\"name\":\"Anna\"}]").commit();
+        launch(null);
+        service();
+        app.showSettings("Your devices"); idle(); picture("here-off");
+        assertFalse(open(port));
+        turn("Use this TV as the home, off");
+        until("the first account", () -> app.screen() instanceof JoinScreen && shows("Choose a password"));
+        assertTrue(HomeHere.up()); assertFalse(app.tv.home.joined()); picture("here-account");
+        box("New password").setText(WORDS); press(DOWN, OK);
+        until("it is the home", () -> app.screen() instanceof SettingsScreen && shows("This TV is the home") && code() != null);
+        assertFalse(shows("Leave")); assertFalse("no other one is looked for", shows("Connect your devices"));
+        String at = HomeHere.address(app.tv);
+        if (at != null) { assertTrue(shows("Open http://" + at + " on any device to get LectusPlay there, then sign in with your name and password.")); assertTrue(code().link, code().link.startsWith("http://" + at + "/j#")); }
+        until("this TV is listed", () -> shows("This TV") && !app.tv.home.busy());
+        picture("here-on");
+        // Another device gets all of it.
+        Other phone = new Other("127.0.0.1:" + port, "ffeeddccbbaa0011", "Phone", "phone");
+        phone.join(code().digits);
+        assertEquals("Anna", phone.v("person|0").getString("name"));
+        until("the service is there", () -> phone.all().keySet().stream().anyMatch(k -> k.startsWith("service|")));
+        org.robolectric.shadows.ShadowApplication a = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication());
+        android.content.Intent i = a.getNextStartedService();
+        while (i != null && !i.getComponent().getClassName().equals(HomeHere.class.getName())) i = a.getNextStartedService();
+        assertNotNull("a service keeps it going", i);
+
+        // The app and its program end, and both come back.
+        on.pause().stop().destroy();
+        HomeHere.end();
+        assertFalse(open(port));
+        Tv.reset();
+        launch(null);
+        until("it runs again", () -> HomeHere.up() && app.tv.home.same() > 0 && !app.tv.home.away());
+        phone.set("person|5", new JSONObject().put("name", "Eva").put("kids", false));
+        until("in step again", () -> names().contains("Eva"));
+        // It dies: it is started again.
+        java.lang.reflect.Field r = HomeHere.class.getDeclaredField("run"); r.setAccessible(true);
+        java.lang.reflect.Field p = r.get(null).getClass().getDeclaredField("p"); p.setAccessible(true);
+        Process was = (Process) p.get(r.get(null));
+        was.destroyForcibly().waitFor();
+        until("a new one", () -> HomeHere.up() && p.get(r.get(null)) != was && open(port));
+
+        // Off, and on again: nobody has to let this TV in.
+        turn("This TV is the home, on");
+        assertTrue(shows("Stop being the home?")); picture("here-stop");
+        press(BACK); assertTrue(HomeHere.on(app.tv));
+        turn("This TV is the home, on"); press(DOWN); if (!label(focus()).equals("Stop")) press(UP, UP);
+        assertEquals("Stop", label(focus())); press(OK);
+        until("off", () -> shows("Use this TV as the home") && !shows("One moment"));
+        assertFalse(open(port)); assertFalse(app.tv.home.joined()); assertFalse(HomeHere.on(app.tv));
+        assertEquals("the lists stay", 1, app.tv.services.size());
+        assertTrue("the highlight stays there: " + label(focus()), label(focus()).startsWith("Use this TV as the home"));
+        press(OK);
+        until("on again", () -> shows("This TV is the home") && app.tv.home.here());
+        assertTrue(app.screen() instanceof SettingsScreen);
+        assertEquals(200, call(phone));
+        assertEquals("nobody twice", 1, app.tv.services.size());
+
+        // Somebody takes this TV out of its own home: it says so, and offers the way back.
+        phone.call("DELETE", "/v1/devices/" + app.tv.home.me(), null);
+        until("taken out", () -> !app.tv.home.joined() && shows("Connect this TV"));
+        assertTrue(shows("This TV is the home"));
+        press(DOWN); if (!label(focus()).equals("Connect this TV")) press(DOWN);
+        assertEquals("Connect this TV", label(focus())); press(OK);
+        until("the way in", () -> app.screen() instanceof JoinScreen && shows("Scan with your phone") && shows("Your phone shows"));
+        picture("here-in");
+        box("Name").setText("anna"); press(DOWN); box("Password").setText(WORDS); press(DOWN, OK);
+        until("in", () -> app.tv.home.here());
+    }
+    private static int call(Other o) throws Exception { o.call("GET", "/v1/devices", null); return o.code; }
+
+    /** The only device of a home that somebody has an account on: nobody else could let it back in. */
+    @Test public void getsBackIntoItsOwnHome() throws Exception { again(true); }
+    @Test public void getsBackIntoItsOwnHomeWithoutAnAccount() throws Exception { again(false); }
+    private void again(boolean account) throws Exception {
+        int port = here(program());
+        c().getSharedPreferences("tv", 0).edit().putString("people", "[{\"id\":0,\"name\":\"Anna\"}]").commit();
+        launch(null);
+        if (account) app.tv.home.login(0, "Anna", WORDS);
+        app.showSettings("Your devices"); idle();
+        turn("Use this TV as the home, off");
+        if (!account) {
+            until("the first account", () -> shows("Choose a password"));
+            press(DOWN, DOWN); assertEquals("Without an account", label(focus())); press(OK);
+        }
+        for (int i = 0; i < 2; i++) {
+            until("it is the home", () -> app.screen() instanceof SettingsScreen && shows("This TV is the home") && app.tv.home.here() && !app.tv.home.busy());
+            assertEquals(account ? "{0=Anna}" : "{}", app.tv.home.logins().toString());
+            JSONObject hello = new Other("127.0.0.1:" + port, "ffeeddccbbaa0011", "Phone", "phone").json("GET", "/v1/hello", null);
+            assertFalse("not new, and only this TV is in it", hello.getBoolean("new")); assertEquals(account, hello.optBoolean("logins"));
+            if (i == 1) break;
+            turn("This TV is the home, on"); press(DOWN); if (!label(focus()).equals("Stop")) press(UP, UP);
+            press(OK);
+            until("off", () -> shows("Use this TV as the home") && !shows("One moment") && !open(port));
+            turn("Use this TV as the home, off");
+        }
+    }
+
+    /** Whoever does not want one can go on without. */
+    @Test public void joinsWithoutAnAccount() throws Exception {
+        String at = fake();
+        launch(at);
+        app.go(new JoinScreen(app, () -> app.showSettings("Your devices"))); idle();
+        until("found", () -> shows("Not now")); press(OK);
+        until("asked", () -> shows("Choose a password"));
+        press(DOWN, DOWN, DOWN); assertEquals("Without an account", label(focus())); picture("home-account-new"); press(OK);
+        until("joined", () -> app.screen() instanceof SettingsScreen && app.tv.home.joined());
+        assertEquals("{}", app.tv.home.logins().toString());
+    }
+
+    /** The home was emptied while the page for the six digits was open. */
+    @Test public void asksForTheAccountAfterACodeToo() throws Exception {
+        String at = fake();
+        Other mac = new Other(at, "0123456789abcdef", "MacBook", "computer");
+        mac.join("");
+        launch(at);
+        app.go(new JoinScreen(app, () -> app.showSettings("Your devices"))); idle();
+        until("the way in", () -> label(focus()).equals("Type a code")); press(OK);
+        fake.devices.clear();
+        press(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_6);
+        until("a new one", () -> shows("Not now")); assertFalse(app.tv.home.joined()); press(OK);
+        until("asked", () -> shows("Choose a password"));
+    }
+
+    @Test public void saysWhyItIsNotTheHome() throws Exception {
+        int port = here(program());
+        launch(null);
+        try (ServerSocket other = new ServerSocket(port)) {
+            turn("Use this TV as the home, off");
+            until("the reason", () -> shows("Another app on this TV uses port " + port));
+            picture("here-taken");
+            assertFalse(HomeHere.on(app.tv)); assertFalse(app.tv.home.joined());
+        }
+        app.tv.home.login(0, "Anna", WORDS);                       // with a password from before, nothing has to be typed
+        press(OK);
+        until("now it goes", () -> app.tv.home.here() && HomeHere.up());
+        until("no other page", () -> shows("This TV is the home"));
+        assertEquals("Anna", app.tv.home.logins().get(0));
+    }
+
+    /** Without the program in the app, and on a TV that has joined another home, there is no such choice. */
+    @Test public void hasOneHomeOnly() throws Exception {
+        here(new File("/none"));
+        launch(fake());
+        app.showSettings("Your devices"); idle();
+        assertTrue(shows("Connect your devices")); assertFalse(shows("as the home"));
+        app.tv.prefs.edit().putString("test.program", "/bin/true").commit();
+        app.showSettings("Your devices"); idle();
+        assertTrue(shows("Use this TV as the home"));
+        app.tv.home.join(app.tv.home.look("127.0.0.1:" + fake.s.getLocalPort()), "");
+        app.showSettings("Your devices"); idle();
+        assertTrue(shows("Leave LectusPlay Home")); assertFalse(shows("as the home"));
+        assertFalse(app.tv.home.web()); assertFalse(shows("in any browser"));
+        // The server is updated: seen at the next start of the app, and also after it was away.
+        String line = "Open LectusPlay in any browser: 127.0.0.1:" + fake.s.getLocalPort();
+        fake.web = true;
+        on.pause().stop().destroy(); Tv.reset(); launch("127.0.0.1:" + fake.s.getLocalPort());
+        app.showSettings("Your devices"); idle();
+        until("the web app", () -> app.tv.home.web() && shows(line));
+        picture("home-joined");
+        fake.web = false;
+        until("in step", () -> !app.tv.home.busy() && !app.tv.home.away());
+        fake.deaf = true; app.tv.home.now();
+        until("away", () -> app.tv.home.away());
+        fake.deaf = false; app.tv.home.now();
+        until("and none again", () -> !app.tv.home.web() && !shows("in any browser"));
+        assertEquals("LectusPlay Home cannot save on this TV. Is there room?", HomeHere.words("The folder /x cannot be used: full", 1));
+        assertEquals("Another app on this TV is the home already.", HomeHere.words("LectusPlay Home runs on this computer already, on port 1.", 1));
     }
 
     /** What starts, ends: no thread and no call are left when the app goes to the back, and a TV that never joined has none at all. */
@@ -728,7 +1037,7 @@ public class HomeTest {
         private final java.util.Random random = new java.util.Random(7);
         private long rev;
         private String code = "", key = "";
-        volatile boolean deaf;
+        volatile boolean deaf, old, web;
         /** By the number of the person: name, salt, rounds, stored. Then the open tries, and the wrong ones for a name. */
         private final Map<String, JSONObject> logins = new TreeMap<>(), tries = new TreeMap<>();
         private final Map<String, Integer> wrong = new TreeMap<>();
@@ -779,10 +1088,19 @@ public class HomeTest {
         private Object[] answer(String method, String path, String token, JSONObject b) throws Exception {
             String at = "192.168.1.20:18333";
             synchronized (this) {
-                if (path.equals("/v1/hello")) return new Object[]{200, new JSONObject().put("app", "lectusplay-home").put("v", 1).put("id", "0011223344556677").put("name", "LectusPlay Home").put("new", devices.isEmpty()).put("logins", !logins.isEmpty()).put("now", System.currentTimeMillis())};
+                if (path.equals("/v1/hello")) return new Object[]{200, new JSONObject().put("app", "lectusplay-home").put("v", 1).put("id", "0011223344556677").put("name", "LectusPlay Home").put("new", devices.isEmpty() && logins.isEmpty()).put("logins", !logins.isEmpty()).put("now", System.currentTimeMillis()).put("web", web ? true : null)};
                 if (path.equals("/v1/join")) {
                     if (!devices.isEmpty() && (code.isEmpty() || !code.equals(b.optString("code")) && !key.equals(b.optString("key", "-")))) return no(403, "code");
                     return new Object[]{200, new JSONObject().put("token", in(b.getJSONObject("device")))};
+                }
+                if (path.equals("/v1/setup") && !old) {
+                    if (!devices.isEmpty() || !logins.isEmpty()) return no(403, "own");
+                    String who = b.optString("who", "0");
+                    JSONObject v = new JSONObject().put("name", b.getString("name")).put("kids", false).put("admin", true).put("face", b.optString("face", "popcorn")).put("color", b.optString("color", "Purple"));
+                    records.put("person|" + who, new JSONObject().put("k", "person|" + who).put("t", System.currentTimeMillis()).put("v", v));
+                    revs.put("person|" + who, ++rev);
+                    logins.put(who, new JSONObject().put("who", who).put("name", b.getString("name")).put("salt", b.getString("salt")).put("rounds", b.getInt("rounds")).put("stored", b.getString("stored")));
+                    return new Object[]{200, new JSONObject().put("token", in(b.getJSONObject("device"))).put("who", who)};
                 }
                 if (path.equals("/v1/ask")) {
                     if (devices.isEmpty()) return no(409, "new");

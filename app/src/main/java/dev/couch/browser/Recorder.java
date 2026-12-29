@@ -111,7 +111,7 @@ public final class Recorder extends Service {
     public static final class Alarm extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             Tv tv = Tv.get(c);
-            if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) { restore(c, tv); return; }
+            if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) { restore(c, tv); HomeHere.again(tv); return; }
             if (i.getData() == null || i.getData().getLastPathSegment() == null) return;
             TvDb.Todo t = tv.db.todo(Long.parseLong(i.getData().getLastPathSegment()));
             if (t == null || !t.state.equals("wait")) return;

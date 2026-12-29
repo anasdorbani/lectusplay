@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data.dart' show BesideOf, Extras;
 import '../engine.dart';
-import '../subtitles.dart' show Lines, Said;
+import '../subtitles.dart' show Lines, Said, fetched;
 
 /// What both real players need: one connection at a time, a lost one opened again at the same place,
 /// a picture that stands still noticed, and one plain sentence when nothing helps.
@@ -374,6 +374,7 @@ abstract class Steady extends Engine {
   }
 
   Future<List<int>> _bytes(String at) async {
+    if (fetched case final f?) return f(at);
     if (!at.startsWith(RegExp('https?://'))) return File(at).readAsBytes();
     final c = HttpClient(), to = Uri.parse(at), from = Uri.tryParse(url);
     try {

@@ -26,7 +26,6 @@ final class LoginForm extends LinearLayout {
     private final MainActivity app;
     private final Ui ui;
     private final EditText name, password;
-    private final ImageView eye;
     private final TextView button, say;
     private final String does;
     private final boolean fresh;
@@ -45,22 +44,9 @@ final class LoginForm extends LinearLayout {
         name = field("Name", had, 0);
         addView(name, ui.lp(-1, 88, 0, 16));
         password = field(fresh ? "New password" : "Password", "", 34);
-        password.setTag(SECRET);
-        FrameLayout f = new FrameLayout(app);
-        f.addView(password, new FrameLayout.LayoutParams(-1, -1));
-        eye = new ImageView(app);
-        eye.setScaleType(ImageView.ScaleType.CENTER);
-        Ui.press(eye);
-        eye.setId(generateViewId());
-        eye.setOnFocusChangeListener((v, on) -> light());
-        eye.setOnClickListener(v -> { hide(password.getTransformationMethod() == null); light(); });
-        FrameLayout.LayoutParams e = new FrameLayout.LayoutParams(ui.px(72), ui.px(72), Gravity.END | Gravity.CENTER_VERTICAL);
-        e.rightMargin = ui.px(8);
-        f.addView(eye, e);
+        Secret f = new Secret(app, password);
+        final ImageView eye = f.eye;
         addView(f, ui.lp(-1, 88, 0, 16));
-        password.setPadding(ui.px(30), 0, ui.px(96), 0);
-        hide(true);
-        light();
         button = (TextView) ui.pill(does, 88, 30, Ui.GLASS, Ui.TEXT, this::send);
         button.setId(generateViewId());
         addView(button, ui.lp(-1, 88, 0, 48));
@@ -68,12 +54,8 @@ final class LoginForm extends LinearLayout {
         say.setLineSpacing(0, 1.2f);
         say.setMinLines(2);
         addView(say, ui.lp(-1, -2, 0, 20));
-        // Right goes to the eye from the end of the words; it lies inside the field, where Android does not look.
-        password.setNextFocusRightId(eye.getId());
-        eye.setNextFocusLeftId(password.getId());
         eye.setNextFocusUpId(name.getId());
         eye.setNextFocusDownId(button.getId());
-        eye.setNextFocusRightId(eye.getId());
         name.setNextFocusDownId(password.getId());
         password.setNextFocusUpId(name.getId());
         password.setNextFocusDownId(button.getId());
@@ -120,14 +102,46 @@ final class LoginForm extends LinearLayout {
         if (on) m.showSoftInput(f, 0); else m.hideSoftInputFromWindow(getWindowToken(), 0);
     }
 
-    private void hide(boolean yes) {
-        int at = password.getSelectionEnd();
-        password.setTransformationMethod(yes ? PasswordTransformationMethod.getInstance() : null);
-        password.setSelection(Math.max(0, Math.min(at, password.length())));
-        eye.setImageResource(yes ? R.drawable.ic_eye : R.drawable.ic_eye_off);
-        eye.setContentDescription(yes ? "Show the password" : "Hide the password");
+    /** A field for a password, with the eye in it. */
+    static final class Secret extends FrameLayout {
+        final ImageView eye;
+        private final EditText password;
+        private final Ui ui;
+
+        Secret(MainActivity app, EditText password) {
+            super(app);
+            ui = app.ui;
+            this.password = password;
+            password.setTag(SECRET);
+            if (password.getId() == NO_ID) password.setId(generateViewId());
+            addView(password, new LayoutParams(-1, -1));
+            eye = new ImageView(app);
+            eye.setScaleType(ImageView.ScaleType.CENTER);
+            Ui.press(eye);
+            eye.setId(generateViewId());
+            eye.setOnFocusChangeListener((v, on) -> light());
+            eye.setOnClickListener(v -> { hide(password.getTransformationMethod() == null); light(); });
+            LayoutParams e = new LayoutParams(ui.px(72), ui.px(72), Gravity.END | Gravity.CENTER_VERTICAL);
+            e.rightMargin = ui.px(8);
+            addView(eye, e);
+            password.setPadding(ui.px(30), 0, ui.px(96), 0);
+            // Right goes to the eye from the end of the words; it lies inside the field, where Android does not look.
+            password.setNextFocusRightId(eye.getId());
+            eye.setNextFocusLeftId(password.getId());
+            eye.setNextFocusRightId(eye.getId());
+            hide(true);
+            light();
+        }
+
+        private void hide(boolean yes) {
+            int at = password.getSelectionEnd();
+            password.setTransformationMethod(yes ? PasswordTransformationMethod.getInstance() : null);
+            password.setSelection(Math.max(0, Math.min(at, password.length())));
+            eye.setImageResource(yes ? R.drawable.ic_eye : R.drawable.ic_eye_off);
+            eye.setContentDescription(yes ? "Show the password" : "Hide the password");
+        }
+        private void light() { boolean on = eye.isFocused(); eye.setBackground(on ? ui.round(Ui.HI, 18) : null); eye.setImageTintList(android.content.res.ColorStateList.valueOf(on ? Ui.ON : Ui.SOFT)); }
     }
-    private void light() { boolean on = eye.isFocused(); eye.setBackground(on ? ui.round(Ui.HI, 18) : null); eye.setImageTintList(android.content.res.ColorStateList.valueOf(on ? Ui.ON : Ui.SOFT)); }
 
     private void send() {
         if (busy) return;

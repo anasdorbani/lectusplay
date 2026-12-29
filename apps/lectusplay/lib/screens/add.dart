@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Step;
 
@@ -33,14 +34,14 @@ class AddScreen extends StatelessWidget {
     final size = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), room = Room.of(context), side = room.aside(size) && room != Room.phone && !first;
     final left = side ? 104.0 : max(room.side, pad.left + 20), right = side && size.width > 1280 ? 104.0 : max(room.side, pad.right + 20), wide = size.width - left - right;
     final across = wide >= 640 ? 3 : 2, gap = room == Room.phone ? 12.0 : 18.0, small = room == Room.phone, big = MediaQuery.textScalerOf(context).scale(1);
-    final high = (small ? 160.0 : 190.0) + (big - 1) * 90, rows = (6 / across).ceil(), all = 62 + rows * high + (rows - 1) * gap;
+    final high = (small ? 160.0 : 190.0) + (big - 1) * 90, rows = ((kIsWeb ? 5 : 6) / across).ceil(), all = 62 + rows * high + (rows - 1) * gap;
     final tiles = [
       ('tv', 'TV service', 'Xtream login', () => Go.to(context, const SignInScreen(only: true))),
-      ('list', 'Playlist', 'M3U link or file', () => Go.to(context, const PlaylistForm())),
+      ('list', 'Playlist', kIsWeb ? 'M3U link' : 'M3U link or file', () => Go.to(context, const PlaylistForm())),
       ('server', 'Jellyfin or Emby', 'Your media server', () => Go.to(context, const MediaForm())),
       ('folder', 'Folder', Folders.one.there ? 'Films on this computer or your server' : 'Films on your server', () => Go.to(context, const FolderForm())),
       ('link', 'Link', 'One film or channel', () => Go.to(context, const LinkForm())),
-      ('sync', 'From another device', 'Everything you have there', () => devices(context)),
+      if (!kIsWeb) ('sync', 'From another device', 'Everything you have there', () => devices(context)), // here it is there already
     ];
     final top = max(pad.top, small ? 12.0 : 28.0);
     final page = Stack(fit: StackFit.expand, children: [

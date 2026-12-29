@@ -567,7 +567,7 @@ final class Records {
     private static final String KEPT = "(k LIKE 'limit|%' OR k LIKE 'pin|%' OR k LIKE 'used|%' OR k LIKE 'more|%')";
     private Map<String, Rec> words() {
         Map<String, Rec> m = new HashMap<>();
-        try (Cursor c = d().rawQuery("SELECT k,t,v FROM kept", null)) { while (c.moveToNext()) m.put(c.getString(0), new Rec(c.getString(0), c.getLong(1), text(new Rec("", 0, c.getString(2)).json()))); }
+        try (Cursor c = d().rawQuery("SELECT k,t,v FROM kept WHERE k NOT LIKE 'login|%'", null)) { while (c.moveToNext()) m.put(c.getString(0), new Rec(c.getString(0), c.getLong(1), text(new Rec("", 0, c.getString(2)).json()))); }
         return m;
     }
 

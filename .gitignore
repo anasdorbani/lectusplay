@@ -2,7 +2,9 @@
 .gradle/
 build/
 app/build/
+app/src/main/jniLibs/
 local.properties
 build-*.log
 /out/
 target/
+/apps/home/web.pack

@@ -4,9 +4,12 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64Util;
 
 import 'data.dart';
+import 'faces.dart';
 import 'home.dart';
+import 'people.dart' show adminElsewhere;
 import 'rust/api/home.dart';
 import 'rust/api/library.dart' show Core;
 
@@ -44,7 +47,13 @@ abstract class Homes extends ChangeNotifier implements Logins {
   Stream<Looking> find();
   void stopFinding();
 
-  /// With the digits of a code, the key of a QR code, or neither when nobody has joined yet. Everything is here when it is done, except long lists.
+  /// The address of the one home there can be, while it has no account: then the first one is made there, and needs a password. Only a browser that a home sent the app to has it.
+  String? get fresh => null;
+
+  /// What answers there.
+  Future<FoundHome> at(String address);
+
+  /// With the digits of a code, the key of a QR code, or neither when nobody has joined yet: then an [account] that is kept here goes there too. Everything is here when it is done, except long lists.
   Future<void> join(String address, {String code = '', String key = ''});
 
   /// Asks to be let in; then [letIn] waits for the answer, and joins.
@@ -64,6 +73,9 @@ abstract class Homes extends ChangeNotifier implements Logins {
 
   /// The app is in front, or no longer.
   void front(bool on) {}
+
+  /// The page may be gone in a moment: what waits goes now.
+  void hurry() {}
 
   /// Everything now; it says why when it does not work.
   Future<void> sync();
@@ -128,7 +140,7 @@ class HomeSync extends Homes {
   @override
   bool get busy => _busy > 0;
   @override
-  DateTime? get same => _state.same == 0 ? null : DateTime.fromMillisecondsSinceEpoch(_state.same);
+  DateTime? get same => switch (_state.same.toInt()) { 0 => null, final t => DateTime.fromMillisecondsSinceEpoch(t) };
   /// This device in `used|<who>|<date>|<device>`; it has one before it joins, too.
   String get device => _state.device;
 
@@ -139,6 +151,7 @@ class HomeSync extends Homes {
 
   /// Who the admin is among rows with `id` and perhaps `admin`: nobody marked is '0', of several the smallest counts.
   static String adminOf(List<Map<String, dynamic>> people) {
+    if (adminElsewhere) return '';
     int n(String id) => int.tryParse(id) ?? 1 << 40;
     final all = [for (final p in people) '${p['id']}']..sort((a, b) => n(a).compareTo(n(b))), marked = {for (final p in people) if (p['admin'] == true) '${p['id']}'};
     return all.where(marked.contains).firstOrNull ?? all.firstOrNull ?? '0';
@@ -148,16 +161,30 @@ class HomeSync extends Homes {
   @override
   Set<String> get off => _state.off.toSet();
 
+  /// The number for a service that is new here. In a browser it is that of Home, whose lists it uses: the beginning of its name (apps/home/src/watch/allowed.rs).
+  static int numberFor(String sid, Iterable<int> had) {
+    if (!kIsWeb) return had.fold<int>(0, max) + 1;
+    var n = max(1, int.tryParse(sid.length < 4 ? '' : sid.substring(0, 4), radix: 16) ?? 1);
+    while (had.contains(n)) { n = n == 0xffff ? 1 : n + 1; }
+    return n;
+  }
+
+  /// The home that sent the app to this browser, while it has no account.
+  static String? freshAt;
+  @override
+  String? get fresh => joined ? null : freshAt;
+
   // ---- finding and joining
 
   static String get deviceName {
+    if (kIsWeb) return 'Browser'; // where nothing may ask for the Platform
     if (Platform.isIOS) return _small ? 'iPhone' : 'iPad';
     if (Platform.isAndroid) return _small ? 'Android phone' : 'Android tablet';
     final n = Platform.localHostname.split('.').first.replaceAll(RegExp('[-_]+'), ' ').trim();
     return n.isEmpty || n == 'localhost' ? 'Computer' : n;
   }
 
-  static String get deviceKind => Platform.isIOS || Platform.isAndroid ? _small ? 'phone' : 'tablet' : 'computer';
+  static String get deviceKind => kIsWeb ? 'browser' : Platform.isIOS || Platform.isAndroid ? _small ? 'phone' : 'tablet' : 'computer';
   static bool get _small {
     final v = PlatformDispatcher.instance.views.firstOrNull;
     return v == null || v.physicalSize.shortestSide / v.devicePixelRatio < 600;
@@ -165,6 +192,7 @@ class HomeSync extends Homes {
 
   @override
   Stream<Looking> find() async* {
+    if (kIsWeb) return; // its home is the one it came from
     final own = <String>[];
     try {
       for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4)) { own.addAll(n.addresses.map((a) => a.address)); }
@@ -177,7 +205,13 @@ class HomeSync extends Homes {
   @override
   void stopFinding() => _link.stopFinding();
   @override
+  Future<FoundHome> at(String address) => homeAt(address: address);
+  @override
   Future<void> join(String address, {String code = '', String key = ''}) => _working(() async {
+    if (code.isEmpty && key.isEmpty && _logins[_boss['id']] != null) {
+      // Not new: like any other device then.
+      try { return await _setUp(address, _logins['${_boss['id']}']!); } on NoHome catch (e) { if (e.code != 'own') rethrow; }
+    }
     await _link.join(address: address, code: code, key: code.isEmpty && key.isEmpty ? HomeHere.one.keyFor(address) : key, name: deviceName, kind: deviceKind);
     await _joined();
   });
@@ -213,14 +247,59 @@ class HomeSync extends Homes {
     _as = null;
     if (host is Library) (host as Library).become(who);
   }
+
+  // ---- the names and passwords of a device without a home: "logins" of the person's file has {name, salt, rounds, stored} by person, as docs/home.md has it, beside the PINs
+
+  Map<String, Map<String, dynamic>> get _logins => (_file['logins'] as Map?)?.cast<String, Map<String, dynamic>>() ?? const {};
+  Map<String, dynamic> get _boss { final id = adminOf(_people); return _people.firstWhere((p) => '${p['id']}' == id); }
+  static LoginKept _kept(Map<String, dynamic> l) => LoginKept(name: '${l['name']}', salt: '${l['salt']}', rounds: (l['rounds'] as num).toInt(), stored: '${l['stored']}');
+  void _keepLogins(Map<String, Map<String, dynamic>> all) {
+    all.isEmpty ? _file.remove('logins') : _file['logins'] = <String, dynamic>{...all};
+    _came(services: false);
+    notifyListeners();
+  }
+
   @override
-  Future<void> firstLogin(String who, String name, String password) => setLogin(who, name, password);
+  String? get account => joined ? null : _logins['${_boss['id']}']?['name'] as String?;
   @override
-  Future<List<LoginName>> logins() async => [for (final l in await _link.logins()) LoginName(l.who, l.name)];
+  Future<void> setUp(String address, String name, String password) => _working(() async {
+    final l = await makeLogin(name: name, password: password);
+    await _setUp(address, {'name': l.name, 'salt': l.salt, 'rounds': l.rounds, 'stored': l.stored});
+  });
+
+  Future<void> _setUp(String address, Map<String, dynamic> login) async {
+    final p = Person(id: '${_boss['id']}', name: '', face: '${_boss['face'] ?? ''}', color: '${_boss['color'] ?? ''}');
+    await _link.setUp(address: address, login: _kept(login), who: p.id, face: faceOf(p), color: colorOf(p), device: deviceName, kind: deviceKind);
+    _keepLogins({..._logins}..remove(p.id));
+    await _joined();
+  }
+
+  /// After the first sync with a home: the passwords of people it did not know go there, those of the others give way to what it has.
+  Future<void> _bringLogins() async {
+    if (_logins.isEmpty) return;
+    final there = {for (final l in await _link.logins()) l.who}, left = {..._logins};
+    for (final MapEntry(key: who, value: l) in _logins.entries) {
+      if (!there.contains(who) && _people.any((p) => '${p['id']}' == who)) {
+        // Somebody else has the name, or only the admin may: it is given up. What else goes wrong is tried again with the next sync.
+        try { await _link.putLogin(who: who, login: _kept(l)); } on NoHome catch (e) { if (e.code != 'name' && e.code != 'own') continue; }
+      }
+      left.remove(who);
+    }
+    _keepLogins(left);
+  }
+
   @override
-  Future<void> setLogin(String who, String name, String password) => _link.setLogin(who: who, name: name, password: password);
+  Future<List<LoginName>> logins() async => joined ? [for (final l in await _link.logins()) LoginName(l.who, l.name)] : [for (final l in _logins.entries) LoginName(l.key, '${l.value['name']}')];
   @override
-  Future<void> removeLogin(String who) => _link.removeLogin(who: who);
+  Future<void> setLogin(String who, String name, String password) async {
+    if (joined) return _link.setLogin(who: who, name: name, password: password);
+    String same(Object? n) => '$n'.trim().toLowerCase();
+    if (_logins.entries.any((l) => l.key != who && same(l.value['name']) == same(name))) throw const NoHome(code: 'name', words: 'Somebody else signs in with this name.');
+    final l = await makeLogin(name: name, password: password);
+    _keepLogins({..._logins, who: {'name': l.name, 'salt': l.salt, 'rounds': l.rounds, 'stored': l.stored}});
+  }
+  @override
+  Future<void> removeLogin(String who) async => joined ? await _link.removeLogin(who: who) : _keepLogins({..._logins}..remove(who));
   @override
   Future<HomeCodeOut> code() => _link.code();
   @override
@@ -285,6 +364,9 @@ class HomeSync extends Homes {
     if (_soon != null) { _soon!.cancel(); _soon = null; sync().catchError((_) {}); }
   }
 
+  @override
+  void hurry() { if (_soon != null) { _soon!.cancel(); _soon = null; sync().catchError((_) {}); } }
+
   void _listen() {
     if (!_front || !joined) return;
     _live?.cancel();
@@ -325,12 +407,18 @@ class HomeSync extends Homes {
       if (fresh.isEmpty) await _tell(const {});
       for (var i = 0; i < 3; i++) {
         final came = await _link.sync_();
+        if (i == 0 && fresh.contains('person')) {
+          // Whom Home knows already signs in as Home has it.
+          final known = {for (final r in came) if (r.key.startsWith('person|') && r.value != null) r.key.substring(7)};
+          if (_logins.keys.any(known.contains)) _keepLogins({..._logins}..removeWhere((who, _) => known.contains(who)));
+        }
         await _bring([for (final r in came) _take(r)], fresh: fresh.toSet());
         _become();
         final again = await _tell(i == 0 ? fresh.toSet() : const {});
         if (i == 0 && fresh.isNotEmpty) { _begun.addAll(fresh); _came(services: false); }
         if (!again) break;
       }
+      await _bringLogins();
       _away = false;
     } on NoHome catch (e) {
       _state = _link.state();
@@ -348,7 +436,7 @@ class HomeSync extends Homes {
 
   _Record _take(RecordOut r) {
     final x = _records[r.key] ??= _Record(r.key);
-    x..time = r.time..text = r.value..sign = r.sign;
+    x..time = r.time.toInt()..text = r.value..sign = r.sign;
     if (x.place != r.place) _put(x, r.place);
     return x;
   }
@@ -451,7 +539,7 @@ class HomeSync extends Homes {
   Future<bool> _tell(Set<String> before) async {
     final names = _names(), on = _parts.toSet(), out = <ChangeIn>[], placed = <PlacedIn>[], core = await _host.homeCore, first = before.contains('seen');
     void say(String key, String place, String sign, Map<String, dynamic>? v, {int time = 0, bool old = false}) =>
-      out.add(ChangeIn(key: key, time: time, value: v == null ? null : jsonEncode(v), place: v == null ? '' : place, sign: sign, before: old));
+      out.add(ChangeIn(key: key, time: PlatformInt64Util.from(time), value: v == null ? null : jsonEncode(v), place: v == null ? '' : place, sign: sign, before: old));
     void move(_Record r, String place, String sign) { _put(r, place); r.sign = sign; placed.add(PlacedIn(key: r.key, place: place, sign: sign)); }
 
     final people = {for (final p in _people) '${p['id']}': p}, ids = {for (final s in _services) '${s['id']}'};
@@ -572,7 +660,7 @@ class HomeSync extends Homes {
         if (here != null && !fresh.contains('service')) removed.add(here['id'] as int);
         _put(r, '');
       } else {
-        final to = here ?? <String, dynamic>{'id': _services.fold<int>(0, (a, x) => max(a, x['id'] as int)) + 1, 'on': v['on'] != false, 'sid': r.sid == _links ? 'link' : r.sid}, was = jsonEncode(to);
+        final to = here ?? <String, dynamic>{'id': v['n'] as int? ?? numberFor(r.sid, [for (final x in _services) x['id'] as int]), 'on': v['on'] != false, 'sid': r.sid == _links ? 'link' : r.sid}, was = jsonEncode(to);
         if (!_serviceFrom(v, to)) continue;
         if (here == null) (_file['services'] as List).add(to);
         services |= here == null || jsonEncode(to) != was;
@@ -644,7 +732,7 @@ class HomeSync extends Homes {
       if (at >= 0 && l.length > 1 && !fresh) {
         l.removeAt(at);
         if (r.who == '0') { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells']) { _file.remove(k); } _file..['saved'] = <String, dynamic>{}..['history'] = <String, dynamic>{}; } else { (_file['own'] as Map?)?.remove(r.who); }
-        for (final k in const ['limits', 'pins', 'used', 'more']) { (_file[k] as Map?)?.remove(r.who); }
+        for (final k in const ['limits', 'pins', 'logins', 'used', 'more']) { (_file[k] as Map?)?.remove(r.who); }
         if ('${_file['who'] ?? '0'}' == r.who) _file['who'] = '${(l.first as Map)['id']}';
       }
       _put(r, '');

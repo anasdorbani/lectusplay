@@ -6,8 +6,8 @@ android {
         applicationId 'dev.couch.browser'
         minSdk 25                                                 // Fire OS 6: no Fire TV has 23 or 24
         targetSdk 34
-        versionCode 13                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
-        versionName '0.1.0'
+        versionCode 14                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
+        versionName '0.2.0'
     }
     // On GitHub the key comes from there (apps/pack/apk.sh); here it is ~/.android/debug.keystore, the same one.
     def key = System.getenv('TV_KEYSTORE')
@@ -21,6 +21,8 @@ android {
             signingConfig key ? signingConfigs.site : signingConfigs.debug   // same key as before, so updates keep the saved sites
         }
     }
+    // LectusPlay Home (apps/pack/home_tv.sh) can only be started when it is unpacked with the app.
+    packaging { jniLibs { useLegacyPackaging true } }
     testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = '2g'; if (System.getenv('CENTRAL')) systemProperty 'robolectric.dependency.repo.url', System.getenv('CENTRAL'); testLogging { events 'passed', 'failed'; exceptionFormat 'full' } } } }
     // Stops the build when the app uses something an older Fire TV does not have. The screen tests cannot see that.
     lint { checkOnly 'NewApi', 'Override', 'MissingSuperCall'; abortOnError true; checkReleaseBuilds false; textReport true; textOutput file('build/lint.txt') }

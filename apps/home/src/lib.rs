@@ -11,6 +11,7 @@ mod page;
 #[path = "../../core/src/records.rs"]
 #[allow(dead_code)]
 mod records;
+pub use logins::leave_password;
 pub mod service;
 mod web;
 
@@ -63,7 +64,7 @@ pub fn start(o: Options) -> Result<Running, Fault> {
     let l = web::listen(o.port)?;
     let port = l.local_addr().map_or(o.port, |a| a.port());
     let keep = keep::Keep::open(&o.data, &o.name).map_err(|e| Fault::Data(o.data.clone(), e.to_string()))?;
-    let home = Arc::new(web::Home { keep, films: o.films.map(films::Films::new), apps: o.data.join("apps") });
+    let home = Arc::new(web::Home::new(keep, o.films.map(films::Films::new), &o.data));
     let over = Arc::new(AtomicBool::new(false));
     let (h, stop) = (home.clone(), over.clone());
     let thread = std::thread::Builder::new().name("home".into()).spawn(move || web::serve(l, h, &stop)).map_err(|e| Fault::Port(port, e.to_string()))?;
@@ -83,7 +84,7 @@ impl Running {
     }
     /// Lets the next device join, for the app it runs in; none is needed while nobody has joined.
     pub fn key(&self) -> Option<String> {
-        (self.devices() > 0).then(|| self.home.keep.code().1)
+        (!self.home.keep.is_new()).then(|| self.home.keep.code().1)
     }
     /// For a program that does nothing else.
     pub fn wait(mut self) {
@@ -125,6 +126,21 @@ pub fn answers(port: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Its only device left, but the account is still there: the device it runs on comes in again.
+    #[test]
+    fn its_own_device_comes_back() {
+        let d = std::env::temp_dir().join(format!("lp-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let a = start(Options { data: d.clone(), port: 0, name: "x".into(), films: None }).unwrap();
+        let (k, id) = (&a.home.keep, "0123456789abcdef");
+        k.set_up(&logins::tests::made("Noor", "correct horse"), id, "Phone", "phone").unwrap();
+        assert_eq!(k.let_go(id), Ok(true));
+        assert!(a.devices() == 0 && k.join("", "", id, "Phone", "phone").is_err());
+        assert!(k.join("", &a.key().unwrap(), id, "Phone", "phone").is_ok());
+        drop(a);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn starts_and_stops() {

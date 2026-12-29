@@ -39,13 +39,16 @@ pub use catalog::{AppShelf, Catalog, CatalogOptions, CategoryKey, ChannelGroup, 
 pub use client::{Account, AddressState, Client, Episode, MovieDetails, Progress, load_guide, load_playlist, playlist_catch_up_url, read_episodes};
 pub use discover::{Discover, First, Hero, Keys, Review, Shelf, Soon, Told, TraktCode, TraktPass, arrived, films_on};
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};
-pub use home::{HOME_PORT, Home, HomeAsk, HomeAsked, HomeChange, HomeCode, HomeDevice, HomeFound, HomeProblem, HomeRecord, HomeStatus, find_home, hello, home_address, is_near, pin_hash, sid};
+pub use home::{
+    HOME_PORT, Home, HomeAsk, HomeAsked, HomeChange, HomeCode, HomeDevice, HomeFound, HomeLogin, HomeProblem, HomeRecord, HomeStatus, find_home, hello, home_address, is_near, pin_hash, sid,
+};
 pub use limits::{Ages, GroupLimit, Limited, Limits, age_of};
 pub use lists::{Category, Headers, List, PlaylistEpisode, read_lists, read_playlist};
 pub use names::{GENRES, LANGUAGE_CODES, LANGUAGES, MANY, Name, category_language, category_name, genres, group_key, is_adult, language_of_code, mark, quality_name, read_episode, read_name};
-pub use net::Cancel;
+pub use net::{Cancel, Guard, Passed, joined, pass, place_of};
 pub use news::{News, latest};
 pub use problem::{Problem, ProblemKind};
+pub use records::Json;
 pub use regions::{own_languages, region_name};
 pub use search::{Found, Hit, Kinds, search_score};
 pub use store::{load_guide_file, save_guide};

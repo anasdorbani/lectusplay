@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart' hide Step;
 
 import 'data.dart';
@@ -15,6 +16,7 @@ import 'screens/login.dart' show LoginPage;
 import 'screens/admin.dart' show PeopleList;
 import 'screens/people.dart' show PersonEdit;
 import 'limits.dart';
+import 'people.dart' show adminElsewhere;
 import 'screens/time_up.dart';
 import 'screens/services.dart' show Plain;
 import 'screens/sign_in.dart' show broken;
@@ -22,7 +24,7 @@ import 'screens/welcome.dart';
 import 'screens/who.dart';
 import 'shell.dart';
 
-/// The first lists on their way. A sign-in page hands them over as soon as the login works, and "Who are you?" shows how far they are.
+/// The first lists on their way. A sign-in page hands them over as soon as the login works, and the page of the first person shows how far they are.
 class Arriving extends ChangeNotifier {
   static final one = Arriving();
   StreamSubscription<List<Step>>? _sub;
@@ -92,9 +94,9 @@ abstract final class _Ways {
   static void person(BuildContext context) => Go.to(context, const PersonEdit(null));
 }
 
-enum _Page { none, welcome, person, who }
+enum _Page { none, welcome, account, person, who }
 
-/// What stands before Home: the welcome when nothing is set up, "Who are you?" the first time, and "Who's watching?" when several people watch here.
+/// What stands before Home: the welcome when nothing is set up, "Create your account" and what to add the first time, and "Who's watching?" when several people watch here.
 /// Home is made ready behind it, and the picture that was chosen flies to its place there.
 class Start extends StatefulWidget {
   const Start({super.key, this.quiet = false, this.again = false});
@@ -124,6 +126,9 @@ class Start extends StatefulWidget {
     if (s == null) { if (lib.me.id != id && lib.people.any((p) => p.id == id)) lib.become(id); } else { s._enter(id); }
   }
 
+  /// The opening was seen already, in this window of a browser.
+  static bool opened = false;
+
   /// Somebody came in just now.
   static final came = ValueNotifier(0);
 
@@ -145,10 +150,13 @@ class _StartState extends State<Start> with SingleTickerProviderStateMixin {
   var page = _Page.none;
 
   /// The opening is on the screen (pages).
-  late bool intro = !widget.quiet && !widget.again && lib.choice('intro', 'on') != 'off' && !WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+  late bool intro = !widget.quiet && !widget.again && !Start.opened && lib.choice('intro', 'on') != 'off' && !WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+
+  /// The page to add something comes after the opening: under another page that would stand still, and it takes every key.
+  bool _next = false;
 
   /// [free]: it can be closed. [pressed]: goes on by itself as soon as there is something to watch.
-  bool free = false, leaving = false, pressed = false, knew = false, joining = false, _mine = false, entered = true;
+  bool free = false, leaving = false, pressed = false, knew = false, joining = false, _signed = false, _mine = false, entered = true;
   late String who = lib.me.id;
   Rect? from, to;
   Person? flier;
@@ -198,8 +206,8 @@ class _StartState extends State<Start> with SingleTickerProviderStateMixin {
       arriving._follow(again().listen(null), const [], again);
       return;
     }
-    page = _Page.welcome;
-    if (step.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _add(); });
+    page = step == 'account' ? _Page.account : _Page.welcome;
+    if (step.isNotEmpty && page == _Page.welcome && _waitsFor == null) { if (intro) { _next = true; } else { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _add(); }); } }
   }
 
   /// The login whose lists are not there yet, so that nobody types it twice.
@@ -229,9 +237,9 @@ class _StartState extends State<Start> with SingleTickerProviderStateMixin {
     if (widget.quiet || !mounted || leaving || joining) return;
     final has = lib.services.isNotEmpty;
     if (has && !arriving.busy) _login(null);
-    if (page == _Page.welcome && has) {
+    if ((page == _Page.welcome || page == _Page.account) && has) {
       _home();
-      if (knew && !lib.pinOf(lib.me.id)) { _leave(); lib.choose('start', ''); return; } // its own state first: a choice calls this again
+      if (knew && (_signed && entered || !lib.pinOf(lib.me.id))) { _leave(); lib.choose('start', ''); return; } // its own state first: a choice calls this again
       knew = _known;
       setState(() { page = knew || lib.pinOf(lib.me.id) ? _Page.who : _Page.person; entered = page != _Page.who; });
       lib.choose('start', knew ? '' : 'person');
@@ -250,17 +258,37 @@ class _StartState extends State<Start> with SingleTickerProviderStateMixin {
 
   bool get _looks => switch (lib) { final Limits l => l.looking, _ => false };
 
+  /// The admin, when only they can add something to a home without services.
+  String? get _waitsFor => page == _Page.welcome && !lib.me.admin && lib.services.isEmpty && homeOf(lib).joined ? lib.people.where((p) => p.admin).firstOrNull?.name ?? 'The admin' : null;
+
   void _add() { lib.choose('start', 'add'); _Ways.add(context); }
+
+  /// Who has an account, or a name from before, only needs something to watch.
+  void _started() { if (knew) { _add(); } else { setState(() => page = _Page.account); } }
+
+  /// The account stays on this device until there is a home (lib/home_sync.dart).
+  Future<void> _made(Person p, String password) async {
+    final home = homeOf(lib), fresh = home.fresh;
+    // A new home takes the picture and the colour from who is here.
+    if (fresh != null) { lib.savePerson(p); await home.setUp(fresh, p.name, password); } else if (password.isNotEmpty) { await home.setLogin(lib.me.id, p.name, password); }
+    if (!mounted) return;
+    _keep(p);
+    setState(() => page = _Page.welcome);
+    _add();
+  }
 
   void _joined() {
     joining = false;
     _changed();
     // A home that is still empty: what to watch comes next.
-    if (page == _Page.welcome && lib.services.isEmpty && homeOf(lib).joined) { _home(); _add(); }
+    if (page == _Page.welcome && lib.services.isEmpty && homeOf(lib).joined) {
+      _home();
+      if (_waitsFor == null) { _add(); } else { setState(() {}); }
+    }
   }
 
   void _enter(String id) {
-    joining = knew = entered = true;
+    joining = knew = entered = _signed = true;
     who = id;
     if (lib.me.id != id && lib.people.any((p) => p.id == id)) lib.become(id); // otherwise as soon as the home sends them
     if (page == _Page.none || lib.services.isEmpty) return;
@@ -338,13 +366,19 @@ class _StartState extends State<Start> with SingleTickerProviderStateMixin {
     final lib = LibraryOf.of(context), covered = page != _Page.none, home = widget.quiet || lib.services.isNotEmpty;
     final first = switch (page) {
       _Page.none => null,
-      _Page.welcome => WelcomePage(onBegin: _add, onJoin: () => _Ways.join(context)),
-      _Page.person => PersonPage(me: lib.me, arriving: arriving, ready: _ready, picture: picture, gone: to != null, onKeep: _keep, onDone: (p) { _keep(p); pressed = true; _go(); },
+      _Page.welcome => WelcomePage(onBegin: _started, onJoin: () => _Ways.join(context), waits: _waitsFor),
+      _Page.account => PersonPage(me: lib.me, must: homeOf(lib).fresh != null, onDone: _made, onBack: kIsWeb ? null : () { lib.choose('start', ''); setState(() => page = _Page.welcome); }, // there is nothing before it at a Home
+        onKeep: (p) { lib.choose('start', 'account'); lib.savePerson(p); }),
+      _Page.person => PersonPage(me: lib.me, arriving: arriving, ready: _ready, picture: picture, gone: to != null, onKeep: _keep, onDone: (p, password) async {
+          if (password.isNotEmpty) await homeOf(lib).setLogin(lib.me.id, p.name, password);
+          if (mounted) { _keep(p); pressed = true; _go(); }
+        },
         onLogin: () { arriving.forget(stop: true); _login(null); setState(() { page = _Page.welcome; pressed = false; knew = false; }); _add(); }),
-      _Page.who => WhoPage(people: lib.people, me: lib.me, locked: _locked, gone: flying, onPick: _pick, onAdd: () => _change(_Ways.person), onEdit: () => _change(_Ways.people), onClose: free ? _leave : null),
+      _Page.who => WhoPage(people: lib.people, me: lib.me, locked: _locked, gone: flying, onPick: _pick, onAdd: adminElsewhere ? null : () => _change(_Ways.person), onEdit: adminElsewhere ? null : () => _change(_Ways.people), onClose: free ? _leave : null),
     };
     return PopScope(
-      canPop: !(page == _Page.who && free), onPopInvokedWithResult: (did, _) { if (!did && !leaving) _leave(); },
+      canPop: !(page == _Page.who && free) && page != _Page.account,
+      onPopInvokedWithResult: (did, _) { if (did || leaving) return; if (page == _Page.account) { if (!kIsWeb) setState(() => page = _Page.welcome); } else { _leave(); } },
       child: Stack(fit: StackFit.expand, children: [
         if (home) TickerMode(key: const ValueKey('home'), enabled: !covered || leaving, child: ExcludeSemantics(excluding: covered, child: ExcludeFocus(excluding: covered, child: Shell(key: ValueKey('home ${lib.me.id}'))))),
         if (first != null) FocusScope(key: const ValueKey('page'), child: IgnorePointer(ignoring: leaving, child: FadeTransition(opacity: ReverseAnimation(CurvedAnimation(parent: gone, curve: Curves.easeOut)), child: AnimatedSwitcher(
@@ -353,7 +387,7 @@ class _StartState extends State<Start> with SingleTickerProviderStateMixin {
           final r = Rect.lerp(from, to, Start.ease.transform(gone.value))!;
           return Positioned.fromRect(rect: r, child: IgnorePointer(child: Face.of(p, size: r.width)));
         }),
-        if (intro) Positioned.fill(key: const ValueKey('intro'), child: Intro(flies: !covered, done: () => setState(() => intro = false))),
+        if (intro) Positioned.fill(key: const ValueKey('intro'), child: Intro(flies: !covered, done: () { setState(() => intro = false); if (_next) { _next = false; _add(); } })),
       ]));
   }
 }

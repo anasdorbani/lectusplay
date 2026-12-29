@@ -178,6 +178,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LimitsIn dco_decode_box_autoadd_limits_in(dynamic raw);
 
   @protected
+  LoginKept dco_decode_box_autoadd_login_kept(dynamic raw);
+
+  @protected
   MediaPass dco_decode_box_autoadd_media_pass(dynamic raw);
 
   @protected
@@ -416,6 +419,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LiveOut dco_decode_live_out(dynamic raw);
+
+  @protected
+  LoginKept dco_decode_login_kept(dynamic raw);
 
   @protected
   LoginOut dco_decode_login_out(dynamic raw);
@@ -720,6 +726,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LimitsIn sse_decode_box_autoadd_limits_in(SseDeserializer deserializer);
 
   @protected
+  LoginKept sse_decode_box_autoadd_login_kept(SseDeserializer deserializer);
+
+  @protected
   MediaPass sse_decode_box_autoadd_media_pass(SseDeserializer deserializer);
 
   @protected
@@ -970,6 +979,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LiveOut sse_decode_live_out(SseDeserializer deserializer);
+
+  @protected
+  LoginKept sse_decode_login_kept(SseDeserializer deserializer);
 
   @protected
   LoginOut sse_decode_login_out(SseDeserializer deserializer);
@@ -1320,6 +1332,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_login_kept(
+    LoginKept self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_media_pass(
     MediaPass self,
     SseSerializer serializer,
@@ -1633,6 +1651,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_live_out(LiveOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_login_kept(LoginKept self, SseSerializer serializer);
 
   @protected
   void sse_encode_login_out(LoginOut self, SseSerializer serializer);

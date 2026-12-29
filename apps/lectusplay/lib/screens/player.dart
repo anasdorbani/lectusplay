@@ -139,7 +139,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     deck.addListener(_onDeck);
     _plans.addListener(_onPlans);
     _clock = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
-    _life = AppLifecycleListener(onPause: () { _tellWatched(); if (!e.floating) e.pause(); });
+    _life = AppLifecycleListener(onPause: () { _tellWatched(); if (!e.floating) e.pause(); }, onHide: () { if (kIsWeb) _tellWatched(); });
     if (asking) _answer.forward();
     _begin();
     wake();

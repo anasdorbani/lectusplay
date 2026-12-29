@@ -17,7 +17,8 @@ class WhoPage extends StatefulWidget {
 
   /// With the place of the picture on the screen, from where it flies.
   final void Function(Person, Rect) onPick;
-  final VoidCallback onAdd, onEdit;
+  /// Null where the people cannot be changed.
+  final VoidCallback? onAdd, onEdit;
 
   /// Somebody opened this page from Home and can go back.
   final VoidCallback? onClose;
@@ -73,7 +74,7 @@ class _WhoState extends State<WhoPage> {
   Widget build(BuildContext context) => Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: Scaffold(body: LayoutBuilder(builder: (context, b) => _page(context, b.biggest))));
 
   Widget _page(BuildContext context, Size size) {
-    final pad = MediaQuery.paddingOf(context), more = widget.people.length < most, n = widget.people.length + (more ? 1 : 0), phone = size.shortestSide < 600, low = size.height < 480;
+    final pad = MediaQuery.paddingOf(context), more = widget.people.length < most && widget.onAdd != null, n = widget.people.length + (more ? 1 : 0), phone = size.shortestSide < 600, low = size.height < 480;
     final k = min(size.width / 1440, size.height / 900), ideal = (phone ? 130.0 : 180 * k).clamp(phone ? 110.0 : 140.0, 300.0), gap = (ideal * .22).roundToDouble();
     final title = phone ? (low ? 28.0 : 32.0) : (56 * k).clamp(44.0, 88.0), side = phone ? 28.0 : 48.0;
     final text = phone ? 17.0 : (ideal * .13).clamp(18.0, 34.0), label = MediaQuery.textScalerOf(context).scale(text) * 1.35 + ideal * .1;
@@ -92,7 +93,7 @@ class _WhoState extends State<WhoPage> {
           SizedBox(width: columns * s + (columns - 1) * gap + .5, child: Wrap(spacing: gap, runSpacing: gap, children: all)),
         ])))),
       if (widget.onClose != null) Positioned(left: pad.left + (phone ? 12 : 28), top: pad.top + (phone ? 8 : 28), child: Semantics(container: true, child: Round('remove', 'Close', widget.onClose, size: button, color: const Color(0x00000000)))),
-      Positioned(right: pad.right + (phone ? 12 : size.width * .03), bottom: pad.bottom + (phone ? 8 : size.height * .04), child: Semantics(container: true, child: Round('pencil', 'Change people', widget.onEdit, size: button, inner: button * .45, color: const Color(0x1AFFFFFF)))),
+      if (widget.onEdit != null) Positioned(right: pad.right + (phone ? 12 : size.width * .03), bottom: pad.bottom + (phone ? 8 : size.height * .04), child: Semantics(container: true, child: Round('pencil', 'Change people', widget.onEdit, size: button, inner: button * .45, color: const Color(0x1AFFFFFF)))),
     ]);
   }
 
@@ -111,7 +112,7 @@ class _WhoState extends State<WhoPage> {
   Widget _add(double s, double text) {
     final on = at == '+';
     return _Tile(
-      key: const ValueKey('+'), node: _node('+'), width: s, on: on, label: 'Add somebody', onLight: () => setState(() => at = '+'), onTap: widget.onAdd,
+      key: const ValueKey('+'), node: _node('+'), width: s, on: on, label: 'Add somebody', onLight: () => setState(() => at = '+'), onTap: widget.onAdd!,
       picture: Container(width: s, height: s, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? const Color(0xFFFFFFFF) : Hue.line, width: on ? max(3, s * .022) : 2)), child: Ic('plus', size: s * .3, color: on ? const Color(0xFFFFFFFF) : Hue.soft)),
       name: Text('Add', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(text, 600, on ? const Color(0xFFFFFFFF) : Hue.soft)));
   }

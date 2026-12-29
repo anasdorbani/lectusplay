@@ -60,6 +60,33 @@ pub enum HomeProblem {
     Failed(String),
 }
 
+/// What is kept of a name and a password, on a device without a Home or at Home: nobody can sign in from it, and the password is not in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HomeLogin {
+    pub name: String,
+    pub salt: String,
+    pub rounds: u32,
+    pub stored: String,
+}
+impl HomeLogin {
+    /// Takes a moment: 100,000 rounds.
+    pub fn new(name: &str, password: &str) -> Result<HomeLogin, HomeProblem> {
+        if name.trim().is_empty() {
+            return Err(HomeProblem::Name);
+        }
+        if password.chars().count() < 6 {
+            return Err(HomeProblem::Short);
+        }
+        let mut salt = [0; 16];
+        getrandom::getrandom(&mut salt).map_err(|e| HomeProblem::Failed(e.to_string()))?;
+        let stored = login::stored(&login::key(password, &salt, ROUNDS));
+        Ok(HomeLogin { name: name.trim().into(), salt: hex(&salt), rounds: ROUNDS, stored: hex(&stored) })
+    }
+    fn parts(&self) -> [(&'static str, Json); 4] {
+        [("name", text(&self.name)), ("salt", text(&self.salt)), ("rounds", number(self.rounds)), ("stored", text(&self.stored))]
+    }
+}
+
 /// A Home that was found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HomeFound {
@@ -70,6 +97,8 @@ pub struct HomeFound {
     pub new: bool,
     /// Somebody can sign in with a name and a password.
     pub logins: bool,
+    /// Its address shows the whole app in a browser.
+    pub web: bool,
     now: i64,
 }
 
@@ -439,17 +468,37 @@ impl Home {
     }
 
     pub fn set_login(&self, who: &str, name: &str, password: &str) -> Result<(), HomeProblem> {
-        if name.trim().is_empty() {
-            return Err(HomeProblem::Name);
+        self.put_login(who, &HomeLogin::new(name, password)?)
+    }
+
+    /// One that was made before, on this device.
+    pub fn put_login(&self, who: &str, l: &HomeLogin) -> Result<(), HomeProblem> {
+        self.call("PUT", &format!("/v1/logins/{who}"), &map(l.parts()).text(), Duration::from_secs(10), &Cancel::new()).map(drop)
+    }
+
+    /// Makes the first account of a new Home, and joins it: the admin, with the number, the picture and the colour they have on this device. Gives the person.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_up(&self, address: &str, l: &HomeLogin, who: &str, face: &str, color: &str, device: &str, kind: &str) -> Result<String, HomeProblem> {
+        let f = hello(address, Duration::from_secs(4))?;
+        if !f.new {
+            return Err(HomeProblem::Own);
         }
-        if password.chars().count() < 6 {
-            return Err(HomeProblem::Short);
+        let more = [("who", text(who)), ("face", text(face)), ("color", text(color)), ("device", self.as_device(device, kind))];
+        let [a, b, c, d] = l.parts();
+        let [e, g, h, i] = more;
+        match ask(&f.address, "POST", "/v1/setup", "", &map([a, b, c, d, e, g, h, i]).text(), Duration::from_secs(15), &Cancel::new()) {
+            Ok(j) => {
+                self.joined(f, j.str("token"))?;
+                Ok(j.str("who").into())
+            }
+            // A Home from before there was a setup (0.1.0): it is joined first.
+            Err(HomeProblem::Gone) => {
+                self.join(address, "", "", device, kind)?;
+                self.put_login(who, l)?;
+                Ok(who.into())
+            }
+            Err(e) => Err(e),
         }
-        let mut salt = [0; 16];
-        getrandom::getrandom(&mut salt).map_err(|e| HomeProblem::Failed(e.to_string()))?;
-        let stored = login::stored(&login::key(password, &salt, ROUNDS));
-        let b = map([("name", text(name.trim())), ("salt", text(&hex(&salt))), ("rounds", number(ROUNDS)), ("stored", text(&hex(&stored)))]).text();
-        self.call("PUT", &format!("/v1/logins/{who}"), &b, Duration::from_secs(10), &Cancel::new()).map(drop)
     }
 
     pub fn remove_login(&self, who: &str) -> Result<(), HomeProblem> {
@@ -731,7 +780,7 @@ pub fn hello(address: &str, wait: Duration) -> Result<HomeFound, HomeProblem> {
     if j.str("app") != "lectusplay-home" || j.str("id").is_empty() {
         return Err(HomeProblem::Other);
     }
-    Ok(HomeFound { address: a, id: j.str("id").into(), name: j.str("name").into(), new: j.yes("new"), logins: j.yes("logins"), now: j.int("now").unwrap_or_else(clock) })
+    Ok(HomeFound { address: a, id: j.str("id").into(), name: j.str("name").into(), new: j.yes("new"), logins: j.yes("logins"), web: j.yes("web"), now: j.int("now").unwrap_or_else(clock) })
 }
 
 /// Looks through the /24 of each of these addresses of this device, 64 at a time, half a second each. Tells how many of how many were asked, and each Home as it is found.
@@ -782,6 +831,8 @@ fn ask_within(address: &str, method: &str, path: &str, token: &str, body: &str, 
     match (code, j) {
         (200, Some(j)) => Ok(j),
         (401, _) => Err(HomeProblem::Gone),
+        // Home 0.1.0 does not know this call: it wants a token for it (401), as for all it does not know.
+        (404, _) if path == "/v1/setup" => Err(HomeProblem::Gone),
         (403, Some(j)) if j.str("why") == "code" => Err(HomeProblem::Code),
         (403, Some(j)) if j.str("why") == "login" => Err(HomeProblem::Login),
         (403, Some(j)) if j.str("why") == "own" => Err(HomeProblem::Own),

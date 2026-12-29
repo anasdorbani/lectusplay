@@ -1,6 +1,6 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="design/brand/lectusplay-logo-light.svg"><img src="design/brand/lectusplay-logo-dark.svg" alt="LectusPlay" width="340"></picture></p>
 
-<p align="center">A calm player for your own TV service, playlist, Jellyfin or Emby server, folders and links.<br>On Fire TV, Android, Windows, Mac and Linux, and later on iPhone. Free, without an account.</p>
+<p align="center">A calm player for your own TV service, playlist, Jellyfin or Emby server, folders and links.<br>On Fire TV, Android, Windows, Mac and Linux, in your browser, and later on iPhone. Free, and nothing to sign up for.</p>
 
 <p align="center"><a href="https://anasdorbani.github.io/lectusplay/"><b>Website</b></a>, <a href="https://anasdorbani.github.io/lectusplay/download.html"><b>download</b></a>, <a href="docs/guide.md"><b>how to use it</b></a>, <a href="FEATURES.md"><b>every feature</b></a>, <a href="CHANGELOG.md"><b>what changed</b></a></p>
 
@@ -12,7 +12,8 @@
 - **Films and shows** listed once each, with every language and quality inside.
 - **One player on every device.** It skips intros, starts the next episode and changes the version in the middle of a film.
 - **Up to six people**, and an admin who chooses what each one sees and for how long.
-- **Your devices stay together** through [LectusPlay Home](apps/home/README.md), a small server in your own house. Or each one works alone.
+- **An app or your browser, as you like.** Install it, or run [LectusPlay Home](apps/home/README.md) on a computer and open it in any browser at home. Both are the same LectusPlay.
+- **Your devices stay together** through that small server, or through any device of yours. Or each one works alone.
 
 | | |
 |---|---|
@@ -29,9 +30,9 @@
 | Mac | [LectusPlay-Mac.dmg](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-Mac.dmg) |
 | Linux | [LectusPlay-Linux.AppImage](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-Linux.AppImage) |
 | iPhone, iPad | Later, through TestFlight and the App Store |
-| LectusPlay Home | `docker run -d --name lectusplay-home --network host --restart unless-stopped -v lectusplay-home:/data ghcr.io/anasdorbani/lectusplay-home`, or [as a program](https://anasdorbani.github.io/lectusplay/download.html#program) |
+| In your browser, and for all your devices | LectusPlay Home: `docker run -d --name lectusplay-home --network host --restart unless-stopped -v lectusplay-home:/data ghcr.io/anasdorbani/lectusplay-home`, or [as a program](https://anasdorbani.github.io/lectusplay/download.html#program) |
 
-The [download page](https://anasdorbani.github.io/lectusplay/download.html) has the steps for each, such as the first opening on a Mac and the Downloader app on a Fire TV.
+Then open `http://localhost:18333`, create your account, add your TV service, and watch. The [download page](https://anasdorbani.github.io/lectusplay/download.html) has the steps for each, such as the first opening on a Mac and the Downloader app on a Fire TV.
 
 ## Build it, or help
 
@@ -39,7 +40,7 @@ The [download page](https://anasdorbani.github.io/lectusplay/download.html) has 
 
 ## Where your data is kept
 
-On your device, in the app's own storage, and on LectusPlay Home if you have one. There is no account and no server of ours.
+On your device, in the app's own storage, and on LectusPlay Home if you have one. Your account is only there too: we have no server.
 
 - Logins and keys are not encrypted. A backup file holds them too, so keep it private.
 - Removing the app removes everything it kept, recordings on a TV too.
@@ -51,7 +52,8 @@ LectusPlay's own code is under the [MIT licence](LICENSE).
 
 The built TV app also contains the FFmpeg audio decoder by the Jellyfin project, which is under [GPL 3.0](docs/licences/ffmpeg-decoder-GPL-3.0.txt). It is not in this repository: the build downloads it. Whoever passes on the built app has to follow GPL 3.0 for it as a whole.
 
-- Playback: AndroidX Media3 (Apache 2.0) on Android and TV; mpv and FFmpeg (LGPL 2.1) on computers, iPhone and iPad. Network on the TV: OkHttp (Apache 2.0).
+- Playback: AndroidX Media3 (Apache 2.0) on Android and TV; mpv and FFmpeg (LGPL 2.1) on computers, iPhone and iPad. In a browser: hls.js and mpegts.js (Apache 2.0). Network on the TV: OkHttp (Apache 2.0).
+- The Docker image of LectusPlay Home contains a small FFmpeg under the LGPL 2.1 or later, unchanged and in a program of its own. Its licence, the address of its source and the script that builds it ([ffmpeg_home.sh](apps/pack/ffmpeg_home.sh)) are in the image under `/licences`.
 - Letters: Schibsted Grotesk (SIL Open Font License 1.1). Most icons: Lucide (ISC licence).
 - Suggestions, marks and critics' words: Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0).
 - Subtitles without a key: the public OpenSubtitles and Cinemeta add-ons run by Stremio. They receive the name of the title, or its IMDb number and the episode.

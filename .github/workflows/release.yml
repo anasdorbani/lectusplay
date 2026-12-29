@@ -55,6 +55,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - name: LectusPlay Home for the TV app, built only after a change
+        id: here
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/src/main/jniLibs
+          key: tv-home-${{ hashFiles('apps/pack/home_tv.sh', 'apps/pack/tools.sh', 'apps/home/Cargo.*', 'apps/home/src/**', 'apps/core/src/login.rs', 'apps/core/src/records.rs') }}
+      - if: steps.here.outputs.cache-hit != 'true'
+        run: apps/pack/tools.sh rust armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
       - run: apps/pack/tools.sh jdk gradle
       - name: Build and sign
         env:
@@ -67,10 +75,31 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: file-tv, path: out/, if-no-files-found: error, retention-days: 14 }
 
+  # The web app that Home gives to browsers, made once for all, and only after a change.
+  web:
+    name: The web app
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: made
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/home/web.pack
+          key: web-${{ hashFiles('apps/pack/web.sh', 'apps/pack/tools.sh', 'apps/lectusplay/pubspec.lock', 'apps/lectusplay/lib/**', 'apps/lectusplay/assets/**', 'apps/lectusplay/web/**', 'apps/lectusplay/packages/**') }}
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: ./.github/actions/flutter
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: apps/pack/web.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: web, path: apps/home/web.pack, if-no-files-found: error, retention-days: 1 }
+
   # The shared core, each kind of processor on a computer of its own, and only after a change. The apps below take it from here.
   core:
     name: Core for ${{ matrix.name }}
-    needs: ready
+    needs: [ready, web]
     runs-on: ${{ matrix.on }}
     timeout-minutes: 40
     strategy:
@@ -80,10 +109,10 @@ jobs:
           - { name: Android arm64, target: aarch64-linux-android, on: ubuntu-24.04 }
           - { name: Android armv7, target: armv7-linux-androideabi, on: ubuntu-24.04 }
           - { name: Android x64, target: x86_64-linux-android, on: ubuntu-24.04 }
-          - { name: Linux, target: x86_64-unknown-linux-gnu, on: ubuntu-24.04 }
-          - { name: Windows, target: x86_64-pc-windows-msvc, on: windows-2025 }
-          - { name: Mac arm64, target: aarch64-apple-darwin, on: macos-26 }
-          - { name: Mac x64, target: x86_64-apple-darwin, on: macos-26 }
+          - { name: Linux, target: x86_64-unknown-linux-gnu, on: ubuntu-24.04, web: 1 }
+          - { name: Windows, target: x86_64-pc-windows-msvc, on: windows-2025, web: 1 }
+          - { name: Mac arm64, target: aarch64-apple-darwin, on: macos-26, web: 1 }
+          - { name: Mac x64, target: x86_64-apple-darwin, on: macos-26, web: 1 }
           - { name: iPhone, target: aarch64-apple-ios, on: macos-26 }
     env:
       TARGET: ${{ matrix.target }}
@@ -93,11 +122,15 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - name: The web app, for a computer that is the home
+        if: matrix.web
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: web, path: apps/home }
       - id: made
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/lectusplay/build/cores
-          key: core-${{ matrix.target }}-${{ hashFiles('apps/core/Cargo.*', 'apps/core/src/**', 'apps/home/Cargo.toml', 'apps/lectusplay/rust/Cargo.*', 'apps/lectusplay/rust/src/**', 'apps/lectusplay/rust_builder/cargokit/**', 'apps/pack/core.sh', 'apps/pack/tools.sh', 'apps/apple.sh', 'apps/build.sh', 'apps/tools/Dockerfile') }}
+          key: core-${{ matrix.target }}-${{ hashFiles('apps/core/Cargo.*', 'apps/core/src/**', 'apps/home/Cargo.*', 'apps/home/build.rs', 'apps/home/src/**', 'apps/home/lists/Cargo.*', 'apps/home/lists/frb/**', 'apps/home/lists/src/**', 'apps/home/web.pack', 'apps/lectusplay/rust/Cargo.*', 'apps/lectusplay/rust/src/**', 'apps/lectusplay/rust_builder/cargokit/**', 'apps/pack/core.sh', 'apps/pack/tools.sh', 'apps/apple.sh', 'apps/build.sh', 'apps/tools/Dockerfile') }}
       - if: steps.made.outputs.cache-hit != 'true' && contains(matrix.target, 'android')
         uses: ./.github/actions/flutter
         with: { tools: jdk }
@@ -249,7 +282,7 @@ jobs:
 
   home:
     name: Home for ${{ matrix.name }}
-    needs: ready
+    needs: [ready, web]
     runs-on: ${{ matrix.on }}
     timeout-minutes: 20
     strategy:
@@ -259,11 +292,21 @@ jobs:
           - { name: Linux, on: ubuntu-24.04, targets: x86_64-unknown-linux-musl aarch64-unknown-linux-musl }
           - { name: macOS, on: macos-26, targets: aarch64-apple-darwin x86_64-apple-darwin }
           - { name: Windows, on: windows-2025, targets: x86_64-pc-windows-msvc }
+    env:
+      AWS_LC_SYS_PREBUILT_NASM: '1' # as for the core
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: web, path: apps/home }
       - run: apps/pack/tools.sh rust ${{ matrix.targets }}
-      - run: apps/pack/home.sh
+      - run: WEB=1 apps/pack/home.sh
+      # Only for the Docker image: a computer has its own ffmpeg, or does without.
+      - if: matrix.name == 'Linux'
+        run: OUT=$PWD/out-ffmpeg apps/pack/ffmpeg_home.sh
+      - if: matrix.name == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: ffmpeg, path: out-ffmpeg/, if-no-files-found: error, retention-days: 14 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'file-home-${{ matrix.name }}', path: out/, if-no-files-found: error, retention-days: 14 }
 
@@ -299,6 +342,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: file-home-Linux, path: out }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: ffmpeg, path: out }
       - if: env.RELEASE == '1'
         env:
           TOKEN: ${{ github.token }}

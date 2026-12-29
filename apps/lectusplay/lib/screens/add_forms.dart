@@ -120,8 +120,7 @@ class _PlaylistFormState extends State<PlaylistForm> with _Joins {
     Entry('Playlist link', link, enabled: !busy, keyboard: TextInputType.url, hints: const [AutofillHints.url], error: missing, last: true, onDone: _start),
     const SizedBox(height: 20),
     busy ? primary('Stop', halt, icon: 'stop') : primary('Add', _start),
-    const SizedBox(height: 12),
-    _other('folder', 'Choose a file', busy ? null : _file),
+    if (!kIsWeb) ...[const SizedBox(height: 12), _other('folder', 'Choose a file', busy ? null : _file)],
     progress(),
   ]);
 }

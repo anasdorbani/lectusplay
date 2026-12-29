@@ -531,7 +531,9 @@ final class TvDb extends SQLiteOpenHelper {
     // ---- limits, PINs, minutes watched and extra minutes, under the names they have in docs/home.md: "limit|5", "used|5|2027-01-16|<device>".
     // They work without LectusPlay Home; with it, every device has them.
 
-    static final String[] KEPT = {"limit", "pin", "used", "more"};
+    // "login|5" is what somebody signs in with, made before there was a home: never a record, it goes there by itself (Home.setUp, Home.bring).
+
+    static final String[] KEPT = {"limit", "pin", "used", "more", "login"};
     org.json.JSONObject kept(String key) { return keptAll(key).get(key); }
     /** All whose key begins like this. */
     java.util.Map<String, org.json.JSONObject> keptAll(String start) {

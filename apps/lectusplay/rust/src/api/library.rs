@@ -1,6 +1,8 @@
 //! What the screens can ask for. All services together are one catalog; it is put together again when one is switched on or off, or updated.
 use crate::frb_generated::StreamSink;
+use crate::api::limits::LimitsIn;
 use crate::api::sources::{self, MoreOut, Other, OtherIn};
+use crate::api::wants::Wants;
 use flutter_rust_bridge::frb;
 use lectusplay_core as core;
 use lectusplay_core::{Cancel, Catalog, CatalogOptions, Client, Filter, Kind, Kinds, List, Login, Order, Problem, Progress, ServiceName};
@@ -18,6 +20,7 @@ const HOUR: i64 = 3_600_000;
 const LATER: i64 = 5 * 24 * HOUR;
 
 /// A service as the app remembers it. Either a login with addresses, or the link of a playlist.
+#[derive(Clone)]
 pub struct ServiceIn {
     pub id: u16,
     pub name: String,
@@ -280,7 +283,7 @@ impl Core {
     pub fn open(dir: String) -> Core {
         let dir = PathBuf::from(dir);
         let _ = fs::create_dir_all(&dir);
-        Core { dir, services: RwLock::default(), catalog: RwLock::new(Arc::new(Catalog::new(vec![], &CatalogOptions::default()))), joining: Mutex::default(), files: Mutex::default(), looking: AtomicU64::default(), wants: Mutex::default(), limits: Default::default() }
+        Core::empty(dir)
     }
 
     /// All services the app knows. Reads what was kept of them, so everything is there without asking the services.
@@ -330,6 +333,28 @@ impl Core {
                 }
             }
         }
+        self.join();
+    }
+
+    /// The same services for somebody else, with limits and wishes of their own, for the web app of Home: the lists are there only once.
+    /// `on` are the services this one uses.
+    #[frb(ignore)]
+    pub fn beside(&self, on: &[u16], limits: Option<LimitsIn>, wants: Wants) -> Core {
+        let one = |s: &Arc<Service>| {
+            let info = ServiceIn { on: on.contains(&s.info.id), ..s.info.clone() };
+            Arc::new(Service { info, client: s.client.clone(), other: s.other.clone(), kept: s.kept.clone() })
+        };
+        let services = self.services.read().unwrap().iter().filter(|s| limits.as_ref().and_then(|l| l.services.as_ref()).is_none_or(|l| l.contains(&s.info.id))).map(one).collect();
+        let c = Core { services: RwLock::new(services), wants: Mutex::new(wants), limits: self.limits.beside(limits), ..Core::empty(self.dir.clone()) };
+        c.join();
+        c
+    }
+    #[frb(ignore)]
+    fn empty(dir: PathBuf) -> Core {
+        Core { dir, services: RwLock::default(), catalog: RwLock::new(Arc::new(Catalog::new(vec![], &CatalogOptions::default()))), joining: Mutex::default(), files: Mutex::default(), looking: AtomicU64::new(0), wants: Mutex::default(), limits: Default::default() }
+    }
+    #[frb(ignore)]
+    pub fn again(&self) {
         self.join();
     }
 

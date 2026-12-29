@@ -235,7 +235,7 @@ final class Tv {
             Sync.Progress p = new Sync.Progress() {
                 @Override public void at(String w) { t.check(); t.at(w); doing = "Getting " + w.toLowerCase(java.util.Locale.ROOT); changed(); }
                 @Override public void count(int n) { t.check(); t.count(n); }
-                @Override public void saved(int kind) { stale = true; keep("got:" + s.id, set("got:" + s.id, "") + kind); if (catalog.size() == 0 && beginning()) reload(); }       // whoever just began can start with these
+                @Override public void saved(int kind) { stale = true; keep("got:" + s.id, set("got:" + s.id, "") + kind); if (catalog.size() == 0 && (beginning(s) || s.updated == 0)) reload(); }       // whoever just began can start with these
                 @Override public void say(String what) { t.check(); t.say(what); }
                 @Override public void failed(String why, String brief) { t.check(); part[0] = true; t.failed(why, brief); }
                 @Override public void partly() { stale = true; }
@@ -260,11 +260,11 @@ final class Tv {
             stopped(s, t);
         } catch (Sync.Problem e) {
             if (t.stopped) stopped(s, t);
-            else { trouble = e; if (first && !beginning()) db.remove(s.id); else troubles.put(s.id, e); services = db.services(); }
+            else { trouble = e; if (first && !beginning(s)) db.remove(s.id); else troubles.put(s.id, e); services = db.services(); }
         } catch (RuntimeException e) {
             Log.w("Couch", "update failed", e);
             trouble = new Sync.Problem("server", "Something in the lists from this service could not be read.");
-            if (first && !beginning()) { db.remove(s.id); services = db.services(); } else troubles.put(s.id, trouble);
+            if (first && !beginning(s)) { db.remove(s.id); services = db.services(); } else troubles.put(s.id, trouble);
         } finally {
             Http.meter.remove();
             t.end(trouble == null ? null : trouble.getMessage());
@@ -552,7 +552,9 @@ final class Tv {
     TvDb.Service service(int id) { for (TvDb.Service s : services) if (s.id == id) return s; return null; }
 
     /** The first time is under way (Start.java): a service that was accepted then stays, also when its lists do not come, and "Try again" has something to try. */
-    private boolean beginning() { return !set("start", "").isEmpty() && !set("start", "").equals(Start.DONE); }
+    private boolean beginning(TvDb.Service s) { return s.id == begun || !set("start", "").isEmpty() && !set("start", "").equals(Start.DONE); }
+    /** The very first service, for as long as the app is open: Home shows it already, and says there when its lists do not come. */
+    volatile int begun;
 
     // ---- people
 

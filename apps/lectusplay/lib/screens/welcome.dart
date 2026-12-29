@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide Step;
 
 import '../data.dart';
 import '../faces.dart';
+import '../home_sync.dart' show NoHome;
 import '../look.dart';
 import '../parts.dart';
 import '../start.dart';
@@ -14,8 +16,11 @@ import 'sign_in.dart' show Turning;
 
 /// The very first page: what the app is, and the two ways in.
 class WelcomePage extends StatelessWidget {
-  const WelcomePage({super.key, required this.onBegin, required this.onJoin});
+  const WelcomePage({super.key, required this.onBegin, required this.onJoin, this.waits});
   final VoidCallback onBegin, onJoin;
+
+  /// Who has to add a TV service first: this person signed in to a home that has none, and only the admin can.
+  final String? waits;
   static const _black = Color(0xFF000000);
 
   @override
@@ -23,9 +28,9 @@ class WelcomePage extends StatelessWidget {
     final s = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), tall = s.width < s.height, phone = s.shortestSide < 600;
     final k = min(s.width / 1440, s.height / 900), size = tall ? (phone ? 33.0 : 52.0) : (64 * k).clamp(36.0, 104.0), side = tall ? (phone ? 28.0 : 56.0) : max(28.0, s.width * .065);
     final height = tall ? 56.0 : (size * .95).clamp(50.0, 84.0), text = tall ? 17.0 : (size * .33).clamp(16.0, 30.0);
-    final buttons = [
+    final buttons = waits != null ? [Press(label: 'My home', onTap: onJoin, radius: height / 2, child: _button('My home', Hue.glass, height, text))] : [
       Press(label: 'Get started', onTap: onBegin, radius: height / 2, child: _button('Get started', Hue.purple, height, text)),
-      Press(label: 'Sign in to my home', onTap: onJoin, radius: height / 2, child: _button('Sign in to my home', Hue.glass, height, text)),
+      if (!kIsWeb) Press(label: 'Sign in to my home', onTap: onJoin, radius: height / 2, child: _button('Sign in to my home', Hue.glass, height, text)),
     ];
     // Large text, but never so large that a word breaks or the title leaves a low window.
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: max(1, tall ? (min(s.width, 520 + side + 28) - side - 28) / (size * 7) : s.height < 480 ? 1.2 : 1.6));
@@ -45,9 +50,10 @@ class WelcomePage extends StatelessWidget {
         child: ConstrainedBox(constraints: BoxConstraints(maxWidth: tall ? 520 : double.infinity), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: tall ? CrossAxisAlignment.stretch : CrossAxisAlignment.start, children: [
           Align(alignment: Alignment.centerLeft, child: Logo(height: tall ? size : size * .75)),
           SizedBox(height: tall ? 24 : size * .4),
-          Semantics(header: true, child: Text(tall ? 'Everything you watch, in one place' : 'Everything you watch,\nin one place', textScaler: scaler, style: type(size, 700, const Color(0xFFFFFFFF), (size * 1.12).roundToDouble(), -.5))),
+          Semantics(header: true, child: Text(waits != null ? 'Nothing to watch yet' : tall ? 'Everything you watch, in one place' : 'Everything you watch,\nin one place', textScaler: scaler, style: type(size, 700, const Color(0xFFFFFFFF), (size * 1.12).roundToDouble(), -.5))),
+          if (waits case final w?) Padding(padding: const EdgeInsets.only(top: 12), child: Text('$w adds a TV service, then it opens here by itself.', style: type(text, 500, Hue.bright, (text * 1.45).roundToDouble()))),
           SizedBox(height: tall ? 26 : size * .55),
-          if (tall) ...[buttons[0], const SizedBox(height: 14), buttons[1]] else Wrap(spacing: 14, runSpacing: 14, children: buttons),
+          if (tall) ...[for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(height: 14), b]] else Wrap(spacing: 14, runSpacing: 14, children: buttons),
         ])))),
     ]));
   }
@@ -57,20 +63,28 @@ class WelcomePage extends StatelessWidget {
     child: Center(widthFactor: 1, heightFactor: 1, child: Text(name, textAlign: TextAlign.center, style: type(text, 600, color == Hue.purple ? Hue.on : const Color(0xFFFFFFFF)))));
 }
 
-/// "Who are you?", while the lists load. The line at the bottom says how far they are.
+/// "Create your account": the name, picture and colour of the first person, and a password, which only a home needs ([must]).
+/// While lists load ([arriving]) the line at the bottom says how far they are, and the button starts watching; without, it goes on.
 class PersonPage extends StatefulWidget {
-  const PersonPage({super.key, required this.me, required this.arriving, required this.ready, required this.onKeep, required this.onDone, required this.onLogin, this.picture, this.gone = false});
+  const PersonPage({super.key, required this.me, this.arriving, this.ready = true, this.must = false, this.onBack, required this.onKeep, required this.onDone, this.onLogin, this.picture, this.gone = false});
   final Person me;
-  final Arriving arriving;
+  final Arriving? arriving;
+
+  /// The first account of a home is nothing without a password. A device by itself needs none.
+  final bool must;
+  final VoidCallback? onBack;
 
   /// There is something to watch.
   final bool ready;
 
   /// What is filled in so far, when the app goes away.
-  final ValueChanged<Person> onKeep, onDone;
+  final ValueChanged<Person> onKeep;
+
+  /// With the password, which may be empty unless [must]. What it throws as a [NoHome] is said below the field.
+  final FutureOr<void> Function(Person, String password) onDone;
 
   /// Back to the login that did not work.
-  final VoidCallback onLogin;
+  final VoidCallback? onLogin;
 
   /// Marks the picture that flies to Home, and [gone] while it does.
   final GlobalKey? picture;
@@ -82,6 +96,9 @@ class PersonPage extends StatefulWidget {
 class _PersonState extends State<PersonPage> {
   static const unnamed = 'Me';
   late final name = TextEditingController(text: widget.me.name == unnamed ? '' : widget.me.name);
+  final password = TextEditingController(), secret = FocusNode();
+  bool shown = false;
+  String? bad;
   final field = FocusNode(), picks = FocusNode(debugLabel: 'pictures'), paints = FocusNode(debugLabel: 'colours');
   final row = ScrollController();
   String? picked, painted;
@@ -99,24 +116,29 @@ class _PersonState extends State<PersonPage> {
   void initState() {
     super.initState();
     life = AppLifecycleListener(onInactive: _keep, onHide: _keep);
-    for (final n in [field, picks, paints]) { n.addListener(_draw); }
+    for (final n in [field, secret, picks, paints]) { n.addListener(_draw); }
     WidgetsBinding.instance.addPostFrameCallback((_) => _see(Duration.zero));
   }
 
   @override
-  void dispose() { life.dispose(); name.dispose(); field.dispose(); picks.dispose(); paints.dispose(); row.dispose(); super.dispose(); }
+  void dispose() { life.dispose(); name.dispose(); password.dispose(); secret.dispose(); field.dispose(); picks.dispose(); paints.dispose(); row.dispose(); super.dispose(); }
 
   void _draw() { if (mounted) setState(() {}); }
   String get _name => name.text.trim().isEmpty && kids ? 'Kids' : name.text.trim();
   Person get _me => widget.me.but(name: _name, face: face, color: color, kids: kids);
   void _keep() { if (_name.isNotEmpty && !waiting) widget.onKeep(_me); }
 
-  void _start() {
+  Future<void> _start() async {
     if (waiting) return;
     if (_name.isEmpty) { setState(() => missing = true); field.requestFocus(); return; }
+    final p = password.text;
+    if (p.isEmpty ? widget.must : p.characters.length < 6) { setState(() => bad = p.isEmpty ? 'Choose a password' : 'At least 6 characters'); secret.requestFocus(); return; }
     FocusScope.of(context).unfocus();
-    setState(() => waiting = true);
-    widget.onDone(_me);
+    setState(() { waiting = true; bad = null; });
+    try {
+      await widget.onDone(_me, p);
+      if (p.isNotEmpty) TextInput.finishAutofillContext();
+    } catch (e) { if (mounted) setState(() { waiting = false; bad = e is NoHome ? e.words : 'That did not work. Try again.'; }); }
   }
 
   /// The arrows choose a picture; from the first row up and the last row down they leave.
@@ -137,7 +159,7 @@ class _PersonState extends State<PersonPage> {
   KeyEventResult _along(FocusNode _, KeyEvent k) {
     if (k is KeyUpEvent) return KeyEventResult.ignored;
     switch (k.logicalKey) {
-      case LogicalKeyboardKey.arrowUp: field.requestFocus();
+      case LogicalKeyboardKey.arrowUp: secret.requestFocus();
       case LogicalKeyboardKey.arrowDown: picks.requestFocus();
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
         final to = colors.indexOf(color) + (k.logicalKey == LogicalKeyboardKey.arrowLeft ? -1 : 1);
@@ -157,8 +179,12 @@ class _PersonState extends State<PersonPage> {
   }
 
   KeyEventResult _down(FocusNode _, KeyEvent k) {
-    if (k is! KeyDownEvent || k.logicalKey != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
-    paints.requestFocus();
+    if (k is! KeyDownEvent) return KeyEventResult.ignored;
+    switch (k.logicalKey) {
+      case LogicalKeyboardKey.arrowDown: (field.hasFocus ? secret : paints).requestFocus();
+      case LogicalKeyboardKey.arrowUp when secret.hasFocus: field.requestFocus();
+      default: return KeyEventResult.ignored;
+    }
     return KeyEventResult.handled;
   }
 
@@ -166,12 +192,13 @@ class _PersonState extends State<PersonPage> {
   Widget build(BuildContext context) {
     final s = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), row = s.width > s.height && s.width >= 640, low = s.height < 480;
     final k = min(s.width / 1440, s.height / 900).clamp(.4, 1.7), side = pad.left + (row ? 90 * k : s.width < 600 ? 28.0 : 56.0);
-    return Scaffold(body: Column(children: [
+    final page = Column(children: [
       Expanded(child: Center(child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: EdgeInsets.fromLTRB(side, pad.top + 16, side, 16),
-        child: row ? _row(s, k, low) : _column(s, pad)))),
-      Padding(padding: EdgeInsets.fromLTRB(side, 4, side, max(pad.bottom + 8, low ? 14 : row ? s.height * .045 : 30)), child: ListenableBuilder(listenable: widget.arriving, builder: (context, _) => _line(row && !low ? (16 * k).clamp(14.0, 24.0) : 14))),
-    ]));
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: EdgeInsets.fromLTRB(side, pad.top + (widget.onBack != null && !row ? 66 : 16), side, 16),
+        child: AutofillGroup(child: row ? _row(s, k, low) : _column(s, pad))))),
+      if (widget.arriving case final arriving?) Padding(padding: EdgeInsets.fromLTRB(side, 4, side, max(pad.bottom + 8, low ? 14 : row ? s.height * .045 : 30)), child: ListenableBuilder(listenable: arriving, builder: (context, _) => _line(arriving, row && !low ? (16 * k).clamp(14.0, 24.0) : 14))),
+    ]);
+    return Scaffold(body: widget.onBack == null ? page : Stack(fit: StackFit.expand, children: [page, Positioned(left: pad.left + 20, top: max(pad.top, 10) + 10, child: Round('left', 'Back', widget.onBack!))]));
   }
 
   Widget _row(Size s, double k, bool low) {
@@ -184,7 +211,7 @@ class _PersonState extends State<PersonPage> {
   }
 
   Widget _column(Size s, EdgeInsets pad) {
-    final phone = s.width < 600, wide = min(s.width - (phone ? 56 : 112), 480.0), room = s.height - pad.vertical - (phone ? 772 : 830);
+    final phone = s.width < 600, wide = min(s.width - (phone ? 56 : 112), 480.0), room = s.height - pad.vertical - (phone ? 838 : 910);
     final big = phone ? (112 + room).clamp(0.0, 112.0) : (150 + room).clamp(0.0, 200.0);
     columns = phone ? 4 : 6;
     final pick = min(phone ? (s.height < 700 ? 60.0 : 68.0) : 66.0, (wide - (columns - 1) * 14) / columns);
@@ -202,23 +229,34 @@ class _PersonState extends State<PersonPage> {
     final text = (size * .46).clamp(17.0, 40.0), small = (size * .36).clamp(16.0, 32.0), here = field.hasFocus, grid = columns * pick + (columns - 1) * space;
     final child = MergeSemantics(child: Semantics(toggled: kids, child: Press(label: 'For a child', onTap: waiting ? null : () => setState(() => kids = !kids), radius: 20, child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(height: max(28, small * 1.5), child: FittedBox(child: Toggle(kids))), const SizedBox(width: 14), Flexible(child: Text('For a child', style: type(small, 600)))])))));
-    final go = Press(label: 'Start watching', onTap: _start, radius: 60, child: Container(
+    final words = widget.arriving == null ? 'Continue' : 'Start watching';
+    final go = Press(label: words, onTap: _start, radius: 60, child: Container(
         width: middle ? double.infinity : null, constraints: BoxConstraints(minHeight: max(50, size * 1.1)), padding: EdgeInsets.symmetric(horizontal: max(24, size * .72), vertical: 8), decoration: BoxDecoration(color: Hue.purple, borderRadius: BorderRadius.circular(60)),
         child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-          if (waiting && !widget.ready && widget.arriving.why == null) const Padding(padding: EdgeInsets.only(right: 12), child: Turning()),
-          Flexible(child: Text('Start watching', textAlign: TextAlign.center, style: type((size * .4).clamp(17.0, 34.0), 600, Hue.on))),
+          if (waiting && (widget.arriving == null || !widget.ready && widget.arriving!.why == null)) const Padding(padding: EdgeInsets.only(right: 12), child: Turning()),
+          Flexible(child: Text(words, textAlign: TextAlign.center, style: type((size * .4).clamp(17.0, 34.0), 600, Hue.on))),
         ])));
+    final hint = widget.must ? 'Password' : 'Password, optional', side = max(20.0, text * .9);
+    Widget box(bool wrong, bool on, Widget child, {double? end}) => Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _down, child: Container(
+      width: middle ? double.infinity : grid * .76, constraints: BoxConstraints(minHeight: max(48, size * 1.35)), alignment: Alignment.center, padding: EdgeInsets.only(left: side, right: end ?? side),
+      decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(16), border: Border.all(width: 2, color: wrong ? Hue.bad : on ? const Color(0xB3FFFFFF) : const Color(0x00FFFFFF))), child: child));
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: at, children: [
-      Semantics(header: true, child: FittedBox(fit: BoxFit.scaleDown, child: Text('Who are you?', maxLines: 1, style: type(size, 700, white, null, -.5)))),
+      Semantics(header: true, child: FittedBox(fit: BoxFit.scaleDown, child: Text('Create your account', maxLines: 1, style: type(size, 700, white, null, -.5)))),
       gap,
-      Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _down, child: Container(
-        width: middle ? double.infinity : grid * .76, constraints: BoxConstraints(minHeight: max(48, size * 1.35)), alignment: Alignment.center, padding: EdgeInsets.symmetric(horizontal: max(20, text * .9)),
-        decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(16), border: Border.all(width: 2, color: missing ? Hue.bad : here ? const Color(0xB3FFFFFF) : const Color(0x00FFFFFF))),
-        child: Semantics(label: 'Your name', child: TextField(
-          controller: name, focusNode: field, autofocus: _keys, enabled: !waiting, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.done, autofillHints: const [AutofillHints.givenName], inputFormatters: [LengthLimitingTextInputFormatter(20)],
-          onChanged: (_) { if (missing) setState(() => missing = false); }, onSubmitted: (_) => _keys ? _start() : field.unfocus(),
-          style: type(text, 600), decoration: InputDecoration.collapsed(hintText: 'Your name', hintStyle: type(text, 600, Hue.dim)))))),
+      box(missing, here, Semantics(label: 'Your name', child: TextField(
+          controller: name, focusNode: field, autofocus: _keys, enabled: !waiting, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.next, autofillHints: const [AutofillHints.newUsername, AutofillHints.givenName], inputFormatters: [LengthLimitingTextInputFormatter(20)],
+          onChanged: (_) { if (missing) setState(() => missing = false); }, onSubmitted: (_) => secret.requestFocus(),
+          style: type(text, 600), decoration: InputDecoration.collapsed(hintText: 'Your name', hintStyle: type(text, 600, Hue.dim))))),
       if (missing) Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true, child: Text('Type your name', style: type(14, 600, Hue.bad, 18)))),
+      SizedBox(height: low ? 8 : 12),
+      box(bad != null, secret.hasFocus, Row(children: [
+        Expanded(child: Semantics(label: hint, child: TextField(
+          controller: password, focusNode: secret, enabled: !waiting, obscureText: !shown, autocorrect: false, enableSuggestions: false, textInputAction: TextInputAction.done, autofillHints: const [AutofillHints.newPassword],
+          onChanged: (_) { if (bad != null) setState(() => bad = null); }, onSubmitted: (_) => _keys ? _start() : secret.unfocus(),
+          style: type(text, 600), decoration: InputDecoration.collapsed(hintText: hint, hintStyle: type(text, 600, Hue.dim))))),
+        ExcludeFocus(child: Round(shown ? 'eye_off' : 'eye', shown ? 'Hide the password' : 'Show the password', () => setState(() => shown = !shown), inner: 22, color: const Color(0x00000000))),
+      ]), end: 4),
+      if (bad case final b?) Padding(padding: const EdgeInsets.only(top: 8), child: Semantics(liveRegion: true, child: Text(b, style: type(14, 600, Hue.bad, 18)))),
       gap,
       _colors(middle ? 44 : pick * .5, grid, middle),
       gap,
@@ -244,14 +282,13 @@ class _PersonState extends State<PersonPage> {
   /// With a keyboard the cursor is in the field at once. A finger would only see the keys of the screen cover the pictures.
   static bool get _keys => defaultTargetPlatform != TargetPlatform.iOS && defaultTargetPlatform != TargetPlatform.android;
 
-  Widget _line(double text) {
-    final a = widget.arriving;
+  Widget _line(Arriving a, double text) {
     if (a.why case final why?) {
       final words = Row(children: [
         const Ic('alert', size: 22, color: Hue.bad), const SizedBox(width: 12),
         Expanded(child: Semantics(liveRegion: true, child: Text(why, maxLines: 5, overflow: TextOverflow.ellipsis, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5), style: type(max(15, text), 600)))),
       ]);
-      final buttons = Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [Pill('Try again', a.again), Round('pencil', 'Change login', widget.onLogin)]);
+      final buttons = Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [Pill('Try again', a.again), if (widget.onLogin case final f?) Round('pencil', 'Change login', f)]);
       return MediaQuery.sizeOf(context).width < 600 ? Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 8, children: [words, buttons]) : Row(spacing: 12, children: [Expanded(child: words), buttons]);
     }
     return Semantics(label: a.titles == 0 ? 'Loading' : '${thousands(a.titles)} titles', excludeSemantics: true, child: Row(children: [

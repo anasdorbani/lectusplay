@@ -1,0 +1,10 @@
+[package]
+name = "lectusplay-plain"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Stands in for flutter_rust_bridge where there is no Flutter: its marks mean nothing."
+
+[lib]
+proc-macro = true

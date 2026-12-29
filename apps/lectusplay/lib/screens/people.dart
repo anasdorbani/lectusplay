@@ -68,7 +68,7 @@ class _EditState extends State<PersonEdit> with LoginNames {
         const SizedBox(height: 18),
         if (lib.me.admin && !p.admin) Line('user', 'For a child', said: 'For a child, ${p.kids ? 'on' : 'off'}', end: Toggle(p.kids), onTap: () => setState(() => p = p.but(kids: !p.kids))),
         // Everybody can change their own password; the admin has a row for each person.
-        if (signs case final l? when old != null && old.id == lib.me.id && !old.admin) Line('key', 'Sign in', value: l[old.id] ?? 'Off', onTap: () => editLogin(old)),
+        if (signs case final l? when old != null && old.id == lib.me.id && !old.admin) Line('key', 'Password', value: l[old.id] == null ? 'Not set' : 'Set', onTap: () => editLogin(old)),
         const SizedBox(height: 18),
         primary(old == null ? 'Add' : 'Save', _save),
         if (old != null && !old.admin && lib.me.admin) Quiet('Remove', () async {

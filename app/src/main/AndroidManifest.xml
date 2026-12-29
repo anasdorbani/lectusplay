@@ -62,6 +62,8 @@
             </intent-filter>
         </activity>
         <service android:name=".Recorder" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- LectusPlay Home for the other devices, when this TV is the home. -->
+        <service android:name=".HomeHere" android:exported="false" android:foregroundServiceType="dataSync" />
         <receiver android:name=".Recorder$Alarm" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

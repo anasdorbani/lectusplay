@@ -1,0 +1,547 @@
+// Written by apps/home/lists/make.py: change that, not this.
+// ignore_for_file: invalid_use_of_internal_member, implementation_imports, non_constant_identifier_names
+import 'dart:async';
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
+import '../rust/api/browse.dart';
+import '../rust/api/discover.dart';
+import '../rust/api/home.dart';
+import '../rust/api/library.dart';
+import '../rust/api/limits.dart';
+import '../rust/api/sources.dart';
+import '../rust/api/wants.dart';
+import '../rust/frb_generated.dart';
+
+/// The calls of the core that Home answers for the web app. What is missing here is in far.dart.
+abstract class FarCalls implements RustLibApi {
+  Future<dynamic> ask(String what, List<Object?> args);
+  Stream<dynamic> hear(String what, List<Object?> args);
+  @override
+  Future<List<String>> crateApiLibraryCoreAdultAmong({required Core that, required List<String> keys}) async { final x = await ask('adult_among', [keys]); return [for (final x in x as List) x as String]; }
+  @override
+  Future<List<AiringOut>> crateApiLibraryCoreAirings({required Core that, required String text, required int most}) async { final x = await ask('airings', [text, most]); return [for (final x in x as List) _AiringOut(x as List)]; }
+  @override
+  Future<List<TitleOut?>> crateApiLibraryCoreArrived({required Core that, required List<WantedOut> wanted}) async { final x = await ask('arrived', [[for (final x in wanted) _ofWantedOut(x)]]); return [for (final x in x as List) x == null ? null : _TitleOut(x as List)]; }
+  @override
+  Future<List<CategoryOut>> crateApiLibraryCoreCategories({required Core that, required int service}) async { final x = await ask('categories', [service]); return [for (final x in x as List) _CategoryOut(x as List)]; }
+  @override
+  Future<Counts> crateApiLibraryCoreCounts({required Core that, required int service}) async { final x = await ask('counts', [service]); return _Counts(x as List); }
+  @override
+  Future<DetailsOut> crateApiLibraryCoreDetails({required Core that, required String key}) async { final x = await ask('details', [key]); return _DetailsOut(x as List); }
+  @override
+  Future<List<EpisodeOut>> crateApiLibraryCoreEpisodes({required Core that, required String key}) async { final x = await ask('episodes', [key]); return [for (final x in x as List) _EpisodeOut(x as List)]; }
+  @override
+  Future<List<TonightOut>> crateApiLibraryCoreFilmsOn({required Core that, required PlatformInt64 from, required PlatformInt64 to, required int most}) async { final x = await ask('films_on', [from.toInt(), to.toInt(), most]); return [for (final x in x as List) _TonightOut(x as List)]; }
+  @override
+  Future<FoundOut> crateApiLibraryCoreFind({required Core that, required String text, required bool live, required bool movies, required bool shows, required int most}) async { final x = await ask('find', [text, live, movies, shows, most]); return _FoundOut(x as List); }
+  @override
+  Future<List<GroupOut>> crateApiLibraryCoreGroups({required Core that, required int of}) async { final x = await ask('groups', [of]); return [for (final x in x as List) _GroupOut(x as List)]; }
+  @override
+  Future<List<ProgrammeOut>> crateApiLibraryCoreGuide({required Core that, required String key}) async { final x = await ask('guide', [key]); return [for (final x in x as List) _ProgrammeOut(x as List)]; }
+  @override
+  Future<TitleOut?> crateApiLibraryCoreHead({required Core that, required String key}) async { final x = await ask('head', [key]); return x == null ? null : _TitleOut(x as List); }
+  @override
+  Future<List<String>> crateApiLibraryCoreHiddenAmong({required Core that, required List<String> keys}) async { final x = await ask('hidden_among', [keys]); return [for (final x in x as List) x as String]; }
+  @override
+  Future<PlayOut> crateApiLibraryCorePlay({required Core that, required String key}) async { final x = await ask('play', [key]); return _PlayOut(x as List); }
+  @override
+  Future<PlayOut> crateApiLibraryCorePlayEpisode({required Core that, required String key, required String episode}) async { final x = await ask('play_episode', [key, episode]); return _PlayOut(x as List); }
+  @override
+  Future<PlayOut> crateApiLibraryCorePlayPast({required Core that, required String key, required PlatformInt64 start, required PlatformInt64 stop, required bool other}) async { final x = await ask('play_past', [key, start.toInt(), stop.toInt(), other]); return _PlayOut(x as List); }
+  @override
+  Stream<StepOut> crateApiLibraryCoreRefresh({required Core that, required int service}) => hear('refresh', [service]).map((x) => _StepOut(x as List));
+  @override
+  Future<ScreensOut> crateApiLibraryCoreScreens({required Core that, required String key}) async { final x = await ask('screens', [key]); return _ScreensOut(x as List); }
+  @override
+  Future<void> crateApiLibraryCoreSetWants({required Core that, required Wants wants}) async => await ask('set_wants', [_ofWants(wants)]);
+  @override
+  Future<List<TitleOut>> crateApiLibraryCoreSimilar({required Core that, required String key, required int most}) async { final x = await ask('similar', [key, most]); return [for (final x in x as List) _TitleOut(x as List)]; }
+  @override
+  Future<TitleOut?> crateApiLibraryCoreTitle({required Core that, required String key}) async { final x = await ask('title', [key]); return x == null ? null : _TitleOut(x as List); }
+  @override
+  Future<List<TitleOut>> crateApiLibraryCoreTitles({required Core that, required int of, required String group, required int order, required int from, required int most}) async { final x = await ask('titles', [of, group, order, from, most]); return [for (final x in x as List) _TitleOut(x as List)]; }
+  @override
+  Future<AgesOut> crateApiLibraryCoreUnknownAges({required Core that}) async { final x = await ask('unknown_ages', []); return _AgesOut(x as List); }
+  @override
+  Future<List<TitleOut>> crateApiLibraryCoreVersions({required Core that, required String key, required String language}) async { final x = await ask('versions', [key, language]); return [for (final x in x as List) _TitleOut(x as List)]; }
+  @override
+  Future<FirstOut> crateApiDiscoverOutsideFirst({required Outside that, required Core core}) async { final x = await ask('first', []); return _FirstOut(x as List); }
+  @override
+  Future<void> crateApiDiscoverOutsideMakeFor({required Outside that, required Core core, required String who, required List<String> seen, required bool outside}) async => await ask('make_for', [who, seen, outside]);
+  @override
+  Future<List<MarkOut>> crateApiDiscoverOutsideMarks({required Outside that, required int kindOf, required String name, required int year}) async { final x = await ask('marks', [kindOf, name, year]); return [for (final x in x as List) _MarkOut(x as List)]; }
+  @override
+  Future<List<NewsOut>> crateApiDiscoverOutsideNews({required Outside that, required Core core, required List<String> keys, required bool ask}) async { final x = await this.ask('news', [keys, ask]); return [for (final x in x as List) _NewsOut(x as List)]; }
+  @override
+  Future<List<ShelfOut>> crateApiDiscoverOutsideShelves({required Outside that, required Core core, required String who}) async { final x = await ask('shelves', [who]); return [for (final x in x as List) _ShelfOut(x as List)]; }
+  @override
+  Future<ToldOut> crateApiDiscoverOutsideTold({required Outside that, required int kindOf, required String name, required int year}) async { final x = await ask('told', [kindOf, name, year]); return _ToldOut(x as List); }
+  @override
+  Future<PageOut> crateApiBrowseBrowse({required Core core, required int of, required AskOut ask, required int from, required int most}) async { final x = await this.ask('page', [of, _ofAskOut(ask), from, most]); return _PageOut(x as List); }
+  @override
+  Future<ChoicesOut> crateApiBrowseChoices({required Core core, required int of}) async { final x = await ask('choices', [of]); return _ChoicesOut(x as List); }
+  @override
+  Future<FrontOut> crateApiBrowseFront({required Core core, required int of, required List<String> seen}) async { final x = await ask('front', [of, seen]); return _FrontOut(x as List); }
+  @override
+  Future<List<GroupOut>> crateApiLiveLiveCategories({required Core core}) async { final x = await ask('live_categories', []); return [for (final x in x as List) _GroupOut(x as List)]; }
+  @override
+  Future<List<TitleOut>> crateApiLiveLiveInside({required Core core, required String group, required String name, required bool byName}) async { final x = await ask('live_inside', [group, name, byName]); return [for (final x in x as List) _TitleOut(x as List)]; }
+  @override
+  Future<List<GroupOut>> crateApiLiveLiveRegions({required Core core, required List<String> own}) async { final x = await ask('live_regions', [own]); return [for (final x in x as List) _GroupOut(x as List)]; }
+  @override
+  Future<List<GroupOut>> crateApiLiveLiveSmaller({required Core core, required String group}) async { final x = await ask('live_smaller', [group]); return [for (final x in x as List) _GroupOut(x as List)]; }
+  @override
+  Future<void> crateApiSourcesForget({required Core core, required String key, required String episode}) async => await ask('media_forget', [key, episode]);
+  @override
+  Future<void> crateApiSourcesMark({required Core core, required String key, required String episode, required bool done}) async => await ask('media_mark', [key, episode, done]);
+  @override
+  Future<List<SeenOut>> crateApiSourcesSeen({required Core core, required int service, required bool all}) async { final x = await ask('media_seen', [service, all]); return [for (final x in x as List) _SeenOut(x as List)]; }
+  @override
+  Future<void> crateApiSourcesTell({required Core core, required SessionOut session, required int what, required PlatformInt64 at, required bool paused}) async => await ask('media_tell', [_ofSessionOut(session), what, at.toInt(), paused]);
+  @override
+  Future<List<PlaceOut?>> crateApiHomeHomePlaces({required Core core, required List<PlaceIn> all}) async { final x = await ask('places', [[for (final x in all) _ofPlaceIn(x)]]); return [for (final x in x as List) x == null ? null : _PlaceOut(x as List)]; }
+  @override
+  Future<List<AddressOut>> crateApiLibraryCoreCheckAddresses({required Core that, required int service}) async { final x = await ask('check_addresses', [service]); return [for (final x in x as List) _AddressOut(x as List)]; }
+  @override
+  Future<int> crateApiLibraryCoreRefreshGuide({required Core that, required int service}) async { final x = await ask('refresh_guide', [service]); return x as int; }
+  @override
+  Future<CodeOut> crateApiDiscoverOutsideTraktCode({required Outside that, required String id}) async { final x = await ask('trakt_code', [id]); return _CodeOut(x as List); }
+  @override
+  Future<PassOut?> crateApiDiscoverOutsideTraktTry({required Outside that, required String id, required String secret, required String device}) async { final x = await ask('trakt_try', [id, secret, device]); return x == null ? null : _PassOut(x as List); }
+  @override
+  Future<PassOut> crateApiDiscoverOutsideTraktRenew({required Outside that, required String id, required String secret, required String refresh}) async { final x = await ask('trakt_renew', [id, secret, refresh]); return _PassOut(x as List); }
+  @override
+  Future<bool> crateApiDiscoverOutsideTraktWatch({required Outside that, required String id, required String token, required String what, required String name, required int year, required int season, required int number, required double percent}) async { final x = await ask('trakt_watch', [id, token, what, name, year, season, number, percent]); return x as bool; }
+  @override
+  Future<MediaPlace> crateApiSourcesDoorLook({required Door that, required String address}) async { final x = await ask('door_look', [address]); return _MediaPlace(x as List); }
+  @override
+  Future<List<MediaPerson>> crateApiSourcesDoorPeople({required Door that, required MediaPlace place}) async { final x = await ask('door_people', [_ofMediaPlace(place)]); return [for (final x in x as List) _MediaPerson(x as List)]; }
+  @override
+  Future<MediaPass> crateApiSourcesDoorSignIn({required Door that, required MediaPlace place, required String name, required String password}) async { final x = await ask('door_sign_in', [_ofMediaPlace(place), name, password]); return _MediaPass(x as List); }
+  @override
+  Future<bool> crateApiSourcesDoorQuickThere({required Door that, required MediaPlace place}) async { final x = await ask('door_quick_there', [_ofMediaPlace(place)]); return x as bool; }
+  @override
+  Future<String> crateApiSourcesDoorQuickStart({required Door that, required MediaPlace place}) async { final x = await ask('door_quick_start', [_ofMediaPlace(place)]); return x as String; }
+  @override
+  Future<MediaPass?> crateApiSourcesDoorQuickWait({required Door that, required MediaPlace place}) async { final x = await ask('door_quick_wait', [_ofMediaPlace(place)]); return x == null ? null : _MediaPass(x as List); }
+  @override
+  Stream<MediaPlace> crateApiSourcesDoorFind({required Door that, required List<String> own, required int shout, required int port}) => hear('door_find', [own, shout, port]).map((x) => _MediaPlace(x as List));
+}
+
+class FarCore implements Core {
+  @override
+  void dispose() {}
+  @override
+  bool get isDisposed => false;
+  @override
+  Future<List<String>> adultAmong({required List<String> keys}) => RustLib
+      .instance
+      .api
+      .crateApiLibraryCoreAdultAmong(that: this, keys: keys);
+  @override
+  Future<List<AiringOut>> airings({required String text, required int most}) =>
+      RustLib.instance.api.crateApiLibraryCoreAirings(
+        that: this,
+        text: text,
+        most: most,
+      );
+  @override
+  Future<List<TitleOut?>> arrived({required List<WantedOut> wanted}) => RustLib
+      .instance
+      .api
+      .crateApiLibraryCoreArrived(that: this, wanted: wanted);
+  @override
+  Future<List<CategoryOut>> categories({required int service}) => RustLib
+      .instance
+      .api
+      .crateApiLibraryCoreCategories(that: this, service: service);
+  @override
+  Future<List<AddressOut>> checkAddresses({required int service}) => RustLib
+      .instance
+      .api
+      .crateApiLibraryCoreCheckAddresses(that: this, service: service);
+  @override
+  Future<Counts> counts({required int service}) => RustLib.instance.api
+      .crateApiLibraryCoreCounts(that: this, service: service);
+  @override
+  Future<DetailsOut> details({required String key}) =>
+      RustLib.instance.api.crateApiLibraryCoreDetails(that: this, key: key);
+  @override
+  Future<List<EpisodeOut>> episodes({required String key}) =>
+      RustLib.instance.api.crateApiLibraryCoreEpisodes(that: this, key: key);
+  @override
+  Future<List<TonightOut>> filmsOn({
+    required PlatformInt64 from,
+    required PlatformInt64 to,
+    required int most,
+  }) => RustLib.instance.api.crateApiLibraryCoreFilmsOn(
+    that: this,
+    from: from,
+    to: to,
+    most: most,
+  );
+  @override
+  Future<FoundOut> find({
+    required String text,
+    required bool live,
+    required bool movies,
+    required bool shows,
+    required int most,
+  }) => RustLib.instance.api.crateApiLibraryCoreFind(
+    that: this,
+    text: text,
+    live: live,
+    movies: movies,
+    shows: shows,
+    most: most,
+  );
+  @override
+  Future<List<GroupOut>> groups({required int of}) =>
+      RustLib.instance.api.crateApiLibraryCoreGroups(that: this, of: of);
+  @override
+  Future<List<ProgrammeOut>> guide({required String key}) =>
+      RustLib.instance.api.crateApiLibraryCoreGuide(that: this, key: key);
+  @override
+  Future<TitleOut?> head({required String key}) =>
+      RustLib.instance.api.crateApiLibraryCoreHead(that: this, key: key);
+  @override
+  Future<List<String>> hiddenAmong({required List<String> keys}) => RustLib
+      .instance
+      .api
+      .crateApiLibraryCoreHiddenAmong(that: this, keys: keys);
+  @override
+  Future<PlayOut> play({required String key}) =>
+      RustLib.instance.api.crateApiLibraryCorePlay(that: this, key: key);
+  @override
+  Future<PlayOut> playEpisode({required String key, required String episode}) =>
+      RustLib.instance.api.crateApiLibraryCorePlayEpisode(
+        that: this,
+        key: key,
+        episode: episode,
+      );
+  @override
+  Future<PlayOut> playPast({
+    required String key,
+    required PlatformInt64 start,
+    required PlatformInt64 stop,
+    required bool other,
+  }) => RustLib.instance.api.crateApiLibraryCorePlayPast(
+    that: this,
+    key: key,
+    start: start,
+    stop: stop,
+    other: other,
+  );
+  @override
+  void ready({required int service}) => RustLib.instance.api
+      .crateApiLibraryCoreReady(that: this, service: service);
+  @override
+  Stream<StepOut> refresh({required int service}) => RustLib.instance.api
+      .crateApiLibraryCoreRefresh(that: this, service: service);
+  @override
+  Future<int> refreshGuide({required int service}) => RustLib.instance.api
+      .crateApiLibraryCoreRefreshGuide(that: this, service: service);
+  @override
+  Future<ScreensOut> screens({required String key}) =>
+      RustLib.instance.api.crateApiLibraryCoreScreens(that: this, key: key);
+  @override
+  Future<void> setLimits({LimitsIn? limits}) => RustLib.instance.api
+      .crateApiLibraryCoreSetLimits(that: this, limits: limits);
+  @override
+  Future<void> setServices({required List<ServiceIn> all}) =>
+      RustLib.instance.api.crateApiLibraryCoreSetServices(that: this, all: all);
+  @override
+  Future<void> setWants({required Wants wants}) => RustLib.instance.api
+      .crateApiLibraryCoreSetWants(that: this, wants: wants);
+  @override
+  Future<List<TitleOut>> similar({required String key, required int most}) =>
+      RustLib.instance.api.crateApiLibraryCoreSimilar(
+        that: this,
+        key: key,
+        most: most,
+      );
+  @override
+  void stop({required int service}) => RustLib.instance.api
+      .crateApiLibraryCoreStop(that: this, service: service);
+  @override
+  Future<TitleOut?> title({required String key}) =>
+      RustLib.instance.api.crateApiLibraryCoreTitle(that: this, key: key);
+  @override
+  Future<List<TitleOut>> titles({
+    required int of,
+    required String group,
+    required int order,
+    required int from,
+    required int most,
+  }) => RustLib.instance.api.crateApiLibraryCoreTitles(
+    that: this,
+    of: of,
+    group: group,
+    order: order,
+    from: from,
+    most: most,
+  );
+  @override
+  Future<AgesOut> unknownAges() =>
+      RustLib.instance.api.crateApiLibraryCoreUnknownAges(that: this);
+  @override
+  Future<List<TitleOut>> versions({
+    required String key,
+    required String language,
+  }) => RustLib.instance.api.crateApiLibraryCoreVersions(
+    that: this,
+    key: key,
+    language: language,
+  );
+}
+class FarOutside implements Outside {
+  @override
+  void dispose() {}
+  @override
+  bool get isDisposed => false;
+  @override
+  Future<bool> ages({required Core core, required bool ask}) => RustLib
+      .instance
+      .api
+      .crateApiDiscoverOutsideAges(that: this, core: core, ask: ask);
+  @override
+  Future<String?> checkTmdb({required String key}) => RustLib.instance.api
+      .crateApiDiscoverOutsideCheckTmdb(that: this, key: key);
+  @override
+  Future<bool> fetch({required Core core}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideFetch(that: this, core: core);
+  @override
+  Future<FirstOut> first({required Core core}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideFirst(that: this, core: core);
+  @override
+  bool firstMade({required int hours}) => RustLib.instance.api
+      .crateApiDiscoverOutsideFirstMade(that: this, hours: hours);
+  @override
+  Future<void> forget({required String who}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideForget(that: this, who: who);
+  @override
+  bool made({required int hours}) => RustLib.instance.api
+      .crateApiDiscoverOutsideMade(that: this, hours: hours);
+  @override
+  Future<void> make({required Core core, required bool outside}) => RustLib
+      .instance
+      .api
+      .crateApiDiscoverOutsideMake(that: this, core: core, outside: outside);
+  @override
+  Future<void> makeFirst({required Core core, required bool outside}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideMakeFirst(
+        that: this,
+        core: core,
+        outside: outside,
+      );
+  @override
+  Future<void> makeFor({
+    required Core core,
+    required String who,
+    required List<String> seen,
+    required bool outside,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideMakeFor(
+    that: this,
+    core: core,
+    who: who,
+    seen: seen,
+    outside: outside,
+  );
+  @override
+  Future<List<MarkOut>> marks({
+    required int kindOf,
+    required String name,
+    required int year,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideMarks(
+    that: this,
+    kindOf: kindOf,
+    name: name,
+    year: year,
+  );
+  @override
+  Future<List<NewsOut>> news({
+    required Core core,
+    required List<String> keys,
+    required bool ask,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideNews(
+    that: this,
+    core: core,
+    keys: keys,
+    ask: ask,
+  );
+  @override
+  void setKeys({
+    required String tmdb,
+    required String omdb,
+    required String trakt,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideSetKeys(
+    that: this,
+    tmdb: tmdb,
+    omdb: omdb,
+    trakt: trakt,
+  );
+  @override
+  void setRegion({required String to}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideSetRegion(that: this, to: to);
+  @override
+  Future<List<ShelfOut>> shelves({required Core core, required String who}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideShelves(
+        that: this,
+        core: core,
+        who: who,
+      );
+  @override
+  Future<ToldOut> told({
+    required int kindOf,
+    required String name,
+    required int year,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideTold(
+    that: this,
+    kindOf: kindOf,
+    name: name,
+    year: year,
+  );
+  @override
+  Future<CodeOut> traktCode({required String id}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideTraktCode(that: this, id: id);
+  @override
+  Future<PassOut> traktRenew({
+    required String id,
+    required String secret,
+    required String refresh,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideTraktRenew(
+    that: this,
+    id: id,
+    secret: secret,
+    refresh: refresh,
+  );
+  @override
+  Future<PassOut?> traktTry({
+    required String id,
+    required String secret,
+    required String device,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideTraktTry(
+    that: this,
+    id: id,
+    secret: secret,
+    device: device,
+  );
+  @override
+  Future<bool> traktWatch({
+    required String id,
+    required String token,
+    required String what,
+    required String name,
+    required int year,
+    required int season,
+    required int number,
+    required double percent,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideTraktWatch(
+    that: this,
+    id: id,
+    token: token,
+    what: what,
+    name: name,
+    year: year,
+    season: season,
+    number: number,
+    percent: percent,
+  );
+}
+class FarDoor implements Door {
+  @override
+  void dispose() {}
+  @override
+  bool get isDisposed => false;
+  @override
+  Stream<MediaPlace> find({
+    required List<String> own,
+    required int shout,
+    required int port,
+  }) => RustLib.instance.api.crateApiSourcesDoorFind(
+    that: this,
+    own: own,
+    shout: shout,
+    port: port,
+  );
+  @override
+  Future<MediaPlace> look({required String address}) => RustLib.instance.api
+      .crateApiSourcesDoorLook(that: this, address: address);
+  @override
+  Future<List<MediaPerson>> people({required MediaPlace place}) =>
+      RustLib.instance.api.crateApiSourcesDoorPeople(that: this, place: place);
+  @override
+  Future<String> quickStart({required MediaPlace place}) => RustLib.instance.api
+      .crateApiSourcesDoorQuickStart(that: this, place: place);
+  @override
+  Future<bool> quickThere({required MediaPlace place}) => RustLib.instance.api
+      .crateApiSourcesDoorQuickThere(that: this, place: place);
+  @override
+  Future<MediaPass?> quickWait({required MediaPlace place}) => RustLib
+      .instance
+      .api
+      .crateApiSourcesDoorQuickWait(that: this, place: place);
+  @override
+  Future<MediaPass> signIn({
+    required MediaPlace place,
+    required String name,
+    required String password,
+  }) => RustLib.instance.api.crateApiSourcesDoorSignIn(
+    that: this,
+    place: place,
+    name: name,
+    password: password,
+  );
+  @override
+  void stop() => RustLib.instance.api.crateApiSourcesDoorStop(that: this);
+}
+
+TitleOut _TitleOut(List a) => TitleOut(key: a[0] as String, kind: a[1] as int, name: a[2] as String, year: a[3] as int, genre: a[4] as String, rating: (a[5] as num).toDouble(), picture: a[6] as String, plot: a[7] as String, people: a[8] as String, versions: a[9] as int, label: a[10] as String, number: a[11] as int, archiveDays: a[12] as int, added: PlatformInt64Util.from((a[13] as num).toInt()), region: a[14] as String);
+GroupOut _GroupOut(List a) => GroupOut(name: a[0] as String, code: a[1] as String, count: a[2] as int);
+EpisodeOut _EpisodeOut(List a) => EpisodeOut(id: a[0] as String, season: a[1] as int, number: a[2] as int, name: a[3] as String, picture: a[4] as String, plot: a[5] as String, day: a[6] as String, seconds: a[7] as int, rating: (a[8] as num).toDouble(), times: a[9] as String);
+ScreensOut _ScreensOut(List a) => ScreensOut(used: a[0] as int, of: a[1] as int);
+DetailsOut _DetailsOut(List a) => DetailsOut(plot: a[0] as String, people: a[1] as String, genre: a[2] as String, wide: a[3] as String, released: a[4] as String, seconds: a[5] as int, rating: (a[6] as num).toDouble(), times: a[7] as String);
+ProgrammeOut _ProgrammeOut(List a) => ProgrammeOut(name: a[0] as String, plot: a[1] as String, start: PlatformInt64Util.from((a[2] as num).toInt()), stop: PlatformInt64Util.from((a[3] as num).toInt()));
+AiringOut _AiringOut(List a) => AiringOut(channel: _TitleOut(a[0] as List), programme: _ProgrammeOut(a[1] as List));
+Counts _Counts(List a) => Counts(channels: a[0] as int, movies: a[1] as int, shows: a[2] as int);
+StepOut _StepOut(List a) => StepOut(step: a[0] as int, count: a[1] as int, done: a[2] as bool, failed: a[3] as bool, words: a[4] as String, facts: a[5] == null ? null : _Facts(a[5] as List));
+Facts _Facts(List a) => Facts(address: a[0] as String, zone: a[1] as String, hlsOnly: a[2] as bool, ends: PlatformInt64Util.from((a[3] as num).toInt()), screens: a[4] as int);
+FoundOut _FoundOut(List a) => FoundOut(titles: [for (final x in a[0] as List) _TitleOut(x as List)], others: [for (final x in a[1] as List) _TitleOut(x as List)], instead: a[2] == null ? null : a[2] as String);
+PlayOut _PlayOut(List a) => PlayOut(url: a[0] as String, agent: a[1] as String, referer: a[2] as String, more: a[3] == null ? null : _MoreOut(a[3] as List));
+MoreOut _MoreOut(List a) => MoreOut(headers: [for (final x in a[0] as List) ((x as List)[0] as String, x[1] as String)], subtitles: [for (final x in a[1] as List) _BesideOut(x as List)], times: a[2] as String, chapters: [for (final x in a[3] as List) _ChapterOut(x as List)], session: a[4] == null ? null : _SessionOut(a[4] as List));
+BesideOut _BesideOut(List a) => BesideOut(url: a[0] as String, language: a[1] as String, name: a[2] as String);
+ChapterOut _ChapterOut(List a) => ChapterOut(name: a[0] as String, ms: PlatformInt64Util.from((a[1] as num).toInt()));
+SessionOut _SessionOut(List a) => SessionOut(service: a[0] as int, item: a[1] as String, source: a[2] as String, play: a[3] as String, live: a[4] as String, converted: a[5] as bool);
+SeenOut _SeenOut(List a) => SeenOut(title: _TitleOut(a[0] as List), version: a[1] as String, episode: a[2] == null ? null : _EpisodeOut(a[2] as List), at: PlatformInt64Util.from((a[3] as num).toInt()), length: PlatformInt64Util.from((a[4] as num).toInt()), done: a[5] as bool, when: PlatformInt64Util.from((a[6] as num).toInt()), next: a[7] as bool);
+CategoryOut _CategoryOut(List a) => CategoryOut(key: a[0] as String, service: a[1] as int, kind: a[2] as int, name: a[3] as String, language: a[4] as String, groups: [for (final x in a[5] as List) x as String], count: a[6] as int, adult: a[7] as bool);
+AgesOut _AgesOut(List a) => AgesOut(unknown: a[0] as int, all: a[1] as int);
+CardOut _CardOut(List a) => CardOut(title: _TitleOut(a[0] as List), quality: a[1] as String, languages: a[2] as String);
+RowOut _RowOut(List a) => RowOut(name: a[0] as String, code: a[1] as String, cards: [for (final x in a[2] as List) _CardOut(x as List)]);
+AppOut _AppOut(List a) => AppOut(code: a[0] as String, name: a[1] as String, colour: a[2] as int, count: a[3] as int, top: [for (final x in a[4] as List) _CardOut(x as List)]);
+FrontOut _FrontOut(List a) => FrontOut(forYou: [for (final x in a[0] as List) _CardOut(x as List)], rated: [for (final x in a[1] as List) _CardOut(x as List)], newest: [for (final x in a[2] as List) _CardOut(x as List)], known: [for (final x in a[3] as List) _CardOut(x as List)], apps: [for (final x in a[4] as List) _AppOut(x as List)], genres: [for (final x in a[5] as List) _RowOut(x as List)]);
+ChoicesOut _ChoicesOut(List a) => ChoicesOut(genres: [for (final x in a[0] as List) _GroupOut(x as List)], apps: [for (final x in a[1] as List) _GroupOut(x as List)], categories: [for (final x in a[2] as List) _GroupOut(x as List)], languages: [for (final x in a[3] as List) _GroupOut(x as List)]);
+PageOut _PageOut(List a) => PageOut(cards: [for (final x in a[0] as List) _CardOut(x as List)], count: a[1] as int);
+ShelfOut _ShelfOut(List a) => ShelfOut(page: a[0] as int, name: a[1] as String, note: a[2] as String, group: a[3] as String, titles: [for (final x in a[4] as List) _TitleOut(x as List)], notes: [for (final x in a[5] as List) x as String]);
+MarkOut _MarkOut(List a) => MarkOut(from: a[0] as String, value: a[1] as String);
+ReviewOut _ReviewOut(List a) => ReviewOut(who: a[0] as String, from: a[1] as String, day: a[2] as String, text: a[3] as String, mark: a[4] as int);
+ToldOut _ToldOut(List a) => ToldOut(marks: [for (final x in a[0] as List) _MarkOut(x as List)], reviews: [for (final x in a[1] as List) _ReviewOut(x as List)], critics: [for (final x in a[2] as List) x as String], plot: a[3] as String, wide: a[4] as String, trailer: a[5] as String, cast: [for (final x in a[6] as List) x as String], director: a[7] as String, from: [for (final x in a[8] as List) x as String]);
+NewsOut _NewsOut(List a) => NewsOut(key: a[0] as String, words: a[1] as String, added: PlatformInt64Util.from((a[2] as num).toInt()));
+HeroOut _HeroOut(List a) => HeroOut(title: _TitleOut(a[0] as List), word: a[1] as String, wide: a[2] as String, plot: a[3] as String, trailer: a[4] as String);
+SoonOut _SoonOut(List a) => SoonOut(id: a[0] as int, name: a[1] as String, date: a[2] as String, genre: a[3] as String, about: a[4] as String, wide: a[5] as String, poster: a[6] as String, trailer: a[7] as String);
+FirstOut _FirstOut(List a) => FirstOut(latest: [for (final x in a[0] as List) _HeroOut(x as List)], top: [for (final x in a[1] as List) _TitleOut(x as List)], soon: [for (final x in a[2] as List) _SoonOut(x as List)], awards: [for (final x in a[3] as List) _TitleOut(x as List)], short: [for (final x in a[4] as List) _TitleOut(x as List)]);
+TonightOut _TonightOut(List a) => TonightOut(channel: _TitleOut(a[0] as List), film: _TitleOut(a[1] as List), name: a[2] as String, start: PlatformInt64Util.from((a[3] as num).toInt()), stop: PlatformInt64Util.from((a[4] as num).toInt()), plot: a[5] as String);
+PlaceOut _PlaceOut(List a) => PlaceOut(title: _TitleOut(a[0] as List), version: a[1] as String);
+AddressOut _AddressOut(List a) => AddressOut(address: a[0] as String, works: a[1] as bool, ms: a[2] as int, words: a[3] as String);
+CodeOut _CodeOut(List a) => CodeOut(device: a[0] as String, code: a[1] as String, address: a[2] as String, every: a[3] as int, lasts: a[4] as int);
+PassOut _PassOut(List a) => PassOut(token: a[0] as String, refresh: a[1] as String, lasts: a[2] as int);
+MediaPlace _MediaPlace(List a) => MediaPlace(address: a[0] as String, id: a[1] as String, name: a[2] as String, version: a[3] as String, emby: a[4] as bool);
+MediaPerson _MediaPerson(List a) => MediaPerson(name: a[0] as String, picture: a[1] as String, password: a[2] as bool);
+MediaPass _MediaPass(List a) => MediaPass(user: a[0] as String, userId: a[1] as String, token: a[2] as String);
+List _ofAskOut(AskOut x) => [x.codes, x.quality, x.year, x.rating, x.order];
+List _ofWants(Wants x) => [x.merge, x.bestFirst, x.adult, x.hidden, [for (final x in x.guides) _ofGuideIn(x)], x.guideDays, x.languages];
+List _ofGuideIn(GuideIn x) => [x.service, x.link];
+List _ofWantedOut(WantedOut x) => [x.name, x.year];
+List _ofSessionOut(SessionOut x) => [x.service, x.item, x.source, x.play, x.live, x.converted];
+List _ofPlaceIn(PlaceIn x) => [x.key, x.version, x.kind, x.name, x.year];
+List _ofMediaPlace(MediaPlace x) => [x.address, x.id, x.name, x.version, x.emby];

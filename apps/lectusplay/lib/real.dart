@@ -6,6 +6,9 @@ import 'dart:typed_data' show Uint16List;
 import 'dart:ui' as ui show PlatformDispatcher;
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64Util;
+
 import 'backup.dart';
 import 'browse.dart';
 import 'data.dart';
@@ -52,11 +55,11 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
   DateTime get now => clock();
   static Map<String, dynamic> _nothing() => {'services': <dynamic>[], 'saved': <String, dynamic>{}, 'history': <String, dynamic>{}, 'choices': <String, dynamic>{}};
 
-  /// [outside] is '' to ask Wikipedia and the others for suggestions and marks, null for nobody.
-  static Future<Real> start(Directory dir, {Releases? releases, String? outside}) async {
-    await dir.create(recursive: true);
+  /// [outside] is '' to ask Wikipedia and the others for suggestions and marks, null for nobody. [mine] is what a browser kept: it has no files.
+  static Future<Real> start(Directory dir, {Releases? releases, String? outside, Map<String, dynamic>? mine}) async {
+    if (mine == null) await dir.create(recursive: true);
     final l = Real._(await Core.open(dir: '${dir.path}/lists'), File('${dir.path}/lectusplay.json'), releases, outside ?? '');
-    if (await l._file.exists()) {
+    if (mine != null) { l._mine = {...l._mine, ...mine}; } else if (await l._file.exists()) {
       try {
         l._mine = {...l._mine, ...jsonDecode(utf8.decode(await l._file.readAsBytes())) as Map<String, dynamic>};
         l._proof();
@@ -101,7 +104,7 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
       // Once a day the fastest of several addresses is looked for, before anything is fetched from it.
       for (final s in services.where((s) => s.on && s.addresses.length > 1 && fastest(s.id) && _due(_measured[s.id], 24)).toList()) { _measured[s.id] = now; await addresses(s.id).catchError((_) => const <Address>[]); }
       final days = switch (choice('often', 'Every day')) { 'Every week' => 7, 'Off' => 9999, _ => 1 };
-      for (final s in services.where((s) => s.on && (_short(s) || _due(s.updated, days * 24))).toList()) {
+      for (final s in services.where((s) => s.on && (kIsWeb ? s.channels + s.movies + s.shows == 0 : _short(s) || _due(s.updated, days * 24))).toList()) { // a browser has the lists of Home, which keeps them fresh
         if (_running.contains(s.id) || !_due(_tried[s.id], 1)) continue;
         _tried[s.id] = now;
         await update(s.id).drain<void>().catchError((_) {});
@@ -270,7 +273,7 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
 
   static DateTime _at(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
   @override
-  Future<List<Programme>> guide(Channel channel) async => [for (final p in await (await _ready).guide(key: channel.id)) Programme(p.name, _at(p.start), _at(p.stop), p.plot)];
+  Future<List<Programme>> guide(Channel channel) async => [for (final p in await (await _ready).guide(key: channel.id)) Programme(p.name, _at(p.start.toInt()), _at(p.stop.toInt()), p.plot)];
   @override
   Future<Found> find(String text) async {
     final f = await (await _ready).find(text: text, live: true, movies: true, shows: true, most: 60), l = [...f.titles, ...f.others];
@@ -278,7 +281,7 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
   }
 
   @override
-  Future<List<Airing>> programmes(String text) async => [for (final a in await (await _ready).airings(text: text, most: 60)) Airing(_channel(a.channel), Programme(a.programme.name, _at(a.programme.start), _at(a.programme.stop), a.programme.plot))];
+  Future<List<Airing>> programmes(String text) async => [for (final a in await (await _ready).airings(text: text, most: 60)) Airing(_channel(a.channel), Programme(a.programme.name, _at(a.programme.start.toInt()), _at(a.programme.stop.toInt()), a.programme.plot))];
 
   // ---- what is the person's own
 
@@ -439,7 +442,7 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
   @override
   Future<Playing> replay(Channel channel, Programme programme) async {
     plans.instead(channel.id, channel: channel, again: true);
-    final p = await (await _ready).playPast(key: channel.id, start: programme.start.millisecondsSinceEpoch, stop: programme.end.millisecondsSinceEpoch, other: false);
+    final p = await (await _ready).playPast(key: channel.id, start: PlatformInt64Util.from(programme.start.millisecondsSinceEpoch), stop: PlatformInt64Util.from(programme.end.millisecondsSinceEpoch), other: false);
     return Playing(p.url, title: programme.name, note: channel.name, channel: channel, headers: _headers(p));
   }
 
@@ -528,8 +531,8 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
     final s = <String, dynamic>{'addresses': typed?.addresses ?? const <String>[], 'user': typed?.user ?? '', 'password': typed?.password ?? '', 'playlist': login.playlist};
     // The same login once more is the same service.
     final old = _services.where((x) => service != null ? x['id'] == service : s.keys.every((k) => jsonEncode(x[k]) == jsonEncode(s[k]))).firstOrNull;
-    final id = service ?? old?['id'] as int? ?? _services.fold<int>(0, (a, x) => max(a, x['id'] as int)) + 1, host = Uri.tryParse(typed?.addresses.firstOrNull ?? login.playlist)?.host ?? '';
-    s.addAll({'id': id, 'name': old?['name'] ?? (host.isEmpty ? 'My TV' : host), 'on': true, 'sid': ?old?['sid']});
+    final id = service ?? old?['id'] as int? ?? HomeSync.numberFor(kIsWeb ? HomeSync.sidOf(s)! : '', [for (final x in _services) x['id'] as int]), host = Uri.tryParse(typed?.addresses.firstOrNull ?? login.playlist)?.host ?? '';
+    s.addAll({'id': id, 'name': old?['name'] ?? (host.isEmpty ? 'My TV' : host), 'on': true, 'sid': ?old?['sid'] ?? s['sid']});
     return _run(s, trying: true);
   }
 

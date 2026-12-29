@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64, PlatformInt64Util;
+
 import 'home.dart';
 import 'home_sync.dart';
 
@@ -7,7 +9,7 @@ import 'home_sync.dart';
 class DemoHome extends Homes {
   DemoHome({this.joined = true, this.removed = false});
   static final one = DemoHome();
-  static int _ago(int minutes) => DateTime.now().subtract(Duration(minutes: minutes)).millisecondsSinceEpoch;
+  static PlatformInt64 _ago(int minutes) => PlatformInt64Util.from(DateTime.now().subtract(Duration(minutes: minutes)).millisecondsSinceEpoch);
 
   @override
   bool joined, removed, away = false, busy = false;
@@ -23,6 +25,8 @@ class DemoHome extends Homes {
   Set<String> off = {'set'};
   @override
   List<GuestOut> guests = const [];
+  /// It gives the whole app to a browser.
+  bool web = true;
   List<FoundHome> near = const [FoundHome(address: '192.168.1.20', id: 'h', name: 'LectusPlay Home', new_: false)];
   final said = <String>[];
 
@@ -42,7 +46,11 @@ class DemoHome extends Homes {
   @override
   Future<String> login(String address, String name, String password) async { said.add('login $address $name $password'); _maybe(); joined = true; this.address = address.split(':').first; notifyListeners(); return '0'; }
   @override
-  Future<void> firstLogin(String who, String name, String password) => setLogin(who, name, password);
+  String? account, fresh;
+  @override
+  Future<void> setUp(String address, String name, String password) async { said.add('setUp $address $name $password'); _maybe(); names = [LoginName('0', name)]; joined = true; this.address = address.split(':').first; notifyListeners(); }
+  @override
+  Future<FoundHome> at(String address) async { _maybe(); return FoundHome(address: address, id: 'h', name: name, new_: names.isEmpty, logins: names.isNotEmpty, web: web); }
   @override
   Future<List<LoginName>> logins() async { _maybe(); return names; }
   @override

@@ -17,7 +17,25 @@ pub struct Home {
     pub films: Option<Films>,
     /// The files of a release, for devices without a way out.
     pub apps: PathBuf,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub watch: Arc<watch::Watch>,
 }
+impl Home {
+    pub fn new(keep: Keep, films: Option<Films>, data: &std::path::Path) -> Home {
+        Home {
+            keep,
+            films,
+            apps: data.join("apps"),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            watch: watch::Watch::new(data),
+        }
+    }
+}
+
+/// Not inside the app of a phone or a TV: there it would only make the app larger.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "watch/mod.rs"]
+mod watch;
 
 const AT_ONCE: usize = 256;
 const HEAD: usize = 16 << 10;
@@ -95,6 +113,7 @@ impl Drop for One {
     }
 }
 
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 struct Ask {
     method: String,
     path: String,
@@ -106,7 +125,13 @@ struct Ask {
     from: IpAddr,
     /// Where this connection arrived.
     to: SocketAddr,
-    origin: bool,
+    /// The page that asks, when it is one.
+    origin: Option<String>,
+    cookie: String,
+    /// Of a WebSocket.
+    key: String,
+    /// The mark of what the browser has already.
+    had: String,
     body: Vec<u8>,
 }
 
@@ -147,7 +172,10 @@ fn read(s: &mut TcpStream) -> io::Result<Result<Ask, u16>> {
             agent: head("user-agent").unwrap_or_default(),
             from,
             to,
-            origin: head("origin").is_some(),
+            origin: head("origin"),
+            cookie: head("cookie").unwrap_or_default(),
+            key: head("sec-websocket-key").unwrap_or_default(),
+            had: head("if-none-match").unwrap_or_default(),
             body: vec![],
         };
         if head("transfer-encoding").is_some() {
@@ -186,6 +214,7 @@ fn word(code: u16) -> &'static str {
         200 => "OK",
         302 => "Found",
         206 => "Partial Content",
+        304 => "Not Modified",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
@@ -196,6 +225,7 @@ fn word(code: u16) -> &'static str {
         411 => "Length Required",
         413 => "Content Too Large",
         416 => "Range Not Satisfiable",
+        502 => "Bad Gateway",
         _ => "Internal Server Error",
     }
 }
@@ -220,9 +250,17 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
     };
     let with = a.method != "HEAD";
     let get = matches!(a.method.as_str(), "GET" | "HEAD");
-    if a.path == "/" && get {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Some(r) = watch::talk(&mut s, home, &a) {
+        return r;
+    }
+    // Where people, services and devices were managed before the app itself opened here.
+    if a.path == "/manage" && get {
+        return say(&mut s, 302, json, "Location: /\r\n", "{}", with);
+    }
+    if (a.path == "/" || a.path == "/get") && get {
         let policy = "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:\r\nReferrer-Policy: no-referrer\r\n";
-        return say(&mut s, 200, "text/html; charset=utf-8", policy, &page::get(&a.agent, &shown(&a), &home.apps), with);
+        return say(&mut s, 200, "text/html; charset=utf-8", policy, &page::get(&a.agent, &shown(&a), &home.apps, web()), with);
     }
     if let (Some(name), true) = (a.path.strip_prefix("/get/"), get) {
         let Some(name) = page::FILES.iter().find(|f| **f == name) else { return say(&mut s, 404, json, "", &why("file"), with) };
@@ -238,8 +276,8 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         let policy = format!("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'\r\nReferrer-Policy: no-referrer\r\n");
         return say(&mut s, 200, "text/html; charset=utf-8", &policy, &link(a.path == "/j", &nonce), with);
     }
-    // A page of the web that is open in a browser at home has no business here.
-    if a.origin {
+    // A page of the web that is open in a browser at home has no business here; only the page of Home itself has.
+    if a.origin.as_deref().is_some_and(|o| !ours(o, &a.host)) {
         return say(&mut s, 403, json, "", &why("page"), with);
     }
     let (code, body) = match answer(home, &a, get) {
@@ -282,15 +320,26 @@ impl From<Why> for No {
     }
 }
 
+/// Whether LectusPlay itself opens here in a browser: not in the small Home of a TV or a phone.
+fn web() -> bool {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    return watch::there();
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    false
+}
+
 /// Nothing when it is about a file.
 fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     let k = &home.keep;
     let body = || std::str::from_utf8(&a.body).ok().and_then(Json::read).ok_or(No::Why(400, "bad"));
     let (post, put, delete) = (a.method == "POST", a.method == "PUT", a.method == "DELETE");
     if a.path == "/v1/hello" && get {
-        let mut l = vec![("app", text("lectusplay-home")), ("v", number(1)), ("id", text(&k.id)), ("name", text(&k.name)), ("new", Json::Bool(k.devices().is_empty())), ("now", number(now()))];
+        let mut l = vec![("app", text("lectusplay-home")), ("v", number(1)), ("id", text(&k.id)), ("name", text(&k.name)), ("new", Json::Bool(k.is_new())), ("now", number(now()))];
         if k.has_logins() {
             l.push(("logins", Json::Bool(true)));
+        }
+        if web() {
+            l.push(("web", Json::Bool(true)));
         }
         return Ok(Some(Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).text()));
     }
@@ -299,6 +348,12 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         let d = b.get("device").ok_or((400, "bad"))?;
         let t = k.join(b.str("code"), b.str("key"), d.str("id"), d.str("name"), d.str("kind"))?;
         return Ok(Some(map([("token", text(&t))]).text()));
+    }
+    if a.path == "/v1/setup" && post {
+        let b = body()?;
+        let d = b.get("device").ok_or((400, "bad"))?;
+        let (token, who) = k.set_up(&b, d.str("id"), d.str("name"), d.str("kind"))?;
+        return Ok(Some(map([("token", text(&token)), ("who", text(&who))]).text()));
     }
     if a.path == "/v1/login" && post {
         let (nonce, salt, rounds) = k.login(a.from, body()?.str("name"))?;
@@ -329,7 +384,11 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             None => map([("state", text(state))]).text(),
         }));
     }
-    let device = k.who(&a.token).ok_or((401, "token"))?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let itself = home.watch.itself(a);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let itself = false;
+    let device = if itself { String::new() } else { k.who(&a.token).ok_or((401, "token"))? };
     if let Some(who) = a.path.strip_prefix("/v1/logins/") {
         if put {
             k.set_login(&device, who, &body()?)?;
@@ -385,6 +444,16 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             _ => return Err(No::Why(404, "path")),
         },
     }))
+}
+
+/// The page of Home, by an address or a name that only a home network has. Any other name could be somebody's trick to make a page of theirs count as ours.
+fn ours(origin: &str, host: &str) -> bool {
+    let Some(o) = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")) else { return false };
+    let host = host.to_ascii_lowercase();
+    let ip = host.parse::<SocketAddr>().map(|a| a.ip()).or_else(|_| host.trim_matches(['[', ']']).parse::<IpAddr>());
+    let name = host.split(':').next().unwrap_or("");
+    let at_home = ip.map_or_else(|_| !name.is_empty() && (!name.contains('.') || [".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"].iter().any(|e| name.ends_with(e))), near);
+    at_home && o.eq_ignore_ascii_case(&host)
 }
 
 fn one(x: &Asked) -> Json {
@@ -514,7 +583,7 @@ pub mod tests {
         c.write_all(s.as_bytes()).unwrap();
         let mut b = vec![];
         c.read_to_end(&mut b).unwrap();
-        let b = String::from_utf8(b).unwrap();
+        let b = String::from_utf8_lossy(&b).into_owned(); // the web app comes packed
         (b.get(9..12).map_or(0, |c| c.parse().unwrap()), b)
     }
 
@@ -536,9 +605,25 @@ pub mod tests {
         let l = listen(0).unwrap();
         let port = l.local_addr().unwrap().port();
         let d2 = d.clone();
-        std::thread::spawn(move || serve(l, Arc::new(Home { keep, films: Some(Films::new(d.join("films"))), apps: d.join("data/apps") }), &AtomicBool::new(false)));
+        std::thread::spawn(move || serve(l, Arc::new(Home::new(keep, Some(Films::new(d.join("films"))), &d.join("data"))), &AtomicBool::new(false)));
         assert!(answers(port));
-        let page = |host: &str, agent: &str| ask(port, &format!("GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {agent}\r\n\r\n")).1;
+        let at = |path: &str, host: &str, agent: &str| ask(port, &format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {agent}\r\n\r\n")).1;
+        let page = |host: &str, agent: &str| at(if agent.contains("AFT") { "/" } else { "/get" }, host, agent);
+        // The page before this one was called /manage.
+        assert!(ask(port, "GET /manage HTTP/1.1\r\n\r\n").1.contains("\r\nLocation: /\r\n"));
+        assert!(page("192.168.1.20:18333", "Mozilla (Linux; Android 9; AFTMM)").contains("Install</a>"));
+        let l = format!("{{\"name\":\"Anna\",\"salt\":\"{}\",\"rounds\":100000,\"stored\":\"{}\",\"device\":{{\"id\":\"00112233aabbccee\",\"name\":\"Safari\",\"kind\":\"browser\"}}}}", "0a".repeat(16), "0b".repeat(32));
+        let setup = |host: &str, origin: &str| ask(port, &format!("POST /v1/setup HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Length: {}\r\n\r\n{l}", l.len()));
+        // Another page, also one whose own name leads here, cannot take the home over.
+        for (host, origin) in [("192.168.1.20:18333", "http://bad.example"), ("bad.example:18333", "http://bad.example:18333"), ("192.168.1.20:18333", "null"), ("192.168.1.20:18333", "http://192.168.1.20")] {
+            assert_eq!(setup(host, origin).0, 403, "{host} {origin}");
+        }
+        let hello = || ask(port, "GET /v1/hello HTTP/1.1\r\n\r\n").1;
+        assert!(hello().contains("\"new\":true"));
+        let made = setup("nas.local:18333", "http://nas.local:18333");
+        assert!(made.0 == 200 && made.1.contains("\"who\":\"0\""), "{}", made.1);
+        assert_eq!(setup("nas.local:18333", "http://nas.local:18333").0, 403);
+        assert!(hello().contains("\"new\":false") && hello().contains("\"logins\":true"));
         let p = page("192.168.1.20:18333", "Mozilla (Macintosh)");
         assert!(p.contains("Type <b>192.168.1.20:18333</b>") && p.contains("Download for Mac") && p.contains("font-src data:") && !p.contains("Install</a>"));
         assert!(page("192.168.1.20:18333", "Mozilla (Linux; Android 9; AFTMM)").contains("Install</a>"));
@@ -559,7 +644,12 @@ pub mod tests {
             ask(port, &format!("POST /v1/join HTTP/1.1\r\n{more}Content-Length: 88\r\n\r\n{:<88}", "{\"code\":\"\",\"device\":{\"id\":\"00112233aabbccdd\",\"name\":\"TV\",\"kind\":\"tv\"}}"))
         };
         assert_eq!(join("Origin: http://bad.example\r\n").0, 403);
-        let j = join("");
+        assert_eq!(join("").0, 403, "with an account, nobody joins without a code");
+        let owner = Json::read(made.1.split("\r\n\r\n").nth(1).unwrap()).unwrap().str("token").to_string();
+        let c = ask(port, &format!("POST /v1/code HTTP/1.1\r\nAuthorization: Bearer {owner}\r\n\r\n")).1;
+        let c = Json::read(c.split("\r\n\r\n").nth(1).unwrap()).unwrap().str("code").to_string();
+        let b = format!("{{\"code\":\"{c}\",\"device\":{{\"id\":\"00112233aabbccdd\",\"name\":\"TV\",\"kind\":\"tv\"}}}}");
+        let j = ask(port, &format!("POST /v1/join HTTP/1.1\r\nContent-Length: {}\r\n\r\n{b}", b.len()));
         assert_eq!(j.0, 200, "{}", j.1);
         assert_eq!(join("").0, 403);
         let t = Json::read(j.1.split("\r\n\r\n").nth(1).unwrap()).unwrap().str("token").to_string();
@@ -595,7 +685,8 @@ pub mod tests {
         let t = keep.join("", "", "00112233aabbccdd", "Phone", "phone").unwrap();
         let l = listen(0).unwrap();
         let port = l.local_addr().unwrap().port();
-        std::thread::spawn(move || serve(l, Arc::new(Home { keep, films: None, apps: "x".into() }), &AtomicBool::new(false)));
+        let home = Arc::new(Home::new(keep, None, &d));
+        std::thread::spawn(move || serve(l, home, &AtomicBool::new(false)));
         let say = |method: &str, path: &str, host: &str, token: &str, body: &str| {
             let (c, b) = ask(port, &format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
             (c, Json::read(b.split("\r\n\r\n").nth(1).unwrap()).unwrap_or(Json::Null))

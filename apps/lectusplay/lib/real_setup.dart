@@ -188,7 +188,7 @@ mixin _Setup on Library, People implements Setup {
   }
 
   String _when(out.NewsOut n) {
-    final d = n.added == 0 ? -1 : DateTime(now.year, now.month, now.day).difference(_midnight(DateTime.fromMillisecondsSinceEpoch(n.added))).inDays;
+    final d = n.added.toInt() == 0 ? -1 : DateTime(now.year, now.month, now.day).difference(_midnight(DateTime.fromMillisecondsSinceEpoch(n.added.toInt()))).inDays;
     return switch (d) { 0 => '${n.words}  today', 1 => '${n.words}  yesterday', > 1 && < 7 => '${n.words}  $d days ago', _ => n.words };
   }
   static DateTime _midnight(DateTime t) => DateTime(t.year, t.month, t.day);
@@ -260,8 +260,8 @@ mixin _Setup on Library, People implements Setup {
   Future<void> _evening() async {
     final d = now.hour < 2 ? now.subtract(const Duration(days: 1)) : now, from = DateTime(d.year, d.month, d.day, 18), to = DateTime(d.year, d.month, d.day + 1, 2);
     _tonight = [
-      for (final t in await _me._core.filmsOn(from: from.millisecondsSinceEpoch, to: to.millisecondsSinceEpoch, most: 40))
-        Tonight(_me._channel(t.channel), Programme(t.name, Real._at(t.start), Real._at(t.stop), t.plot), _me._item(t.film)),
+      for (final t in await _me._core.filmsOn(from: PlatformInt64Util.from(from.millisecondsSinceEpoch), to: PlatformInt64Util.from(to.millisecondsSinceEpoch), most: 40))
+        Tonight(_me._channel(t.channel), Programme(t.name, Real._at(t.start.toInt()), Real._at(t.stop.toInt()), t.plot), _me._item(t.film)),
     ];
   }
   @override

@@ -172,6 +172,8 @@ final class HomeScreen extends Page implements MainActivity.Shows {
             own();
             if (ready != null) { for (HomeRows.Row r : ready.rows.values()) if (!(r = fresh(r)).all.isEmpty()) rails.add(new Rail(r)); feature(); } else some();
             sort();
+            Sync.Problem no = tv.first() == null ? null : tv.troubles.get(tv.first().id);
+            if (no != null && empty() && tv.ready && tv.doing == null && tv.catalog.isEmpty()) broken(no);
             app.discover.rowsOfHome.refresh(watched, () -> { View s = app.screen(); if (s instanceof HomeScreen) ((HomeScreen) s).weave(false); else if (s instanceof WhoScreen) ((WhoScreen) s).weave(); });
         }
         stand();
@@ -515,9 +517,17 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     private void start() {
         List<Entry> l = new ArrayList<>();
         l.add(plain("addtv", "Add your TV service", "Or a playlist, Jellyfin, a folder, a link", () -> app.go(new Sources(app))));
-        Entry e = plain("join", "From another device", "Your people, lists and services, as they are there", () -> app.go(new JoinScreen(app, app::goHome)));
-        e.icon = R.drawable.ic_sync;
-        if (app.tv.isAdmin()) l.add(e);
+        Home home = app.tv.home;
+        Entry e = null;
+        if (home.web()) {
+            String say = "Open " + home.page() + " in any browser and add it there. It then comes here by itself.";
+            e = plain("join", "On another device", say, () -> app.say(say, R.drawable.ic_globe, 10000));
+            e.icon = R.drawable.ic_globe;
+        } else if (!home.joined()) {
+            e = plain("join", "From another device", "Your people, lists and services, as they are there", () -> app.go(new JoinScreen(app, app::goHome)));
+            e.icon = R.drawable.ic_sync;
+        }
+        if (e != null && app.tv.isAdmin()) l.add(e);
         e = plain("phone", "Type it on your phone", "Scan the code and fill it in there", app::showPhone);
         e.icon = R.drawable.ic_phone;
         l.add(e);
@@ -527,6 +537,23 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         String scene = scene();
         for (Entry x : l) { x.tone = 0xFF3F5FB5; x.story = x.sub; x.sub = ""; x.scene = scene; }
         rails.add(new Rail("Start here", null, HomeTile.WIDE, l));
+    }
+
+    /** The first service has not brought anything: why, and what helps. */
+    private void broken(Sync.Problem no) {
+        final TvDb.Service s = tv.first();
+        List<Entry> l = new ArrayList<>();
+        Entry e = plain("again", "Try again", "", () -> tv.updateNow(s));
+        e.icon = R.drawable.ic_reload;
+        l.add(e);
+        boolean typed = s.xtream() || s.kind.equals("m3u");          // the login or the link may be wrong
+        e = plain("change", typed ? "Change it" : "Add another one", "", () -> app.needAdmin("Only the admin changes this.", () -> app.go(typed ? new ConnectScreen(app, s) : new Sources(app))));
+        e.icon = typed ? R.drawable.ic_key : R.drawable.ic_plus;
+        l.add(e);
+        for (Entry x : l) { x.tone = 0xFF3F5FB5; x.story = no.getMessage(); }
+        Rail r = new Rail(s.name, null, HomeTile.WIDE, l);
+        r.own = true;
+        rails.add(r);
     }
 
     /** A suggestion to look at. Its poster: wide pictures often carry large lettering, which fights with the words here. */

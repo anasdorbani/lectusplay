@@ -33,7 +33,7 @@ final class JoinScreen extends Page {
     private LoginForm form;
     private Qr.Code qr;
     private TextView by;
-    private boolean lost, moved;
+    private boolean lost;
     /** Who signed in with a password. */
     private String who;
 
@@ -107,6 +107,7 @@ final class JoinScreen extends Page {
         at = null;
         asked = 0;
         if (search != null) search.stop();
+        if (HomeHere.on(app.tv)) { here(); return; }
         LinearLayout l = page("Looking for your devices", "LectusPlay Home keeps them together. It runs on a computer at home.");
         Ui.Bar bar = new Ui.Bar(app);
         l.addView(bar, ui.lp(760, 12, 0, 44));
@@ -120,6 +121,15 @@ final class JoinScreen extends Page {
             if (mine != turn || closed || !s.over) return;
             if (s.found.isEmpty()) none(); else if (s.found.size() == 1) take(s.found.get(0)); else several(s);
         });
+    }
+
+    /** Nothing to look for: the others join this one. It has to be let in itself when somebody took it out. */
+    private void here() {
+        if (!home.joined()) { wait("One moment"); work(home::itself, (f, why) -> { if (f != null) take(f); else wrong(why, this::look); }); return; }
+        LinearLayout l = page("This TV is the home", "Your other devices join it. The code for them is in Settings, Your devices.");
+        way(ways(l, 48), "Your devices", R.drawable.ic_sync, () -> app.showSettings("Your devices"));
+        put(l);
+        ready();
     }
 
     private void none() {
@@ -147,6 +157,7 @@ final class JoinScreen extends Page {
         ready();
     }
 
+    private String place(Home.Found f) { return HomeHere.on(app.tv) && f.at.equals(HomeHere.own(app.tv)) ? "This TV" : shown(f.at); }
     static String shown(String at) { return at.endsWith(":" + Home.PORT) ? at.substring(0, at.lastIndexOf(':')) : at; }
 
     private void address() {
@@ -188,13 +199,47 @@ final class JoinScreen extends Page {
     private void take(Home.Found f) {
         at = f;
         if (!f.fresh) { if (f.logins) sign(); else knock(); return; }
+        if (HomeHere.on(app.tv) && f.at.equals(HomeHere.own(app.tv))) { account(); return; }
         // Nobody can let the first one in; and it is told what leaves this TV.
         LinearLayout l = page(f.name, "Found at " + shown(f.at) + ". This TV would be the first to join. Its people, lists, history and TV services with their passwords are then kept on that computer, and nowhere else.");
         LinearLayout w = ways(l, 48);
-        way(w, "Join", R.drawable.ic_check, () -> join(""));
+        way(w, "Join", R.drawable.ic_check, this::account);
         way(w, "Not now", R.drawable.ic_back, app::pop);
         put(l);
         ready();
+    }
+
+    // ---------------------------------------------------------------- the first account there
+
+    /** From the password that is kept here. When there is none, it is chosen now. */
+    private void account() {
+        if (home.known()) { wait("Joining " + at.name); setUp(null); return; }
+        final Tv tv = app.tv;
+        LinearLayout l = page("Choose a password", "You sign in with it on your other devices.");
+        l.addView(form = new LoginForm(app, tv.set("people", "").isEmpty() ? "" : name(tv.admin()), "Join", true, (n, p) -> {
+            final LoginForm f = form;
+            work(() -> { home.login(tv.admin(), n, p); return true; }, (ok, why) -> { if (why != null) f.wrong(why instanceof Home.No ? why.getMessage() : home.trouble()); else setUp(f); });
+        }), ui.lp(620, -2, 0, 40));
+        way(ways(l, 26), "Without an account", R.drawable.ic_next, () -> {
+            wait("Joining " + at.name);
+            work(() -> { home.join(at, ""); return true; }, (ok, why) -> {
+                if (ok != null) meet();
+                else if (why instanceof Home.No && ((Home.No) why).kind.equals("code")) { at.fresh = false; asked = 0; knock(); }      // somebody was faster
+                else wrong(why, this::account);
+            });
+        });
+        put(l);
+        ready();
+    }
+
+    private void setUp(LoginForm f) {
+        final boolean bare = app.tv.set("people", "").isEmpty() && app.tv.services.isEmpty();
+        work(() -> home.setUp(at), (w, why) -> {
+            if (w != null) { if (bare) who = w; meet(); return; }
+            if (!at.fresh) { app.say(why.getMessage(), R.drawable.ic_info, 6000); take(at); return; }
+            String no = why instanceof Home.No ? why.getMessage() : home.trouble();
+            if (f != null) f.wrong(no); else wrong(why, this::account);
+        });
     }
 
     // ---------------------------------------------------------------- name and password
@@ -216,7 +261,7 @@ final class JoinScreen extends Page {
         LinearLayout l = ui.column();
         l.addView(ui.title("Sign in", 68));
         Line h = new Line(app, 0);
-        h.words(at.name, search != null && search.found.contains(at) ? "On this network" : shown(at.at), "").press(this::places, null);
+        h.words(at.name, search != null && search.found.contains(at) ? "On this network" : place(at), "").press(this::places, null);
         h.icon(R.drawable.ic_server);
         h.addView(ui.icon(R.drawable.ic_down, Ui.SOFT), ui.lp(30, 30, 0, 0));
         h.setId(View.generateViewId());
@@ -248,7 +293,7 @@ final class JoinScreen extends Page {
         l.add(new SidePanel.Item("Type a code", R.drawable.ic_keyboard, null, this::code));
         l.add(new SidePanel.Item("Type its address", R.drawable.ic_link, null, this::address));
         l.add(new SidePanel.Item("Search again", R.drawable.ic_reload, null, this::look));
-        app.openPanel(at.name, shown(at.at), l);
+        app.openPanel(at.name, place(at), l);
     }
 
     /** The code for the phone is over; signing in goes on. */
@@ -371,10 +416,12 @@ final class JoinScreen extends Page {
 
     private void join(String code) {
         wait("Joining " + at.name);
-        work(() -> { home.join(at, code); return true; }, (ok, why) -> {
-            if (ok != null) { moved = code.isEmpty(); meet(); }
-            else if (why instanceof Home.No && ((Home.No) why).kind.equals("code")) { if (code.isEmpty()) { at.fresh = false; asked = 0; knock(); } else code(why.getMessage()); }
-            else wrong(why, () -> { if (code.isEmpty()) take(at); else code(); });
+        // One that is new again takes any code: there it is about the first account, like on every other way in.
+        work(() -> { Home.Found f = home.look(at.at); if (!f.fresh) home.join(at, code); return f; }, (f, why) -> {
+            if (f != null && f.fresh) take(f);
+            else if (f != null) meet();
+            else if (why instanceof Home.No && ((Home.No) why).kind.equals("code")) code(why.getMessage());
+            else wrong(why, this::code);
         });
     }
 
@@ -386,8 +433,7 @@ final class JoinScreen extends Page {
             for (Tv.Person x : tv.people()) if (who != null && who.equals("" + x.id)) p = x;
             if (p != null && !tv.set("people", "").isEmpty()) { Start.in(app, p); return; }
             app.say("This TV has joined " + home.name(), R.drawable.ic_check, 4000);
-            // The first one here: with a login, the next devices need nobody to let them in.
-            if (moved) app.go(new LoginScreen(app, tv.admin(), tv.set("people", "").isEmpty() ? "" : name(tv.admin()), "", true, x -> done.run())); else done.run();
+            done.run();
         });
     }
     private String name(int id) { for (Tv.Person p : tv.people()) if (p.id == id) return p.name; return ""; }

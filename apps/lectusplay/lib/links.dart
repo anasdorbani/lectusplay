@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -19,7 +20,7 @@ abstract final class Links {
     _began = true;
     WidgetsBinding.instance.addObserver(_Ear());
     take(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
-    if (Platform.isMacOS) {
+    if (!kIsWeb && Platform.isMacOS) {
       _mac.setMethodCallHandler((c) async => take(c.arguments));
       unawaited(_mac.invokeMethod<String>('first').then(take, onError: (_) => false));
     }

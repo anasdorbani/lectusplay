@@ -26,17 +26,30 @@ final class Devices {
     private boolean digits, asking, coding;
     private long looked, tried;
     private String drawn = "";
+    /** This TV becomes the home, or stops being it. What went wrong with that. Its address, looked up now and then. The row it is in. */
+    private boolean turning;
+    private String wrong = "", at;
+    private long atLooked;
+    private int row;
 
     Devices(SettingsScreen page) { this.page = page; app = page.app; ui = page.ui; tv = page.tv; home = tv.home; }
 
     void fill() {
+        final boolean here = HomeHere.on(tv);
+        drawn = state();
+        if (!home.joined() && here) {
+            here();
+            if (!turning) page.row(R.drawable.ic_sync, "Connect this TV", "So that the others get what is here", "", () -> app.go(new JoinScreen(app, () -> app.showSettings("Your devices"))));
+            return;
+        }
         if (!home.joined()) {
             page.words(home.removed() ? "Another device took this TV out. What is here stays here." : "Keep your place, your lists and your services the same on every device. Nothing leaves your home.");
             page.row(R.drawable.ic_sync, "Connect your devices", "With LectusPlay Home, a small program on a computer at home", "", () -> app.go(new JoinScreen(app, () -> app.showSettings("Your devices"))));
+            if (HomeHere.there(tv)) here();
             return;
         }
-        drawn = state();
-        head();
+        if (home.here()) here();
+        else { head(); if (home.web()) page.words("Open LectusPlay in any browser: " + home.page()); }
         for (Home.Ask a : home.asks()) page.row(icon(a.kind), "Let " + a.name + " in?", "It shows the number " + a.match, a.match, () -> HomeNews.ask(app, a));
         for (Home.Device d : all) device(d);
         if (!home.away()) card();                                   // nobody could join now
@@ -48,12 +61,69 @@ final class Devices {
             s[0] = l.flip(home.on(i));
             SettingsScreen.said(l, NAMES[i], home.on(i));
         }
-        page.row(R.drawable.ic_remove, "Leave " + home.name(), "What is on this TV stays here", "", () -> {
+        if (!home.here()) page.row(R.drawable.ic_remove, "Leave " + home.name(), "What is on this TV stays here", "", () -> {
             List<SidePanel.Item> l = new ArrayList<>();
             l.add(new SidePanel.Item("Leave", R.drawable.ic_remove, null, () -> { home.leave(); page.fill(); page.focusRow(0); }));
             l.add(new SidePanel.Item("Stay", R.drawable.ic_check, null, () -> { }).front());
             app.openPanel("Leave " + home.name() + "?", "This TV and your other devices then go their own ways", l);
         });
+    }
+
+    /** "Use this TV as the home", for a TV that has not joined another one. */
+    private void here() {
+        final boolean on = HomeHere.on(tv);
+        final String name = on && !turning ? "This TV is the home" : "Use this TV as the home";
+        String sub = turning ? "One moment" : !wrong.isEmpty() ? wrong : !on ? "The others stay in step while it is plugged in" : HomeHere.up() ? at == null ? "No home network" : at : HomeHere.why().isEmpty() ? "Starting" : HomeHere.why();
+        Line l = page.row(R.drawable.ic_tv, name, sub, "", () -> { if (!turning) turn(!on); });
+        if (turning) SettingsScreen.turning(l.getChildAt(0));
+        l.flip(on);
+        SettingsScreen.said(l, name, on);
+        row = page.out.indexOfChild(l);
+        if (on && !turning && at != null) page.words("Open http://" + at + " on any device to get LectusPlay there, then sign in with your name and password.");
+        Loading.every(l.right, this::look);
+    }
+
+    private void turn(boolean on) {
+        if (!on) {
+            List<SidePanel.Item> l = new ArrayList<>();
+            l.add(new SidePanel.Item("Stop", R.drawable.ic_remove, null, () -> turned(() -> { home.unsettle(); return null; })));
+            l.add(new SidePanel.Item("Go on", R.drawable.ic_check, null, () -> { }).front());
+            app.openPanel("Stop being the home?", "Every device keeps what it has, but they no longer stay in step", l);
+            return;
+        }
+        turned(() -> {
+            return home.settle() == null ? null : () -> app.go(new JoinScreen(app, () -> app.showSettings("Your devices")));
+        });
+    }
+
+    /** Draws the rows again, with the highlight on that switch, unless somebody has gone on to another part of the settings. */
+    private void stay() {
+        View f = page.findFocus();
+        boolean mine = f == null || page.out.findFocus() != null || app.panel() != null;
+        page.fill();
+        if (mine) { page.focusRow(row); page.post(() -> { if (!page.closed && page.out.findFocus() == null && app.panel() == null) page.focusRow(row); }); }
+    }
+
+    /** Starting and ending take a moment, and must not hold up the app's other work. What comes back is where it goes on, if anywhere. */
+    private void turned(Tv.Work<Runnable> w) {
+        turning = true;
+        wrong = "";
+        stay();
+        new Thread(() -> {
+            Runnable r = null;
+            String no = "";
+            try { r = w.run(); } catch (Exception e) { Tv.log("this TV as the home", e); no = e instanceof Home.No ? e.getMessage() : home.trouble(); }
+            final Runnable then = r;
+            final String why = no;
+            tv.main.post(() -> {
+                turning = false;
+                wrong = why;
+                atLooked = 0;
+                if (page.closed || app.screen() != page) return;
+                stay();
+                if (then != null) then.run();
+            });
+        }, "join").start();
     }
 
     private void head() {
@@ -93,7 +163,7 @@ final class Devices {
     }
     private static String lower(String s) { return s.isEmpty() ? s : s.substring(0, 1).toLowerCase(java.util.Locale.ROOT) + s.substring(1); }
 
-    static int icon(String kind) { return "tv".equals(kind) ? R.drawable.ic_tv : "computer".equals(kind) ? R.drawable.ic_desktop : R.drawable.ic_phone; }
+    static int icon(String kind) { return "tv".equals(kind) ? R.drawable.ic_tv : "computer".equals(kind) ? R.drawable.ic_desktop : "browser".equals(kind) ? R.drawable.ic_globe : R.drawable.ic_phone; }
 
     private void device(Home.Device d) {
         boolean now = d.here || System.currentTimeMillis() - d.seen < 90000;
@@ -139,7 +209,8 @@ final class Devices {
 
     /** All that the rows are made of. */
     private String state() {
-        StringBuilder b = new StringBuilder().append(home.joined()).append(home.away()).append(code == null ? "" : code.digits);
+        if (atLooked == 0 || SystemClock.elapsedRealtime() - atLooked > 5000) { at = HomeHere.address(tv); atLooked = SystemClock.elapsedRealtime(); }
+        StringBuilder b = new StringBuilder().append(HomeHere.on(tv)).append(HomeHere.up()).append(HomeHere.why()).append(at).append(turning).append(wrong).append(home.joined()).append(home.web()).append(home.away()).append(code == null ? "" : code.digits);
         for (Home.Ask a : home.asks()) b.append('\n').append(a.id);
         for (Home.Device d : all) b.append('\n').append(d.id).append(d.name).append(d.here || System.currentTimeMillis() - d.seen < 90000 ? "now" : MainActivity.ago(d.seen));
         return b.toString();
@@ -169,7 +240,7 @@ final class Devices {
                 });
             }
         }
-        if (!drawn.equals(state())) refill(null);
+        if (!drawn.equals(state()) && app.panel() == null) refill(null);      // a panel gives the highlight back to its row
     }
 
     /** Draws the rows again; the highlight stays on what it was on, also when rows came above it. */
@@ -179,6 +250,7 @@ final class Devices {
         page.fill();
         if (was == null) return;
         for (View v : page.out.getFocusables(View.FOCUS_DOWN)) if (was.equals(label(v))) { v.requestFocus(); return; }
+        if (was.contains("TV as the home") || was.contains("TV is the home")) page.focusRow(row);      // its words changed
     }
     private static String label(View v) { return v.getContentDescription() != null ? v.getContentDescription().toString() : v instanceof TextView ? ((TextView) v).getText().toString() : ""; }
 

@@ -35,7 +35,17 @@ pub(crate) struct Allowed {
     ages: Mutex<Arc<Ages>>,
 }
 
+fn taken(l: LimitsIn) -> Limits {
+    let groups = l.groups.into_iter().map(|g| GroupLimit { service: g.service, kind: [Kind::Live, Kind::Movie, Kind::Series][g.kind.min(2) as usize], only: g.only, ids: g.ids }).collect();
+    Limits { services: l.services, groups, age: l.age, known_only: l.known_only }
+}
+
 impl Allowed {
+    /// Limits for somebody else; what is known about ages is the same.
+    #[frb(ignore)]
+    pub(crate) fn beside(&self, limits: Option<LimitsIn>) -> Allowed {
+        Allowed { limits: Mutex::new(limits.map(taken)), ages: Mutex::new(self.ages.lock().unwrap().clone()) }
+    }
     #[frb(ignore)]
     pub(crate) fn now(&self) -> Option<Limited> {
         let limits = self.limits.lock().unwrap().clone()?;
@@ -59,12 +69,7 @@ impl Allowed {
 impl Core {
     /// Those of who watches now; none for the admin. The lists are put together anew when they are others.
     pub fn set_limits(&self, limits: Option<LimitsIn>) {
-        let new = limits.map(|l| Limits {
-            services: l.services,
-            groups: l.groups.into_iter().map(|g| GroupLimit { service: g.service, kind: [Kind::Live, Kind::Movie, Kind::Series][g.kind.min(2) as usize], only: g.only, ids: g.ids }).collect(),
-            age: l.age,
-            known_only: l.known_only,
-        });
+        let new = limits.map(taken);
         let changed = {
             let mut had = self.limits.limits.lock().unwrap();
             let changed = *had != new;

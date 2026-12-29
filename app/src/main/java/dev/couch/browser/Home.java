@@ -36,7 +36,7 @@ final class Home {
     static final int PORT = 18333;
     static final String[] KINDS = {"seen", "list", "service", "set"};
 
-    static final class Found { String at, id, name; boolean fresh, logins; long ahead; }
+    static final class Found { String at, id, name; boolean fresh, logins, web; long ahead; }
     static final class Device { String id, name, kind; long seen; boolean here; }
     /** A device that wants to join. */
     static final class Ask { String id, name, kind, match; }
@@ -90,11 +90,22 @@ final class Home {
     boolean busy() { return busy; }
     /** When everything was last the same here and there; 0 for never. */
     long same() { return same; }
-    List<Ask> asks() { return asks; }
+    List<Ask> asks() { List<Ask> l = new ArrayList<>(asks); l.removeIf(a -> a.id.equals(knocked)); return l; }
+    /** What this TV asked itself with its code for the phone. */
+    private volatile String knocked = "";
     boolean on(int kind) { return own.getBoolean("on:" + KINDS[kind], kind != Records.SETTING); }
 
     /** Why nothing gets through, in one sentence. */
-    String trouble() { return Net.shut(tv.c) ? VPN : AWAY; }
+    String trouble() { return here() ? HomeHere.why().isEmpty() ? "LectusPlay Home is starting on this TV." : HomeHere.why() : Net.shut(tv.c) ? VPN : AWAY; }
+
+    /** The one this TV has joined is itself. */
+    boolean here() { return joined() && at().equals(HomeHere.own(tv)); }
+    /** Whether LectusPlay itself opens at its address in a browser: on a server or a computer, but not on a TV or a phone, nor on a server of 0.1.0. */
+    boolean web() { return joined() && own.getBoolean("web", false); }
+    /** What somebody types in a browser then. */
+    String page() { return at(); }
+    /** An address as other devices need it, for what they scan or type. */
+    private String out(String at) { String a = HomeHere.address(tv); return a != null && HomeHere.on(tv) ? a : at; }
 
     void on(int kind, boolean yes) {
         own.edit().putBoolean("on:" + KINDS[kind], yes).apply();
@@ -152,7 +163,7 @@ final class Home {
         if (!"lectusplay-home".equals(o.optString("app"))) return null;
         if (o.optInt("v") > 1) throw new No("new", "That LectusPlay Home is newer than this app. Update LectusPlay first.");
         Found f = new Found();
-        f.at = at; f.id = o.optString("id"); f.name = o.optString("name", "LectusPlay Home"); f.fresh = o.optBoolean("new"); f.logins = o.optBoolean("logins");
+        f.at = at; f.id = o.optString("id"); f.name = o.optString("name", "LectusPlay Home"); f.fresh = o.optBoolean("new"); f.logins = o.optBoolean("logins"); f.web = o.optBoolean("web");
         f.ahead = o.optLong("now") > 0 ? o.optLong("now") - System.currentTimeMillis() : 0;
         return f;
     }
@@ -234,7 +245,8 @@ final class Home {
         catch (Http.Refused e) { if (e.code == 409) return null; throw e.code == 429 ? new No("many", "Too many devices asked. Type a code, or try again in an hour.") : e; }
         Door d = new Door();
         d.ask = o.optString("ask"); d.secret = o.optString("secret"); d.match = o.optString("match"); d.until = SystemClock.elapsedRealtime() + 290000;
-        d.link = "http://" + o.optString("at", f.at) + "/a#" + d.ask;
+        knocked = d.ask;
+        d.link = "http://" + (f.at.equals(HomeHere.own(tv)) ? out(f.at) : o.optString("at", f.at)) + "/a#" + d.ask;
         return d;
     }
 
@@ -266,6 +278,8 @@ final class Home {
             if (rounds < Login.ROUNDS || rounds > 20 * Login.ROUNDS || !nonce.matches("[0-9a-f]{32}") || !salt.matches("[0-9a-f]{32}")) throw new No("new", "This app and that LectusPlay Home do not fit together. Update both.");
             JSONObject r = ask(calls, f.at, "POST", "/v1/login/" + nonce, new JSONObject().put("proof", Login.proof(Login.key(password, salt, rounds), nonce, me())).put("device", device()), 8000);
             in(f, r.optString("token"));
+            // Nobody has to let this TV in any more: the question goes away on the other devices.
+            if (!knocked.isEmpty()) try { ask("POST", "/v1/ask/" + knocked, new JSONObject().put("ok", false)); } catch (IOException e) { Tv.log("the question from before", e); }
             return r.optString("who");
         } catch (JSONException | java.security.GeneralSecurityException e) { throw new IOException(e);
         } catch (Http.Refused e) {
@@ -280,9 +294,65 @@ final class Home {
         return s <= 0 ? "a few minutes" : s <= 60 ? "a minute" : (s + 59) / 60 + " minutes";
     }
 
+    /** What somebody signs in with on other devices, as long as this TV has no home: name, salt, rounds and stored, never the password. */
+    private JSONObject own(int who) { return tv.db.kept("login|" + who); }
+    private void own(int who, JSONObject l) { tv.db.keep("login|" + who, l); }
+    private static String plain(String name) { return java.text.Normalizer.normalize(name.trim(), java.text.Normalizer.Form.NFC).toLowerCase(java.util.Locale.ROOT); }
+
+    /**
+     * The first account on a home where nobody is yet, from what this TV keeps: nothing is typed again, and the admin keeps number, name and picture.
+     * Gives that number, or null when there is no password here to make it with.
+     */
+    String setUp(Found f) throws IOException {
+        final int who = tv.admin();
+        final boolean known = !tv.set("people", "").isEmpty();      // else nobody has said yet who they are: that comes from the login then
+        JSONObject l = own(who);
+        if (l == null) return null;
+        Tv.Person p = null;
+        for (Tv.Person x : tv.people()) if (x.id == who) p = x;
+        try {
+            JSONObject b = new JSONObject(l.toString()).put("device", device());
+            if (known && p != null) b.put("who", "" + who).put("face", p.face).put("color", p.color);
+            JSONObject o = ask(calls, f.at, "POST", "/v1/setup", b, 8000);
+            in(f, o.optString("token"));
+            String is = o.optString("who", "" + who);
+            // The home calls the person like the login. When the two differ here, the person's name counts, before anything is compared.
+            if (known && p != null && !p.name.equals(l.optString("name"))) {
+                JSONObject s = sync(0, new ArrayList<>());
+                JSONArray set = s.getJSONArray("set");
+                for (int i = 0; i < set.length(); i++) if (set.getJSONObject(i).optString("k").equals("person|" + is))
+                    sync(s.optLong("rev"), Collections.singletonList(new Records.Rec("person|" + is, set.getJSONObject(i).optLong("t") + 1, Records.text(set.getJSONObject(i).getJSONObject("v").put("name", p.name)))));
+            }
+            return is;
+        } catch (JSONException e) { throw new IOException(e);
+        } catch (Http.Refused e) {
+            if (e.code == 403) { f.fresh = false; throw new No("own", "Somebody was faster: that home has an account now. Sign in there."); }
+            if (e.code != 404 && e.code != 401 || joined()) throw e;
+            join(f, "");                                            // a home from before there was this: the login goes there after the lists
+            return "" + who;
+        }
+    }
+
+    /** The admin has a password here, for the first account of a home. */
+    boolean known() { return own(tv.admin()) != null; }
+
+    /** The passwords that people here made before there was a home. What the home has counts. */
+    private void bring() throws IOException {
+        java.util.Map<String, JSONObject> all = tv.db.keptAll("login|");
+        if (all.isEmpty() || !joined()) return;
+        java.util.Map<Integer, String> there = logins();
+        for (java.util.Map.Entry<String, JSONObject> e : all.entrySet()) {
+            int who = Integer.parseInt(e.getKey().substring(6));
+            if (!there.containsKey(who)) try { call(calls, at(), "PUT", "/v1/logins/" + who, e.getValue(), 8000); }
+            catch (Http.Refused x) { if (x.code == 401 || x.code >= 500) throw x; Tv.log("a login the home does not take", x); }
+            own(who, null);
+        }
+    }
+
     /** Who can sign in, by the number of the person. */
     java.util.Map<Integer, String> logins() throws IOException {
         java.util.Map<Integer, String> m = new java.util.HashMap<>();
+        if (!joined()) { for (java.util.Map.Entry<String, JSONObject> e : tv.db.keptAll("login|").entrySet()) m.put(Integer.parseInt(e.getKey().substring(6)), e.getValue().optString("name")); return m; }
         try {
             JSONArray a = new JSONArray(call(calls, at(), "GET", "/v1/logins", null, 8000));
             for (int i = 0; i < a.length(); i++) m.put(Integer.parseInt(a.getJSONObject(i).optString("who", "-1")), a.getJSONObject(i).optString("name"));
@@ -291,11 +361,16 @@ final class Home {
     }
     /** Makes or changes what somebody signs in with. */
     void login(int who, String name, String password) throws IOException {
-        try { call(calls, at(), "PUT", "/v1/logins/" + who, Login.make(name, password), 8000); }
+        try {
+            JSONObject l = Login.make(name, password);
+            if (joined()) { call(calls, at(), "PUT", "/v1/logins/" + who, l, 8000); return; }
+            for (java.util.Map.Entry<Integer, String> e : logins().entrySet()) if (e.getKey() != who && plain(e.getValue()).equals(plain(name))) throw new No("name", "Somebody else has that name already.");
+            own(who, l);
+        }
         catch (JSONException | java.security.GeneralSecurityException e) { throw new IOException(e); }
         catch (Http.Refused e) { throw refused(e); }
     }
-    void logout(int who) throws IOException { try { call(calls, at(), "DELETE", "/v1/logins/" + who, null, 8000); } catch (Http.Refused e) { if (e.code != 404) throw refused(e); } }
+    void logout(int who) throws IOException { own(who, null); if (joined()) try { call(calls, at(), "DELETE", "/v1/logins/" + who, null, 8000); } catch (Http.Refused e) { if (e.code != 404) throw refused(e); } }
     private static IOException refused(Http.Refused e) { return e.code == 409 ? new No("name", "Somebody else has that name already.") : e.code == 403 ? new No("admin", "Only a device of the admin can change that.") : e.code == 404 ? new No("old", "That LectusPlay Home is too old for this. Update it first.") : e; }
 
     private void in(Found f, String key) throws IOException {
@@ -303,16 +378,63 @@ final class Home {
         synchronized (records) { records.forget(); records.ahead = f.ahead; }
         away = false;
         same = 0;
-        own.edit().putString("home", f.id).putString("name", f.name).putString("at", f.at).putLong("ahead", records.ahead).remove("same").remove("removed").putString("token", key).commit();
+        own.edit().putString("home", f.id).putString("name", f.name).putString("at", f.at).putLong("ahead", records.ahead).putBoolean("web", f.web).remove("same").remove("removed").putString("token", key).commit();
         token = key;
     }
+
+    // ---------------------------------------------------------------- this TV as the home. Off the screen's thread.
+
+    /** Starts it and joins it. Null when all is well, else the home where somebody has to type first: a password for its first account, or theirs, since the key of this TV is gone. */
+    Found settle() throws IOException {
+        HomeHere.start(tv);
+        Found f = itself();
+        try {
+            if (f.fresh) { if (setUp(f) == null) return f; }
+            else if (f.id.equals(own.getString("here.home", "")) && !own.getString("here.key", "").isEmpty()) in(f, own.getString("here.key", ""));
+            else return f;
+            meet();
+        } catch (No | Http.Refused e) {
+            // Somebody was faster on its page, or took this TV out of it.
+            if (e instanceof Http.Refused && ((Http.Refused) e).code != 401) throw e;
+            token = "";
+            own.edit().remove("token").remove("here.key").commit();
+            f.fresh = false;
+            return f;
+        }
+        return null;
+    }
+
+    /** The home on this TV. */
+    Found itself() throws IOException {
+        Found f = hello(HomeHere.own(tv), 3000);
+        if (f == null) throw new No("here", HomeHere.why().isEmpty() ? "LectusPlay Home did not start. Try again." : HomeHere.why());
+        return f;
+    }
+
+    /** This TV is not the home any more. It keeps its key: when it is the home again, nobody else could let it in. */
+    void unsettle() {
+        if (here()) {
+            String key = token, id = id();
+            token = "";
+            Http.drop(calls);
+            end();
+            own.edit().putString("here.home", id).putString("here.key", key).remove("token").remove("home").remove("at").remove("name").remove("same").remove("removed").commit();
+            asks = new ArrayList<>();
+            synchronized (records) { records.forget(); }
+        }
+        HomeHere.stop(tv);
+        tv.changed();
+    }
+
+    /** The home on this TV answers again. */
+    void back() { if (front && here()) now(); }
 
     /** The first exchange: people, lists and all that. Services come after it, since they take a while. Off the screen's thread. */
     void meet() throws IOException {
         Work w = begin();
         IOException[] no = {null};
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        w.run(() -> { try { turn(false); } catch (IOException e) { no[0] = e; } catch (RuntimeException e) { no[0] = new IOException(e); } finally { done.countDown(); } poke(300); });
+        w.run(() -> { try { turn(false); bring(); } catch (IOException e) { no[0] = e; } catch (RuntimeException e) { no[0] = new IOException(e); } finally { done.countDown(); } poke(300); });
         try { if (!done.await(120, TimeUnit.SECONDS)) throw new IOException("too slow"); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         if (no[0] != null) throw no[0];
     }
@@ -349,7 +471,7 @@ final class Home {
         JSONObject o = ask("POST", "/v1/code", new JSONObject());
         Code c = new Code();
         c.digits = o.optString("code"); c.until = SystemClock.elapsedRealtime() + 270000;
-        c.link = o.optString("key").isEmpty() ? "" : "http://" + o.optString("at", at()) + "/j#" + o.optString("key");
+        c.link = o.optString("key").isEmpty() ? "" : "http://" + (here() ? out(at()) : o.optString("at", at())) + "/j#" + o.optString("key");
         return c;
     }
 
@@ -396,6 +518,7 @@ final class Home {
         private volatile boolean over;
         private java.util.concurrent.ScheduledFuture<?> soon;
         private int tries;
+        private boolean greeted;
         private Thread news;
 
         Work() { lists.setRemoveOnCancelPolicy(true); }
@@ -414,7 +537,9 @@ final class Home {
             if (over || !joined()) return;
             try {
                 turn(true);
+                bring();
                 tries = 0;
+                greet();
                 listen();
             } catch (Http.Refused e) {
                 if (e.code == 401) { gone(); return; }
@@ -423,11 +548,25 @@ final class Home {
             } catch (RuntimeException e) { android.util.Log.w("Couch", "home", e); failed(e); }
         }
 
+        /** Once, and again after it was away: an update may have brought the web app. */
+        private void greet() {
+            if (greeted) return;
+            try {
+                Found f = hello(at(), 3000);
+                if (f == null || !joined() || !f.id.equals(id())) return;
+                greeted = true;
+                if (f.web == web()) return;
+                own.edit().putBoolean("web", f.web).apply();
+                tv.changed();
+            } catch (IOException e) { Tv.log("no word from home about itself", e); }
+        }
+
         private void failed(Exception e) {
             Tv.log("home does not answer", e);
+            greeted = false;
             if (over) return;
             if (!away) { away = true; tv.changed(); }
-            if ((++tries == 2 || tries == 8) && !tv.watching.getAsBoolean()) elsewhere();
+            if ((++tries == 2 || tries == 8) && !here() && !tv.watching.getAsBoolean()) elsewhere();
             in(Math.min(60000, 2500L << Math.min(5, tries)));
         }
 

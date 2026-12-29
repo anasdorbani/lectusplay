@@ -3,6 +3,9 @@ import 'dart:math';
 import 'data.dart';
 import 'pin_hash.dart';
 
+/// The admin is somebody who is not known here: a browser in which somebody else signed in has only them (lib/web/far.dart).
+bool adminElsewhere = false;
+
 /// Who watches here, and what is theirs. In the person's file the first one ('0') keeps the places they always had, so nothing changes for who watches alone:
 /// saved, history, recent, searches, bells. Everybody after that has the same under "own" by their id.
 mixin People on Library {
@@ -24,6 +27,7 @@ mixin People on Library {
 
   /// Who is the admin: the one that is marked; nobody, then the first; two after two devices came together, then the smaller number.
   String get _admin {
+    if (adminElsewhere) return '';
     final ids = [for (final m in _seen) '${m['id']}'], l = [for (final m in _seen) if (m['admin'] == true) '${m['id']}']..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
     return l.firstOrNull ?? (ids.contains(first) ? first : ids.first);
   }
@@ -75,7 +79,10 @@ mixin People on Library {
     var id = p.id;
     while (id.isEmpty || at < 0 && people.any((x) => x.id == id)) { id = '${Random.secure().nextInt(2147483647) + 1}'; }
     final m = <String, dynamic>{'id': id, 'name': name.isEmpty ? 'Me' : name, 'face': p.face, 'color': p.color.isNotEmpty || at >= 0 ? p.color : _free, 'kids': p.kids, 'admin': id == _admin};
+    final was = at < 0 ? null : l[at]['name'];
     at < 0 ? l.add(m) : l[at] = m;
+    // The name of an account that is kept here (lib/home_sync.dart) goes with the name of its person.
+    if ((kept['logins'] as Map?)?[id] case final Map l when at >= 0 && l['name'] == was && name.isNotEmpty) l['name'] = name;
     if (p.kids && id == me.id) _open = false;
     keep(); changed(); notifyListeners();
     return _person(m);
@@ -89,7 +96,7 @@ mixin People on Library {
     l.removeWhere((m) => '${m['id']}' == id);
     _noOld(id);
     _pins.remove(id);
-    for (final k in const ['limits', 'used', 'more']) { (kept[k] as Map?)?.remove(id); } // lib/limits.dart
+    for (final k in const ['limits', 'logins', 'used', 'more']) { (kept[k] as Map?)?.remove(id); } // lib/limits.dart
     if (id == first) { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells']) { kept.remove(k); } } else { (kept['own'] as Map?)?.remove(id); }
     if (mine) { kept['who'] = _admin; _open = false; }
     keep(); changed(); notifyListeners();

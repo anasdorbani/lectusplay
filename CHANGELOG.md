@@ -1,5 +1,17 @@
 # Changes
 
+## 0.2.0
+
+LectusPlay in your browser, and any device of yours can keep the others together.
+
+- **LectusPlay in your browser.** Open the address of LectusPlay Home and it is there: the same pages, player and settings as in the app, on every computer in the house. Dolby and DTS sound is changed on the way, so films are not silent there.
+- **Create your account first.** On every device it starts the same way: your name, your TV service, watch. The password is optional until you connect your devices.
+- **Any device can be the home.** Also a TV, a tablet or a phone, in Settings, Your devices.
+- **Connect later, and lose nothing.** Your account, services, people and places move to the home without typing them again.
+- **Set up the server from any browser.** The first account is made there. Forgot the password? Another device lets you in, or `lectusplay-home password NAME` on the computer itself.
+- On a phone the top of Home is filled from the first evening on, whatever your service has, and nothing cuts through its colours while you scroll.
+- "Sign in" in a person's settings is now called "Password", and says whether one is set.
+
 ## 0.1.0
 
 The first release: a player for your own TV service and your own films, on every screen you have. Lectus is Latin for couch.

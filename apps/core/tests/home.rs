@@ -195,6 +195,69 @@ fn finding_it() {
 }
 
 #[test]
+fn an_account_from_before() {
+    let d = dir("account");
+    let Some(s) = serve(d.join("home"), 0) else { return };
+    let at = &s.1;
+    let (a, b) = (Home::open(&d.join("a")).unwrap(), Home::open(&d.join("b")).unwrap());
+    assert_eq!([HomeLogin::new(" ", "correct horse"), HomeLogin::new("Noor", "short")], [Err(HomeProblem::Name), Err(HomeProblem::Short)]);
+    let (noor, ben) = (HomeLogin::new(" Noor ", "correct horse").unwrap(), HomeLogin::new("Ben", "123456").unwrap());
+    assert_eq!(a.set_up(at, &noor, "4711", "tomcat", "Pink", "Mac", "computer").as_deref(), Ok("4711"));
+    let all = a.sync().unwrap();
+    assert!(all.iter().any(|r| r.key == "person|4711" && r.value.as_deref().is_some_and(|v| v.contains("tomcat") && v.contains("Pink"))), "{all:?}");
+    a.put_login("7", &ben).unwrap();
+    assert_eq!(b.set_up(at, &ben, "7", "", "", "Phone", "phone"), Err(HomeProblem::Own));
+    assert_eq!([b.login(at, "noor", "correct horse", "Phone", "phone").as_deref(), b.login(at, "ben", "123456", "Phone", "phone").as_deref()], [Ok("4711"), Ok("7")]);
+}
+
+/// A Home without /v1/setup, as 0.1.0 was: that one says 401 there, another may say 404.
+#[test]
+fn a_home_from_before_the_setup() {
+    use std::io::{Read, Write};
+    for (code, said) in [(401, "{\"why\":\"token\"}"), (404, "{\"why\":\"path\"}"), (404, "nothing here")] {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = l.local_addr().unwrap().to_string();
+        let old = std::thread::spawn(move || {
+            let mut all: Vec<(String, String)> = vec![];
+            for s in l.incoming() {
+                let (mut s, mut b, mut part) = (s.unwrap(), String::new(), [0; 4096]);
+                let body = loop {
+                    let n = s.read(&mut part).unwrap();
+                    b += std::str::from_utf8(&part[..n]).unwrap();
+                    let Some((head, body)) = b.split_once("\r\n\r\n") else { continue };
+                    let long: usize = head.lines().find_map(|l| l.strip_prefix("Content-Length: ")).unwrap().parse().unwrap();
+                    if body.len() >= long {
+                        break body.to_string();
+                    }
+                };
+                let line = b.split(" HTTP").next().unwrap().to_string();
+                let (code, say) = match line.as_str() {
+                    "GET /v1/hello" => (200, "{\"app\":\"lectusplay-home\",\"v\":1,\"id\":\"0011223344556677\",\"name\":\"Old\",\"new\":true,\"now\":1}"),
+                    "POST /v1/setup" => (code, said),
+                    "POST /v1/join" => (200, "{\"token\":\"abc\"}"),
+                    _ => (200, "{}"),
+                };
+                write!(s, "HTTP/1.1 {code} x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{say}", say.len()).unwrap();
+                let last = line.starts_with("PUT");
+                all.push((line + if b.contains("Authorization: Bearer abc") { " with the token" } else { "" }, body));
+                if last {
+                    return all;
+                }
+            }
+            all
+        });
+        let a = Home::open(&dir("before").join("a")).unwrap();
+        let noor = HomeLogin::new("Noor", "correct horse").unwrap();
+        assert_eq!(a.set_up(&at, &noor, "4711", "tomcat", "Pink", "Mac", "computer").as_deref(), Ok("4711"), "{code} {said}");
+        let all = old.join().unwrap();
+        assert!(a.status().joined);
+        let asked: Vec<_> = all.iter().map(|x| x.0.as_str()).filter(|x| *x != "GET /v1/hello").collect();
+        assert_eq!(asked, ["POST /v1/setup", "POST /v1/join", "PUT /v1/logins/4711 with the token"]);
+        assert!(all.last().unwrap().1.contains(&noor.stored) && all.iter().all(|x| !x.1.contains("correct horse")));
+    }
+}
+
+#[test]
 fn a_name_and_a_password() {
     let d = dir("login");
     let Some(s) = serve(d.join("home"), 0) else { return };

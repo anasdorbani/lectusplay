@@ -367,21 +367,22 @@ void main() {
       Finder field(String n) => find.descendant(of: find.byWidgetPredicate((w) => w is Entry && w.name == n), matching: find.byType(EditableText));
       Future<void> set(String p) async { await t.enterText(field('New password'), p); await t.enterText(field('The same again'), p); await tap(t, label('Save')); }
       await look(t, 'admin-login-phone', phone, library: lib, home: const PeopleScreen(who: '1'));
-      expect(find.text('Sign in'), findsOneWidget);
-      await tap(t, find.text('Sign in'));
+      expect([find.text('Password').evaluate().length, find.text('Not set').evaluate().length], [1, 1]);
+      await tap(t, find.text('Password'));
+      expect([find.text('Password for Noor'), find.text('With it Noor signs in on any other device.')], everyElement(findsOneWidget));
       expect(t.widget<EditableText>(field('Name')).controller.text, 'Noor');
       await set('password');
-      expect([h.said, find.byType(LoginEdit).evaluate().length, find.text('Noor').evaluate().length], [['setLogin 1 Noor password'], 0, 2]);
+      expect([h.said, find.byType(LoginEdit).evaluate().length, find.text('Set').evaluate().length], [['setLogin 1 Noor password'], 0, 1]);
       await t.pumpWidget(const SizedBox());
       lib.become('1');
       await look(t, 'person-login-phone', phone, library: lib, home: PersonEdit(lib.people[1]));
-      await tap(t, find.text('Sign in'));
+      await tap(t, find.text('Password'));
       expect(find.text('Remove'), findsNothing);
       await set('another one');
       expect(h.said.last, 'setLogin 1 Noor another one');
       await t.pumpWidget(const SizedBox());
       await look(t, 'person-other-phone', phone, library: lib, home: PersonEdit(lib.people[2]));
-      expect(find.text('Sign in'), findsNothing);
+      expect(find.text('Password'), findsNothing);
     });
 
     testWidgets('when who watches is removed on another device', (t) async {

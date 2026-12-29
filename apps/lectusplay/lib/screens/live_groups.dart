@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
 import '../data.dart';
@@ -39,7 +40,7 @@ class Places extends ChangeNotifier {
   List<Place> get all => [
     for (final p in [
       for (final (i, g) in lib.groups('live').indexed) ...[Place(g), if (i == 0 && _watched) Place.recent],
-      if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, Place.recordings,
+      if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (!kIsWeb) Place.recordings,
     ]) ...[p, if (p == open) ...?_inside[p]],
   ];
   bool opens(Place p) => !p.deep && (_inside[p]?.isNotEmpty ?? false);

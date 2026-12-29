@@ -130,6 +130,7 @@ public class MainActivity extends Activity {
             return p != null && p.live() && p.key.equals(key) ? e.buffer() : null;
         };
         tv.ask(() -> { Recorder.restore(this, tv); return null; }, null);
+        HomeHere.again(tv);
         Start.open(this, state != null);                          // Home, or a page that comes before it
         wantLast = screen instanceof HomeScreen && tv.on("startlast", false);
         tvChanged();

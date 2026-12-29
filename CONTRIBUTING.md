@@ -16,10 +16,10 @@ Thank you. Small, clear changes are the easiest to take in. For something larger
 | `app` | The TV app | Java |
 | `apps/lectusplay` | The app for phones, tablets and computers | Flutter |
 | `apps/core` | Its shared part: logins, lists, guide, search | Rust |
-| `apps/home` | LectusPlay Home, the server for a house | Rust |
+| `apps/home` | LectusPlay Home, the server for a house. `apps/lectusplay`, built for the web, is its app in a browser | Rust |
 | `apps/design` | The drawings of every page | Python |
 | `site` | The website | HTML, CSS |
-| `docs` | The guide, and [how devices talk to Home](docs/home.md) | |
+| `docs` | The guide, [how devices talk to Home](docs/home.md), and [the player](docs/player.md) | |
 | `tests` | A pretend TV service with made-up channels, and the web tests | Python |
 
 ## Build and test

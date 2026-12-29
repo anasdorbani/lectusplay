@@ -1,6 +1,6 @@
 [package]
 name = "lectusplay-home"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 description = "Keeps the LectusPlay apps of one home together. See docs/home.md."
@@ -12,9 +12,14 @@ httparse = "1"
 sha2 = "0.10"
 unicode-normalization = "0.1"
 
+# The web app. Not for the server inside the app of a phone or a TV.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+lectusplay-lists = { path = "lists" }
+
 [profile.release]
 lto = true
 strip = true
 panic = "unwind"
 
 [workspace]
+exclude = ["lists"]

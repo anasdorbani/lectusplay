@@ -140,7 +140,7 @@ class _PersonState extends State<_Person> with _Groups, LoginNames {
   void initState() { super.initState(); loadLogins(); }
 
   /// With a home: how this person signs in there. The admin says so again before the login of somebody else changes.
-  List<Widget> _signs(Limits lib) => [if (signs case final l?) _Row(_icon('key'), 'Sign in', high: 67, value: l[p.id] ?? 'Off', onTap: () async { if ((p.id == lib.me.id || await askAdmin(context)) && mounted) await editLogin(p); })];
+  List<Widget> _signs(Limits lib) => [if (signs case final l?) _Row(_icon('key'), 'Password', high: 67, value: l[p.id] == null ? 'Not set' : 'Set', onTap: () async { if ((p.id == lib.me.id || await askAdmin(context)) && mounted) await editLogin(p); })];
 
   void _as() {
     (LibraryOf.read(context) as Limits).see(p.id);

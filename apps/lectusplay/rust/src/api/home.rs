@@ -42,9 +42,12 @@ pub struct FoundHome {
     /// Somebody can sign in with a name and a password.
     #[frb(default = false)]
     pub logins: bool,
+    /// Its address shows the whole app in a browser.
+    #[frb(default = false)]
+    pub web: bool,
 }
 fn found(f: core::HomeFound) -> FoundHome {
-    FoundHome { address: f.address, id: f.id, name: f.name, new: f.new, logins: f.logins }
+    FoundHome { address: f.address, id: f.id, name: f.name, new: f.new, logins: f.logins, web: f.web }
 }
 
 pub struct LoginOut {
@@ -185,6 +188,14 @@ impl HomeLink {
         self.home.join(&address, &code, &key, &name, &kind).map_err(no)
     }
     /// Joins with a name and a password, and gives the person they belong to.
+    /// The first account of a new Home, made before on this device, and joins. "own" when somebody was faster.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_up(&self, address: String, login: LoginKept, who: String, face: String, color: String, device: String, kind: String) -> Result<String, NoHome> {
+        self.home.set_up(&address, &kept(login), &who, &face, &color, &device, &kind).map_err(no)
+    }
+    pub fn put_login(&self, who: String, login: LoginKept) -> Result<(), NoHome> {
+        self.home.put_login(&who, &kept(login)).map_err(no)
+    }
     pub fn login(&self, address: String, name: String, password: String, device: String, kind: String) -> Result<String, NoHome> {
         self.home.login(&address, &name, &password, &device, &kind).map_err(no)
     }
@@ -298,6 +309,26 @@ impl HomeLink {
     pub fn quiet(&self) {
         self.live.lock().unwrap().cancel();
     }
+}
+
+/// What is kept of a name and a password; the password is not in it.
+pub struct LoginKept {
+    pub name: String,
+    pub salt: String,
+    pub rounds: u32,
+    pub stored: String,
+}
+fn kept(l: LoginKept) -> core::HomeLogin {
+    core::HomeLogin { name: l.name, salt: l.salt, rounds: l.rounds, stored: l.stored }
+}
+/// For a device without a Home. The codes "name" and "short".
+pub fn make_login(name: String, password: String) -> Result<LoginKept, NoHome> {
+    core::HomeLogin::new(&name, &password).map(|l| LoginKept { name: l.name, salt: l.salt, rounds: l.rounds, stored: l.stored }).map_err(no)
+}
+
+/// What answers at this address.
+pub fn home_at(address: String) -> Result<FoundHome, NoHome> {
+    core::hello(&address, Duration::from_secs(4)).map(found).map_err(no)
 }
 
 /// LectusPlay Home inside this app.

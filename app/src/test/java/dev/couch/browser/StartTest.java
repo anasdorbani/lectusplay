@@ -368,6 +368,7 @@ public class StartTest {
 
     private void login() { app.tv.add(TvTest.service("test", "x"), (x, why) -> { }); }
 
+    /** The account, then the service, then Home while the lists load. */
     @Test public void theFirstTime() throws Exception {
         open();
         on("Get started"); assertTrue(shows("Everything you watch"));
@@ -375,53 +376,90 @@ public class StartTest {
         press(LEFT, UP, DOWN); on("Get started");
         press(RIGHT); on("Sign in to my home"); press(RIGHT); on("Sign in to my home");
         press(OK); assertFalse(app.screen() instanceof WelcomeScreen); press(BACK); on("Sign in to my home");
-        press(LEFT, OK); assertFalse(app.screen() instanceof WelcomeScreen);
+        press(LEFT, OK); assertTrue(app.screen() instanceof PersonScreen);
         press(BACK); on("Get started"); press(OK);
+        on("Name"); assertTrue(shows("Create your account")); assertFalse("nothing loads yet", shows("Loading"));
+        press(DOWN); on("Purple"); press(LEFT); on("Purple");
+        for (int i = 0; i < 12; i++) press(RIGHT);
+        on("Berry"); press(LEFT); on("Pink"); picture("start-colour");
+        press(DOWN); on(called(0)); press(RIGHT, RIGHT, RIGHT, RIGHT, OK); on(called(4));
+        press(DOWN, DOWN, DOWN); on("Continue"); press(RIGHT); on("Continue"); press(OK);
+        on("Name"); assertTrue("it needs a name", shows("Type your name")); picture("start-name");
+        ((EditText) focus()).setText("Noor"); ((EditText) focus()).setSelection(4);
+        press(RIGHT); on("Password, optional"); press(LEFT); on("Name"); press(RIGHT); ((EditText) focus()).setText("short"); ((EditText) focus()).setSelection(5);
+        press(RIGHT); on("Show the password"); press(OK); on("Hide the password"); press(LEFT); on("Password, optional");
+        press(DOWN, DOWN, DOWN, DOWN, DOWN); on("Continue"); press(OK);
+        on("Password, optional"); assertTrue(shows("At least 6 characters, or none")); picture("start-person");
+        ((EditText) focus()).setText("correct horse"); assertFalse(app.tv.set("draft", "").contains("horse"));
+        press(DOWN, DOWN, DOWN, DOWN, DOWN); on("Continue"); press(OK);
+        assertTrue("then what to watch", app.screen() instanceof Sources);
+        Tv.Person me = app.tv.me();
+        assertEquals("0 Noor Pink " + face(4), me.id + " " + me.name + " " + me.color + " " + me.face);
+        until(() -> "Noor".equals(app.tv.home.logins().get(0)));
+        press(BACK); on("Get started"); press(OK); assertTrue("the account is not asked twice", app.screen() instanceof Sources);
         slow(3);
         try {
             login();
-            until(() -> app.screen() instanceof PersonScreen);
-            assertTrue("while the lists load", !app.tv.status.over && app.tv.catalog.size() == 0);
-            on("Name");
-            press(DOWN); on("Purple"); press(LEFT); on("Purple");
-            for (int i = 0; i < 12; i++) press(RIGHT);
-            on("Berry"); press(LEFT); on("Pink"); picture("start-colour");
-            press(DOWN); on(called(0)); press(RIGHT, RIGHT, RIGHT, RIGHT, OK); on(called(4));
-            press(RIGHT, UP); on("Pink"); press(UP); ((EditText) focus()).setText("Noor");
-            picture("start-person");
-            press(DOWN, DOWN, DOWN, DOWN, DOWN); on("Start watching"); press(OK);
-            on("Waiting for the first titles\u2026"); assertTrue(app.screen() instanceof PersonScreen); picture("start-waits");
             until(() -> app.screen() instanceof HomeScreen);
+            assertTrue("Home at once, while the lists load", !app.tv.status.over && app.tv.catalog.size() == 0);
+            assertTrue(app.tv.set("start", "").equals(Start.DONE)); picture("start-home");
+            until(() -> app.tv.catalog.size() > 0);
             assertFalse("the first titles are enough", app.tv.status.over);
         } finally { slow(0); }
         until(() -> app.tv.status.over);
-        Tv.Person me = app.tv.me();
-        assertEquals("0 Noor Pink " + face(4), me.id + " " + me.name + " " + me.color + " " + me.face);
-        assertNotNull(focus());
+        assertTrue(app.screen() instanceof HomeScreen); assertNotNull(focus());
+        assertFalse(app.tv.locked());
         assertTrue(app.tv.catalog.movies.size() > 0);
         again();
         assertTrue("alone, and already known", app.screen() instanceof HomeScreen);
     }
 
+    /** A name is enough. */
+    @Test public void anAccountWithoutAPassword() throws Exception {
+        open(); press(OK);
+        ((EditText) focus()).setText("Noor");
+        press(DOWN, DOWN, DOWN, DOWN, DOWN); on("Continue"); press(OK);
+        assertTrue(app.screen() instanceof Sources); assertEquals("Noor", app.tv.me().name);
+        login(); until(() -> app.screen() instanceof HomeScreen && app.tv.status.over);
+        assertTrue(app.tv.home.logins().isEmpty());
+    }
+
     @Test public void goesOnWhereItWasLeft() throws Exception {
         open(); press(OK);
+        ((EditText) focus()).setText("Alex"); press(DOWN, RIGHT, DOWN, RIGHT, OK, DOWN, DOWN, OK); on("For a child, on");
         again();
-        assertFalse("the step after the welcome", app.screen() instanceof WelcomeScreen); press(BACK); on("Get started"); press(OK);
+        assertTrue("at the account", app.screen() instanceof PersonScreen);
+        assertTrue(shows("Alex")); on("Continue"); press(UP); on("For a child, on"); press(UP); on(called(1)); press(UP); on("Blue");
+        press(BACK); on("Get started"); press(OK); assertTrue(shows("Alex")); on("Continue"); press(OK);
+        assertTrue(app.screen() instanceof Sources);
+        again();
+        assertTrue("at what to watch", app.screen() instanceof Sources); press(BACK); on("Get started"); press(OK); assertTrue(app.screen() instanceof Sources);
+        slow(2);
+        try {
+            login();
+            until(() -> app.screen() instanceof HomeScreen);
+            again();
+            assertTrue("the login is not asked twice", app.screen() instanceof HomeScreen); assertEquals(1, app.tv.services.size());
+        } finally { slow(0); }
+        until(() -> app.tv.catalog.size() > 0);
+        assertTrue(app.tv.me().kids && app.tv.me().name.equals("Alex"));
+    }
+
+    /** Whoever was in the middle of it before the account came first: the service is there, and only the name is missing. */
+    @Test public void theServiceBeforeTheName() throws Exception {
+        prefs("tv").edit().putString("start", "add").commit();
+        open(); assertTrue(app.screen() instanceof Sources);
         slow(2);
         try {
             login();
             until(() -> app.screen() instanceof PersonScreen);
-            ((EditText) focus()).setText("Alex"); press(DOWN, RIGHT, DOWN, RIGHT, OK, DOWN, DOWN, OK); on("For a child, on");
             again();
-            assertTrue(app.screen() instanceof PersonScreen);
-            assertTrue(shows("Alex")); on("Start watching"); press(UP); on("For a child, on"); press(UP); on(called(1)); press(UP); on("Blue");
-            press(BACK); on("Get started"); press(OK); assertTrue("the login is not asked twice", app.screen() instanceof PersonScreen);
+            assertTrue(app.screen() instanceof PersonScreen); on("Name"); ((EditText) focus()).setText("Alex");
+            press(DOWN, DOWN, DOWN, DOWN, DOWN); on("Start watching"); press(OK);
+            if (app.screen() instanceof PersonScreen) { on("Waiting for the first titles\u2026"); picture("start-waits"); }
+            until(() -> app.screen() instanceof HomeScreen);
         } finally { slow(0); }
-        until(() -> app.tv.catalog.size() > 0);
-        while (!label(focus()).equals("Start watching")) press(DOWN);
-        press(OK);
-        assertTrue(app.screen() instanceof HomeScreen);
-        assertTrue(app.tv.me().kids && app.tv.me().name.equals("Alex"));
+        assertEquals("Alex", app.tv.me().name);
     }
 
     /** A playlist that comes only when it is asked for again. */
@@ -436,29 +474,29 @@ public class StartTest {
         t.setDaemon(true); t.start();
         try {
             open(); press(OK);
+            ((EditText) focus()).setText("Noor"); press(DOWN, DOWN, DOWN, DOWN, DOWN, OK); assertTrue(app.screen() instanceof Sources);
             TvDb.Service x = new TvDb.Service();
             x.kind = "m3u"; x.server = "http://127.0.0.1:" + s.getLocalPort() + "/list.m3u";
             app.tv.add(x, (y, why) -> { });
-            until(() -> app.screen() instanceof PersonScreen && app.tv.status.over);
-            assertTrue(shows(app.tv.status.wrong())); assertTrue(shows("Try again"));
-            picture("start-wrong");
-            press(BACK); assertTrue("the link can be put right", app.screen() instanceof ConnectScreen); press(BACK); on("Get started"); press(OK);
-            assertTrue(app.screen() instanceof PersonScreen);
-            while (!label(focus()).equals("Start watching")) press(DOWN);
-            press(RIGHT); on("Try again");
+            until(() -> app.screen() instanceof HomeScreen && app.tv.status.over && shows("Try again"));
+            for (int i = 0; i < 20; i++) { Thread.sleep(50); idle(); }
+            assertEquals("the service stays", 1, app.tv.services.size());
+            on("Try again"); assertTrue(shows(app.tv.status.wrong())); picture("start-wrong");
+            press(RIGHT); on("Change it"); press(OK); assertTrue("the link can be put right", app.screen() instanceof ConnectScreen); press(BACK);
+            until(() -> app.screen() instanceof HomeScreen && shows("Try again"));
+            while (!label(focus()).equals("Try again")) press(LEFT);
             good[0] = true;
             press(OK);
-            until(() -> app.tv.catalog.size() == 1);
-            assertFalse(shows("Try again")); assertTrue(shows("1 title")); on("Start watching");
-            press(OK); assertTrue(app.screen() instanceof HomeScreen);
+            until(() -> app.tv.catalog.size() == 1 && app.tv.status.over && !shows("Try again"));
+            assertTrue(app.screen() instanceof HomeScreen); assertNotNull(focus());
         } finally { s.close(); }
     }
 
     /** The phone types the name, but cannot go round the page. */
     @Test public void theNameFromThePhone() throws Exception {
-        open(); press(OK); slow(2);
+        open(); press(OK);
         try {
-            login(); until(() -> app.screen() instanceof PersonScreen);
+            assertTrue(app.screen() instanceof PersonScreen);
             Handset h = new Handset(app);
             Object[] got = {null};
             Is ask = () -> got[0] != null;

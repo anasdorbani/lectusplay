@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 /// A PIN as docs/home.md has it: {salt, hash} in hex, PBKDF2-HMAC-SHA256 with 100,000 rounds. The rounds are done here on bare numbers, as package:crypto would take seconds on a phone.
-Map<String, String> hashPin(String digits, {String? salt}) {
+Map<String, String> hashPin(String digits, {String? salt, int rounds = 100000}) {
   final r = Random.secure(), s = salt ?? _hex([for (var i = 0; i < 16; i++) r.nextInt(256)]);
-  return {'salt': s, 'hash': _pbkdf2(utf8.encode(digits), [for (var i = 0; i + 1 < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)], 100000)};
+  return {'salt': s, 'hash': _pbkdf2(utf8.encode(digits), [for (var i = 0; i + 1 < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)], rounds)};
 }
 
 /// Also one from before, base64 of SHA-256 of the salt and the digits, which stands under "old" until it was typed once.

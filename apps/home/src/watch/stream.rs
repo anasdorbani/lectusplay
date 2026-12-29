@@ -1,0 +1,461 @@
+//! Pictures, subtitles, fonts and streams on their way through Home to a browser. The addresses come from the lists and from the playlists of a service, never from the browser, and lead nowhere into the home network but to the services themselves.
+
+use super::super::word;
+use super::allowed::Rights;
+use super::convert::{self, From};
+use super::inside::{self, Inside, Look};
+use super::{Ask, JSON, Watch, held, say, why};
+use crate::keep::{hash, hex, random};
+use crate::records::{map, number, text};
+use lectusplay_lists::api::library::PlayOut;
+use lectusplay_lists::core::{Cancel, Guard, Passed, joined, pass, place_of};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, TcpStream};
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Nothing from outside runs as a page of Home, whatever it says it is.
+const SAFE: &str = "Content-Security-Policy: default-src 'none'; sandbox\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\n";
+const AGENT: &str = "LectusPlay";
+const FONTS: &str = "https://fonts.gstatic.com/s/";
+/// Something that may be played by one browser. It ends when it was not used for this long.
+const OLD: Duration = Duration::from_secs(12 * 3600);
+const EACH: usize = 60;
+
+pub struct Ticket {
+    device: String,
+    url: String,
+    agent: String,
+    headers: Vec<(String, String)>,
+    live: bool,
+    used: Mutex<Instant>,
+    /// What plays with it now: most services let somebody have one stream at a time, so the last one ends before the next begins.
+    plays: Mutex<Cancel>,
+    /// What the service answered last, 0 before it did or when nobody was there.
+    said: AtomicU16,
+    /// What is in it, once somebody looked.
+    inside: Mutex<Option<Inside>>,
+}
+
+/// The browser gets a ticket for the stream in place of its address, and no headers, as they may be a login too.
+pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool) -> PlayOut {
+    let mut headers = vec![];
+    if !p.referer.is_empty() {
+        headers.push(("Referer".to_string(), std::mem::take(&mut p.referer)));
+    }
+    if let Some(m) = &mut p.more {
+        headers.append(&mut m.headers);
+        for s in &mut m.subtitles {
+            s.url = format!("/web/t/{}", w.seal.close("t", &s.url));
+        }
+    }
+    let end = p.url.split(['?', '#']).next().unwrap_or("").rsplit('/').next().and_then(|n| n.rsplit_once('.')).map_or("", |x| x.1);
+    let end = if !end.is_empty() && end.len() < 6 && end.bytes().all(|b| b.is_ascii_alphanumeric()) { end.to_ascii_lowercase() } else { "any".into() };
+    let id = hex(&random::<16>());
+    let agent = std::mem::take(&mut p.agent);
+    let t = Ticket { device: device.into(), url: std::mem::take(&mut p.url), agent: if agent.is_empty() { AGENT.into() } else { agent }, headers, live, used: Mutex::new(Instant::now()), said: AtomicU16::new(0), inside: Mutex::default(), plays: Mutex::default() };
+    let mut all = held(&w.tickets);
+    all.retain(|_, t| held(&t.used).elapsed() < OLD);
+    if all.values().filter(|t| t.device == device).count() >= EACH {
+        let old = all.iter().filter(|(_, t)| t.device == device).min_by_key(|(_, t)| *held(&t.used)).map(|x| x.0.clone());
+        old.and_then(|o| all.remove(&o));
+    }
+    all.insert(id.clone(), Arc::new(t));
+    p.url = format!("/web/s/{id}/play.{end}");
+    p
+}
+
+/// An address that everybody in the world could ask as well.
+fn outside(ip: IpAddr) -> bool {
+    let other = match ip.to_canonical() {
+        IpAddr::V4(a) => a.is_unspecified() || a.is_multicast() || a.is_broadcast() || a.octets()[0] == 0 || a.octets()[0] >= 240 || a.octets()[..3] == [192, 0, 0],
+        IpAddr::V6(a) => a.is_unspecified() || a.is_multicast(),
+    };
+    !other && !super::near(ip)
+}
+
+/// Where Home may ask for a browser: outside, and at home only the services themselves. A box at home may have its streams on another port than its list, but on this computer every port is another program.
+/// `url` is where it begins; a film of Home's own comes from this computer.
+fn guard(w: &Watch, url: &str) -> Guard {
+    let mut places = held(&w.now).lists.as_ref().map(|l| l.places()).unwrap_or_default();
+    places.extend(place_of(&w.outside));
+    if url.contains(&w.own) {
+        places.extend(place_of(url));
+    }
+    Arc::new(move |host, at| {
+        let ip = at.ip().to_canonical();
+        outside(ip) || places.iter().any(|(h, port)| h == host && (*port == at.port() || !ip.is_loopback() && !ip.is_unspecified()))
+    })
+}
+
+fn sorry(s: &mut TcpStream, code: u16, w: &str) -> io::Result<()> {
+    say(s, code, JSON, "", &why(w), true)
+}
+
+/// Something small and whole: its kind and what is in it.
+fn small(w: &Watch, url: &str, most: u64) -> Result<(String, Vec<u8>), u16> {
+    let mut p = pass(url, AGENT, &[], "", &guard(w, url), &Cancel::new()).map_err(|_| 502u16)?;
+    if p.code != 200 {
+        return Err(404);
+    }
+    let sort = p.head("content-type").to_ascii_lowercase();
+    let mut b = vec![];
+    (&mut p).take(most + 1).read_to_end(&mut b).map_err(|_| 502u16)?;
+    if b.len() as u64 > most { Err(502) } else { Ok((sort, b)) }
+}
+
+fn whole(s: &mut TcpStream, sort: &str, more: &str, b: &[u8], with: bool) -> io::Result<()> {
+    let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {sort}\r\nContent-Length: {}\r\n{SAFE}{more}Connection: close\r\n\r\n", b.len());
+    s.write_all(head.as_bytes())?;
+    if with { s.write_all(b) } else { Ok(()) }
+}
+const LONG: &str = "Cache-Control: private, max-age=604800, immutable\r\n";
+
+/// What a picture is, by how it begins: servers say anything.
+fn image(b: &[u8]) -> Option<&'static str> {
+    Some(match b {
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        [b'B', b'M', ..] => "image/bmp",
+        [_, _, _, _, b'f', b't', b'y', b'p', b'a', b'v', b'i', ..] => "image/avif",
+        [0, 0, 1, 0, ..] => "image/x-icon",
+        _ => return None,
+    })
+}
+pub fn picture(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<()> {
+    let Some(url) = w.seal.open("p", name) else { return sorry(s, 404, "path") };
+    match small(w, &url, 12 << 20) {
+        Ok((_, b)) => match image(&b) {
+            Some(sort) => whole(s, sort, LONG, &b, with),
+            None => sorry(s, 404, "picture"),
+        },
+        Err(code) => sorry(s, code, "picture"),
+    }
+}
+
+pub fn words(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<()> {
+    let Some(url) = w.seal.open("t", name) else { return sorry(s, 404, "path") };
+    match small(w, &url, 8 << 20) {
+        Ok((_, b)) => whole(s, "application/octet-stream", "Cache-Control: private, max-age=3600\r\n", &b, with),
+        Err(code) => sorry(s, code, "subtitles"),
+    }
+}
+
+/// Letters the app has no font for, such as Arabic names of channels. Home keeps what was asked for, so nothing else learns who reads what.
+pub fn font(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<()> {
+    let good = name.len() < 200 && !name.contains("..") && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b)) && [".woff2", ".ttf", ".otf"].iter().any(|e| name.ends_with(e));
+    if !good {
+        return sorry(s, 404, "path");
+    }
+    let sort = if name.ends_with("woff2") { "font/woff2" } else { "font/ttf" };
+    let at = w.dir.join("fonts").join(hash(name));
+    if let Ok(b) = std::fs::read(&at) {
+        return whole(s, sort, LONG, &b, with);
+    }
+    let from = if w.outside.is_empty() { FONTS.to_string() } else { format!("{}/fonts/", w.outside) };
+    match small(w, &format!("{from}{name}"), 8 << 20) {
+        Ok((_, b)) => {
+            let part = at.with_extension(hex(&random::<4>()));
+            let _ = std::fs::create_dir_all(w.dir.join("fonts")).and_then(|()| std::fs::write(&part, &b)).and_then(|()| std::fs::rename(&part, &at));
+            whole(s, sort, LONG, &b, with)
+        }
+        Err(code) => sorry(s, code, "font"),
+    }
+}
+
+/// `ticket/play.ts`, or `ticket/u/address` for a piece of its playlist. `ticket/what` tells what is in it, `ticket/as/<sound>/<ms>` is a film with a sound that every browser plays from there on, and `ticket/live/<sound>` a channel.
+pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with: bool) -> io::Result<()> {
+    let (id, rest) = name.split_once('/').unwrap_or((name, ""));
+    let t = held(&w.tickets).get(id).filter(|t| t.device == r.id).cloned();
+    let Some(t) = t else { return sorry(s, 404, "ticket") };
+    *held(&t.used) = Instant::now();
+    // A <video> does not tell a page why it stopped.
+    if rest == "why" {
+        return say(s, 200, JSON, "", &map([("code", number(t.said.load(Ordering::Relaxed)))]).text(), with);
+    }
+    if rest == "what" {
+        return what(s, w, &t, with);
+    }
+    let (rest, sound) = match rest.strip_prefix("as/").map(|r| r.split_once('/').unwrap_or((r, ""))) {
+        Some((n, ms)) => {
+            let (ms, turn) = ms.split_once('/').unwrap_or((ms, ""));
+            let Some(work) = held(&w.works).one(&t.device, id, turn.parse().unwrap_or(0)) else { return sorry(s, 409, "later") };
+            return film(s, w, a, (id, &t), n.parse().unwrap_or(0), ms.parse::<u64>().unwrap_or(0) as f64 / 1000., &work);
+        }
+        None => rest.strip_prefix("live/").map_or((rest, None), |n| ("play", n.parse().ok())),
+    };
+    let part = rest.strip_prefix("u/");
+    let url = match part {
+        // Only what this very stream led to.
+        Some(p) => match w.seal.open(id, p) {
+            Some(u) => u,
+            None => return sorry(s, 404, "path"),
+        },
+        None => t.url.clone(),
+    };
+    let cancel = Cancel::new();
+    if part.is_none() {
+        std::mem::replace(&mut *held(&t.plays), cancel.clone()).cancel();
+    }
+    let mut p = match pass(&url, &t.agent, &t.headers, &a.range, &guard(w, &t.url), &cancel) {
+        Ok(p) => p,
+        Err(_) if cancel.is_cancelled() => return Ok(()),
+        Err(p) => {
+            t.said.store(0, Ordering::Relaxed);
+            return say(s, 502, JSON, "", &map([("why", text("stream")), ("words", text(&p.words))]).text(), with);
+        }
+    };
+    t.said.store(p.code, Ordering::Relaxed);
+    if !matches!(p.code, 200 | 206) {
+        let code = if (400..600).contains(&p.code) { p.code } else { 502 };
+        return say(s, code, JSON, "", &why("stream"), with);
+    }
+    let sort = p.head("content-type").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let path = p.url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    if sort.contains("mpegurl") || path.ends_with(".m3u8") || path.ends_with(".m3u") {
+        return playlist(s, w, id, p, with);
+    }
+    let sort = if ["video/", "audio/", "image/"].iter().any(|k| sort.starts_with(k)) && sort.bytes().all(|b| b.is_ascii_graphic()) { sort } else { "application/octet-stream".into() };
+    // A channel says itself what is in it, so nobody has to ask twice.
+    if t.live && part.is_none() && with {
+        let mut first = vec![];
+        let is = begin(&mut p, &mut first, 256 << 10);
+        if first.is_empty() {
+            return sorry(s, 502, "stream");
+        }
+        let n = sound.unwrap_or(0);
+        let quiet = is.as_ref().is_some_and(|i| i.kind == "ts" && !i.picture.is_empty() && i.sounds.first().is_some_and(|s| !convert::plays(&s.codec))) && convert::there().is_none();
+        let change = is.as_ref().is_some_and(|i| i.kind == "ts" && i.sounds.get(n).is_some_and(|s| n > 0 || !convert::plays(&s.codec))) && convert::there().is_some();
+        *held(&t.inside) = is;
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nCache-Control: no-store\r\n{SAFE}Connection: close\r\n\r\n", if change { "video/mp2t" } else { &sort });
+        if change {
+            let Some(work) = held(&w.works).one(&r.id, id, 0) else { return sorry(s, 409, "later") };
+            convert::run(s, From::Here(first, Box::new(p)), n, false, &work, &head)?;
+            return Ok(());
+        }
+        s.set_write_timeout(Some(Duration::from_secs(60)))?;
+        s.write_all(head.as_bytes())?;
+        if quiet {
+            return on(s, inside::Mute::new(first, p), true);
+        }
+        s.write_all(&first)?;
+        return on(s, p, true);
+    }
+    s.write_all(format!("HTTP/1.1 {} {}\r\nContent-Type: {sort}\r\nCache-Control: no-store\r\n{SAFE}{}Connection: close\r\n\r\n", p.code, word(p.code), lengths(&p)).as_bytes())?;
+    if with { on(s, p, t.live) } else { Ok(()) }
+}
+
+/// Reads until it is known what this is, but not more than `most`.
+fn begin(p: &mut impl Read, b: &mut Vec<u8>, most: usize) -> Option<Inside> {
+    let mut part = vec![0; 32 << 10];
+    loop {
+        match p.read(&mut part) {
+            Ok(n) if n > 0 => b.extend(&part[..n]),
+            _ => return None,
+        }
+        match inside::look(b) {
+            Look::Done(i) => return Some(i),
+            Look::More if b.len() < most => {}
+            _ if b.len() < 200 => {}
+            _ => return None,
+        }
+    }
+}
+
+/// What is in a film, from its beginning and where that leads. One short connection after the other, all of them over before it plays.
+fn find(w: &Watch, t: &Ticket) -> Result<Option<Inside>, u16> {
+    let get = |from: u64, long: u64| {
+        let p = pass(&t.url, &t.agent, &t.headers, &format!("bytes={from}-{}", from + long - 1), &guard(w, &t.url), &Cancel::new()).map_err(|_| 0u16)?;
+        // Some servers send all of it whatever was asked.
+        if p.code == 206 || p.code == 200 && from == 0 { Ok(p.take(long)) } else { Err(p.code) }
+    };
+    let mut b = vec![];
+    let first = get(0, 1 << 20)?;
+    let all = first.get_ref().head("content-range").rsplit('/').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+    first.take(64 << 10).read_to_end(&mut b).map_err(|_| 0u16)?;
+    let (mut at, mut long) = match inside::look(&b) {
+        // Only its last packets say how long it is.
+        Look::Done(mut i) if i.kind == "ts" && all > 1 << 20 => {
+            let mut last = vec![];
+            if get(all - (512 << 10), 512 << 10).is_ok_and(|p| p.take(512 << 10).read_to_end(&mut last).is_ok()) {
+                i.length = inside::between(&b, &last);
+            }
+            return Ok(Some(i));
+        }
+        Look::Done(i) => return Ok(Some(i)),
+        Look::No => return Ok(None),
+        Look::At(at, long) => (at, long),
+        Look::More => {
+            b.clear();
+            return Ok(begin(&mut get(0, 4 << 20)?, &mut b, 4 << 20));
+        }
+    };
+    for _ in 0..6 {
+        if long > 24 << 20 {
+            break;
+        }
+        b.clear();
+        // What is said there is wanted, not a film that plays badly: no facts are no reason to stop.
+        let Ok(p) = get(at, long.max(16)) else { break };
+        if p.take(long.max(16)).read_to_end(&mut b).is_err() {
+            break;
+        }
+        match inside::moov_at(&b) {
+            Look::Done(i) => return Ok(Some(i)),
+            Look::At(0, l) if l > long => long = l,
+            Look::At(further, _) if further > 0 => (at, long) = (at + further, 0),
+            _ => break,
+        }
+    }
+    Ok(None)
+}
+
+/// `{code, with, kind, picture, length, sounds}`: what the service said, whether Home can change the sound, and what is in it.
+fn what(s: &mut TcpStream, w: &Watch, t: &Ticket, with: bool) -> io::Result<()> {
+    let mut is = held(&t.inside).clone();
+    if is.is_none() && !t.live {
+        match find(w, t) {
+            Ok(i) => {
+                t.said.store(200, Ordering::Relaxed);
+                held(&t.inside).clone_from(&i);
+                is = i;
+            }
+            Err(code) => t.said.store(code, Ordering::Relaxed),
+        }
+    }
+    let mut o = is.unwrap_or_default().json();
+    if let crate::records::Json::Map(m) = &mut o {
+        m.insert("code".into(), number(t.said.load(Ordering::Relaxed)));
+        m.insert("with".into(), crate::records::Json::Bool(convert::there().is_some()));
+    }
+    say(s, 200, JSON, "", &o.text(), with)
+}
+
+/// A film with another sound.
+fn film(s: &mut TcpStream, w: &Watch, a: &Ask, (id, t): (&str, &Ticket), sound: usize, from: f64, work: &convert::Work) -> io::Result<()> {
+    if convert::there().is_none() {
+        return sorry(s, 404, "ffmpeg");
+    }
+    let hevc = held(&t.inside).as_ref().is_some_and(|i| i.picture == "hevc");
+    // For this one time, and only from this computer.
+    let key = hex(&random::<16>());
+    {
+        // An ffmpeg that was stopped a moment ago may still ask for more, and must not end what the new one reads.
+        let mut ways = held(&w.own_ways);
+        ways.retain(|_, (of, c)| {
+            if of == id {
+                c.cancel();
+            }
+            of != id
+        });
+        ways.insert(key.clone(), (id.to_string(), Cancel::new()));
+    }
+    std::mem::take(&mut *held(&t.plays)).cancel();
+    let head = format!("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nCache-Control: no-store\r\n{SAFE}Connection: close\r\n\r\n");
+    let r = convert::run(s, From::Home(format!("http://127.0.0.1:{}/web/f/{key}", a.to.port()), from), sound, hevc, work, &head);
+    if let Some((_, c)) = held(&w.own_ways).remove(&key) {
+        c.cancel();
+    }
+    match r {
+        Ok(false) => sorry(s, 502, "stream"),
+        r => r.map(drop),
+    }
+}
+
+/// What ffmpeg reads: the film as it is.
+pub fn for_ffmpeg(s: &mut TcpStream, w: &Watch, a: &Ask, key: &str, with: bool) -> io::Result<()> {
+    let cancel = Cancel::new();
+    let id = held(&w.own_ways).get_mut(key).map(|(id, c)| {
+        std::mem::replace(c, cancel.clone()).cancel();
+        id.clone()
+    });
+    let Some(t) = id.and_then(|id| held(&w.tickets).get(&id).cloned()) else { return sorry(s, 404, "path") };
+    *held(&t.used) = Instant::now();
+    let Ok(p) = pass(&t.url, &t.agent, &t.headers, &a.range, &guard(w, &t.url), &cancel) else { return sorry(s, 502, "stream") };
+    // ffmpeg also asks behind the end, which says nothing about the service.
+    if p.code != 416 {
+        t.said.store(p.code, Ordering::Relaxed);
+    }
+    if !matches!(p.code, 200 | 206) {
+        return sorry(s, if (400..600).contains(&p.code) { p.code } else { 502 }, "stream");
+    }
+    s.write_all(format!("HTTP/1.1 {} {}\r\nContent-Type: application/octet-stream\r\n{}Connection: close\r\n\r\n", p.code, word(p.code), lengths(&p)).as_bytes())?;
+    if with { on(s, p, false) } else { Ok(()) }
+}
+fn lengths(p: &Passed) -> String {
+    let mut o = String::new();
+    for (k, name) in [("content-length", "Content-Length"), ("content-range", "Content-Range"), ("accept-ranges", "Accept-Ranges")] {
+        let v = p.head(k);
+        if !v.is_empty() && v.bytes().all(|b| b.is_ascii_graphic() || b == b' ') {
+            o += &format!("{name}: {v}\r\n");
+        }
+    }
+    o
+}
+
+/// Until one of the two leaves. A film that is paused is not read for a long time; a channel does not wait.
+fn on(s: &mut TcpStream, mut p: impl Read, live: bool) -> io::Result<()> {
+    s.set_write_timeout(Some(Duration::from_secs(if live { 60 } else { 4 * 3600 })))?;
+    let mut b = vec![0; 64 << 10];
+    loop {
+        match p.read(&mut b)? {
+            0 => return Ok(()),
+            n => s.write_all(&b[..n])?,
+        }
+    }
+}
+
+/// Every address in it becomes one of Home's, for this ticket only.
+fn playlist(s: &mut TcpStream, w: &Watch, id: &str, mut p: Passed, with: bool) -> io::Result<()> {
+    let mut b = vec![];
+    let from = p.url.clone();
+    if (&mut p).take(8 << 20).read_to_end(&mut b).is_err() || !b.trim_ascii_start().starts_with(b"#EXTM3U") && !b.starts_with(b"\xef\xbb\xbf#EXTM3U") {
+        return sorry(s, 502, "stream");
+    }
+    let to = |u: &str| joined(&from, u).filter(|u| u.starts_with("http")).map(|u| format!("/web/s/{id}/u/{}", w.seal.close(id, &u))).unwrap_or_default();
+    let list = rewritten(&String::from_utf8_lossy(&b), &to);
+    whole(s, "application/vnd.apple.mpegurl", "Cache-Control: no-store\r\n", list.as_bytes(), with)
+}
+fn rewritten(text: &str, to: &dyn Fn(&str) -> String) -> String {
+    let mut o = String::with_capacity(text.len() * 2);
+    for l in text.lines() {
+        let l = l.trim();
+        if l.is_empty() || !l.starts_with('#') {
+            o += &if l.is_empty() { String::new() } else { to(l) };
+        } else if let Some((a, b)) = l.split_once("URI=\"")
+            && let Some((u, rest)) = b.split_once('"')
+        {
+            // Keys, the beginning of pieces, other sounds and subtitles.
+            o += &format!("{a}URI=\"{}\"{rest}", if u.starts_with("data:") { u.into() } else { to(u) });
+        } else {
+            o += l;
+        }
+        o.push('\n');
+    }
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn not_into_the_home() {
+        for a in ["127.0.0.1", "192.168.1.1", "10.0.0.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "0.1.2.3", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "ff02::1", "::ffff:192.168.1.1", "::ffff:127.0.0.1"] {
+            assert!(!outside(a.parse().unwrap()), "{a}");
+        }
+        for a in ["8.8.8.8", "2001:4860:4860::8888", "::ffff:8.8.8.8"] {
+            assert!(outside(a.parse().unwrap()), "{a}");
+        }
+    }
+
+    #[test]
+    fn playlists() {
+        let to = |u: &str| format!("<{u}>");
+        let t = "#EXTM3U\r\n#EXT-X-KEY:METHOD=AES-128,URI=\"k?a=b\",IV=0x1\n#EXTINF:4,\nseg1.ts\n\n http://a.example/2.ts \n#EXT-X-MAP:URI=\"data:x\"\n";
+        assert_eq!(rewritten(t, &to), "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"<k?a=b>\",IV=0x1\n#EXTINF:4,\n<seg1.ts>\n\n<http://a.example/2.ts>\n#EXT-X-MAP:URI=\"data:x\"\n");
+    }
+}

@@ -45,7 +45,7 @@ final class WelcomeScreen extends Page {
         t.setLineSpacing(ui.px(94) - t.getPaint().getFontMetricsInt(null), 1);
         addView(t, ui.at(125, 628, -2, -2));
         ways = ui.line();
-        ways.addView(ui.pill("Get started", 80, 29, Ui.GLASS, Ui.TEXT, () -> { if (tv.services.isEmpty()) Start.add(app); else app.show(new PersonScreen(app)); }), ui.lp(-2, 80, 0, 0));
+        ways.addView(ui.pill("Get started", 80, 29, Ui.GLASS, Ui.TEXT, () -> Start.begin(app)), ui.lp(-2, 80, 0, 0));
         ways.addView(ui.pill("Sign in to my home", 80, 29, Ui.GLASS, Ui.TEXT, () -> Start.join(app)), ui.lp(-2, 80, 14, 0));
         Ui.closeEnds(ways);
         for (int i = 0; i < 2; i++) { menu(ways.getChildAt(i)); ways.getChildAt(i).setNextFocusDownId(ways.getChildAt(i).getId()); }

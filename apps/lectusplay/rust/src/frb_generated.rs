@@ -43,7 +43,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -475453489;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1769087881;
 
 // Section: executor
 
@@ -3016,6 +3016,61 @@ fn wire__crate__api__home__HomeLink_put_impl(
         },
     )
 }
+fn wire__crate__api__home__HomeLink_put_login_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "HomeLink_put_login",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HomeLink>,
+            >>::sse_decode(&mut deserializer);
+            let api_who = <String>::sse_decode(&mut deserializer);
+            let api_login = <crate::api::home::LoginKept>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::home::NoHome>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::home::HomeLink::put_login(
+                        &*api_that_guard,
+                        api_who,
+                        api_login,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__home__HomeLink_quiet_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -3215,6 +3270,71 @@ fn wire__crate__api__home__HomeLink_set_login_impl(
                         api_who,
                         api_name,
                         api_password,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__home__HomeLink_set_up_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "HomeLink_set_up",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HomeLink>,
+            >>::sse_decode(&mut deserializer);
+            let api_address = <String>::sse_decode(&mut deserializer);
+            let api_login = <crate::api::home::LoginKept>::sse_decode(&mut deserializer);
+            let api_who = <String>::sse_decode(&mut deserializer);
+            let api_face = <String>::sse_decode(&mut deserializer);
+            let api_color = <String>::sse_decode(&mut deserializer);
+            let api_device = <String>::sse_decode(&mut deserializer);
+            let api_kind = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::home::NoHome>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::home::HomeLink::set_up(
+                        &*api_that_guard,
+                        api_address,
+                        api_login,
+                        api_who,
+                        api_face,
+                        api_color,
+                        api_device,
+                        api_kind,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -4983,6 +5103,39 @@ fn wire__crate__api__browse__front_impl(
         },
     )
 }
+fn wire__crate__api__home__home_at_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "home_at",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_address = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::home::NoHome>((move || {
+                    let output_ok = crate::api::home::home_at(api_address)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__home__home_here_key_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -5704,6 +5857,40 @@ fn wire__crate__api__sources__look_into_playlist_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::sources::look_into_playlist(api_path)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__home__make_login_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "make_login",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_name = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::home::NoHome>((move || {
+                    let output_ok = crate::api::home::make_login(api_name, api_password)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -6696,12 +6883,14 @@ impl SseDecode for crate::api::home::FoundHome {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_new_ = <bool>::sse_decode(deserializer);
         let mut var_logins = <bool>::sse_decode(deserializer);
+        let mut var_web = <bool>::sse_decode(deserializer);
         return crate::api::home::FoundHome {
             address: var_address,
             id: var_id,
             name: var_name,
             new: var_new_,
             logins: var_logins,
+            web: var_web,
         };
     }
 }
@@ -7424,6 +7613,22 @@ impl SseDecode for crate::api::home::LiveOut {
             asks: var_asks,
             away: var_away,
             gone: var_gone,
+        };
+    }
+}
+
+impl SseDecode for crate::api::home::LoginKept {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_salt = <String>::sse_decode(deserializer);
+        let mut var_rounds = <u32>::sse_decode(deserializer);
+        let mut var_stored = <String>::sse_decode(deserializer);
+        return crate::api::home::LoginKept {
+            name: var_name,
+            salt: var_salt,
+            rounds: var_rounds,
+            stored: var_stored,
         };
     }
 }
@@ -8272,67 +8477,71 @@ fn pde_ffi_dispatcher_primary_impl(
         55 => wire__crate__api__home__HomeLink_open_impl(port, ptr, rust_vec_len, data_len),
         56 => wire__crate__api__home__HomeLink_placed_impl(port, ptr, rust_vec_len, data_len),
         57 => wire__crate__api__home__HomeLink_put_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__home__HomeLink_records_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__home__HomeLink_remove_login_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__home__HomeLink_set_login_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__home__HomeLink_sync_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__home__HomeLink_takes_part_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__discover__Outside_ages_impl(port, ptr, rust_vec_len, data_len),
-        68 => {
+        58 => wire__crate__api__home__HomeLink_put_login_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__home__HomeLink_records_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__home__HomeLink_remove_login_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__home__HomeLink_set_login_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__home__HomeLink_set_up_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__home__HomeLink_sync_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__home__HomeLink_takes_part_impl(port, ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__discover__Outside_ages_impl(port, ptr, rust_vec_len, data_len),
+        70 => {
             wire__crate__api__discover__Outside_check_tmdb_impl(port, ptr, rust_vec_len, data_len)
         }
-        69 => wire__crate__api__discover__Outside_fetch_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__discover__Outside_first_impl(port, ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__discover__Outside_forget_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__discover__Outside_make_impl(port, ptr, rust_vec_len, data_len),
-        75 => {
+        71 => wire__crate__api__discover__Outside_fetch_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__discover__Outside_first_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__discover__Outside_forget_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__discover__Outside_make_impl(port, ptr, rust_vec_len, data_len),
+        77 => {
             wire__crate__api__discover__Outside_make_first_impl(port, ptr, rust_vec_len, data_len)
         }
-        76 => wire__crate__api__discover__Outside_make_for_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__discover__Outside_marks_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__discover__Outside_news_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__discover__Outside_open_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__discover__Outside_shelves_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__discover__Outside_told_impl(port, ptr, rust_vec_len, data_len),
-        84 => {
+        78 => wire__crate__api__discover__Outside_make_for_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__discover__Outside_marks_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__discover__Outside_news_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__discover__Outside_open_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__discover__Outside_shelves_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__discover__Outside_told_impl(port, ptr, rust_vec_len, data_len),
+        86 => {
             wire__crate__api__discover__Outside_trakt_code_impl(port, ptr, rust_vec_len, data_len)
         }
-        85 => {
+        87 => {
             wire__crate__api__discover__Outside_trakt_renew_impl(port, ptr, rust_vec_len, data_len)
         }
-        86 => wire__crate__api__discover__Outside_trakt_try_impl(port, ptr, rust_vec_len, data_len),
-        87 => {
+        88 => wire__crate__api__discover__Outside_trakt_try_impl(port, ptr, rust_vec_len, data_len),
+        89 => {
             wire__crate__api__discover__Outside_trakt_watch_impl(port, ptr, rust_vec_len, data_len)
         }
-        88 => wire__crate__api__browse__browse_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__browse__choices_impl(port, ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__sources__device_in_default_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__discover__first_out_default_impl(port, ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__sources__forget_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__live__free_bytes_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__browse__front_impl(port, ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__home__home_here_start_impl(port, ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__home__home_here_stop_impl(port, ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__home__home_places_impl(port, ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__library__init_app_impl(port, ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__sources__is_folder_impl(port, ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__sources__leave_impl(port, ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__sources__link_in_default_impl(port, ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__live__live_categories_impl(port, ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__live__live_inside_impl(port, ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__live__live_regions_impl(port, ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__live__live_smaller_impl(port, ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__sources__look_again_impl(port, ptr, rust_vec_len, data_len),
-        113 => {
+        90 => wire__crate__api__browse__browse_impl(port, ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__browse__choices_impl(port, ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__sources__device_in_default_impl(port, ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__discover__first_out_default_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__sources__forget_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__live__free_bytes_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__browse__front_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__home__home_at_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__home__home_here_start_impl(port, ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__home__home_here_stop_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__home__home_places_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__library__init_app_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__sources__is_folder_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__sources__leave_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__sources__link_in_default_impl(port, ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__live__live_categories_impl(port, ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__live__live_inside_impl(port, ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__live__live_regions_impl(port, ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__live__live_smaller_impl(port, ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__sources__look_again_impl(port, ptr, rust_vec_len, data_len),
+        116 => {
             wire__crate__api__sources__look_into_playlist_impl(port, ptr, rust_vec_len, data_len)
         }
-        114 => wire__crate__api__sources__mark_impl(port, ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__sources__other_in_default_impl(port, ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__home__pin_hash_impl(port, ptr, rust_vec_len, data_len),
-        120 => wire__crate__api__sources__seen_impl(port, ptr, rust_vec_len, data_len),
-        123 => wire__crate__api__sources__tell_impl(port, ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__wants__wants_default_impl(port, ptr, rust_vec_len, data_len),
-        126 => wire__crate__api__library__write_private_impl(port, ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__home__make_login_impl(port, ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__sources__mark_impl(port, ptr, rust_vec_len, data_len),
+        120 => wire__crate__api__sources__other_in_default_impl(port, ptr, rust_vec_len, data_len),
+        121 => wire__crate__api__home__pin_hash_impl(port, ptr, rust_vec_len, data_len),
+        124 => wire__crate__api__sources__seen_impl(port, ptr, rust_vec_len, data_len),
+        127 => wire__crate__api__sources__tell_impl(port, ptr, rust_vec_len, data_len),
+        129 => wire__crate__api__wants__wants_default_impl(port, ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__library__write_private_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -8349,26 +8558,26 @@ fn pde_ffi_dispatcher_sync_impl(
         27 => wire__crate__api__library__Core_stop_impl(ptr, rust_vec_len, data_len),
         34 => wire__crate__api__sources__Door_open_impl(ptr, rust_vec_len, data_len),
         40 => wire__crate__api__sources__Door_stop_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__home__HomeLink_quiet_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__home__HomeLink_state_impl(ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__home__HomeLink_stop_asking_impl(ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__home__HomeLink_stop_finding_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__discover__Outside_first_made_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__discover__Outside_made_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__discover__Outside_set_keys_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__discover__Outside_set_region_impl(ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__home__home_here_key_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__home__home_here_state_impl(ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__sources__home_id_impl(ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__sources__home_name_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__sources__is_channel_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__sources__link_id_impl(ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__home__near_address_impl(ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__home__qr_impl(ptr, rust_vec_len, data_len),
-        119 => wire__crate__api__library__read_login_impl(ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__home__service_sid_impl(ptr, rust_vec_len, data_len),
-        122 => wire__crate__api__sources__sid_impl(ptr, rust_vec_len, data_len),
-        124 => wire__crate__api__home__typed_address_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__home__HomeLink_quiet_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__home__HomeLink_state_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__home__HomeLink_stop_asking_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__home__HomeLink_stop_finding_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__discover__Outside_first_made_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__discover__Outside_made_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__discover__Outside_set_keys_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__discover__Outside_set_region_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__home__home_here_key_impl(ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__home__home_here_state_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__sources__home_id_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__sources__home_name_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__sources__is_channel_impl(ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__sources__link_id_impl(ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__home__near_address_impl(ptr, rust_vec_len, data_len),
+        122 => wire__crate__api__home__qr_impl(ptr, rust_vec_len, data_len),
+        123 => wire__crate__api__library__read_login_impl(ptr, rust_vec_len, data_len),
+        125 => wire__crate__api__home__service_sid_impl(ptr, rust_vec_len, data_len),
+        126 => wire__crate__api__sources__sid_impl(ptr, rust_vec_len, data_len),
+        128 => wire__crate__api__home__typed_address_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -8854,6 +9063,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::home::FoundHome {
             self.name.into_into_dart().into_dart(),
             self.new.into_into_dart().into_dart(),
             self.logins.into_into_dart().into_dart(),
+            self.web.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -9142,6 +9352,26 @@ impl flutter_rust_bridge::IntoDart for crate::api::home::LiveOut {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::home::LiveOut {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::home::LiveOut> for crate::api::home::LiveOut {
     fn into_into_dart(self) -> crate::api::home::LiveOut {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::home::LoginKept {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.salt.into_into_dart().into_dart(),
+            self.rounds.into_into_dart().into_dart(),
+            self.stored.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::home::LoginKept {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::home::LoginKept>
+    for crate::api::home::LoginKept
+{
+    fn into_into_dart(self) -> crate::api::home::LoginKept {
         self
     }
 }
@@ -10201,6 +10431,7 @@ impl SseEncode for crate::api::home::FoundHome {
         <String>::sse_encode(self.name, serializer);
         <bool>::sse_encode(self.new, serializer);
         <bool>::sse_encode(self.logins, serializer);
+        <bool>::sse_encode(self.web, serializer);
     }
 }
 
@@ -10754,6 +10985,16 @@ impl SseEncode for crate::api::home::LiveOut {
         <Vec<crate::api::home::GuestOut>>::sse_encode(self.asks, serializer);
         <bool>::sse_encode(self.away, serializer);
         <bool>::sse_encode(self.gone, serializer);
+    }
+}
+
+impl SseEncode for crate::api::home::LoginKept {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.salt, serializer);
+        <u32>::sse_encode(self.rounds, serializer);
+        <String>::sse_encode(self.stored, serializer);
     }
 }
 

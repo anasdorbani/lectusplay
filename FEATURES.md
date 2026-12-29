@@ -25,18 +25,18 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 
 ## What differs between devices
 
-| | TV | Phone and tablet | Computer |
-|---|---|---|---|
-| Menu | Icons at the left | Bar at the bottom; icons at the left on a wide tablet | Icons at the left |
-| Controls | Remote, or a phone | Touch, or a keyboard | Mouse and keyboard, see the [guide](docs/guide.md#with-a-mouse-and-a-keyboard) |
-| Films from | LectusPlay Home | LectusPlay Home | A folder of this computer, or LectusPlay Home |
-| Playlist | Link | Link or file | Link or file |
-| Recording | Yes | Android only, while the app is open | While the app is open |
-| Small window | No | Android | No |
-| Send what plays to the TV | | More, Play on the TV | More, Play on the TV |
-| Be the home for the others | No | No | Settings, Your devices, Use this computer as the home |
-| Websites, voice search, decoder, frame rate, another player | Yes | No | No |
-| Backup | A file on your phone | A file | A file |
+| | TV | Phone and tablet | Computer | In a browser |
+|---|---|---|---|---|
+| Menu | Icons at the left | Bar at the bottom; icons at the left on a wide tablet | Icons at the left | As on a phone or a computer, by its width |
+| Controls | Remote, or a phone | Touch, or a keyboard | Mouse and keyboard, see the [guide](docs/guide.md#with-a-mouse-and-a-keyboard) | Mouse, keyboard or touch |
+| Films from | LectusPlay Home | LectusPlay Home | A folder of this computer, or LectusPlay Home | LectusPlay Home |
+| Playlist | Link | Link or file | Link or file | Link |
+| Recording | Yes | Android only, while the app is open | While the app is open | No |
+| Small window | No | Android | No | Where the browser has it |
+| Send what plays to the TV | | More, Play on the TV | More, Play on the TV | No |
+| Be the home for the others | Settings, Your devices, Use this TV as the home | The same. On an iPhone or iPad only while LectusPlay is open | The same, while LectusPlay is open | It comes from the home |
+| Websites, voice search, decoder, frame rate, another player | Yes | No | No | No |
+| Backup | A file on your phone | A file | A file | No, everything is on the home |
 
 ## The remote
 
@@ -60,8 +60,9 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 
 ## The start
 
-- The first time: **Get started** and say what you watch, or **Sign in to my home** with a name and a password, or with a QR code and your phone. While your lists load you choose a name, a colour and a character. **Start watching** works as soon as the first titles are there. Close the app in the middle and it goes on at the same step.
-- If your lists do not come, that page says why, with **Try again**. Back lets you correct the login.
+- The first time: **Get started**, create your account, add your TV service, and start watching while the lists still load. The account is a name, a colour, a character and, if you like, a password; it stays on your device. Close the app in the middle and it goes on at the same step.
+- **Sign in to my home** instead, when you have LectusPlay Home: with your name and password, or with a QR code and your phone.
+- If your lists do not come, Home says why, with **Try again** and **Change it**.
 - **Who's watching?** opens with the person of last time highlighted, so one OK goes on. Their Home is ready behind it.
 - It asks at every start when there are two or more people, and again after half an hour away, but never over something that plays. Settings, People and PIN turns that off.
 - The picture at the bottom of the menu opens it at any time. The pencil, or hold OK on somebody, changes their name, colour, character and "For a child", or removes them.
@@ -198,14 +199,14 @@ Phone remote in the TV's menu shows a QR code. Scan it with a phone on the same 
 
 ## Your devices
 
-All your devices keep the same place, lists, people and services. It needs LectusPlay Home, a small free server at home: with Docker, as a program for Linux, Windows and Mac, or built into LectusPlay on a computer while it is open. There is no account, and nothing leaves your house. Without it, each device works alone.
+All your devices keep the same place, lists, people and services. It needs a home for them: LectusPlay Home, a small free server with Docker or as a program for Linux, Windows and Mac, or any device with LectusPlay on it. Nothing leaves your house. Without it, each device works alone, and you can connect it later: your account, services and places go along.
 
-- Settings, Your devices, then Connect your devices. It finds LectusPlay Home by itself, or you type its address. The first device joins at once.
-- Sign in with your name and password, and the TV opens as you. The first device makes the login of the admin; the admin makes one for each other person in Settings, People and PIN, People, Sign in. The password never leaves the device you type it on. Easier than the remote: type with the phone remote.
+- **LectusPlay in your browser.** Open the address of LectusPlay Home and it is there, the same as the app: create the account, add services and people, watch. Nothing to install on that computer. A sound that browsers cannot play is changed on the way; for some films you need the app, see the [guide](docs/guide.md#what-a-browser-plays).
+- Settings, Your devices, then Connect your devices. It finds LectusPlay Home by itself, or you type its address. An account you made on the device before moves there without typing.
+- Sign in with your name and password, and the device opens as you. Whoever creates the first account is the admin, and gives each other person a password in Settings, People. The password never leaves the device you type it on. On a TV it is easier to type with the phone remote.
 - Or without typing: a new TV shows a QR code. Scan it with a phone that has joined, or press Let it in on any device where LectusPlay is open. The same two digits show on both.
 - A new phone or tablet scans the QR code in Your devices with its camera. Type a code shows six digits instead.
-- Or sign in with a name and a password, which opens the app as that person. The admin gives out the logins; the password never leaves the device.
-- The page of the server, at its address in any browser, has LectusPlay for the device that opens it.
+- At `/get` behind the address of the server is the app for every device, also for a TV.
 - It can share a folder of films with every device.
 - What you watch shows up in Continue on the other devices within seconds. Stop on the TV and go on with the phone.
 - Remove from Continue and Clear history count everywhere.
@@ -246,7 +247,7 @@ All are free and optional. The easiest way is your phone: Phone remote in the me
 |---|---|
 | Stalker portals and Plex | The app is for Xtream logins, M3U playlists, Jellyfin, Emby, LectusPlay Home and links. Plex needs an account with its maker |
 | Chromecast | The app already runs on the TV. More, Play on the TV sends a film there |
-| Cloud accounts | Everything stays at home, also names and passwords. Your devices share through LectusPlay Home on your own computer, or use Backup to move it |
+| Accounts with us | There is nothing to sign up for. Everything stays at home, also names and passwords. Your devices share through LectusPlay Home on your own computer, or use Backup to move it |
 | Simkl | Trakt does this job |
 | Themes | One look, made for the TV |
 | Subtitles made from the sound | Too little memory on the stick. OpenSubtitles does this job |

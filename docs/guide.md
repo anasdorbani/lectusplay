@@ -24,9 +24,11 @@ The whole manual, from the first start to the things you may never need. There i
 
 LectusPlay is a player for TV that you already have: your own TV service, a playlist, a Jellyfin or Emby server, a folder of films, or a link. **It brings no channels, films, addresses or logins.** Without something of your own to add, it stays empty.
 
-It runs on Fire TV and Android TV, on Android phones and tablets, on Windows, Mac and Linux, and later on iPhone and iPad. It looks and works the same everywhere. Each device works alone. If you want, they [stay together](#keep-your-devices-together) at home.
+It runs on Fire TV and Android TV, on Android phones and tablets, on Windows, Mac and Linux, in a browser, and later on iPhone and iPad. It looks and works the same everywhere. Each device works alone. If you want, they [stay together](#keep-your-devices-together) at home.
 
-It is free, and there is no account.
+It is free, and there is nothing to sign up for: the account you create stays in your house.
+
+**The app or the browser?** On a computer you choose. The app plays every kind of film, can record and can use your folders. LectusPlay Home puts the same LectusPlay in your browser, for every computer in the house without installing anything there, and keeps your devices together. You can have both.
 
 ## Install it
 
@@ -52,9 +54,9 @@ adb install -r LectusPlay-TV.apk
 
 ![The first page, with Get started and Sign in to my home](../site/pictures/desk-welcome.webp)
 
-1. **Get started** asks what you watch. **Sign in to my home** is for when you have LectusPlay on another device: everything comes from there, see [Keep your devices together](#keep-your-devices-together).
+1. **Get started** asks what you watch. **Sign in to my home** is for when you have a server or LectusPlay on another device: sign in with your name and password and everything comes from there, see [Keep your devices together](#keep-your-devices-together).
 2. Choose one of the six and fill it in. The next part explains each.
-3. **Who are you?** Type a name and choose a colour and a character. Your lists load in the meantime, with a thin line and the number of titles found.
+3. **Create your account.** Type a name and choose a colour and a character. A password is optional here: you need one only when you connect a server later, and the account then moves there as it is. Your lists load in the meantime, with a thin line and the number of titles found.
 4. **Start watching** works as soon as the first titles are there.
 
 If you close the app in the middle, it goes on at the same step. If your lists do not come, the page says why. Back lets you correct the login.
@@ -268,7 +270,7 @@ In Settings, People, choose a person. Then:
 | What they see | Which groups of channels, movies and shows. **New groups** says what happens with groups that come later |
 | Age | The highest age: 0, 7, 12, 16 or 18. You choose whether titles of unknown age are shown |
 | Time | Time a day, and the hour when watching ends |
-| Sign in | Their name and password for [a new device](#connect-the-others) |
+| Password | With it they sign in on [a new device](#connect-the-others) |
 | PIN to come in | Asked whenever the app is opened as them |
 | Recording, May change settings | On or off |
 
@@ -295,17 +297,32 @@ Stop a film on the TV and go on with the phone, at the same second. This works t
 
 ![Your devices on a computer: Use this computer as the home, and Put it on a server](../site/pictures/desk-here.webp)
 
-**The quickest way.** In LectusPlay on a computer, open Settings, Your devices, and turn on **Use this computer as the home**. The others stay in step while LectusPlay is open there.
+**The best place** is a computer that is always on: a server, a NAS or a Raspberry Pi. There it is one command, with Docker or without. The [download page](https://anasdorbani.github.io/lectusplay/download.html#home) has it for Linux, Windows, Mac and Docker.
 
-**The better way** is a computer that is always on: a server, a NAS or a Raspberry Pi. There it is one command, with Docker or without. The [download page](https://anasdorbani.github.io/lectusplay/download.html#home) has it for Linux, Windows, Mac and Docker.
+**The quickest way** is a device you have already. In LectusPlay on it, open Settings, Your devices, and turn on **Use this computer as the home**; a TV, a tablet or a phone can do it too. The others stay in step while that device is on. On a computer, an iPhone and an iPad LectusPlay must be open there.
 
-### Connect the first device
+### Make your account
 
-Open Settings, Your devices. LectusPlay finds the server by itself. If not, type the address of that computer, such as `192.168.1.20`. Press **Start**.
+Open the server's address with `:18333` behind it in any browser, such as `http://192.168.1.20:18333`. **That is LectusPlay itself**, with the same pages as on your devices. Create your account with a name and a password of at least 6 characters: you are the admin. Then add your TV service, and start watching.
 
-Make your login: a name and a password of at least 6 characters. This is the login of the admin. **Without a login** skips it. The services, people and lists of this device then go to the server.
+In Settings there you also find:
 
-![Making the first login on a new server](../site/pictures/desk-first.webp)
+- **People.** Add each one with a name, a password and a picture. Choose which services they see, and whether it is a child.
+- **TV services.** You type them once; every device gets them.
+- **Your devices.** It shows which ones are in, lets new ones in, and shows a code for one where typing is hard.
+
+All of this is the same in the app, so use whichever is nearer. Did you use LectusPlay on a device before? Connect that one first: its account, services, people and lists go to the server.
+
+A computer with the app that is the home opens LectusPlay in browsers too, while the app is open. A TV, tablet or phone that is the home keeps your devices together, but gives nothing to browsers.
+
+### What a browser plays
+
+Most films and channels play as they are. Two things depend on the browser:
+
+- **The sound.** Browsers cannot play Dolby and DTS. The server changes it while you watch and leaves the picture as it is. The Docker image has what it needs for that. The program without Docker, and the app, use `ffmpeg` when it is installed on that computer; without it you see the picture and a line that says so.
+- **The picture.** 4K films are often H.265, which plays only where the browser and the computer know it. Very old kinds, such as AVI and MPEG-2, do not play in a browser. LectusPlay tells you, and the app plays them.
+
+The subtitles inside a film, recording and Play on the TV are only in the app.
 
 ### Connect the others
 
@@ -320,7 +337,7 @@ On a new device, choose **Sign in to my home** at the first start, or Settings, 
 
 ![Another device asks to come in, with the same two digits on both](../site/pictures/desk-allow.webp)
 
-The admin gives each person a login in Settings, People. It is for your own house only, and the password never leaves the device, not even inside the house. **Forgot it?** Come in another way, and the admin sets a new one.
+The admin gives each person a password, on the page of the server or in Settings, People. It is for your own house only, and the password never leaves the device, not even inside the house. **Forgot it?** The admin sets a new one. The admin forgot it: open the server in a browser and let it in from a device that is signed in, or make a new password [on the computer itself](../apps/home/README.md#set-it-up).
 
 ### Choose what stays together
 
