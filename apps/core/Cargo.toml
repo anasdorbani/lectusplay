@@ -1,0 +1,32 @@
+[package]
+name = "lectusplay_core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "What every LectusPlay app shares: reading TV services, their messy names, and searching them."
+publish = false
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+fancy-regex = "0.14"
+regex = "1"
+unicode-normalization = "0.1"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+flate2 = "1"
+httparse = "1"
+sha2 = "0.10"
+getrandom = "0.2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+webpki-roots = "1"
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
+
+[profile.release]
+debug = 1
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

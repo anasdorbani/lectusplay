@@ -1,0 +1,5 @@
+// CENTRAL: a copy of Maven Central to ask first. GitHub's computers need one, since Central itself often refuses them.
+pluginManagement { repositories { google(); if (System.getenv('CENTRAL')) maven { url System.getenv('CENTRAL') }; mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); if (System.getenv('CENTRAL')) maven { url System.getenv('CENTRAL') }; mavenCentral() } }
+rootProject.name = 'LectusPlay'
+include ':app'

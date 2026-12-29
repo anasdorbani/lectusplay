@@ -1,0 +1,811 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-28T20:20:00Z"
+ },
+ "title": "LectusPlay for phones and computers",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "StartTv.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 1080,
+   "title": "The first time, TV",
+   "radius": 24
+  },
+  "StartDesk.dc.html": {
+   "x": 2000,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "The first time, laptop",
+   "radius": 24
+  },
+  "StartPhone.dc.html": {
+   "x": 3520,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "The first time, phone",
+   "radius": 36
+  },
+  "PersonTv.dc.html": {
+   "x": 3990,
+   "y": 0,
+   "w": 1920,
+   "h": 1080,
+   "title": "Who are you: the lists load meanwhile, TV",
+   "radius": 24
+  },
+  "PersonDesk.dc.html": {
+   "x": 5990,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Who are you, laptop",
+   "radius": 24
+  },
+  "PersonPhone.dc.html": {
+   "x": 7510,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Who are you, phone",
+   "radius": 36
+  },
+  "WhoTv.dc.html": {
+   "x": 7980,
+   "y": 0,
+   "w": 1920,
+   "h": 1080,
+   "title": "Who\u2019s watching, TV",
+   "radius": 24
+  },
+  "WhoDesk.dc.html": {
+   "x": 9980,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Who\u2019s watching, laptop",
+   "radius": 24
+  },
+  "WhoTab.dc.html": {
+   "x": 11500,
+   "y": 0,
+   "w": 1180,
+   "h": 820,
+   "title": "Who\u2019s watching, tablet",
+   "radius": 24
+  },
+  "WhoPhone.dc.html": {
+   "x": 12760,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Who\u2019s watching, phone",
+   "radius": 36
+  },
+  "LoginDesk.dc.html": {
+   "x": 0,
+   "y": 1500,
+   "w": 1440,
+   "h": 900,
+   "title": "Sign in to your home, laptop",
+   "radius": 24
+  },
+  "LoginNewDesk.dc.html": {
+   "x": 1520,
+   "y": 1500,
+   "w": 1440,
+   "h": 900,
+   "title": "The first device on a new home makes the login; that person is the admin",
+   "radius": 24
+  },
+  "LoginPhone.dc.html": {
+   "x": 3040,
+   "y": 1500,
+   "w": 390,
+   "h": 844,
+   "title": "Sign in to your home, phone",
+   "radius": 36
+  },
+  "LoginTv.dc.html": {
+   "x": 3510,
+   "y": 1500,
+   "w": 1920,
+   "h": 1080,
+   "title": "Sign in on the TV: the phone first, typing when you like",
+   "radius": 24
+  },
+  "HomeHere.dc.html": {
+   "x": 5510,
+   "y": 1500,
+   "w": 1440,
+   "h": 900,
+   "title": "Your devices, before there is a home",
+   "radius": 24
+  },
+  "HomeOn.dc.html": {
+   "x": 7030,
+   "y": 1500,
+   "w": 1440,
+   "h": 900,
+   "title": "This computer is the home",
+   "radius": 24
+  },
+  "GetDesk.dc.html": {
+   "x": 8550,
+   "y": 1500,
+   "w": 1440,
+   "h": 900,
+   "title": "The page of your home, on a laptop",
+   "radius": 24
+  },
+  "GetPhone.dc.html": {
+   "x": 10070,
+   "y": 1500,
+   "w": 390,
+   "h": 844,
+   "title": "The page of your home, on a phone",
+   "radius": 36
+  },
+  "GetTv.dc.html": {
+   "x": 10540,
+   "y": 1500,
+   "w": 1920,
+   "h": 1080,
+   "title": "The same page in the TV\u2019s Downloader: one press",
+   "radius": 24
+  },
+  "AdminTv.dc.html": {
+   "x": 0,
+   "y": 3000,
+   "w": 1920,
+   "h": 1080,
+   "title": "People, TV: the admin sets what each person sees",
+   "radius": 24
+  },
+  "AdminPickTv.dc.html": {
+   "x": 2000,
+   "y": 3000,
+   "w": 1920,
+   "h": 1080,
+   "title": "What Kids sees, TV: OK allows or hides a group",
+   "radius": 24
+  },
+  "AdminServicesTv.dc.html": {
+   "x": 4000,
+   "y": 3000,
+   "w": 1920,
+   "h": 1080,
+   "title": "TV services, TV: only the admin has this page. The faces show who sees each one",
+   "radius": 24
+  },
+  "TimeUpTv.dc.html": {
+   "x": 6000,
+   "y": 3000,
+   "w": 1920,
+   "h": 1080,
+   "title": "The time is over: the admin\u2019s PIN gives more",
+   "radius": 24
+  },
+  "AdminDesk.dc.html": {
+   "x": 8000,
+   "y": 3000,
+   "w": 1440,
+   "h": 900,
+   "title": "People, laptop",
+   "radius": 24
+  },
+  "AdminPhone.dc.html": {
+   "x": 9520,
+   "y": 3000,
+   "w": 390,
+   "h": 844,
+   "title": "One person, phone",
+   "radius": 36
+  },
+  "AdminPickPhone.dc.html": {
+   "x": 9990,
+   "y": 3000,
+   "w": 390,
+   "h": 844,
+   "title": "What Kids sees, phone",
+   "radius": 36
+  },
+  "HomeDesk.dc.html": {
+   "x": 0,
+   "y": 4500,
+   "w": 1440,
+   "h": 3560,
+   "title": "Home, TV and laptop: a big preview, then rows for everything (scrolls)",
+   "radius": 24
+  },
+  "HomeTab.dc.html": {
+   "x": 1520,
+   "y": 4500,
+   "w": 1180,
+   "h": 3330,
+   "title": "Home, tablet (scrolls)",
+   "radius": 24
+  },
+  "HomePhone.dc.html": {
+   "x": 2780,
+   "y": 4500,
+   "w": 390,
+   "h": 2900,
+   "title": "Home, phone (scrolls)",
+   "radius": 36
+  },
+  "OneHome.dc.html": {
+   "x": 3250,
+   "y": 4500,
+   "w": 1440,
+   "h": 900,
+   "title": "Home, laptop: the TV\u2019s page. The pointer does what the highlight does",
+   "radius": 24
+  },
+  "OneMenu.dc.html": {
+   "x": 4770,
+   "y": 4500,
+   "w": 1440,
+   "h": 900,
+   "title": "Laptop: the pointer over the strip opens it with names, like the TV",
+   "radius": 24
+  },
+  "OneMovies.dc.html": {
+   "x": 6290,
+   "y": 4500,
+   "w": 1440,
+   "h": 1500,
+   "title": "Movies, laptop: the preview follows the pointer, rows instead of a long list",
+   "radius": 24
+  },
+  "OneTitle.dc.html": {
+   "x": 7810,
+   "y": 4500,
+   "w": 1440,
+   "h": 900,
+   "title": "A film, laptop",
+   "radius": 24
+  },
+  "OneVersions.dc.html": {
+   "x": 9330,
+   "y": 4500,
+   "w": 1440,
+   "h": 900,
+   "title": "The versions, laptop: one button, one list",
+   "radius": 24
+  },
+  "OneTablet.dc.html": {
+   "x": 10850,
+   "y": 4500,
+   "w": 1180,
+   "h": 820,
+   "title": "Home, tablet",
+   "radius": 24
+  },
+  "OnePlayer.dc.html": {
+   "x": 0,
+   "y": 8480,
+   "w": 1440,
+   "h": 900,
+   "title": "The player, laptop. A name only where an icon needs one",
+   "radius": 24
+  },
+  "OnePlayerShow.dc.html": {
+   "x": 1520,
+   "y": 8480,
+   "w": 1440,
+   "h": 900,
+   "title": "The player, laptop: an episode, paused",
+   "radius": 24
+  },
+  "OnePlayerPhone.dc.html": {
+   "x": 3040,
+   "y": 8480,
+   "w": 844,
+   "h": 390,
+   "title": "The player, phone",
+   "radius": 36
+  },
+  "OnePlayerTv.dc.html": {
+   "x": 3964,
+   "y": 8480,
+   "w": 1920,
+   "h": 1080,
+   "title": "The player, TV: OK pauses, Left and Right move, Down goes to the icons",
+   "radius": 24
+  },
+  "OnePlayerTvIcons.dc.html": {
+   "x": 5964,
+   "y": 8480,
+   "w": 1920,
+   "h": 1080,
+   "title": "The player, TV: on the icons",
+   "radius": 24
+  },
+  "OneSources.dc.html": {
+   "x": 0,
+   "y": 9980,
+   "w": 1440,
+   "h": 900,
+   "title": "Add what you watch",
+   "radius": 24
+  },
+  "OneSync.dc.html": {
+   "x": 1520,
+   "y": 9980,
+   "w": 1440,
+   "h": 900,
+   "title": "Your devices: one place at home keeps everything together",
+   "radius": 24
+  },
+  "JoinTv.dc.html": {
+   "x": 3040,
+   "y": 9980,
+   "w": 1920,
+   "h": 1080,
+   "title": "A new TV or laptop shows the code, a phone lets it in",
+   "radius": 24
+  },
+  "JoinAllow.dc.html": {
+   "x": 5040,
+   "y": 9980,
+   "w": 390,
+   "h": 844,
+   "title": "The phone after scanning a TV: one press",
+   "radius": 36
+  },
+  "JoinDone.dc.html": {
+   "x": 5510,
+   "y": 9980,
+   "w": 390,
+   "h": 844,
+   "title": "The phone after scanning: it is in",
+   "radius": 36
+  },
+  "TvMotion.dc.html": {
+   "x": 0,
+   "y": 11480,
+   "w": 1920,
+   "h": 1080,
+   "title": "Live TV on the TV: how it moves",
+   "radius": 24
+  },
+  "TvGroups.dc.html": {
+   "x": 2000,
+   "y": 11480,
+   "w": 1920,
+   "h": 1080,
+   "title": "Live TV on the TV: groups",
+   "radius": 24
+  },
+  "TvChannels.dc.html": {
+   "x": 4000,
+   "y": 11480,
+   "w": 1920,
+   "h": 1080,
+   "title": "Live TV on the TV: channels",
+   "radius": 24
+  },
+  "TvProgrammes.dc.html": {
+   "x": 6000,
+   "y": 11480,
+   "w": 1920,
+   "h": 1080,
+   "title": "Live TV on the TV: programmes",
+   "radius": 24
+  },
+  "TvSearch.dc.html": {
+   "x": 8000,
+   "y": 11480,
+   "w": 1920,
+   "h": 1080,
+   "title": "Live TV on the TV: finding a channel or programme",
+   "radius": 24
+  },
+  "TvChanging.dc.html": {
+   "x": 10000,
+   "y": 11480,
+   "w": 1920,
+   "h": 1080,
+   "title": "Live TV on the TV: the next channel is coming",
+   "radius": 24
+  },
+  "TvFull.dc.html": {
+   "x": 12000,
+   "y": 11480,
+   "w": 1920,
+   "h": 1080,
+   "title": "Live TV on the TV: full screen",
+   "radius": 24
+  },
+  "Main.dc.html": {
+   "x": 0,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "Home",
+   "radius": 36
+  },
+  "Live.dc.html": {
+   "x": 470,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "Live TV",
+   "radius": 36
+  },
+  "LiveSearch.dc.html": {
+   "x": 940,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "Live TV: search, the picture plays on",
+   "radius": 36
+  },
+  "LiveMotion.dc.html": {
+   "x": 1410,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "Live TV: how it moves",
+   "radius": 36
+  },
+  "Movies.dc.html": {
+   "x": 1880,
+   "y": 12980,
+   "w": 390,
+   "h": 1500,
+   "title": "Movies",
+   "radius": 36
+  },
+  "Title.dc.html": {
+   "x": 2350,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "A movie",
+   "radius": 36
+  },
+  "TitleVersions.dc.html": {
+   "x": 2820,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "The versions, phone",
+   "radius": 36
+  },
+  "Show.dc.html": {
+   "x": 3290,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "A show",
+   "radius": 36
+  },
+  "Search.dc.html": {
+   "x": 3760,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "Search",
+   "radius": 36
+  },
+  "Services.dc.html": {
+   "x": 4230,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "TV services",
+   "radius": 36
+  },
+  "SignIn.dc.html": {
+   "x": 4700,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "Add your TV service",
+   "radius": 36
+  },
+  "Update.dc.html": {
+   "x": 5170,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "A new version",
+   "radius": 36
+  },
+  "Remote.dc.html": {
+   "x": 5640,
+   "y": 12980,
+   "w": 390,
+   "h": 844,
+   "title": "Remote for the TV",
+   "radius": 36
+  },
+  "LiveSide.dc.html": {
+   "x": 0,
+   "y": 14900,
+   "w": 844,
+   "h": 390,
+   "title": "Live TV, phone on its side",
+   "radius": 36
+  },
+  "Player.dc.html": {
+   "x": 924,
+   "y": 14900,
+   "w": 844,
+   "h": 390,
+   "title": "Player",
+   "radius": 36
+  },
+  "Episodes.dc.html": {
+   "x": 1848,
+   "y": 14900,
+   "w": 844,
+   "h": 390,
+   "title": "Episodes while watching",
+   "radius": 36
+  },
+  "TabHome.dc.html": {
+   "x": 0,
+   "y": 15710,
+   "w": 1180,
+   "h": 820,
+   "title": "Home, tablet",
+   "radius": 24
+  },
+  "TabLive.dc.html": {
+   "x": 1260,
+   "y": 15710,
+   "w": 1180,
+   "h": 820,
+   "title": "Live TV, tablet",
+   "radius": 24
+  },
+  "TabSearch.dc.html": {
+   "x": 2520,
+   "y": 15710,
+   "w": 1180,
+   "h": 820,
+   "title": "Live TV, tablet: search, the picture plays on",
+   "radius": 24
+  },
+  "TabUpright.dc.html": {
+   "x": 3780,
+   "y": 15710,
+   "w": 820,
+   "h": 1180,
+   "title": "Live TV, tablet upright",
+   "radius": 24
+  },
+  "TabTitle.dc.html": {
+   "x": 4680,
+   "y": 15710,
+   "w": 1180,
+   "h": 820,
+   "title": "A show, tablet",
+   "radius": 24
+  },
+  "TabPortrait.dc.html": {
+   "x": 5940,
+   "y": 15710,
+   "w": 820,
+   "h": 1180,
+   "title": "Home, tablet upright",
+   "radius": 24
+  },
+  "DeskHome.dc.html": {
+   "x": 0,
+   "y": 17310,
+   "w": 1440,
+   "h": 960,
+   "title": "Home, computer",
+   "expand": "fill",
+   "radius": 12
+  },
+  "DeskLive.dc.html": {
+   "x": 1520,
+   "y": 17310,
+   "w": 1440,
+   "h": 960,
+   "title": "Live TV, computer",
+   "expand": "fill",
+   "radius": 12
+  },
+  "DeskSearch.dc.html": {
+   "x": 3040,
+   "y": 17310,
+   "w": 1440,
+   "h": 960,
+   "title": "Live TV, computer: search, the picture plays on",
+   "expand": "fill",
+   "radius": 12
+  },
+  "DeskMotion.dc.html": {
+   "x": 4560,
+   "y": 17310,
+   "w": 1440,
+   "h": 960,
+   "title": "Live TV: how it moves on a computer or tablet",
+   "radius": 24
+  },
+  "DeskPlayer.dc.html": {
+   "x": 6080,
+   "y": 17310,
+   "w": 1440,
+   "h": 900,
+   "title": "Player, computer",
+   "expand": "fill",
+   "radius": 12
+  }
+ },
+ "order": [
+  "StartTv.dc.html",
+  "StartDesk.dc.html",
+  "StartPhone.dc.html",
+  "PersonTv.dc.html",
+  "PersonDesk.dc.html",
+  "PersonPhone.dc.html",
+  "WhoTv.dc.html",
+  "WhoDesk.dc.html",
+  "WhoTab.dc.html",
+  "WhoPhone.dc.html",
+  "LoginDesk.dc.html",
+  "LoginNewDesk.dc.html",
+  "LoginPhone.dc.html",
+  "LoginTv.dc.html",
+  "HomeHere.dc.html",
+  "HomeOn.dc.html",
+  "GetDesk.dc.html",
+  "GetPhone.dc.html",
+  "GetTv.dc.html",
+  "AdminTv.dc.html",
+  "AdminPickTv.dc.html",
+  "AdminServicesTv.dc.html",
+  "TimeUpTv.dc.html",
+  "AdminDesk.dc.html",
+  "AdminPhone.dc.html",
+  "AdminPickPhone.dc.html",
+  "HomeDesk.dc.html",
+  "HomeTab.dc.html",
+  "HomePhone.dc.html",
+  "OneHome.dc.html",
+  "OneMenu.dc.html",
+  "OneMovies.dc.html",
+  "OneTitle.dc.html",
+  "OneVersions.dc.html",
+  "OneTablet.dc.html",
+  "OnePlayer.dc.html",
+  "OnePlayerShow.dc.html",
+  "OnePlayerPhone.dc.html",
+  "OnePlayerTv.dc.html",
+  "OnePlayerTvIcons.dc.html",
+  "OneSources.dc.html",
+  "OneSync.dc.html",
+  "JoinTv.dc.html",
+  "JoinAllow.dc.html",
+  "JoinDone.dc.html",
+  "TvMotion.dc.html",
+  "TvGroups.dc.html",
+  "TvChannels.dc.html",
+  "TvProgrammes.dc.html",
+  "TvSearch.dc.html",
+  "TvChanging.dc.html",
+  "TvFull.dc.html",
+  "Main.dc.html",
+  "Live.dc.html",
+  "LiveSearch.dc.html",
+  "LiveMotion.dc.html",
+  "Movies.dc.html",
+  "Title.dc.html",
+  "TitleVersions.dc.html",
+  "Show.dc.html",
+  "Search.dc.html",
+  "Services.dc.html",
+  "SignIn.dc.html",
+  "Update.dc.html",
+  "Remote.dc.html",
+  "LiveSide.dc.html",
+  "Player.dc.html",
+  "Episodes.dc.html",
+  "TabHome.dc.html",
+  "TabLive.dc.html",
+  "TabSearch.dc.html",
+  "TabUpright.dc.html",
+  "TabTitle.dc.html",
+  "TabPortrait.dc.html",
+  "DeskHome.dc.html",
+  "DeskLive.dc.html",
+  "DeskSearch.dc.html",
+  "DeskMotion.dc.html",
+  "DeskPlayer.dc.html"
+ ],
+ "notes": {
+  "row0": {
+   "x": 0,
+   "y": -230,
+   "text": "The start",
+   "kind": "title1",
+   "maxW": 13150
+  },
+  "row1": {
+   "x": 0,
+   "y": 1270,
+   "text": "Your home: signing in, making one, and every app from one page",
+   "kind": "title1",
+   "maxW": 12460
+  },
+  "row2": {
+   "x": 0,
+   "y": 2770,
+   "text": "The admin",
+   "kind": "title1",
+   "maxW": 10380
+  },
+  "row3": {
+   "x": 0,
+   "y": 4270,
+   "text": "One look: TV, laptop, tablet",
+   "kind": "title1",
+   "maxW": 12030
+  },
+  "row4": {
+   "x": 0,
+   "y": 8250,
+   "text": "One player everywhere",
+   "kind": "title1",
+   "maxW": 7884
+  },
+  "row5": {
+   "x": 0,
+   "y": 9750,
+   "text": "Sources and your devices",
+   "kind": "title1",
+   "maxW": 5900
+  },
+  "row6": {
+   "x": 0,
+   "y": 11250,
+   "text": "Live TV on the TV",
+   "kind": "title1",
+   "maxW": 13920
+  },
+  "row7": {
+   "x": 0,
+   "y": 12750,
+   "text": "Phone",
+   "kind": "title1",
+   "maxW": 6030
+  },
+  "row8": {
+   "x": 0,
+   "y": 14670,
+   "text": "Phone, watching",
+   "kind": "title1",
+   "maxW": 2692
+  },
+  "row9": {
+   "x": 0,
+   "y": 15480,
+   "text": "iPad and Android tablet",
+   "kind": "title1",
+   "maxW": 6760
+  },
+  "row10": {
+   "x": 0,
+   "y": 17080,
+   "text": "Windows and Mac",
+   "kind": "title1",
+   "maxW": 7520
+  }
+ },
+ "designSystems": []
+}

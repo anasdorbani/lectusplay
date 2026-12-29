@@ -1,0 +1,21 @@
+services:
+  home:
+    build: { context: .., dockerfile: home/Dockerfile }
+    image: ghcr.io/anasdorbani/lectusplay-home:latest
+    container_name: lectusplay-home
+    # The computer's own network, so that devices find it by itself and Tailscale works too.
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - data:/data
+      # Films to watch from this computer: take the # away here and below, and put your folder in.
+      # - /path/to/films:/films:ro
+    environment:
+      HOME_NAME: LectusPlay Home
+      # HOME_FILMS: /films
+      # HOME_PORT: "18333"
+volumes:
+  data:

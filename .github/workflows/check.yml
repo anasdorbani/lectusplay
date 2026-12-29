@@ -1,0 +1,180 @@
+# Quick tests of every push and pull request. release.yml builds and publishes.
+name: check
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['docs/**', 'site/**', 'design/**', 'apps/design/**', 'screen/**', '*.md']
+  workflow_dispatch:
+  pull_request:
+    paths-ignore: ['docs/**', 'site/**', 'design/**', 'apps/design/**', 'screen/**', '*.md']
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+
+jobs:
+  rust:
+    name: Core and Home
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/core/target
+            apps/home/target
+          key: rust-1.101.0-${{ hashFiles('apps/core/Cargo.lock', 'apps/home/Cargo.lock') }}
+      - run: apps/pack/tools.sh actionlint rust
+      - name: The workflows and scripts
+        run: |
+          actionlint
+          shellcheck -S warning apps/pack/*.sh apps/pack/linux/AppRun
+          apps/pack/version.sh
+      - name: Core
+        working-directory: apps/core
+        run: |
+          cargo test --release --locked
+          cargo clippy --release --locked --all-targets -- -D warnings
+          cargo fmt --check
+      - name: Home
+        working-directory: apps/home
+        run: |
+          cargo test --release --locked
+          cargo clippy --release --locked --all-targets -- -D warnings
+
+  # The app's tests talk to the real core and the real Home. Both are built once for all parts, and only after a change.
+  talk:
+    name: What the app tests talk to
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: made
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/home/target/release/lectusplay-home
+            apps/lectusplay/rust/target/release/liblectusplay_bridge.so
+          key: talk-${{ hashFiles('apps/pack/tools.sh', 'apps/*/Cargo.*', 'apps/*/src/**', 'apps/lectusplay/rust/Cargo.*', 'apps/lectusplay/rust/src/**') }}
+      - if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/home/target
+            apps/lectusplay/rust/target
+          key: talk-parts-${{ hashFiles('apps/pack/tools.sh', 'apps/lectusplay/rust/Cargo.lock', 'apps/home/Cargo.lock') }}
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          apps/pack/tools.sh rust
+          (cd apps/home && cargo build --release --locked) & home=$!
+          (cd apps/lectusplay/rust && cargo build --release --locked)
+          wait $home
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: talk
+          path: |
+            apps/home/target/release/lectusplay-home
+            apps/lectusplay/rust/target/release/liblectusplay_bridge.so
+          if-no-files-found: error
+          retention-days: 1
+
+  analyze:
+    name: Phone and computer app, analyze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/flutter
+      - run: cd apps/lectusplay && flutter analyze
+
+  app:
+    name: Phone and computer app ${{ matrix.part }}
+    needs: talk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/5, 2/5, 3/5, 4/5, 5/5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/pretend-tv
+      - uses: ./.github/actions/flutter
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: talk, path: apps }
+      - name: Test
+        working-directory: apps/lectusplay
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          chmod +x ../home/target/release/lectusplay-home
+          read -ra files <<<"$(../pack/part.py app "$PART")"; echo "${files[@]}"
+          flutter test --no-pub --concurrency=2 "${files[@]}"
+      - name: The pictures that the tests drew
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'look-${{ strategy.job-index }}', path: apps/lectusplay/build/look, retention-days: 5, if-no-files-found: ignore }
+
+  tv:
+    name: TV app ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4, calls that older Fire TVs lack]
+    env:
+      CENTRAL: https://maven-central.storage-download.googleapis.com/maven2 # Google's copy of Maven Central, which itself often refuses GitHub's computers
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.m2/repository
+          key: tv-8.9-${{ hashFiles('settings.gradle', 'build.gradle', 'app/build.gradle') }}
+          restore-keys: tv-8.9-
+      - run: apps/pack/tools.sh jdk gradle
+      - if: strategy.job-index != 4
+        uses: ./.github/actions/pretend-tv
+      - name: The check for older Fire TVs
+        if: strategy.job-index == 4
+        run: apps/pack/again.sh gradle --no-daemon lintDebug
+      - name: Test
+        if: strategy.job-index != 4
+        env:
+          # The first part keeps the libraries for all, so when they changed it also fetches those of the check.
+          TOO: ${{ strategy.job-index == 0 && steps.libraries.outputs.cache-hit != 'true' && 'lintDebug' || '' }}
+        run: |
+          python3 -u tests/fake_tv.py > fake_tv.log 2>&1 &
+          for _ in $(seq 120); do grep -q ready fake_tv.log && break; sleep 1; done; cat fake_tv.log
+          read -ra mine <<<"$(apps/pack/part.py tv "$PART")"
+          apps/pack/again.sh gradle --no-daemon --continue testDebugUnitTest "${mine[@]}" ${TOO:+"$TOO"}
+      # Also after a failure, under a name of its own: what was fetched is there for the next run, so refused downloads end some day.
+      - if: always() && strategy.job-index == 0 && steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.m2/repository
+          key: ${{ steps.libraries.outputs.cache-primary-key }}${{ job.status != 'success' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+      - name: Reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'tv-reports-${{ strategy.job-index }}', path: app/build/reports, retention-days: 5, if-no-files-found: ignore }

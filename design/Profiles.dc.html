@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Who is watching</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#F5F3EE}a:hover{color:#FFFFFF}
+button,input{font-family:inherit}
+@media (prefers-reduced-motion: reduce){*{transition:none !important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; background-color: #17191E; color: #F5F3EE; font-family: 'Schibsted Grotesk', sans-serif; transition: background-color 320ms ease-out">
+<div style="position: absolute; left: 0px; top: 250px; width: 1920px; display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center"><h1 style="margin: 0; font-size: 84px; font-weight: 700; letter-spacing: -2.5px">Who’s watching?</h1><div style="display: flex; gap: 48px; margin-top: 30px"><button style="display: flex; flex-direction: column; align-items: center; gap: 24px; border: 0; background-color: transparent; color: #F5F3EE; font-size: 32px; font-weight: 600"><span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 260px; height: 260px; border-radius: 130px; background-color: #1F7A58; font-size: 110px; font-weight: 700; box-shadow: 0 0 0 8px #17191E, 0 0 0 16px #FFFFFF">M</span>Me</button><button style="display: flex; flex-direction: column; align-items: center; gap: 24px; border: 0; background-color: transparent; color: #F5F3EE; font-size: 32px; font-weight: 600"><span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 260px; height: 260px; border-radius: 130px; background-color: #7A3FD0; font-size: 110px; font-weight: 700">F</span>Family</button><button style="display: flex; flex-direction: column; align-items: center; gap: 24px; border: 0; background-color: transparent; color: #F5F3EE; font-size: 32px; font-weight: 600"><span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 260px; height: 260px; border-radius: 130px; background-color: #B3283A; font-size: 110px; font-weight: 700">K</span>Kids</button><button style="display: flex; flex-direction: column; align-items: center; gap: 24px; border: 0; background-color: transparent; color: #F5F3EE; font-size: 32px; font-weight: 600"><span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 260px; height: 260px; border-radius: 130px; background-color: #3A3E48; font-size: 110px; font-weight: 700">+</span>Add</button></div><p style="margin: 40px 0 0; font-size: 28px; color: #C9C6BE">Each person has their own list, history and places. Kids never see adult titles.</p></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

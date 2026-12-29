@@ -1,0 +1,410 @@
+package dev.couch.browser;
+
+import android.annotation.SuppressLint;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+/** A card on Home. It grows and gains a white ring when highlighted. */
+@SuppressLint("ViewConstructor")
+final class HomeTile extends FrameLayout {
+    static final int ICON = 0, WIDE = 1, POSTER = 2, CHANNEL = 3, TOP = 4, SOON = 5, TONIGHT = 6, APP = 7;
+    /** How large each is, on the 1920 canvas. */
+    static final int[] W = {176, 312, 213, 312, 337, 403, 403, 213}, H = {200, 176, 317, 176, 317, 302, 138, 120};
+    private static final int FACE = 227;
+
+    private final MainActivity app;
+    private final Ui ui;
+    private final int type;
+    private final GradientDrawable ring = new GradientDrawable();
+    /** The part with the ring around it, and what is inside that. */
+    private final FrameLayout card, face;
+    private ImageView picture, mark;
+    private TextView name, note, more;
+    private View shade;
+    private Ui.Bar done;
+    private Line line;
+    private Number number;
+    private FrameLayout bell;
+    private HomeRows.Entry e;
+
+    HomeTile(MainActivity app, int type) {
+        super(app);
+        this.app = app;
+        this.type = type;
+        ui = app.ui;
+        Ui.press(this);
+        int g = ui.px(Poster.GAP);
+        setClipChildren(false);
+        setClipToPadding(false);
+        setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(ui.px(W[type]) + 2 * g, -1));
+        ring.setStroke(ui.px(6), Color.WHITE);
+        ring.setCornerRadius(ui.px(type == ICON ? 34 : 28));
+        ring.setAlpha(0);                                            // always there: adding it on focus would lay the row out again
+        face = new FrameLayout(app);
+        face.setClipToOutline(true);
+        boolean apart = type == TOP || type == SOON;                 // the ring is around the picture alone
+        card = apart ? new FrameLayout(app) : this;
+        if (type == TOP) addView(number = new Number(ui), new LayoutParams(ui.px(200), ui.px(H[TOP]) + 2 * g));
+        if (apart) {
+            card.setClipChildren(false);
+            addView(card, type == TOP ? new LayoutParams(ui.px(213) + 2 * g, ui.px(H[TOP]) + 2 * g, Gravity.END) : new LayoutParams(-1, ui.px(FACE) + 2 * g));
+        }
+        card.setPadding(g, g, g, g);
+        if (type == ICON) face.setForeground(ring); else card.setBackground(ring);
+        switch (type) {
+            case ICON: icon(); break;
+            case CHANNEL: channel(); break;
+            case SOON: soon(); break;
+            case TONIGHT: tonight(); break;
+            case APP: app(); break;
+            default: poster();
+        }
+        if (type != ICON) card.addView(face, new LayoutParams(-1, -1));
+        setOnFocusChangeListener((v, on) -> {
+            ring.setAlpha(on ? 255 : 0);
+            if (type == ICON) name.setTextColor(on ? Color.WHITE : Ui.SOFT);
+            setZ(on ? 1 : 0);
+            float s = on ? type == ICON ? 1.1f : 1.07f : 1;
+            View grows = apart ? card : this;
+            grows.animate().scaleX(s).scaleY(s).setDuration(150).setInterpolator(new DecelerateInterpolator()).start();
+            if (focus != null) focus.on(on);
+        });
+    }
+    interface Focus { void on(boolean on); }
+    Focus focus;
+
+    // ---------------------------------------------------------------- building
+
+    private ImageView image(ImageView.ScaleType how) { ImageView v = new ImageView(app); v.setScaleType(how); return v; }
+
+    private void icon() {
+        mark = image(ImageView.ScaleType.FIT_CENTER);
+        face.addView(mark, new LayoutParams(ui.px(88), ui.px(88), Gravity.CENTER));
+        addView(face, new LayoutParams(ui.px(148), ui.px(148), Gravity.CENTER_HORIZONTAL));
+        name = ui.text("", 24, 600, Ui.SOFT);
+        Ui.oneLine(name);
+        name.setGravity(Gravity.CENTER);
+        addView(name, new LayoutParams(-1, ui.px(30), Gravity.BOTTOM));
+    }
+
+    private void poster() {
+        picture = image(ImageView.ScaleType.CENTER_CROP);
+        mark = image(ImageView.ScaleType.FIT_CENTER);
+        shade = new View(app);
+        done = new Ui.Bar(app);
+        name = ui.text("", 24, 700, Color.WHITE);
+        note = ui.text("", 21, 700, Color.WHITE);
+        Ui.oneLine(note);
+        note.setPadding(ui.px(16), 0, ui.px(12), ui.px(13));
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        face.addView(picture, new LayoutParams(-1, -1));
+        face.addView(shade, new LayoutParams(-1, ui.px(type == WIDE ? 124 : 84), Gravity.BOTTOM));
+        face.addView(name, new LayoutParams(-1, -2, Gravity.BOTTOM));
+        face.addView(note, new LayoutParams(-1, -2, Gravity.BOTTOM));
+        LayoutParams m = new LayoutParams(ui.px(44), ui.px(44), Gravity.TOP | Gravity.START);
+        m.setMargins(ui.px(12), ui.px(12), 0, 0);
+        face.addView(mark, m);
+        LayoutParams d = new LayoutParams(-1, ui.px(6), Gravity.BOTTOM);
+        d.setMargins(ui.px(16), 0, ui.px(16), ui.px(16));
+        face.addView(done, d);
+    }
+
+    /** The logo in the upper part, what is on and how far it is below. */
+    private void channel() {
+        more = ui.text("", 34, 700, Color.WHITE);                    // its name, while there is no logo
+        more.setGravity(Gravity.CENTER);
+        more.setMaxLines(2);
+        more.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LayoutParams p = new LayoutParams(-1, ui.px(96));
+        p.setMargins(ui.px(24), ui.px(14), ui.px(24), 0);
+        face.addView(more, p);
+        picture = image(ImageView.ScaleType.FIT_CENTER);
+        p = new LayoutParams(-1, ui.px(88));
+        p.setMargins(ui.px(40), ui.px(20), ui.px(40), 0);
+        face.addView(picture, p);
+        name = ui.text("", 22, 600, Color.WHITE);
+        Ui.oneLine(name);
+        p = new LayoutParams(-1, -2, Gravity.BOTTOM);
+        p.setMargins(ui.px(18), 0, ui.px(18), ui.px(31));
+        face.addView(name, p);
+        p = new LayoutParams(-1, ui.px(4), Gravity.BOTTOM);
+        p.setMargins(ui.px(18), 0, ui.px(18), ui.px(17));
+        face.addView(line = new Line(app), p);
+    }
+
+    /** The picture of a trailer, with the day and the bell below it. */
+    private void soon() {
+        picture = image(ImageView.ScaleType.CENTER_CROP);
+        face.addView(picture, new LayoutParams(-1, -1));
+        ImageView play = ui.icon(R.drawable.ic_play, Color.WHITE);
+        play.setBackground(ui.round(0x99000000, 32));
+        int in = ui.px(19);
+        play.setPadding(in, in, in, in);
+        face.addView(play, new LayoutParams(ui.px(64), ui.px(64), Gravity.CENTER));
+        name = ui.text("", 25, 600, Color.WHITE);
+        Ui.oneLine(name);
+        LayoutParams p = new LayoutParams(ui.px(403 - 76), -2);
+        p.setMargins(ui.px(Poster.GAP), ui.px(FACE + Poster.GAP + 17), 0, 0);
+        addView(name, p);
+        more = ui.text("", 22, 500, Ui.SOFT);
+        Ui.oneLine(more);
+        p = new LayoutParams(ui.px(403 - 76), -2);
+        p.setMargins(ui.px(Poster.GAP), ui.px(FACE + Poster.GAP + 48), 0, 0);
+        addView(more, p);
+        bell = new FrameLayout(app);
+        bell.addView(mark = ui.icon(R.drawable.ic_bell, Color.WHITE), new LayoutParams(ui.px(28), ui.px(28), Gravity.CENTER));
+        p = new LayoutParams(ui.px(56), ui.px(56), Gravity.END);
+        p.setMargins(0, ui.px(FACE + Poster.GAP + 17), ui.px(Poster.GAP), 0);
+        addView(bell, p);
+    }
+
+    /** The film's poster, when it begins and where, on the channel's colour. */
+    private void tonight() {
+        picture = image(ImageView.ScaleType.CENTER_CROP);
+        face.addView(picture, new LayoutParams(ui.px(93), -1));
+        android.widget.LinearLayout l = ui.column();
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        note = ui.text("", 28, 700, Color.WHITE);
+        name = ui.text("", 23, 600, Color.WHITE);
+        more = ui.text("", 21, 500, Color.WHITE);
+        for (TextView t : new TextView[]{note, name, more}) { Ui.oneLine(t); l.addView(t, ui.lp(-1, -2, 0, t == note ? 0 : 7)); }
+        LayoutParams p = new LayoutParams(-1, -1);
+        p.setMargins(ui.px(93 + 21), 0, ui.px(16), 0);
+        face.addView(l, p);
+    }
+
+    private void app() {
+        name = ui.text("", 28, 700, Color.WHITE);
+        name.setGravity(Gravity.CENTER);
+        face.addView(name, new LayoutParams(-1, -1));
+        picture = image(ImageView.ScaleType.FIT_CENTER);
+        face.addView(picture, new LayoutParams(-1, -1));
+    }
+
+    // ---------------------------------------------------------------- showing
+
+    void set(HomeRows.Entry to, int place) {
+        e = to;
+        setContentDescription(e.label != null && e.channel ? e.label + (e.show == null ? "" : ", " + e.name) : e.name);
+        switch (type) {
+            case ICON: setIcon(); break;
+            case CHANNEL: setChannel(); break;
+            case SOON: setSoon(); break;
+            case TONIGHT: setTonight(); break;
+            case APP: setApp(); break;
+            default: setPoster();
+        }
+        if (number != null) number.set(place + 1);
+    }
+
+    private void setIcon() {
+        face.setBackground(ui.round(e.tone, 34));
+        name.setText(e.label != null ? e.label : e.name);
+        boolean own = e.mark == null;
+        mark.setImageTintList(own ? android.content.res.ColorStateList.valueOf(Color.WHITE) : null);
+        if (own && e.icon == 0) mark.setImageDrawable(null); else if (own) mark.setImageResource(e.icon); else mark.setImageBitmap(e.mark);
+        int p = ui.px(own ? 14 : 10);
+        mark.setPadding(p, p, p, p);
+        mark.setBackground(own ? null : ui.round(Color.WHITE, 20));
+    }
+
+    private void setPoster() {
+        final HomeRows.Entry mine = e;
+        final boolean poster = type != WIDE;
+        final int tone = tone(ui, e);
+        face.setBackground(ui.round(poster ? Ui.panel(tone) : tone, 18));
+        name.setText(e.label != null ? e.label : e.name);
+        boolean own = e.mark == null && e.icon != 0;
+        mark.setVisibility(e.mark == null && !own ? GONE : VISIBLE);
+        mark.setImageTintList(own ? android.content.res.ColorStateList.valueOf(Color.WHITE) : null);
+        if (own) mark.setImageResource(e.icon); else mark.setImageBitmap(e.mark);
+        mark.setBackground(own ? null : ui.round(Color.WHITE, 10));
+        int in = own ? 0 : ui.px(5);
+        mark.setPadding(in, in, in, in);
+        LayoutParams mp = (LayoutParams) mark.getLayoutParams();
+        mp.gravity = own ? Gravity.CENTER_HORIZONTAL | Gravity.TOP : Gravity.TOP | Gravity.START;
+        mp.width = mp.height = ui.px(own ? 56 : 44);
+        mp.topMargin = ui.px(own ? 40 : 12);
+        mp.leftMargin = own ? 0 : ui.px(12);
+        mark.setLayoutParams(mp);
+        name.setVisibility(VISIBLE);
+        name.setMaxLines(poster ? 4 : 1);
+        name.setPadding(ui.px(16), ui.px(8), ui.px(16), ui.px(e.part > 0 ? 30 : 14));
+        // The name lies on the picture itself, in a darkness without an edge.
+        note.setText(e.note);
+        if (e.fresh != null) app.tv.news.want(e.fresh, x -> { if (e == mine) { note.setText(mine.note = x.label()); Ui.gone(shade, false); } });
+        Ui.gone(shade, poster ? e.part <= 0 && e.note.isEmpty() : e.page == null && e.picture == null);
+        shade.setBackground(Ui.fade(tone));
+        final boolean coming = poster && e.picture != null && e.picture.startsWith("http");
+        if (coming) { name.setVisibility(INVISIBLE); face.setBackground(new Bones.Tile(ui)); }
+        app.pics.into(picture, e.picture, ui.px(213), new Pics.Got() {
+            @Override public void on(Bitmap b) { if (poster) { name.setVisibility(INVISIBLE); face.setBackground(ui.round(Ui.RAISED, 18)); } ui.learn(mine.picture, b); }
+            @Override public void none() { if (coming) { name.setVisibility(VISIBLE); face.setBackground(ui.round(Ui.panel(tone), 18)); } if (poster) other(mine); }
+        });
+        done.part(e.part);
+        if (e.page != null) app.background(() -> {
+            Bitmap b = app.preview(mine.page, 2);
+            if (b != null) post(() -> { if (e == mine) picture.setImageBitmap(b); });
+        });
+    }
+
+    /** The picture is missing, or did not come: another one for the same title. */
+    private void other(HomeRows.Entry mine) {
+        if (mine.card == null || mine.none != null && mine.none.size() > 3) return;
+        if (mine.none == null) mine.none = new java.util.HashSet<>();
+        if (!mine.none.add(String.valueOf(mine.picture))) return;
+        final java.util.Set<String> none = new java.util.HashSet<>(mine.none);
+        app.tv.calmly(() -> app.discover.poster(mine.card, none), (s, why) -> { if (s == null) return; mine.picture = s; if (e == mine) setPoster(); });
+    }
+
+    private void setChannel() {
+        final HomeRows.Entry mine = e;
+        int c = ui.logos.of(e.label, e.picture);
+        face.setBackground(Logo.card(ui, c, W[CHANNEL], 18));
+        more.setText(e.label);
+        more.setVisibility(VISIBLE);
+        words(c);
+        app.pics.into(picture, e.picture, ui.px(232), b -> {
+            more.setVisibility(INVISIBLE);
+            final boolean known = ui.logos.known(mine.picture) != 0;
+            ui.logos.ask(app.tv, mine.label, mine.picture, b, n -> {
+                if (e != mine) return;
+                if (!known) turn(face, Logo.card(ui, n, W[CHANNEL], 18));
+                words(n);
+            });
+        });
+        now();
+    }
+
+    /** The colour of the logo, seen for the first time: it comes softly. */
+    private void turn(View v, Drawable to) {
+        android.graphics.drawable.TransitionDrawable t = new android.graphics.drawable.TransitionDrawable(new Drawable[]{v.getBackground(), to});
+        v.setBackground(t);
+        t.startTransition(200);
+    }
+
+    private void words(int ground) {
+        int c = Logo.words(ground);
+        name.setTextColor(c);
+        more.setTextColor(c);
+        line.on(c);
+    }
+
+    /** What is on may change while the card stands there. */
+    void now() {
+        if (type != CHANNEL || e == null) return;
+        name.setText(e.show == null ? "" : e.name);
+        line.part(e.part);
+        setContentDescription(e.label + (e.show == null ? "" : ", " + e.name));
+    }
+
+    private void setSoon() {
+        face.setBackground(new Bones.Tile(ui));
+        name.setText(e.name);
+        more.setText(e.sub);
+        setContentDescription(e.name + ", in cinemas " + e.sub);
+        app.pics.into(picture, e.picture, ui.px(W[SOON]), b -> face.setBackground(ui.round(Ui.RAISED, 18)));
+        rung();
+    }
+
+    void rung() { if (type == SOON && e != null) { boolean on = app.discover.soon.bell(e.film); bell.setBackground(ui.round(on ? Ui.HI : Ui.GLASS, 28)); mark.setImageTintList(android.content.res.ColorStateList.valueOf(on ? Ui.ON : Color.WHITE)); } }
+
+    private void setTonight() {
+        final HomeRows.Entry mine = e;
+        int c = ui.logos.of(e.airing.channel.name, e.logo);
+        if (Logo.pale(c)) c = Ui.mix(c, Ui.INK, 0.72f);               // white words on all of them
+        face.setBackground(Logo.card(ui, c, W[TONIGHT], 18));
+        note.setText(Tv.clock(e.airing.show.start));
+        name.setText(e.name);
+        more.setText(e.airing.channel.name);
+        setContentDescription(e.name + ", " + e.badge);
+        boolean has = e.picture != null && e.picture.startsWith("http");
+        Ui.gone(picture, !has);
+        ((LayoutParams) ((View) name.getParent()).getLayoutParams()).leftMargin = ui.px(has ? 93 + 21 : 21);
+        ((View) name.getParent()).requestLayout();
+        app.pics.into(picture, e.picture, ui.px(93), b -> ui.learn(mine.picture, b));
+    }
+
+    private void setApp() {
+        From f = e.app;
+        face.setBackground(ui.round(f.tone, 18));
+        name.setText(f.name);
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(28));
+        float w = name.getPaint().measureText(f.name);
+        if (w > ui.px(180)) name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(28) * ui.px(180) / w);
+        name.setVisibility(f.logo == 0 ? VISIBLE : INVISIBLE);
+        if (f.logo == 0) { picture.setImageDrawable(null); return; }
+        Drawable d = app.getDrawable(f.logo);
+        boolean whole = d.getIntrinsicWidth() == 426;                // twice as large as the tile: it has its own background
+        picture.setScaleType(whole ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+        picture.setLayoutParams(whole ? new LayoutParams(-1, -1) : new LayoutParams(ui.px(d.getIntrinsicWidth() / 2), ui.px(d.getIntrinsicHeight() / 2), Gravity.CENTER));
+        picture.setImageDrawable(d);
+    }
+
+    /** The colour that lights the page while this is highlighted. */
+    static int tone(Ui ui, HomeRows.Entry e) {
+        if (e.tone != 0) return e.tone;
+        if (e.channel) return ui.logos.of(e.label, e.picture);
+        if (e.airing != null && e.item == null) return ui.logos.of(e.airing.channel.name, e.logo);
+        return ui.tone(e.name, e.picture);
+    }
+
+    // ---------------------------------------------------------------- small things
+
+    /** How far a programme is: a thin line in the colour of the words. */
+    private static final class Line extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int c = Color.WHITE;
+        private float part;
+        Line(MainActivity app) { super(app); }
+        void on(int colour) { c = colour; invalidate(); }
+        void part(float p) { part = Math.min(1, p); setVisibility(p <= 0 ? INVISIBLE : VISIBLE); invalidate(); }
+        @Override protected void onDraw(Canvas x) {
+            float w = getWidth(), h = getHeight();
+            paint.setColor(Ui.alpha(c, 0x4D));
+            x.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
+            paint.setColor(c);
+            x.drawRoundRect(0, 0, Math.max(h, w * part), h, h / 2, h / 2, paint);
+        }
+    }
+
+    /** The place among the ten, as a large outline behind the poster. */
+    private static final class Number extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Ui ui;
+        private final android.graphics.Path line = new android.graphics.Path();
+        Number(Ui ui) {
+            super(ui.c);
+            this.ui = ui;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(ui.px(4));
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(Ui.LINE);
+            paint.setTypeface(ui.face(700));
+        }
+        void set(int n) {
+            paint.setTextSize(ui.px(n > 9 ? 200 : 260));
+            line.reset();
+            float x = ui.px(Poster.GAP), y = ui.px(H[TOP] + Poster.GAP);
+            for (char c : ("" + n).toCharArray()) {
+                android.graphics.Path one = new android.graphics.Path();
+                paint.getTextPath("" + c, 0, 1, x, y, one);
+                one.op(one, android.graphics.Path.Op.UNION);         // the font draws its strokes across each other
+                line.addPath(one);
+                x += paint.measureText("" + c) * 0.86f;
+            }
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas c) { c.drawPath(line, paint); }
+    }
+}

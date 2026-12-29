@@ -1,0 +1,297 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data.dart' hide Source;
+import '../engine.dart' show Fit, WordsLook;
+import '../faces.dart' show RoundChoice, ringed;
+import '../go.dart';
+import '../look.dart';
+import '../outside.dart';
+import '../parts.dart';
+import '../setup.dart';
+import '../subtitles.dart' show Online;
+import '../version.dart';
+import 'marks.dart' show Source;
+import 'recordings.dart';
+import 'services.dart';
+import 'sign_in.dart' show Turning;
+
+Widget _rows(List<Widget> l) => Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: l));
+
+/// A row with the values a choice can have: what is kept, and what it is called.
+Widget _pick(BuildContext context, String icon, String name, String key, String standard, Map<String, String> all) {
+  final lib = LibraryOf.of(context), now = lib.choice(key, standard), called = all[now] ?? all[standard]!;
+  return Line(icon, name, value: called, onTap: () async {
+    final v = await pick(context, name, [...all.values], called);
+    if (v != null) lib.choose(key, all.keys.firstWhere((k) => all[k] == v));
+  });
+}
+
+/// A row that is on or off. The two words it is kept as differ: 'true' and 'false' came from the TV.
+Widget _flip(BuildContext context, String icon, String name, String key, {bool standard = true, String on = 'true', String off = 'false'}) {
+  final lib = LibraryOf.of(context), is_ = lib.choice(key, standard ? on : off) == on;
+  return Line(icon, name, said: '$name, ${is_ ? 'on' : 'off'}', end: Toggle(is_), onTap: () => lib.choose(key, is_ ? off : on));
+}
+
+Map<String, String> _same(Iterable<String> l) => {for (final s in l) s: s};
+
+class PlayerPane extends StatelessWidget {
+  const PlayerPane({super.key});
+  @override
+  Widget build(BuildContext context) => _rows([
+    _pick(context, 'forward10', 'A jump goes', 'keys.jump', '10', const {'10': '10 seconds', '30': '30 seconds', '60': '1 minute'}),
+    _flip(context, 'following', 'Play the next episode by itself', 'autonext', on: 'On', off: 'Off'),
+    _flip(context, 'version', 'A new version is for all episodes', 'everyepisode', on: 'On', off: 'Off'),
+    const Rule(8, 8),
+    _pick(context, 'languages', 'Language of titles', 'language', 'Any', _same(const ['Any', 'English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese', 'Turkish', 'Arabic'])),
+    _pick(context, 'sound', 'Sound language', 'audiolang', '', {'': 'As the film comes', ...Online.languages}),
+    _pick(context, 'shape', 'Picture shape', 'shape', 'Fit', _same([for (final f in Fit.values) f.label])),
+    const Rule(8, 8),
+    _flip(context, 'copy', 'Hide repeats', 'merge'),
+    _flip(context, 'star', 'Best quality first', 'best'),
+    const Rule(8, 8),
+    Line('history', 'Clear history', value: LibraryOf.of(context).people.length > 1 ? LibraryOf.of(context).me.name : '', said: 'Clear history', onTap: () async {
+      if (await sure(context, 'Clear history?', 'Films and episodes will start from the beginning again.', 'Clear') && context.mounted) LibraryOf.read(context).clearHistory();
+    }),
+  ]);
+}
+
+class SubtitlesPane extends StatelessWidget {
+  const SubtitlesPane({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryOf.of(context), l = WordsLook(size: lib.choice('subtitles', 'Medium'), color: lib.choice('subcolor', 'White'), back: lib.choice('subback', 'Outline'), place: lib.choice('subplace', 'Low'));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: _Sample(l)), const SizedBox(height: 18),
+      _rows([
+        _pick(context, 'subs', 'Show subtitles', 'sublang', 'off', {'off': 'Off', ...Online.languages}),
+        _pick(context, 'type', 'Size', 'subtitles', 'Medium', _same(WordsLook.sizes)),
+        _pick(context, 'palette', 'Colour', 'subcolor', 'White', _same(WordsLook.colors)),
+        _pick(context, 'square', 'Background', 'subback', 'Outline', _same(WordsLook.backs)),
+        _pick(context, 'low', 'Position', 'subplace', 'Low', _same(WordsLook.places)),
+      ]),
+    ]);
+  }
+}
+
+/// A line of subtitles as it will look, over a film.
+class _Sample extends StatelessWidget {
+  const _Sample(this.look);
+  final WordsLook look;
+  @override
+  Widget build(BuildContext context) {
+    const black = Color(0xFF000000);
+    final t = type(20 * look.scale, 600, look.ink), low = look.place == 'Low', box = look.back == 'Box', line = look.back == 'Outline';
+    const words = 'This is how it looks.';
+    return ExcludeSemantics(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: SizedBox(height: 180, child: Stack(fit: StackFit.expand, children: [
+      const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF39506B), Color(0xFF8A7B6A), Color(0xFF2B2430)]))),
+      AnimatedAlign(duration: const Duration(milliseconds: 180), curve: Curves.easeOut, alignment: Alignment(0, low ? .8 : -.8), child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: box ? const Color(0xB3000000) : null, borderRadius: BorderRadius.circular(8)),
+        child: Stack(children: [
+          if (line) Text(words, textAlign: TextAlign.center, style: t.copyWith(color: null, foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 4..strokeJoin = StrokeJoin.round..color = black)),
+          Text(words, textAlign: TextAlign.center, style: look.back == 'Shadow' ? t.copyWith(shadows: const [Shadow(color: black, blurRadius: 5, offset: Offset(0, 2))]) : t),
+        ]))),
+    ]))));
+  }
+}
+
+class ChannelsPane extends StatelessWidget {
+  const ChannelsPane({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryOf.of(context);
+    return _rows([
+      Line('order', 'Order of channels', value: lib.byName ? 'By name' : 'By number', onTap: () => lib.byName = !lib.byName),
+      _pick(context, 'calendar', 'Keep the guide for', 'guideback', '3', const {'1': '1 day back', '3': '3 days back', '7': '7 days back'}),
+      Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),
+    ]);
+  }
+}
+
+class LookPane extends StatelessWidget {
+  const LookPane({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryOf.of(context), now = Theme8.one.name;
+    return _rows([
+      SizedBox(height: 56, child: Row(children: [const Ic('palette', color: Hue.soft), const SizedBox(width: 16), Expanded(child: Text('Colour', style: type(17, 600))), Text(now, style: type(15, 500, Hue.dim))])),
+      Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 14), child: Wrap(spacing: 16, runSpacing: 16, children: [
+        for (final e in Theme8.all.entries) RoundChoice(label: e.key, size: 48, chosen: e.key == now, onTap: () { lib.choose('theme', e.key); Theme8.one.use(e.key); },
+          child: (on) => DecoratedBox(decoration: ringed(on, 48) ?? const BoxDecoration(), child: Container(width: 48, height: 48, decoration: BoxDecoration(shape: BoxShape.circle, color: e.value))))])),
+      _flip(context, 'play', 'Opening', 'intro', on: 'on', off: 'off'),
+    ]);
+  }
+}
+
+class AccountsPane extends StatelessWidget {
+  const AccountsPane({super.key});
+
+  static Widget _logo(String from) => SizedBox(width: 44, child: Center(child: Source(from, height: from == 'IMDb' || from == 'TMDB' ? 18 : 24)));
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryOf.of(context), set = lib as Setup;
+    bool has(String k) => lib.choice(k, '').isNotEmpty;
+    // A key is never shown again: another one takes its place, or it is taken away.
+    void ask(String title, String at, List<(String, String, bool)> fields) => typed(context, title, [for (final f in fields) (f.$2, '', f.$3)], (l) async {
+      if (l.first.isEmpty && l.any((s) => s.isNotEmpty)) return 'Type the key too.';
+      final no = await set.useKey(fields.first.$1, l.first);
+      if (no != null) return no;
+      for (final (i, f) in fields.indexed.skip(1)) { lib.choose(f.$1, l[i]); }
+      return null;
+    }, words: has(fields.first.$1) ? 'A key is kept here already. A new one takes its place.' : null, gone: has(fields.first.$1) ? 'Remove the key' : '', other: has(fields.first.$1) ? null : ('Get a free key', () => Outside.open(at)));
+    Widget key(Widget? logo, String name, String what, String at, List<(String, String, bool)> fields) =>
+      Line(null, name, lead: logo ?? const SizedBox(width: 44, child: Center(child: Ic('subs', color: Hue.soft))), value: has(fields.first.$1) ? 'Ready' : what, onTap: () => ask(name, at, fields));
+    final signed = has('trakt.token'), ready = has('trakt.id') && has('trakt.secret');
+    return _rows([
+      _flip(context, 'star', 'Suggestions and reviews', 'discover'),
+      const Rule(8, 8),
+      key(_logo('TMDB'), 'TMDB', 'Pictures, trailers, reviews', 'https://www.themoviedb.org/settings/api', const [('tmdb.key', 'API key', false)]),
+      key(_logo('IMDb'), 'OMDb', 'Marks', 'https://www.omdbapi.com/apikey.aspx', const [('omdb.key', 'API key', false)]),
+      Line(null, 'Trakt', lead: _logo('Trakt'), value: signed ? 'Signed in' : ready ? 'Sign in' : 'What you watched', onTap: () async {
+        if (signed) { if (await sure(context, 'Sign out of Trakt?', 'What you watch is no longer told there.', 'Sign out')) set.traktLeave(); return; }
+        if (!ready) {
+          await typed(context, 'Trakt', const [('Client ID', '', false), ('Client secret', '', true)], (l) async {
+            if (l.any((s) => s.isEmpty)) return 'Both are needed.';
+            lib.choose('trakt.id', l[0]); lib.choose('trakt.secret', l[1]);
+            return null;
+          }, other: ('Get them for free', () => Outside.open('https://trakt.tv/oauth/applications')));
+          if (!context.mounted || !has('trakt.id')) return;
+        }
+        if (context.mounted) await panel<void>(context, 'Sign in to Trakt', (_) => TraktCode(set));
+      }),
+      const Rule(8, 8),
+      key(null, 'OpenSubtitles', 'More subtitles', 'https://www.opensubtitles.com/consumers', const [('os.key', 'API key', false), ('os.user', 'Username', false), ('os.pass', 'Password', true)]),
+      key(null, 'SubDL', 'More subtitles', 'https://subdl.com/panel/api', const [('subdl.key', 'API key', false)]),
+    ]);
+  }
+}
+
+/// The code to type at Trakt; closes by itself once that is done.
+class TraktCode extends StatefulWidget {
+  const TraktCode(this.lib, {super.key});
+  final Setup lib;
+  @override
+  State<TraktCode> createState() => _TraktState();
+}
+
+class _TraktState extends State<TraktCode> {
+  TraktSign? sign;
+  String wrong = '';
+  Timer? again;
+  late DateTime until;
+
+  @override
+  void initState() { super.initState(); _ask(); }
+  @override
+  void dispose() { again?.cancel(); super.dispose(); }
+
+  Future<void> _ask() async {
+    setState(() { sign = null; wrong = ''; });
+    try {
+      final s = await widget.lib.traktSign();
+      if (!mounted) return;
+      until = DateTime.now().add(s.lasts);
+      setState(() => sign = s);
+      _wait();
+    } catch (e) { if (mounted) setState(() => wrong = whyNot(e)); }
+  }
+
+  void _wait() => again = Timer(sign!.every, () async {
+    try {
+      if (await widget.lib.traktTry(sign!)) { if (mounted) Navigator.pop(context); return; }
+      if (!mounted) return;
+      if (DateTime.now().isAfter(until)) { setState(() => wrong = 'That code ran out.'); } else { _wait(); }
+    } catch (e) { if (mounted) setState(() => wrong = whyNot(e)); }
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: wrong.isNotEmpty ? [
+    Semantics(liveRegion: true, child: Text(wrong, style: type(16, 500, Hue.bright, 22))), const SizedBox(height: 26), primary('Try again', _ask),
+  ] : sign == null ? const [SizedBox(height: 120, child: Center(child: Turning()))] : [
+    Text('Open ${sign!.address.replaceFirst(RegExp('^https?://'), '')} and type this code.', style: type(16, 500, Hue.bright, 22)), const SizedBox(height: 18),
+    FittedBox(child: SelectableText(sign!.code, style: type(44, 700, const Color(0xFFFFFFFF), 54, 4))), const SizedBox(height: 26),
+    primary('Open the page', () => Outside.open(sign!.address)),
+  ]);
+}
+
+/// Where a backup is written and read: the system's own window. The tests put something else in its place.
+abstract final class BackupFile {
+  static Future<bool> Function(String name, String text) save = (name, text) async => await FilePicker.saveFile(fileName: name, bytes: utf8.encode(text), mimeType: 'application/json') != null;
+  static Future<String?> Function() open = () async {
+    final any = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    final f = await FilePicker.pickFile(type: any ? FileType.any : FileType.custom, allowedExtensions: any ? null : const ['json']);
+    return f == null ? null : utf8.decode(await f.readAsBytes(), allowMalformed: true);
+  };
+}
+
+class BackupPane extends StatelessWidget {
+  const BackupPane({super.key});
+
+  Future<void> _save(BuildContext context, Setup lib, DateTime now) async {
+    String two(int n) => '$n'.padLeft(2, '0');
+    try {
+      final ok = await BackupFile.save('lectusplay-${now.year}-${two(now.month)}-${two(now.day)}.json', lib.backup());
+      if (ok && context.mounted) say(context, 'Backup saved.');
+    } catch (_) { if (context.mounted) say(context, 'The backup could not be saved there.'); }
+  }
+
+  Future<void> _open(BuildContext context, Setup lib) async {
+    try {
+      final text = await BackupFile.open();
+      if (text == null || !context.mounted || !await sure(context, 'Use this backup?', 'It takes the place of the services, people, lists and settings that are here now.', 'Use it')) return;
+      await lib.restore(text);
+      Theme8.one.use((lib as Library).choice('theme', 'Purple'));
+      if (context.mounted) say(context, 'Everything is back.');
+    } on FormatException { if (context.mounted) say(context, 'This is not a backup of LectusPlay.'); } catch (_) { if (context.mounted) say(context, 'The file could not be read.'); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryOf.of(context), set = lib as Setup;
+    return _rows([
+      Line('save', 'Save a backup', onTap: () => _save(context, set, lib.now)),
+      Line('folder', 'Open a backup', value: 'Also one of the TV', said: 'Open a backup', onTap: () => _open(context, set)),
+      Padding(padding: const EdgeInsets.only(top: 10), child: Text('The file has your passwords in it, so keep it to yourself.', style: type(15, 500, Hue.dim, 21))),
+    ]);
+  }
+}
+
+class AboutPane extends StatefulWidget {
+  const AboutPane({super.key});
+  @override
+  State<AboutPane> createState() => _AboutState();
+}
+
+class _AboutState extends State<AboutPane> {
+  bool busy = false;
+  Future<void> _look() async {
+    if (busy) return;
+    setState(() => busy = true);
+    var words = 'This is the newest version.';
+    try {
+      // The notice about it stands over the first page.
+      if (await (LibraryOf.read(context) as Setup).lookForNew()) { if (mounted) Navigator.of(context).popUntil((r) => r.isFirst); return; }
+    } catch (_) { words = 'No answer. Try again later.'; }
+    if (mounted) { setState(() => busy = false); say(context, words); }
+  }
+
+  @override
+  Widget build(BuildContext context) => _rows([
+    Padding(padding: const EdgeInsets.only(top: 4, bottom: 14), child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [const Flexible(child: FittedBox(child: Logo(height: 40))), const SizedBox(width: 14), Text(version, style: type(17, 500, Hue.soft))])),
+    // There the store does it.
+    if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+      Line('reload', 'Look for a new version', onTap: busy ? null : _look, end: busy ? const SizedBox(width: 24, height: 24, child: Turning()) : null),
+      _flip(context, 'bell', 'Tell me about new versions', 'updates'),
+    ],
+    Line('list', 'Licences', value: 'MIT', said: 'Licences', onTap: () => showLicensePage(context: context, applicationName: 'LectusPlay', applicationVersion: version, applicationLegalese: 'MIT licence', useRootNavigator: true)),
+    Padding(padding: const EdgeInsets.only(top: 10), child: Text(
+      'Playback uses mpv and FFmpeg (LGPL 2.1), on Android Media3 (Apache 2.0). Icons by Lucide (ISC). This product uses the TMDB API but is not endorsed or certified by TMDB. '
+      'Suggestions, marks and critics’ words come from Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0).', style: type(15, 500, Hue.dim, 22))),
+  ]);
+}

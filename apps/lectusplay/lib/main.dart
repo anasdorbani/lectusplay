@@ -1,0 +1,105 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'data.dart';
+import 'demo.dart';
+import 'engine.dart';
+import 'engines/media3.dart';
+import 'engines/mpv.dart';
+import 'faces.dart';
+import 'home.dart' show HomeHere;
+import 'links.dart';
+import 'look.dart';
+import 'real.dart';
+import 'record.dart';
+import 'releases.dart';
+import 'rust/frb_generated.dart';
+import 'screens/devices.dart' show HomeFront;
+import 'screens/live_card.dart';
+import 'screens/settings.dart';
+import 'screens/time_up.dart' show Guard;
+import 'start.dart';
+import 'version.dart';
+
+/// With --dart-define=DEMO=true it shows sample titles, for designs.
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Links.begin();
+  args.forEach(Links.take); // Windows and Linux open a lectusplay:// link by starting the app with it
+  await readVersion();
+  await Faces.one.load();
+  if (const bool.fromEnvironment('DEMO')) return runApp(LectusPlay(library: Demo(), start: true));
+  Platform.isAndroid ? Media3Engine.start() : MpvEngine.start();
+  LicenseRegistry.addLicense(licences);
+  await RustLib.init();
+  await HomeHere.one.begin((await getApplicationSupportDirectory()).path);
+  final library = await Real.start(await getApplicationSupportDirectory(), releases: Releases(mine: version), outside: '');
+  plans = await Plans.start(library, await getApplicationSupportDirectory());
+  Theme8.one.begin(library.choice('theme', 'Purple'));
+  runApp(LectusPlay(library: library, start: true));
+  WidgetsBinding.instance.addPostFrameCallback((_) => keepFresh(library));
+}
+
+/// Now, each time the app comes back to the front, and every hour while it stays open: [Real.begin] knows what is due.
+void keepFresh(Real library) {
+  AppLifecycleListener(onResume: library.begin);
+  Timer.periodic(const Duration(hours: 1), (_) => library.begin());
+  library.begin();
+}
+
+/// What Flutter does not find by itself: the font and the player. The first line of a file names what it is about.
+Stream<LicenseEntry> licences() async* {
+  yield LicenseEntryWithLineBreaks(['Schibsted Grotesk'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  final s = await rootBundle.loadString('assets/licences/${Platform.isAndroid ? 'media3' : 'mpv'}.txt'), end = s.indexOf('\n');
+  yield LicenseEntryWithLineBreaks(s.substring(0, end).split(', '), s.substring(end).trim());
+}
+
+class LectusPlay extends StatelessWidget {
+  const LectusPlay({super.key, required this.library, this.home, this.start = false});
+  static var _pages = GlobalKey<NavigatorState>();
+
+  /// Escape goes back, wherever a page has no better use for it.
+  static KeyEventResult _back(FocusNode _, KeyEvent k) {
+    final n = _pages.currentState;
+    if (k is! KeyDownEvent || k.logicalKey != LogicalKeyboardKey.escape || n == null || !n.canPop()) return KeyEventResult.ignored;
+    n.maybePop();
+    return KeyEventResult.handled;
+  }
+
+  final Library library;
+  final Widget? home;
+
+  /// Asks who is there first, and welcomes who is new. Tests of other pages leave it out and begin with Home.
+  final bool start;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Theme8.one, builder: (context, _) {
+    final other = Theme8.one.built != Theme8.one.name;
+    if (other) {
+      // Everything is built anew in the other colour, and the page where it was chosen is on top again.
+      Theme8.one.built = Theme8.one.name;
+      _pages = GlobalKey();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pages.currentState?.push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const SettingsScreen(page: 'look'), transitionDuration: Duration.zero)));
+    }
+    return KeyedSubtree(key: ValueKey(Theme8.one.built), child: _app(other || Theme8.one.changed));
+  });
+
+  Widget _app(bool again) => LibraryOf(notifier: library, child: MaterialApp(
+    title: 'LectusPlay', debugShowCheckedModeBanner: false, color: Hue.tile,
+    theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF000000), fontFamily: 'Schibsted', colorScheme: const ColorScheme.dark(primary: Hue.purple, surface: Color(0xFF000000)), splashFactory: NoSplash.splashFactory,
+      textSelectionTheme: const TextSelectionThemeData(cursorColor: Hue.lilac, selectionColor: Hue.here, selectionHandleColor: Hue.lilac)),
+    navigatorKey: _pages,
+    builder: (_, page) => ListenableBuilder(listenable: deck, child: HomeFront(pages: _pages, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!)), builder: (_, page) => Stack(fit: StackFit.expand, children: [
+      page!,
+      LiveCard(_pages),
+      Guard(_pages),
+      // The small window of a phone, over other apps, has room for the picture only.
+      if (deck.engine case final e? when e.floating) ColoredBox(color: const Color(0xFF000000), child: e.view(fit: BoxFit.contain)),
+    ])),
+    home: home ?? Start(quiet: !start, again: again),
+  ));
+}

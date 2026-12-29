@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=LectusPlay
+GenericName=TV player
+Comment=Live TV, films and shows of your own service
+Exec=lectusplay %u
+Icon=app.lectusplay.player
+Terminal=false
+Categories=AudioVideo;Video;Player;TV;
+Keywords=tv;iptv;films;movies;shows;live;
+MimeType=x-scheme-handler/lectusplay;
+StartupWMClass=app.lectusplay.player

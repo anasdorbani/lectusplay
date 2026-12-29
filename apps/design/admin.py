@@ -1,0 +1,45 @@
+# The admin: the first person looks after the TV services and what everybody else sees.
+from lib import *
+from one import strip,GLASS,have
+from start import face,PEOPLE,ring
+NOTE={'Sam':'Admin','Noor':'Everything','Alex':'My TV, no sports','Kids':'Up to 12, 2 h a day'}
+def tx(s,z,w=600,c='#fff'): return t(s,round(z),w,c)
+def sw(on,k=1): return f'<span role="switch" aria-checked="{str(on).lower()}" style="width: {round(46*k)}px; height: {round(28*k)}px; border-radius: {round(14*k)}px; background: {PURPLE if on else "rgba(255,255,255,.2)"}; position: relative; flex-shrink: 0"><span style="position: absolute; top: {round(3*k)}px; left: {round((21 if on else 3)*k)}px; width: {round(22*k)}px; height: {round(22*k)}px; border-radius: 50%; background: #fff"></span></span>'
+def row(pic,a,b='',end='',k=1,on=False,h=64,under=False):
+    n=tx(a,17*k); s=tx(b,15*k,500,'#E4DAF8' if on else SOFT) if b else ''
+    mid=f'<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: {round(2*k)}px">{n}{s}</span>' if under else f'<span style="flex: 1">{n}</span>{s}'
+    return f'<button style="width: 100%; min-height: {round(h*k)}px; border: 0; border-radius: {round(16*k)}px; background: {"rgba(124,58,237,.55)" if on else "transparent"}; padding: 0 {round(16*k)}px; color: #fff; display: flex; align-items: center; gap: {round(16*k)}px; text-align: left; font-family: {FONT}">{pic}{mid}{end}</button>'
+def i(n,k): return ic(have(n),round(23*k),SOFT)
+def REC(k): return f'<svg viewBox="0 0 24 24" aria-hidden="true" style="width: {round(23*k)}px; height: {round(23*k)}px"><circle cx="12" cy="12" r="9" fill="none" stroke="{SOFT}" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="{SOFT}"/></svg>'
+def go(k): return ic(have('right'),round(18*k),SOFT)
+def people(k,on='Kids',end=''):
+    return ''.join(row(face(f,round(46*k),False,c),n,NOTE[n],end,k,n==on,70,True) for n,f,c in PEOPLE)+row(f'<span style="width: {round(46*k)}px; height: {round(46*k)}px; border-radius: 50%; box-shadow: inset 0 0 0 {max(2,round(1.4*k))}px #3A3047; display: flex; align-items: center; justify-content: center">{ic("plus",round(20*k))}</span>','Add','','',k,False,70)
+def card(k,focus=None):
+    l=[('server','TV services','My TV'),('list','What Kids sees','41 of 126 groups'),('user','Age','Up to 12'),('timer','Time','2 h a day, until 20:30'),('padlock','PIN to come in','Off')]
+    return ''.join(row(i(p,k),a,b,'',k,a==focus) for p,a,b in l)+row(REC(k),'Recording','',sw(False,k),k)+row(i('gear',k),'May change settings','',sw(False,k),k)
+def head(k,sub='Everything here can be changed later'): return f'<div style="display: flex; align-items: center; gap: {round(20*k)}px; padding: 0 {round(16*k)}px {round(12*k)}px">{face("grob",round(84*k),False,"Yellow")}<div style="flex: 1">{t("Kids",round(32*k),700,tag="h2")}</div>{btn(have("eye"),"See it as Kids",round(46*k),GLASS,round(21*k))}{btn("pencil","Name and picture",round(46*k),GLASS,round(20*k))}{btn("trash","Remove Kids",round(46*k),GLASS,round(20*k))}</div>'
+GR=[('Cartoons',84,1),('Films for children',612,1),('Animals and nature',38,1),('Learning',57,1),('Family films',940,1),('Music',46,0),('Sports',210,0),('News',132,0),('Crime',418,0),('Horror',377,0)]
+def tick(on,k): return f'<span role="checkbox" aria-checked="{str(bool(on)).lower()}" style="width: {round(26*k)}px; height: {round(26*k)}px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; {"background: "+PURPLE if on else "box-shadow: inset 0 0 0 2px #5A5068"}">{ic("check",round(16*k)) if on else ""}</span>'
+def pick(k,cols,foc=None,n=10):
+    seg=lambda l,on: f'<div style="display: flex; gap: {round(8*k)}px">'+''.join(f'<button aria-pressed="{str(x==on).lower()}" style="height: {round(44*k)}px; padding: 0 {round(18*k)}px; border: 0; border-radius: {round(22*k)}px; background: {"#fff" if x==on else GLASS}; color: {"#000" if x==on else "#fff"}; font: 600 {round(15*k)}px/1 {FONT}">{x}</button>' for x in l)+'</div>'
+    g=''.join(row(tick(o,k),a,f'{c:,}','',k,a==foc,58) for a,c,o in GR[:n])
+    return seg(('Channels','Movies','Shows'),'Movies')+f'<div style="display: grid; grid-template-columns: repeat({cols},minmax(0,1fr)); gap: 0 {round(24*k)}px">{g}</div>'
+def new(k): return row(i('plus',k),'New groups','Hidden until you allow them',sw(False,k),k,False,66,True)
+def bare(x): return x
+# TV
+def tv(body,title): return strip('',1080,w=100)+f'<div style="position: absolute; left: 164px; top: 58px">{t(title,50,700,tag="h1")}</div>'+body
+page('AdminTv','People, TV: the admin sets what each person sees',1920,1080,tv(f'<div style="position: absolute; left: 140px; top: 170px; width: 600px; display: flex; flex-direction: column; gap: 6px">{people(1.5)}</div><section style="position: absolute; left: 830px; right: 90px; top: 150px; display: flex; flex-direction: column; gap: 2px">{head(1.5)}{card(1.5,"What Kids sees")}</section>','People'))
+page('AdminPickTv','What Kids sees, TV: OK allows or hides a group',1920,1080,tv(f'<div style="position: absolute; right: 90px; top: 48px">{face("grob",84,False,"Yellow")}</div><section style="position: absolute; left: 140px; right: 90px; top: 170px; display: flex; flex-direction: column; gap: 26px">{pick(1.5,2,"Family films")}<div>{new(1.5)}</div></section>','What Kids sees'))
+def faces(l,k): return '<span style="display: flex">'+''.join(f'<span style="margin-left: {0 if j==0 else round(-8*k)}px; border-radius: 50%; box-shadow: 0 0 0 {round(2*k)}px #000">{face(f,round(34*k),False,c)}</span>' for j,(n,f,c) in enumerate(p for p in PEOPLE if p[0] in l))+'</span>'
+def services(k):
+    dot='<span style="width: {0}px; height: {0}px; border-radius: 50%; background: {1}; flex-shrink: 0"></span>'
+    s=lambda p,a,b,l,on=True,foc=False: row(ic(have(p),round(28*k)),a,b,faces(l,k)+f'<span style="width: {round(10*k)}px"></span>'+sw(on,k),k,foc,78,True)
+    return s('server','My TV','1,240 channels, 18,300 films, 4,120 shows',('Sam','Noor','Alex','Kids'),True,True)+s('server','Second TV','Updated 2 h ago',('Sam','Noor'))+s('play','Jellyfin','On your server',('Sam','Noor','Alex'))+s('folder','Holiday films','Off',('Sam',),False)
+page('AdminServicesTv','TV services, TV: only the admin has this page. The faces show who sees each one',1920,1080,tv(f'<div style="position: absolute; right: 90px; top: 52px">{btn("plus","Add",70,PURPLE,32)}</div><section style="position: absolute; left: 140px; right: 90px; top: 180px; display: flex; flex-direction: column; gap: 12px">{services(1.6)}</section>','TV services'))
+page('TimeUpTv','The time is over: the admin’s PIN gives more',1920,1080,f'<main style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px">{face("grob",250,False,"Yellow")}{t("That’s it for today",76,700,tag="h1")}<div style="display: flex; gap: 20px"><button style="height: 84px; padding: 0 42px; border: 0; border-radius: 42px; background: #fff; color: #000; font: 600 28px/1 {FONT}">Someone else</button><button style="height: 84px; padding: 0 42px; border: 0; border-radius: 42px; background: {GLASS}; color: #fff; font: 600 28px/1 {FONT}; display: flex; align-items: center; gap: 14px">{ic("padlock",26)}30 minutes more</button></div></main>')
+# laptop
+page('AdminDesk','People, laptop',1440,900,strip('',900)+f'<div style="position: absolute; left: 104px; top: 40px">{t("People",34,700,tag="h1")}</div><div style="position: absolute; left: 90px; top: 116px; width: 380px; display: flex; flex-direction: column; gap: 4px">{people(1)}</div><section style="position: absolute; left: 560px; right: 90px; top: 104px; max-width: 760px; display: flex; flex-direction: column; gap: 4px">{head(1.05)}{card(1.05)}</section>')
+# phone
+def ph(title,right=''): return f'<header style="position: absolute; left: 20px; right: 20px; top: 54px; height: 44px; display: flex; align-items: center; justify-content: space-between">{btn("back","Back",44)}<div style="display: flex; gap: 10px">{right}</div></header>'
+page('AdminPhone','One person, phone',390,844,ph('',btn(have('eye'),'See it as Kids',44)+btn('trash','Remove Kids',44))+f'<main style="position: absolute; left: 4px; right: 4px; top: 112px; display: flex; flex-direction: column; align-items: center; gap: 12px">{face("grob",112,False,"Yellow")}{t("Kids",32,700,tag="h1")}<div style="width: 100%; margin-top: 8px">{card(.98)}</div></main>')
+page('AdminPickPhone','What Kids sees, phone',390,844,ph('',face('grob',44,False,'Yellow'))+f'<main style="position: absolute; left: 0; right: 0; top: 112px"><div style="padding: 0 20px 18px">{t("What Kids sees",30,700,tag="h1")}</div><div style="padding: 0 4px; display: flex; flex-direction: column; gap: 12px"><div style="margin-left: 0">{pick(1,1,None,8).replace("display: flex; gap: 8px","display: flex; gap: 8px; padding: 0 16px 12px",1)}</div></div></main><div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 4px 26px; background: #000; border-top: 1px solid #2A2435">{new(1)}</div>')

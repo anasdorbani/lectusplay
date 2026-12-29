@@ -1,0 +1,824 @@
+//! Everything Home remembers: who joined, and their records. In memory, and in one file that is on the disk before anybody gets an answer.
+
+use crate::login;
+use crate::logins::{Login, Try};
+use crate::records::{Json, Log, Record, is_over, map, number, text};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io;
+use std::net::IpAddr;
+use std::path::Path;
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+pub const MOST: usize = 2000;
+pub const BYTES: usize = 2 << 20;
+const RECORDS: usize = 200_000;
+const MINUTE: i64 = 60_000;
+const DAY: i64 = 24 * 60 * MINUTE;
+/// How long a removal is remembered, for devices that were away.
+const REMOVED: i64 = 400 * DAY;
+const CODE: Duration = Duration::from_secs(300);
+const WRONG: u8 = 5;
+const HOUR: Duration = Duration::from_secs(3600);
+/// Questions that wait at a time, and from one address in an hour.
+const ASKS: usize = 3;
+const ASKS_HOUR: usize = 10;
+
+#[derive(Clone, Debug)]
+pub struct Device {
+    pub name: String,
+    pub kind: String,
+    pub seen: i64,
+    /// The person who signed in on it with a name and a password; nobody when it joined in another way.
+    pub who: String,
+    /// Of its token, which itself is never kept.
+    hash: String,
+    /// The `seen` that is in the file.
+    told: i64,
+}
+
+pub(crate) struct Kept {
+    pub r: Record,
+    rev: u64,
+}
+
+struct Code {
+    digits: String,
+    key: String,
+    made: Instant,
+    wrong: u8,
+}
+
+/// A new device that wants to be let in.
+struct Asker {
+    id: String,
+    secret: String,
+    device: (String, String, String),
+    digits: String,
+    made: Instant,
+    /// What somebody answered.
+    said: Option<bool>,
+}
+
+/// What a question is about, for those who may answer it.
+pub struct Asked {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub digits: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Said {
+    Wait,
+    Yes(String),
+    No,
+    Old,
+}
+
+pub(crate) struct All {
+    pub log: Log,
+    rev: u64,
+    pub logins: BTreeMap<String, Login>,
+    /// For the salts of names that nobody has.
+    pub made_up: String,
+    pub tries: Vec<Try>,
+    /// Wrong passwords: when, for which name, from where.
+    pub wrong: Vec<(Instant, String, IpAddr)>,
+    /// The program ends, so nothing is written any more.
+    pub over: bool,
+    pub records: HashMap<String, Kept>,
+    order: BTreeMap<u64, String>,
+    pub devices: BTreeMap<String, Device>,
+    code: Option<Code>,
+    asks: Vec<Asker>,
+    /// Who asked, and when.
+    asked: Vec<(IpAddr, Instant)>,
+    /// When old things were last thrown away.
+    day: i64,
+}
+
+pub struct Keep {
+    pub id: String,
+    pub name: String,
+    pub(crate) all: Mutex<All>,
+    pub(crate) news: Condvar,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Why {
+    Code,
+    /// Nobody has joined yet, so there is nobody to ask, and no need to.
+    New,
+    Many,
+    /// The name, the password or the time was wrong.
+    Login,
+    /// Too many wrong ones: so many seconds.
+    Wait(u64),
+    /// Only the admin may.
+    Own,
+    /// Somebody else has this name.
+    Name,
+    Bad,
+    Full,
+    Disk,
+}
+impl From<io::Error> for Why {
+    fn from(e: io::Error) -> Why {
+        eprintln!("The data cannot be written: {e}");
+        Why::Disk
+    }
+}
+
+pub fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+pub fn hash(s: &str) -> String {
+    hex(&Sha256::digest(s.as_bytes()))
+}
+pub(crate) use login::hex;
+pub(crate) fn random<const N: usize>() -> [u8; N] {
+    let mut b = [0; N];
+    getrandom::getrandom(&mut b).expect("no random numbers");
+    b
+}
+/// What the rules make of a time that lies ahead.
+pub fn lowered(t: i64, now: i64) -> i64 {
+    if t > now + MINUTE { now } else { t.max(0) }
+}
+fn device_line(id: &str, d: &Device) -> String {
+    map([("device", text(id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("hash", text(&d.hash)), ("who", text(&d.who)), ("seen", number(d.seen))]).text() + "\n"
+}
+
+/// A name as people may see it.
+pub(crate) fn tidy_name(name: &str) -> String {
+    let n: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
+    if n.is_empty() { "Device".into() } else { n }
+}
+pub(crate) fn good(id: &str, kind: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(kind, "tv" | "computer" | "phone" | "tablet")
+}
+
+impl All {
+    pub fn let_in(&mut self, id: &str, name: &str, kind: &str, who: &str) -> Result<String, Why> {
+        let token = hex(&random::<32>());
+        let d = Device { name: tidy_name(name), kind: kind.into(), who: who.into(), seen: now(), hash: hash(&token), told: now() };
+        self.log.add(&device_line(id, &d))?;
+        self.devices.insert(id.into(), d);
+        Ok(token)
+    }
+
+    /// The questions that nobody answered yet.
+    fn open(&self) -> Vec<Asked> {
+        self.asks
+            .iter()
+            .filter(|a| a.said.is_none() && a.made.elapsed() < CODE)
+            .map(|a| Asked { id: a.id.clone(), name: a.device.1.clone(), kind: a.device.2.clone(), digits: a.digits.clone() })
+            .collect()
+    }
+
+    fn set(&mut self, k: String, r: Record, rev: u64) {
+        if let Some(old) = self.records.insert(k.clone(), Kept { r, rev }) {
+            self.order.remove(&old.rev);
+        }
+        self.order.insert(rev, k);
+        self.rev = self.rev.max(rev);
+    }
+
+    fn whole(&self, id: &str) -> String {
+        let mut s = map([("home", text(id)), ("rev", number(self.rev)), ("made_up", text(&self.made_up))]).text() + "\n";
+        for (who, l) in &self.logins {
+            s.push_str(&l.line(who));
+        }
+        for (id, d) in &self.devices {
+            s.push_str(&device_line(id, d));
+        }
+        for (rev, k) in &self.order {
+            s.push_str(&self.records[k].r.line(k, &format!(",\"r\":{rev}")));
+            s.push('\n');
+        }
+        s
+    }
+
+    /// Old removals, and the minutes of days long ago. The file loses them when it is written anew.
+    fn forget(&mut self, now: i64) {
+        self.day = now / DAY;
+        let old = now - REMOVED;
+        let gone: Vec<_> = self.records.iter().filter(|(k, x)| x.r.v.is_none() && x.r.t < old || is_over(k, now)).map(|(k, x)| (k.clone(), x.rev)).collect();
+        for (k, rev) in gone {
+            self.records.remove(&k);
+            self.order.remove(&rev);
+        }
+    }
+
+    fn tidy(&mut self, id: &str) -> io::Result<()> {
+        self.forget(now());
+        let s = self.whole(id);
+        self.log.anew(&s)
+    }
+}
+
+impl Keep {
+    pub fn open(dir: &Path, name: &str) -> io::Result<Keep> {
+        let mut b = std::fs::DirBuilder::new();
+        b.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+        b.create(dir)?;
+        #[cfg(unix)]
+        let _ = std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        let (log, lines) = Log::open(&dir.join("home.jsonl"))?;
+        let mut a = All {
+            log,
+            rev: 0,
+            logins: BTreeMap::new(),
+            made_up: String::new(),
+            tries: vec![],
+            wrong: vec![],
+            over: false,
+            records: HashMap::new(),
+            order: BTreeMap::new(),
+            devices: BTreeMap::new(),
+            code: None,
+            asks: vec![],
+            asked: vec![],
+            day: 0,
+        };
+        let mut id = String::new();
+        for l in &lines {
+            if let Some((k, r)) = Record::of(l) {
+                if let Some(rev) = l.int("r") {
+                    a.set(k, r, rev as u64);
+                }
+            } else if !l.str("device").is_empty() {
+                let d = l.str("device").to_string();
+                if l.str("hash").is_empty() {
+                    a.devices.remove(&d);
+                } else {
+                    let seen = l.int("seen").unwrap_or(0);
+                    a.devices.insert(d, Device { name: l.str("name").into(), kind: l.str("kind").into(), who: l.str("who").into(), seen, hash: l.str("hash").into(), told: seen });
+                }
+            } else if !l.str("login").is_empty() {
+                match Login::of(l) {
+                    Some(x) => a.logins.insert(l.str("login").into(), x),
+                    None => a.logins.remove(l.str("login")),
+                };
+            } else if !l.str("home").is_empty() {
+                a.made_up = l.str("made_up").into();
+                id = l.str("home").into();
+                a.rev = a.rev.max(l.int("rev").unwrap_or(0) as u64);
+            }
+        }
+        if id.is_empty() {
+            id = hex(&random::<8>());
+        }
+        if a.made_up.is_empty() {
+            a.made_up = hex(&random::<16>());
+        }
+        a.tidy(&id)?;
+        Ok(Keep { id, name: name.into(), all: Mutex::new(a), news: Condvar::new() })
+    }
+
+    pub(crate) fn all(&self) -> MutexGuard<'_, All> {
+        // What is in it was changed only after it was written, so it is whole even when a thread fell over.
+        self.all.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn devices(&self) -> Vec<(String, Device)> {
+        self.all().devices.iter().map(|(k, d)| (k.clone(), d.clone())).collect()
+    }
+
+    /// The first one needs neither code nor key.
+    pub fn join(&self, code: &str, key: &str, id: &str, name: &str, kind: &str) -> Result<String, Why> {
+        if !good(id, kind) {
+            return Err(Why::Bad);
+        }
+        let mut a = self.all();
+        if !a.devices.is_empty() {
+            let c = a.code.as_mut().filter(|c| c.made.elapsed() < CODE).ok_or(Why::Code)?;
+            if !key.is_empty() {
+                // Nobody guesses it, so a wrong one is an old one, and ends nothing.
+                if hash(&c.key) != hash(key) {
+                    return Err(Why::Code);
+                }
+            } else if c.digits != code.chars().filter(|c| !c.is_whitespace()).collect::<String>() {
+                c.wrong += 1;
+                if c.wrong >= WRONG {
+                    a.code = None;
+                }
+                return Err(Why::Code);
+            }
+        }
+        let token = a.let_in(id, name, kind, "")?;
+        a.code = None;
+        self.news.notify_all(); // the token it had before is over
+        Ok(token)
+    }
+
+    /// A new device asks to be let in: the name of the question, the secret for the answer, and two digits to compare.
+    pub fn ask(&self, from: IpAddr, id: &str, name: &str, kind: &str) -> Result<(String, String, String), Why> {
+        if !good(id, kind) {
+            return Err(Why::Bad);
+        }
+        let mut a = self.all();
+        if a.devices.is_empty() {
+            return Err(Why::New);
+        }
+        a.asked.retain(|x| x.1.elapsed() < HOUR);
+        // Answered ones stay until their time is over, for the device to hear it. The same device asks only once.
+        a.asks.retain(|x| x.made.elapsed() < CODE && x.device.0 != id);
+        if a.asks.iter().filter(|x| x.said.is_none()).count() >= ASKS || a.asked.iter().filter(|x| x.0 == from).count() >= ASKS_HOUR {
+            return Err(Why::Many);
+        }
+        let digits = loop {
+            let d = format!("{}", 10 + random::<1>()[0] % 90);
+            if !a.asks.iter().any(|x| x.digits == d) {
+                break d;
+            }
+        };
+        let (ask, secret) = (hex(&random::<8>()), hex(&random::<16>()));
+        a.asked.push((from, Instant::now()));
+        a.asks.push(Asker { id: ask.clone(), secret: secret.clone(), device: (id.into(), tidy_name(name), kind.into()), digits: digits.clone(), made: Instant::now(), said: None });
+        self.news.notify_all();
+        Ok((ask, secret, digits))
+    }
+
+    pub fn asked(&self, ask: &str) -> Option<Asked> {
+        self.all().open().into_iter().find(|a| a.id == ask)
+    }
+
+    /// False when the question is no longer open.
+    pub fn answer(&self, ask: &str, ok: bool) -> bool {
+        let mut a = self.all();
+        let open = a.asks.iter_mut().find(|a| a.id == ask && a.said.is_none() && a.made.elapsed() < CODE);
+        let is = open.is_some();
+        if let Some(x) = open {
+            x.said = Some(ok);
+            self.news.notify_all();
+        }
+        is
+    }
+
+    /// What was answered, for the device that asked. It joins at that moment, and gets its token once.
+    pub fn heard(&self, ask: &str, secret: &str, most: Duration) -> Result<Said, Why> {
+        let end = Instant::now() + most;
+        let mut a = self.all();
+        loop {
+            let Some(at) = a.asks.iter().position(|x| x.id == ask && hash(&x.secret) == hash(secret)) else { return Ok(Said::Old) };
+            let left = end.saturating_duration_since(Instant::now());
+            match a.asks[at].said {
+                Some(false) => return Ok(Said::No),
+                _ if a.asks[at].made.elapsed() >= CODE => return Ok(Said::Old),
+                Some(true) => {
+                    let (id, name, kind) = a.asks[at].device.clone();
+                    let token = a.let_in(&id, &name, &kind, "")?;
+                    a.asks.remove(at);
+                    self.news.notify_all();
+                    return Ok(Said::Yes(token));
+                }
+                None if left.is_zero() || a.over => return Ok(Said::Wait),
+                None => a = self.news.wait_timeout(a, left).unwrap_or_else(|e| e.into_inner()).0,
+            }
+        }
+    }
+
+    /// Who has this token. It counts as a sign of life.
+    pub fn who(&self, token: &str) -> Option<String> {
+        if token.len() != 64 {
+            return None;
+        }
+        let h = hash(token);
+        let mut a = self.all();
+        let (id, d) = a.devices.iter_mut().find(|x| x.1.hash == h)?;
+        let id = id.clone();
+        d.seen = now();
+        if d.seen - d.told > 60 * MINUTE {
+            d.told = d.seen;
+            let l = device_line(&id, d);
+            let _ = a.log.add(&l);
+        }
+        Some(id)
+    }
+
+    /// Six digits to type, and a key for a QR code. The first of the two that is used ends both.
+    pub fn code(&self) -> (String, String) {
+        // Whole multiples only, so that every code is as likely.
+        let n = loop {
+            let n = u32::from_be_bytes(random());
+            if n < 4_294_000_000 {
+                break n % 1_000_000;
+            }
+        };
+        let digits = format!("{n:06}");
+        let key = hex(&random::<16>());
+        self.all().code = Some(Code { digits: digits.clone(), key: key.clone(), made: Instant::now(), wrong: 0 });
+        (digits, key)
+    }
+
+    pub fn let_go(&self, id: &str) -> Result<bool, Why> {
+        let mut a = self.all();
+        if !a.devices.contains_key(id) {
+            return Ok(false);
+        }
+        a.log.add(&(map([("device", text(id))]).text() + "\n"))?;
+        a.devices.remove(id);
+        self.news.notify_all();
+        Ok(true)
+    }
+
+    /// Takes what a device brings and gives what is newer than `since`, as the text of the answer.
+    pub fn sync(&self, since: u64, set: &[Json]) -> Result<String, Why> {
+        let now = now();
+        let mut new = vec![];
+        for x in set {
+            let (k, r) = Record::of(x).ok_or(Why::Bad)?;
+            if k.is_empty() || k.len() > 1024 || r.v.as_ref().is_some_and(|v| v.len() > 64 << 10 || !v.starts_with('{')) {
+                return Err(Why::Bad);
+            }
+            if !is_over(&k, now) {
+                new.push((k, r));
+            }
+        }
+        let mut a = self.all();
+        if a.day != now / DAY {
+            a.forget(now);
+        }
+        if new.len() > MOST {
+            return Err(Why::Bad);
+        }
+        let mut lines = String::new();
+        let mut won: HashMap<String, Record> = HashMap::new();
+        // What the device brought and has to take back: it was lowered, or something else is better.
+        let mut back = HashSet::new();
+        for (k, r) in new {
+            let low = Record { t: lowered(r.t, now), v: r.v.clone() };
+            match won.get(&k).or(a.records.get(&k).map(|x| &x.r)) {
+                Some(have) if *have >= low => {
+                    if *have != r {
+                        back.insert(k);
+                    }
+                }
+                _ => {
+                    if low.t != r.t {
+                        back.insert(k.clone());
+                    } else {
+                        back.remove(&k);
+                    }
+                    won.insert(k, low);
+                }
+            }
+        }
+        if a.records.len() + won.len() > RECORDS {
+            return Err(Why::Full);
+        }
+        let rev = a.rev;
+        let won: Vec<_> = won.into_iter().zip(rev + 1..).collect();
+        for ((k, r), rev) in &won {
+            lines.push_str(&r.line(k, &format!(",\"r\":{rev}")));
+            lines.push('\n');
+        }
+        a.log.add(&lines)?;
+        let mut mine = HashSet::new();
+        for ((k, r), rev) in won {
+            // Whoever is no longer among the people cannot sign in any more.
+            if let (Some(who), None) = (k.strip_prefix("person|"), &r.v) {
+                a.forget_login(who)?;
+            }
+            if !back.contains(&k) {
+                mine.insert(k.clone());
+            }
+            a.set(k, r, rev);
+        }
+        if a.rev > rev {
+            self.news.notify_all();
+        }
+        if a.log.long() {
+            // It is all in the old file too, so this may fail.
+            let _ = a.tidy(&self.id);
+        }
+
+        let since = if since > rev { 0 } else { since };
+        let (mut out, mut n, mut upto, mut more) = (String::new(), 0, a.rev, false);
+        let mut give = |k: &str, r: &Record| {
+            if n > 0 {
+                out.push(',');
+            }
+            n += 1;
+            out.push_str(&r.line(k, ""));
+            n < MOST && out.len() < BYTES
+        };
+        let mut before = since;
+        for (&at, k) in a.order.range(since + 1..) {
+            if mine.contains(k) {
+                before = at;
+                continue;
+            }
+            if more {
+                upto = before;
+                break;
+            }
+            back.remove(k);
+            more = !give(k, &a.records[k].r);
+            before = at;
+        }
+        more = upto != a.rev;
+        for k in &back {
+            give(k, &a.records[k].r);
+        }
+        Ok(format!("{{\"rev\":{upto},\"now\":{now}{},\"set\":[{out}]}}", if more { ",\"more\":true" } else { "" }))
+    }
+
+    /// Comes back when something is newer, when the open questions are not those that are `known`, or when the time is over; with nothing when the device is let go meanwhile.
+    pub fn wait(&self, since: u64, known: &[&str], token: &str, most: Duration) -> Option<(u64, Vec<Asked>)> {
+        let (h, end) = (hash(token), Instant::now() + most);
+        let mut a = self.all();
+        loop {
+            if !a.devices.values().any(|d| d.hash == h) {
+                return None;
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            let open = a.open();
+            let same = open.len() == known.len() && open.iter().all(|x| known.contains(&x.id.as_str()));
+            if a.rev != since || !same || left.is_zero() || a.over {
+                return Some((a.rev, open));
+            }
+            a = self.news.wait_timeout(a, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn dir(n: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("lp-home-{n}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+    fn set(k: &str, t: i64, v: &str) -> Json {
+        Json::read(&format!("{{\"k\":\"{k}\",\"t\":{t},\"v\":{v}}}")).unwrap()
+    }
+    fn sync(h: &Keep, since: u64, l: &[Json]) -> Json {
+        Json::read(&h.sync(since, l).unwrap()).unwrap()
+    }
+    fn got(j: &Json) -> Vec<String> {
+        j.list("set").iter().map(|x| x.text()).collect()
+    }
+    const ID: &str = "00112233aabbccdd";
+    const ID2: &str = "00112233aabbccde";
+
+    #[test]
+    fn codes() {
+        let d = dir("codes");
+        let h = Keep::open(&d, "x").unwrap();
+        assert_eq!(h.join("", "", "short", "TV", "tv"), Err(Why::Bad));
+        assert_eq!(h.join("", "", ID, "TV", "fridge"), Err(Why::Bad));
+        let one = h.join("", "", ID, "TV", "tv").unwrap();
+        assert_eq!(h.who(&one).as_deref(), Some(ID));
+        assert_eq!(h.who(&"0".repeat(64)), None);
+        assert_eq!(h.join("", "", ID2, "Mac", "computer"), Err(Why::Code));
+        let c = h.code().0;
+        assert_eq!(c.len(), 6);
+        let two = h.join(&format!("{} {}", &c[..3], &c[3..]), "", ID2, " Mac\n", "computer").unwrap();
+        assert_eq!(h.devices()[1].1.name, "Mac");
+        assert_eq!(h.join(&c, "", "ffffffffffffffff", "x", "phone"), Err(Why::Code), "one use");
+        let c = h.code().0;
+        let wrong = if c == "000000" { "000001" } else { "000000" };
+        for _ in 0..5 {
+            assert_eq!(h.join(wrong, "", "ffffffffffffffff", "x", "phone"), Err(Why::Code));
+        }
+        assert_eq!(h.join(&c, "", "ffffffffffffffff", "x", "phone"), Err(Why::Code), "five wrong ones end it");
+        let file = std::fs::read_to_string(d.join("home.jsonl")).unwrap();
+        assert!(!file.contains(&one) && !file.contains(&two));
+        // Its token still counts after a new start, and no longer once it is let go.
+        let h = Keep::open(&d, "x").unwrap();
+        assert_eq!(h.who(&two).as_deref(), Some(ID2));
+        assert!(h.let_go(ID2).unwrap() && !h.let_go(ID2).unwrap());
+        assert_eq!(h.who(&two), None);
+        assert_eq!(Keep::open(&d, "x").unwrap().devices().len(), 1);
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::MetadataExt::mode(&std::fs::metadata(&d).unwrap()) & 0o777, 0o700);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_later_one_wins_and_all_get_it() {
+        let d = dir("sync");
+        let h = Keep::open(&d, "x").unwrap();
+        let a = sync(&h, 0, &[set("a", 5, "{\"p\":1}"), set("b", 5, "{}")]);
+        assert_eq!((a.int("rev"), got(&a).len()), (Some(2), 0), "nothing it brought itself");
+        let b = sync(&h, 0, &[set("a", 4, "{\"p\":9}"), set("c", 5, "{}")]);
+        assert!(got(&b).contains(&"{\"k\":\"a\",\"t\":5,\"v\":{\"p\":1}}".to_string()) && got(&b).len() == 2);
+        let a = sync(&h, 2, &[]);
+        assert_eq!(got(&a), ["{\"k\":\"c\",\"t\":5,\"v\":{}}"]);
+        // The same again is no news.
+        assert_eq!(sync(&h, 3, &[set("a", 5, "{\"p\":1}")]).int("rev"), Some(3));
+        // A removal, and something old that comes late.
+        sync(&h, 3, &[set("a", 9, "null")]);
+        let l = sync(&h, 3, &[set("a", 8, "{\"p\":3}")]);
+        assert_eq!(got(&l), ["{\"k\":\"a\",\"t\":9,\"v\":null}"]);
+        // It lost to something the device should have had: it gets it once more.
+        assert_eq!(got(&sync(&h, 4, &[set("a", 8, "{\"p\":3}")])).len(), 1);
+        // Home never was that far.
+        assert_eq!(got(&sync(&h, 99, &[])).len(), 3);
+        for bad in ["{\"k\":\"\",\"t\":1,\"v\":{}}", "{\"k\":\"a\",\"v\":{}}", "{\"k\":\"a\",\"t\":1,\"v\":3}", "{\"k\":\"a\",\"t\":1}"] {
+            assert_eq!(h.sync(0, &[Json::read(bad).unwrap()]), Err(Why::Bad), "{bad}");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn minutes_of_long_ago_go() {
+        let d = dir("minutes");
+        // 2020-01-01 is long ago, and 9999-01-01 is not.
+        let (old, new) = ("used|7|2020-01-01|0123456789abcdef", "used|7|9999-01-01|0123456789abcdef");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("home.jsonl"),
+            format!("{{\"home\":\"0123456789abcdef\",\"rev\":2}}\n{{\"k\":\"{old}\",\"r\":1,\"t\":5,\"v\":{{\"min\":1}}}}\n{{\"k\":\"{new}\",\"r\":2,\"t\":5,\"v\":{{\"min\":2}}}}\n"),
+        )
+        .unwrap();
+        let h = Keep::open(&d, "x").unwrap();
+        assert_eq!(got(&sync(&h, 0, &[])).len(), 1);
+        // Brought by a device that was away for long, it is taken without a word and not kept.
+        let j = sync(&h, 0, &[set("more|7|2020-01-02", 5, "{\"min\":3}"), set("limit|7", 5, "{\"age\":12}")]);
+        assert_eq!(j.int("rev"), Some(3));
+        assert_eq!(h.all().records.len(), 2);
+        // On another day what has become old goes while it runs.
+        h.all().set(old.into(), Record::new(5, &Json::read("{\"min\":1}").unwrap()), 9);
+        h.all().day = 0;
+        sync(&h, 0, &[]);
+        assert_eq!(h.all().records.len(), 2);
+    }
+
+    #[test]
+    fn a_clock_that_is_ahead() {
+        let d = dir("ahead");
+        let h = Keep::open(&d, "x").unwrap();
+        let far = now() + 3_600_000;
+        let a = sync(&h, 0, &[set("a", far, "{}")]);
+        let t = a.list("set")[0].int("t").unwrap();
+        assert!(t <= now() && t > now() - 5000, "given back with the time of Home");
+        let e = Json::read(include_str!("../tests/vectors.json")).unwrap();
+        for x in e.list("lowered") {
+            assert_eq!(Some(lowered(x.int("t").unwrap(), x.int("now").unwrap())), x.int("kept"));
+        }
+        for x in e.list("sid") {
+            assert_eq!(hash(x.str("of"))[..16], *x.str("sid"));
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn five_thousand_come_in_parts_and_stay() {
+        let d = dir("many");
+        let h = Keep::open(&d, "x").unwrap();
+        let l: Vec<_> = (0..5000).map(|i| set(&format!("seen|0|s:1:{i}"), 1000 + i, &format!("{{\"pos\":{i}}}"))).collect();
+        assert_eq!(h.sync(0, &l), Err(Why::Bad), "too many at once");
+        for p in l.chunks(MOST) {
+            sync(&h, 0, p);
+        }
+        let all = |h: &Keep, bring: &[Json]| {
+            let (mut since, mut n, mut calls) = (0, HashSet::new(), 0);
+            loop {
+                let a = sync(h, since, if calls == 0 { bring } else { &[] });
+                n.extend(a.list("set").iter().map(|x| x.str("k").to_string()));
+                since = a.int("rev").unwrap() as u64;
+                calls += 1;
+                if !a.yes("more") {
+                    return (n.len(), calls, since);
+                }
+            }
+        };
+        assert_eq!(all(&h, &[]), (5000, 3, 5000));
+        let (n, calls, rev) = all(&h, &[set("mine", 7, "{}")]);
+        assert!(n >= 5000 && calls == 3 && rev == 5001);
+        // Progress again and again does not make the file grow for ever.
+        for i in 0..30_000 {
+            let mut a = h.all();
+            let r = Record { t: 9000 + i, v: Some("{\"pos\":1}".into()) };
+            let rev = a.rev + 1;
+            let line = r.line("seen|0|s:1:1", &format!(",\"r\":{rev}")) + "\n";
+            // Without the wait for the disk.
+            a.set("seen|0|s:1:1".into(), r, rev);
+            if i % 1000 == 0 {
+                a.log.add(&line.repeat(1000)).unwrap();
+                if a.log.long() {
+                    a.tidy(&h.id).unwrap();
+                }
+            }
+        }
+        let size = std::fs::metadata(d.join("home.jsonl")).unwrap().len();
+        assert!(size < 3 << 20, "{size}");
+        drop(h);
+        let h = Keep::open(&d, "x").unwrap();
+        assert_eq!(all(&h, &[]).0, 5001);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn after_a_power_failure() {
+        let d = dir("power");
+        let h = Keep::open(&d, "x").unwrap();
+        let t = h.join("", "", ID, "TV", "tv").unwrap();
+        sync(&h, 0, &[set("a", 1, "{}")]);
+        sync(&h, 0, &[set("b", 1, "{}")]);
+        let id = h.id.clone();
+        drop(h);
+        let f = d.join("home.jsonl");
+        let mut b = std::fs::read(&f).unwrap();
+        b.truncate(b.len() - 9);
+        std::fs::write(&f, &b).unwrap();
+        std::fs::write(d.join("home.part"), "half").unwrap();
+        let h = Keep::open(&d, "x").unwrap();
+        assert_eq!((h.id.clone(), h.who(&t).as_deref()), (id, Some(ID)));
+        assert_eq!(got(&sync(&h, 0, &[])).len(), 1);
+        assert_eq!(sync(&h, 0, &[set("b", 1, "{}")]).int("rev"), Some(2));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn waiting() {
+        let d = dir("wait");
+        let h = Keep::open(&d, "x").unwrap();
+        let t = h.join("", "", ID, "TV", "tv").unwrap();
+        assert_eq!(h.wait(0, &[], &t, Duration::from_millis(30)).map(|w| w.0), Some(0));
+        std::thread::scope(|s| {
+            let w = s.spawn(|| h.wait(0, &[], &t, Duration::from_secs(20)).map(|w| w.0));
+            std::thread::sleep(Duration::from_millis(50));
+            sync(&h, 0, &[set("a", 1, "{}")]);
+            assert_eq!(w.join().unwrap(), Some(1));
+            let w = s.spawn(|| h.wait(1, &[], &t, Duration::from_secs(20)).map(|w| w.0));
+            std::thread::sleep(Duration::from_millis(50));
+            h.let_go(ID).unwrap();
+            assert_eq!(w.join().unwrap(), None);
+        });
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_key_instead_of_digits() {
+        let d = dir("key");
+        let h = Keep::open(&d, "x").unwrap();
+        h.join("", "", ID, "TV", "tv").unwrap();
+        let (digits, key) = h.code();
+        assert_eq!(key.len(), 32);
+        for _ in 0..9 {
+            assert_eq!(h.join("", &"0".repeat(32), ID2, "Phone", "phone"), Err(Why::Code));
+        }
+        h.join("", &key, ID2, "Phone", "phone").unwrap();
+        assert_eq!(h.join("", &key, ID2, "Phone", "phone"), Err(Why::Code), "one use");
+        assert_eq!(h.join(&digits, "", ID2, "Phone", "phone"), Err(Why::Code), "and the digits go with it");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn asking_to_be_let_in() {
+        let d = dir("ask");
+        let h = Keep::open(&d, "x").unwrap();
+        let ip: IpAddr = "192.168.1.7".parse().unwrap();
+        let none = Duration::ZERO;
+        assert_eq!(h.ask(ip, ID2, "Mac", "computer"), Err(Why::New));
+        let t = h.join("", "", ID, "TV", "tv").unwrap();
+        assert_eq!(h.ask(ip, "x", "Mac", "computer"), Err(Why::Bad));
+        std::thread::scope(|s| {
+            // It appears where somebody waits, and the one who asked hears the answer.
+            let w = s.spawn(|| h.wait(0, &[], &t, Duration::from_secs(20)).unwrap().1);
+            std::thread::sleep(Duration::from_millis(50));
+            let (ask, secret, digits) = h.ask(ip, ID2, "Mac\u{7}", "computer").unwrap();
+            let seen = w.join().unwrap();
+            assert_eq!((seen.len(), seen[0].id.as_str(), seen[0].name.as_str(), seen[0].kind.as_str(), seen[0].digits.as_str()), (1, ask.as_str(), "Mac", "computer", digits.as_str()));
+            assert!(digits.len() == 2);
+            assert_eq!(h.wait(0, &[&ask], &t, Duration::from_millis(20)).unwrap().1.len(), 1, "what is known is no news");
+            assert_eq!(h.heard(&ask, &secret, none), Ok(Said::Wait));
+            assert_eq!(h.heard(&ask, "wrong", none), Ok(Said::Old));
+            assert_eq!(h.devices().len(), 1);
+            let (h, t, a2, a3, s2) = (&h, &t, ask.clone(), ask.clone(), secret.clone());
+            let gone = s.spawn(move || h.wait(0, &[&a2], t, Duration::from_secs(20)).unwrap().1.len());
+            let hears = s.spawn(move || h.heard(&a3, &s2, Duration::from_secs(20)).unwrap());
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(h.answer(&ask, true) && !h.answer(&ask, false), "the first answer counts");
+            assert_eq!(gone.join().unwrap(), 0, "others stop asking");
+            let Said::Yes(token) = hears.join().unwrap() else { panic!() };
+            assert_eq!(h.who(&token).as_deref(), Some(ID2));
+            assert_eq!(h.heard(&ask, &secret, none), Ok(Said::Old), "only once");
+        });
+        let (ask, secret, _) = h.ask(ip, "ffffffffffffffff", "Laptop", "computer").unwrap();
+        assert!(h.asked(&ask).is_some() && h.answer(&ask, false) && h.asked(&ask).is_none());
+        assert_eq!(h.heard(&ask, &secret, none), Ok(Said::No));
+        // Three at a time, and ten in an hour from one address; the same device again takes the place of its own.
+        for i in 0..3 {
+            h.ask(ip, &format!("000000000000000{i}"), "x", "tv").unwrap();
+        }
+        h.ask(ip, "0000000000000002", "x", "tv").unwrap();
+        assert_eq!(h.ask("192.168.1.8".parse().unwrap(), "0000000000000009", "x", "tv"), Err(Why::Many));
+        for _ in 0..4 {
+            h.ask(ip, "0000000000000002", "x", "tv").unwrap();
+        }
+        assert_eq!(h.ask(ip, "0000000000000002", "x", "tv"), Err(Why::Many));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+}

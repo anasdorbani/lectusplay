@@ -1,0 +1,12 @@
+<resources>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+    <!-- What the opening animation begins with, until the app can draw. -->
+    <style name="App.Start"><item name="android:windowBackground">@drawable/start</item></style>
+    <color name="bg">#000000</color>
+    <!-- The purple of the tile and the opening. -->
+    <color name="brand">#6D28D9</color>
+    <color name="accent">#A375F2</color>
+</resources>

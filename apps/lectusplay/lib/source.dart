@@ -1,0 +1,123 @@
+import 'dart:async';
+
+/// One film or channel that was added by its address.
+class Link {
+  const Link(this.name, this.url, {this.live = false});
+  final String name, url;
+  final bool live;
+  Map<String, dynamic> get json => {'name': name, 'url': url, 'live': live};
+  static Link of(Map<dynamic, dynamic> m) => Link(m['name'] as String, m['url'] as String, live: m['live'] == true);
+
+  static const _ways = {'http', 'https', 'rtsp', 'rtsps', 'rtmp', 'rtmps', 'udp', 'rtp', 'srt', 'mms'};
+
+  /// What is wrong with an address, or null.
+  static String? wrong(String url) {
+    final u = Uri.tryParse(url.trim());
+    if (url.trim().isEmpty) return 'Paste the address of a film or channel';
+    if (u == null || !u.hasScheme || u.host.isEmpty) return 'An address begins with http:// or https://';
+    return _ways.contains(u.scheme.toLowerCase()) ? null : 'LectusPlay can’t open addresses that begin with ${u.scheme}:';
+  }
+
+  /// The best guess before anybody says it.
+  static bool likeLive(String url) {
+    final u = Uri.tryParse(url.trim());
+    if (u == null || !u.hasScheme) return false;
+    final p = u.path.toLowerCase();
+    return !const {'http', 'https'}.contains(u.scheme.toLowerCase()) || p.contains('live') || p.endsWith('.m3u8') && !p.contains('vod') || p.endsWith('.ts');
+  }
+
+  /// "https://films.example.org/old/The%20General.mp4" is "The General".
+  static String named(String url) {
+    final u = Uri.tryParse(url.trim());
+    if (u == null) return url;
+    var n = '';
+    try { n = u.pathSegments.where((p) => p.isNotEmpty).lastOrNull ?? ''; } catch (_) { /* a broken % in it */ }
+    n = n.replaceFirst(RegExp(r'\.\w{2,4}$'), '');
+    if (n.length < 3 || const {'index', 'master', 'playlist', 'live', 'stream', 'manifest', 'chunklist', 'video'}.contains(n.toLowerCase())) return u.host;
+    return (n.contains(' ') ? n : n.replaceAll(RegExp('[._]+'), ' ')).trim();
+  }
+}
+
+/// What a service is when it is no login of a TV service and no link of a playlist. Printing it never shows the token.
+class Source {
+  const Source._(this.kind, {this.name = '', this.address = '', this.server = '', this.user = '', this.userId = '', this.token = '', this.path = '', this.mark = '', this.links = const []});
+
+  /// Jellyfin or Emby, after signing in there.
+  factory Source.media(MediaPlaceOf p, MediaPassOf who) => Source._(p.emby ? 'emby' : 'jellyfin', name: p.name, address: p.address, server: p.id, user: who.user, userId: who.userId, token: who.token);
+
+  /// [mark] is what macOS needs to open the folder again later.
+  factory Source.folder(String path, {String mark = ''}) => Source._('folder', name: _last(path), path: path, mark: mark);
+
+  /// The films on LectusPlay Home.
+  factory Source.home(String name) => Source._('home', name: name);
+
+  /// A playlist that is a file here.
+  factory Source.file(String path, {String name = ''}) => Source._('file', name: (name.isEmpty ? _last(path) : name).replaceFirst(RegExp(r'\.(m3u8?|txt)$', caseSensitive: false), ''), path: path);
+  factory Source.links(List<Link> links) => Source._('link', name: 'Links', links: links);
+
+  /// "jellyfin", "emby", "folder", "home", "file" or "link".
+  final String kind;
+  final String name, address, server, user, userId, token, path, mark;
+  final List<Link> links;
+  bool get media => kind == 'jellyfin' || kind == 'emby';
+  static String _last(String path) => path.split(RegExp(r'[/\\]')).where((p) => p.isNotEmpty).lastOrNull ?? path;
+  @override
+  String toString() => 'Source($kind, $name)';
+}
+
+/// A media server that answered.
+class MediaPlaceOf {
+  const MediaPlaceOf({required this.address, required this.id, required this.name, this.version = '', this.emby = false});
+  final String address, id, name, version;
+  final bool emby;
+  String get kind => emby ? 'Emby' : 'Jellyfin';
+}
+
+class MediaPersonOf {
+  const MediaPersonOf(this.name, {this.picture = '', this.password = true});
+  final String name, picture;
+  final bool password;
+}
+
+class MediaPassOf {
+  const MediaPassOf(this.user, this.userId, this.token);
+  final String user, userId, token;
+  @override
+  String toString() => 'MediaPassOf($user)';
+}
+
+/// Finding a media server and signing in to it. Each question fails with one plain sentence, a [String].
+abstract class MediaDoor {
+  /// Servers in the home network, one after the other as they answer.
+  Stream<MediaPlaceOf> find();
+  Future<MediaPlaceOf> look(String address);
+  Future<List<MediaPersonOf>> people(MediaPlaceOf place);
+  Future<MediaPassOf> signIn(MediaPlaceOf place, String name, String password);
+  Future<bool> quickThere(MediaPlaceOf place);
+
+  /// The code to type on a device that is signed in; then [quickWait] waits until that was done. Null when it was stopped.
+  Future<String> quickStart(MediaPlaceOf place);
+  Future<MediaPassOf?> quickWait(MediaPlaceOf place);
+
+  /// Ends whatever still runs.
+  void stop();
+}
+
+/// Subtitles beside a film.
+class BesideOf {
+  const BesideOf(this.url, {this.language = '', this.name = ''});
+  final String url, language, name;
+}
+
+/// What came with the address of a film: subtitles beside it, its chapters, and what its server wants to be told with.
+class Extras {
+  const Extras({this.subtitles = const [], this.chapters = const [], this.session, this.tell = true});
+  final List<BesideOf> subtitles;
+
+  /// Milliseconds and a name.
+  final List<(int, String)> chapters;
+  final Object? session;
+
+  /// False when somebody watches whose places the server does not keep.
+  final bool tell;
+}

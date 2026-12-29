@@ -1,0 +1,46 @@
+name: Flutter
+description: Flutter and the packages of the app, both kept between runs. Unpacking them takes longer than everything else here together.
+inputs:
+  tools:
+    description: What else apps/pack/tools.sh fetches, before Flutter
+    default: ''
+runs:
+  using: composite
+  steps:
+    - id: flutter
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .toolchain/flutter
+        key: flutter-${{ runner.os }}-${{ hashFiles('apps/pack/tools.sh') }}
+    - id: packages
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .toolchain/pub
+        key: pub-${{ runner.os }}-${{ hashFiles('apps/lectusplay/pubspec.lock') }}
+    - shell: bash
+      env:
+        MORE: ${{ inputs.tools }}
+      run: |
+        p=$PWD/.toolchain/pub; mkdir -p "$p"; case $RUNNER_OS in Windows) p=$(cygpath -w "$p") ;; esac; echo "PUB_CACHE=$p" >> "$GITHUB_ENV"
+        read -ra more <<<"$MORE"; apps/pack/tools.sh flutter ${more[@]+"${more[@]}"}
+        f=$PWD/.toolchain/flutter; case $RUNNER_OS in Windows) f=$(cygpath -w "$f") ;; esac; echo "FLUTTER_ROOT=$f" >> "$GITHUB_ENV"
+    - shell: bash
+      working-directory: apps/lectusplay
+      run: flutter pub get --enforce-lockfile
+    # GitHub keeps 10 GB for the whole repository, so what is never built there stays out: Android on a Mac or Windows, and the web anywhere.
+    - if: steps.flutter.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cd .toolchain/flutter/bin/cache; rm -rf flutter_web_sdk
+        [ "$RUNNER_OS" = Linux ] || rm -rf artifacts/engine/android-*
+    # Kept at once, before a build puts more into them. When another job was first, this only says so.
+    - if: steps.flutter.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .toolchain/flutter
+        key: ${{ steps.flutter.outputs.cache-primary-key }}
+    - if: steps.packages.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .toolchain/pub
+        key: ${{ steps.packages.outputs.cache-primary-key }}

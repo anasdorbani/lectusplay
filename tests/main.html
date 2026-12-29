@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>t</title><style>body{margin:0;font:20px sans-serif;height:3000px}nav a{display:inline-block;padding:16px}.row{display:flex;gap:20px;overflow-x:auto;width:900px;margin:20px}.card{flex:none;width:200px;height:120px;background:#ccd;cursor:pointer}#modal{position:fixed;inset:0;background:#000a;display:none}#modal div{margin:200px;background:#fff;padding:40px}</style>
+<nav><a href=#a id=n1>One</a><a href=#b id=n2>Two</a><input id=q placeholder=find><button id=mb>Modal</button></nav>
+<div class=row id=r1></div><div class=row id=r2></div>
+<iframe id=fr src="http://127.0.0.1:18097/frame.html" style="width:800px;height:300px;margin:20px" allowfullscreen></iframe>
+<p><button id=after>After frame</button></p><div style="height:1500px"></div><button id=deep>Deep</button>
+<div id=modal role=dialog aria-modal=true><div><button id=m1>Yes</button><button id=m2>No</button></div></div>
+<script>window.log=[];for(const r of [1,2])for(let i=1;i<=8;i++){const d=document.createElement('div');d.className='card';d.id='c'+r+i;d.textContent=d.id;document.getElementById('r'+r).append(d)}
+document.addEventListener('click',e=>log.push(e.target.id));mb.onclick=()=>modal.style.display='block';m2.onclick=()=>modal.style.display='none'</script>

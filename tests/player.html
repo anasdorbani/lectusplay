@@ -1,0 +1,19 @@
+<!doctype html><title>player</title><style>body{margin:0;background:#111;color:#fff;font:16px sans-serif}
+#box{position:relative;width:600px;height:340px;margin:20px}video{width:600px;height:340px;background:#333}
+#time{position:absolute;left:10px;right:10px;bottom:50px;height:4px;background:#888}
+#bar{position:absolute;left:10px;bottom:10px;display:flex;gap:20px}#loud{width:80px;height:12px;background:#666}</style>
+<div id=box><video id=v></video><div id=time class=vjs-progress role=slider tabindex=0 aria-label=Seek></div>
+<div id=bar><button id=pl>Play</button><button id=cc>CC</button><div id=loud role=slider tabindex=0 aria-label=Volume></div></div></div>
+<button id=side style="position:absolute;left:700px;top:150px;width:100px;height:60px">Side</button>
+<input id=size type=range min=0 max=100 value=50 style="position:absolute;left:20px;top:420px;width:300px">
+<button id=next style="position:absolute;left:400px;top:410px;height:40px">Next</button>
+<script>if(location.search==='?fade'){const o=document.createElement('div');o.style.cssText='width:610px;height:350px';box.before(o);o.append(box);let h;const s=o=>{time.style.opacity=bar.style.opacity=o};s(0);box.onpointermove=()=>{s(1);clearTimeout(h);h=setTimeout(()=>s(0),1500)}}
+if(location.search==='?touch'){const s=o=>{time.style.opacity=bar.style.opacity=o};s(0);box.addEventListener('keyup',e=>{if(e.keyCode===9)s(1)});box.addEventListener('blur',e=>{if(e.relatedTarget&&!box.contains(e.relatedTarget))s(0)},true)}
+window.keys=[];window.sets=0;loud.onkeydown=e=>keys.push(e.key);window.inputs=0;size.oninput=()=>inputs++;
+// A pretend one-hour film.
+let T=600,P=true;const d=(k,g,s)=>Object.defineProperty(v,k,{configurable:true,get:g,set:s});
+d('duration',()=>3600);d('currentTime',()=>T,x=>{T=x;sets++});d('paused',()=>P);d('muted',()=>false);d('readyState',()=>4);d('currentSrc',()=>'x');
+v.play=()=>{P=false;return Promise.resolve()};v.pause=()=>{P=true};
+if(location.search==='?fill'){box.style.cssText='position:fixed;inset:0;margin:0;width:100%;height:100%';v.style.cssText='width:100%;height:100%';side.remove();size.remove();next.remove();P=false;
+// Like many players: a settings menu parked just below the visible area, in a box that cuts it off.
+box.style.overflow='hidden';box.insertAdjacentHTML('beforeend','<div style="position:absolute;top:110%;left:0"><button id=s1>Quality</button><br><button id=s2>Subtitles</button></div>')}</script>

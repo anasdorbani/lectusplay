@@ -1,0 +1,841 @@
+{
+ "about": "Examples for docs/home.md that every client is tested against. Made once; don't change the meaning without docs/home.md.",
+ "sid": [
+  {
+   "about": "a TV service",
+   "of": "xtream\nanna\nsecret",
+   "sid": "ed2badd0db9de310"
+  },
+  {
+   "about": "letters outside ASCII, as UTF-8",
+   "of": "xtream\nzo\u00e9\np\u00e4ssword 1",
+   "sid": "660e6ee8d477460e"
+  },
+  {
+   "about": "an empty password",
+   "of": "xtream\nanna\n",
+   "sid": "247b229d9a9e8447"
+  },
+  {
+   "about": "a playlist",
+   "of": "m3u\nhttp://lists.example/all.m3u",
+   "sid": "d9a03413b8fc054d"
+  },
+  {
+   "about": "Jellyfin",
+   "of": "jellyfin\n5e2c1f7a90\nb41d",
+   "sid": "a71d0adfb4acd89f"
+  },
+  {
+   "about": "Emby, the same way",
+   "of": "jellyfin\nemby-01\nuser-7",
+   "sid": "ed900baea8197930"
+  },
+  {
+   "about": "films on the Home computer",
+   "of": "folder\n00112233aabbccdd",
+   "sid": "9cbca63a01893905"
+  },
+  {
+   "about": "links typed by hand",
+   "of": "link",
+   "sid": "b1b1bdb480c61d07"
+  }
+ ],
+ "titles": [
+  {
+   "services": {
+    "3": "ed2badd0db9de310",
+    "12": "d9a03413b8fc054d"
+   },
+   "local": "3:0:88",
+   "title": "ed2badd0db9de310:0:88"
+  },
+  {
+   "services": {
+    "3": "ed2badd0db9de310",
+    "12": "d9a03413b8fc054d"
+   },
+   "local": "3:1:4711",
+   "title": "ed2badd0db9de310:1:4711"
+  },
+  {
+   "services": {
+    "3": "ed2badd0db9de310",
+    "12": "d9a03413b8fc054d"
+   },
+   "local": "3:2:907",
+   "title": "ed2badd0db9de310:2:907"
+  },
+  {
+   "services": {
+    "3": "ed2badd0db9de310",
+    "12": "d9a03413b8fc054d"
+   },
+   "local": "12:1:http://films.example/1.mkv?a=1:2",
+   "title": "d9a03413b8fc054d:1:http://films.example/1.mkv?a=1:2"
+  },
+  {
+   "services": {
+    "3": "ed2badd0db9de310",
+    "12": "d9a03413b8fc054d"
+   },
+   "local": "12:2:the pipes|1949",
+   "title": "d9a03413b8fc054d:2:the pipes|1949"
+  }
+ ],
+ "keys": [
+  {
+   "key": "service|ed2badd0db9de310",
+   "what": "service",
+   "sid": "ed2badd0db9de310"
+  },
+  {
+   "key": "person|0",
+   "what": "person",
+   "who": "0"
+  },
+  {
+   "key": "seen|0|ed2badd0db9de310:1:4711",
+   "what": "seen",
+   "who": "0",
+   "title": "ed2badd0db9de310:1:4711",
+   "kind": 1
+  },
+  {
+   "key": "seen|0|ed2badd0db9de310:2:907|1x3",
+   "what": "seen",
+   "who": "0",
+   "title": "ed2badd0db9de310:2:907",
+   "kind": 2,
+   "season": 1,
+   "number": 3
+  },
+  {
+   "key": "seen|2|d9a03413b8fc054d:2:the pipes|1949|2x11",
+   "what": "seen",
+   "who": "2",
+   "title": "d9a03413b8fc054d:2:the pipes|1949",
+   "kind": 2,
+   "season": 2,
+   "number": 11
+  },
+  {
+   "key": "seen|0|d9a03413b8fc054d:1:a|b",
+   "what": "seen",
+   "who": "0",
+   "title": "d9a03413b8fc054d:1:a|b",
+   "kind": 1
+  },
+  {
+   "key": "list|0|ed2badd0db9de310:0:88",
+   "what": "list",
+   "who": "0",
+   "title": "ed2badd0db9de310:0:88",
+   "kind": 0
+  },
+  {
+   "key": "last|0",
+   "what": "last",
+   "who": "0"
+  },
+  {
+   "key": "bell|0|4242",
+   "what": "bell",
+   "who": "0"
+  },
+  {
+   "key": "set|language",
+   "what": "set",
+   "name": "language"
+  },
+  {
+   "key": "limit|1234567",
+   "what": "limit",
+   "who": "1234567"
+  },
+  {
+   "key": "pin|0",
+   "what": "pin",
+   "who": "0"
+  },
+  {
+   "key": "used|1234567|2027-01-16|0123456789abcdef",
+   "what": "used",
+   "who": "1234567",
+   "date": "2027-01-16",
+   "device": "0123456789abcdef"
+  },
+  {
+   "key": "more|1234567|2027-01-16",
+   "what": "more",
+   "who": "1234567",
+   "date": "2027-01-16"
+  }
+ ],
+ "logins": [
+  {
+   "about": "a plain one",
+   "password": "correct horse",
+   "salt": "000102030405060708090a0b0c0d0e0f",
+   "rounds": 100000,
+   "key": "44192cbadcf60d55af0d0d7715af8f6e978edcfeb822be4346bcd532537e4db6",
+   "stored": "9ad496fed054be4d1e202fb6191940a1fc7f1c2cc7c2bc31d600a8683f372f1e",
+   "nonce": "00112233445566778899aabbccddeeff",
+   "device": "0123456789abcdef",
+   "proof": "6f459b7a81091bdb48129992930b2a6d5bfd02704faf865b42b2559c857fcb71"
+  },
+  {
+   "about": "another nonce and device",
+   "password": "correct horse",
+   "salt": "000102030405060708090a0b0c0d0e0f",
+   "rounds": 100000,
+   "key": "44192cbadcf60d55af0d0d7715af8f6e978edcfeb822be4346bcd532537e4db6",
+   "stored": "9ad496fed054be4d1e202fb6191940a1fc7f1c2cc7c2bc31d600a8683f372f1e",
+   "nonce": "f0e1d2c3b4a5968778695a4b3c2d1e0f",
+   "device": "fedcba9876543210",
+   "proof": "56ffc41b4502eb113d3cf9284851a3cf989dc05c291e365f5aa228a017753da7"
+  },
+  {
+   "about": "an accent in one piece",
+   "password": "caf\u00e9 cr\u00e8me",
+   "salt": "ffeeddccbbaa99887766554433221100",
+   "rounds": 100000,
+   "key": "e0d364db5ce57723d3d175c6debb8f2310274d7371004093ffa7e3479724f6d6",
+   "stored": "36d9fc9fc29252f63e7a681386b37493b5bb17c0a95c538acba7cd81e5e07cd1",
+   "nonce": "00112233445566778899aabbccddeeff",
+   "device": "0123456789abcdef",
+   "proof": "d1a46956ae74f8e2cef17c4ada55f1608837c159ed61f7636cde07641e467299"
+  },
+  {
+   "about": "the same accents in two pieces: NFC makes them one",
+   "password": "cafe\u0301 cre\u0300me",
+   "salt": "ffeeddccbbaa99887766554433221100",
+   "rounds": 100000,
+   "key": "e0d364db5ce57723d3d175c6debb8f2310274d7371004093ffa7e3479724f6d6",
+   "stored": "36d9fc9fc29252f63e7a681386b37493b5bb17c0a95c538acba7cd81e5e07cd1",
+   "nonce": "00112233445566778899aabbccddeeff",
+   "device": "0123456789abcdef",
+   "proof": "d1a46956ae74f8e2cef17c4ada55f1608837c159ed61f7636cde07641e467299"
+  },
+  {
+   "about": "longer than a block of SHA-256, with an emoji",
+   "password": "\ud83c\udfac a long sentence that nobody else would think of a long sentence that nobody else would think of ",
+   "salt": "00000000000000000000000000000000",
+   "rounds": 100000,
+   "key": "a7205ec89387a3746e1f74032a04d09b53b491d008860b45bafa61b802d6a869",
+   "stored": "89032e7e5cb91fef8d61e189fa40938a63da56fabdbf273a65423159ec463efb",
+   "nonce": "00112233445566778899aabbccddeeff",
+   "device": "0123456789abcdef",
+   "proof": "fb1000dd5248fbe11568e708f19eedb8583de872c11280f2e9e1556d8242dea8"
+  }
+ ],
+ "names": [
+  {
+   "a": "Sam",
+   "b": " sam ",
+   "same": true
+  },
+  {
+   "a": "\u00c9milie",
+   "b": "\u00e9MILIE",
+   "same": true
+  },
+  {
+   "a": "E\u0301milie",
+   "b": "\u00e9milie",
+   "same": true
+  },
+  {
+   "a": "Sam",
+   "b": "Sami",
+   "same": false
+  },
+  {
+   "a": "Sam Lee",
+   "b": "Sam  Lee",
+   "same": false
+  }
+ ],
+ "pins": [
+  {
+   "pin": "1234",
+   "salt": "000102030405060708090a0b0c0d0e0f",
+   "hash": "869e6c8350c5beb0acc399fbaac3b60d220433896b26a647734d0d8f1586e1fa"
+  },
+  {
+   "pin": "0000",
+   "salt": "ffeeddccbbaa99887766554433221100",
+   "hash": "69f8c6d36105d110418a77f5da988ce13dbea6ffe1caf98aad18bfe48785ca55"
+  },
+  {
+   "pin": "123456",
+   "salt": "00000000000000000000000000000000",
+   "hash": "9dc8042b129d63e74ca99c0b853089ea15cbc3da8bf4046c5e2cb8960cf4b93a"
+  }
+ ],
+ "admins": [
+  {
+   "about": "nobody marked",
+   "people": [
+    {
+     "who": "7"
+    },
+    {
+     "who": "0",
+     "admin": false
+    },
+    {
+     "who": "12"
+    }
+   ],
+   "admin": "0"
+  },
+  {
+   "about": "one marked",
+   "people": [
+    {
+     "who": "0",
+     "admin": false
+    },
+    {
+     "who": "7",
+     "admin": true
+    }
+   ],
+   "admin": "7"
+  },
+  {
+   "about": "two marked after a merge",
+   "people": [
+    {
+     "who": "1000",
+     "admin": true
+    },
+    {
+     "who": "99",
+     "admin": true
+    },
+    {
+     "who": "0",
+     "admin": false
+    }
+   ],
+   "admin": "99"
+  },
+  {
+   "about": "nobody marked and no 0: the smallest",
+   "people": [
+    {
+     "who": "30"
+    },
+    {
+     "who": "4",
+     "admin": false
+    }
+   ],
+   "admin": "4"
+  }
+ ],
+ "over": [
+  {
+   "key": "used|0|2027-03-03|0123456789abcdef",
+   "now": 1804075200000,
+   "over": false
+  },
+  {
+   "key": "used|0|2027-02-24|0123456789abcdef",
+   "now": 1804075200000,
+   "over": false
+  },
+  {
+   "key": "used|0|2027-02-23|0123456789abcdef",
+   "now": 1804075200000,
+   "over": true
+  },
+  {
+   "key": "more|7|2027-02-24",
+   "now": 1804075200000,
+   "over": false
+  },
+  {
+   "key": "more|7|2027-02-23",
+   "now": 1804075200000,
+   "over": true
+  },
+  {
+   "key": "more|7|2026-12-31",
+   "now": 1804075200000,
+   "over": true
+  },
+  {
+   "key": "used|0|2027-03-04|0123456789abcdef",
+   "now": 1804075200000,
+   "over": false
+  },
+  {
+   "key": "used|0|yesterday|0123456789abcdef",
+   "now": 1804075200000,
+   "over": true
+  },
+  {
+   "key": "more|7",
+   "now": 1804075200000,
+   "over": true
+  },
+  {
+   "key": "limit|7",
+   "now": 1804075200000,
+   "over": false
+  },
+  {
+   "key": "pin|7",
+   "now": 1804075200000,
+   "over": false
+  },
+  {
+   "key": "seen|0|2020-01-01",
+   "now": 1804075200000,
+   "over": false
+  }
+ ],
+ "text": [
+  {
+   "v": {
+    "b": 1,
+    "a": {
+     "d": [
+      1,
+      2
+     ],
+     "c": true
+    }
+   },
+   "text": "{\"a\":{\"c\":true,\"d\":[1,2]},\"b\":1}"
+  },
+  {
+   "v": {
+    "name": "Le Voyage dans la Lune",
+    "year": 1902,
+    "icon": "http://pics.example/a.jpg",
+    "pos": 310,
+    "len": 840,
+    "done": false,
+    "ver": "ed2badd0db9de310:1:4711"
+   },
+   "text": "{\"done\":false,\"icon\":\"http://pics.example/a.jpg\",\"len\":840,\"name\":\"Le Voyage dans la Lune\",\"pos\":310,\"ver\":\"ed2badd0db9de310:1:4711\",\"year\":1902}"
+  },
+  {
+   "v": {
+    "s": "quote \" backslash \\ slash / tab \t line \n bell \u0007 \u00e9 \ud83c\udfac"
+   },
+   "text": "{\"s\":\"quote \\\" backslash \\\\ slash / tab \\t line \\n bell \\u0007 \u00e9 \ud83c\udfac\"}"
+  },
+  {
+   "v": {},
+   "text": "{}"
+  },
+  {
+   "v": {
+    "empty": "",
+    "none": null,
+    "list": []
+   },
+   "text": "{\"empty\":\"\",\"list\":[],\"none\":null}"
+  }
+ ],
+ "merge": [
+  {
+   "about": "the later one",
+   "a": {
+    "t": 200,
+    "v": {
+     "pos": 10
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "pos": 900
+    }
+   },
+   "winner": "a"
+  },
+  {
+   "about": "a later removal",
+   "a": {
+    "t": 100,
+    "v": {
+     "pos": 10
+    }
+   },
+   "b": {
+    "t": 101,
+    "v": null
+   },
+   "winner": "b"
+  },
+  {
+   "about": "something newer than a removal",
+   "a": {
+    "t": 101,
+    "v": null
+   },
+   "b": {
+    "t": 102,
+    "v": {
+     "pos": 3
+    }
+   },
+   "winner": "b"
+  },
+  {
+   "about": "the same time: a removal is smallest",
+   "a": {
+    "t": 100,
+    "v": null
+   },
+   "b": {
+    "t": 100,
+    "v": {}
+   },
+   "winner": "b"
+  },
+  {
+   "about": "the same time: the greater text, not the greater number",
+   "a": {
+    "t": 100,
+    "v": {
+     "pos": 9
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "pos": 10
+    }
+   },
+   "winner": "a"
+  },
+  {
+   "about": "the order of the names does not count",
+   "a": {
+    "t": 100,
+    "v": {
+     "b": 1,
+     "a": 2
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "a": 2,
+     "b": 1
+    }
+   },
+   "winner": "same"
+  },
+  {
+   "about": "names are sorted before comparing",
+   "a": {
+    "t": 100,
+    "v": {
+     "z": 1,
+     "a": 1
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "a": 2
+    }
+   },
+   "winner": "b"
+  },
+  {
+   "about": "compared as UTF-8: an emoji is greater than U+FF5E",
+   "a": {
+    "t": 100,
+    "v": {
+     "name": "\ud83c\udfac"
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "name": "\uff5e"
+    }
+   },
+   "winner": "a"
+  },
+  {
+   "about": "accents",
+   "a": {
+    "t": 100,
+    "v": {
+     "name": "Zoe"
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "name": "\u00c9lan"
+    }
+   },
+   "winner": "b"
+  },
+  {
+   "about": "a slash is not escaped",
+   "a": {
+    "t": 100,
+    "v": {
+     "icon": "http://a/b"
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "icon": "http:0"
+    }
+   },
+   "winner": "b"
+  },
+  {
+   "about": "the same record twice",
+   "a": {
+    "t": 100,
+    "v": {
+     "name": "A"
+    }
+   },
+   "b": {
+    "t": 100,
+    "v": {
+     "name": "A"
+    }
+   },
+   "winner": "same"
+  }
+ ],
+ "lowered": [
+  {
+   "now": 1800000000000,
+   "t": 1799999999995,
+   "kept": 1799999999995
+  },
+  {
+   "now": 1800000000000,
+   "t": 1800000060000,
+   "kept": 1800000060000
+  },
+  {
+   "now": 1800000000000,
+   "t": 1800000060001,
+   "kept": 1800000000000
+  }
+ ],
+ "records": [
+  {
+   "k": "service|ed2badd0db9de310",
+   "t": 1800000000000,
+   "v": {
+    "type": "xtream",
+    "name": "Example TV",
+    "addresses": [
+     "http://tv.example:8080",
+     "http://tv2.example"
+    ],
+    "user": "anna",
+    "pass": "secret",
+    "url": "",
+    "guide": "",
+    "on": true
+   }
+  },
+  {
+   "k": "service|d9a03413b8fc054d",
+   "t": 1800000000000,
+   "v": {
+    "type": "m3u",
+    "name": "My list",
+    "addresses": [],
+    "user": "",
+    "pass": "",
+    "url": "http://lists.example/all.m3u",
+    "guide": "http://lists.example/guide.xml",
+    "on": true
+   }
+  },
+  {
+   "k": "seen|0|ed2badd0db9de310:1:4711",
+   "t": 1800000000000,
+   "v": {
+    "name": "A Trip to the Moon",
+    "year": 1902,
+    "icon": "http://pics.example/a.jpg",
+    "pos": 310,
+    "len": 840,
+    "done": false,
+    "ver": "ed2badd0db9de310:1:4712"
+   }
+  },
+  {
+   "k": "seen|0|ed2badd0db9de310:2:907|1x3",
+   "t": 1800000000000,
+   "v": {
+    "name": "The Pipes",
+    "year": 1949,
+    "icon": "",
+    "pos": 60,
+    "len": 1500,
+    "done": false,
+    "ver": "ed2badd0db9de310:2:907",
+    "show": "ed2badd0db9de310:2:907",
+    "ep": "55120",
+    "sub": "The third one"
+   }
+  },
+  {
+   "k": "list|0|ed2badd0db9de310:0:88",
+   "t": 1800000000000,
+   "v": {
+    "name": "News One",
+    "year": 0,
+    "icon": ""
+   }
+  },
+  {
+   "k": "last|0",
+   "t": 1800000000000,
+   "v": {
+    "title": "ed2badd0db9de310:0:88",
+    "name": "News One"
+   }
+  },
+  {
+   "k": "person|0",
+   "t": 1800000000000,
+   "v": {
+    "name": "Anna",
+    "face": "sofa",
+    "color": "Teal",
+    "kids": false,
+    "admin": true
+   }
+  },
+  {
+   "k": "person|1234567",
+   "t": 1800000000000,
+   "v": {
+    "name": "Ben",
+    "face": "duke",
+    "kids": true
+   }
+  },
+  {
+   "k": "limit|1234567",
+   "t": 1800000000000,
+   "v": {
+    "services": [
+     "ed2badd0db9de310"
+    ],
+    "groups": {
+     "ed2badd0db9de310:1": {
+      "mode": "not",
+      "ids": [
+       "12",
+       "40"
+      ]
+     },
+     "ed2badd0db9de310:0": {
+      "mode": "only",
+      "ids": [
+       "3"
+      ]
+     }
+    },
+    "age": 12,
+    "unrated": false,
+    "minutes": 90,
+    "until": "20:30",
+    "record": false,
+    "settings": false
+   }
+  },
+  {
+   "k": "pin|0",
+   "t": 1800000000000,
+   "v": {
+    "salt": "000102030405060708090a0b0c0d0e0f",
+    "hash": "869e6c8350c5beb0acc399fbaac3b60d220433896b26a647734d0d8f1586e1fa"
+   }
+  },
+  {
+   "k": "used|1234567|2027-01-16|0123456789abcdef",
+   "t": 1800000000000,
+   "v": {
+    "min": 42
+   }
+  },
+  {
+   "k": "more|1234567|2027-01-16",
+   "t": 1800000000000,
+   "v": {
+    "min": 30
+   }
+  },
+  {
+   "k": "bell|0|4242",
+   "t": 1800000000000,
+   "v": {
+    "name": "The Pipes Return",
+    "date": "2027-01-16"
+   }
+  },
+  {
+   "k": "set|language",
+   "t": 1800000000000,
+   "v": {
+    "v": "English"
+   }
+  },
+  {
+   "k": "seen|0|ed2badd0db9de310:1:9",
+   "t": 1800000000000,
+   "v": null
+  }
+ ],
+ "links": {
+  "about": "What a QR code holds, what the app gets from the page behind it, and which addresses a link may name. Any other link does nothing.",
+  "join": {
+   "at": "192.168.1.20:18333",
+   "key": "00112233445566778899aabbccddeeff",
+   "qr": "http://192.168.1.20:18333/j#00112233445566778899aabbccddeeff",
+   "app": "lectusplay://join?at=192.168.1.20%3A18333&key=00112233445566778899aabbccddeeff"
+  },
+  "allow": {
+   "at": "192.168.1.20:18333",
+   "ask": "0011223344556677",
+   "qr": "http://192.168.1.20:18333/a#0011223344556677",
+   "app": "lectusplay://allow?at=192.168.1.20%3A18333&ask=0011223344556677"
+  },
+  "good": [
+   "192.168.1.20:18333",
+   "10.0.0.5:18333",
+   "172.16.4.1:9000",
+   "169.254.7.7:18333",
+   "100.101.102.103:18333",
+   "192.168.1.20"
+  ],
+  "bad": [
+   "8.8.8.8:18333",
+   "home.example:18333",
+   "100.128.0.1:18333",
+   "172.32.0.1:18333",
+   "192.168.1.20.evil.example:18333",
+   "192.168.1.20@evil.example",
+   "",
+   "127.0.0.1:18333"
+  ]
+ }
+}

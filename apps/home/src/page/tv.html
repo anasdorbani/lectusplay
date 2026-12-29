@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>LectusPlay for this TV</title>
+<style>
+@font-face{font-family:S;font-weight:500;src:url(data:font/woff2;base64,{500})}
+@font-face{font-family:S;font-weight:600;src:url(data:font/woff2;base64,{600})}
+@font-face{font-family:S;font-weight:700;src:url(data:font/woff2;base64,{700})}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#fff;font:500 1.4vw/1.45 S,system-ui,sans-serif}
+.wall,.veil{position:absolute;z-index:-1;top:0;right:0;bottom:0;left:0}
+.wall{opacity:.6;background:url(data:image/webp;base64,{wall}) center/cover}.veil{background:linear-gradient(90deg,#000 10%,rgba(0,0,0,.85) 40%,rgba(0,0,0,.2))}
+main{min-height:100vh;padding:4vh 6.8vw;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+main>*+*{margin-top:2.3vw}
+.logo svg{display:block;height:3.2vw;width:16.4vw}h1{font-size:4.4vw;font-weight:700;line-height:1.16;letter-spacing:-.03vw}
+a{color:#fff;text-decoration:none;display:flex;align-items:center;min-height:5.2vw;padding:0 3.7vw;border-radius:5.2vw;background:#7c3aed;font-weight:600;font-size:1.7vw}
+a svg{width:1.9vw;height:1.9vw;margin-right:1vw;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+a:focus,a:hover{outline:0;box-shadow:0 0 0 .26vw #000,0 0 0 .52vw #fff}.soft{color:#c9c3d6}
+</style>
+<div class="wall"></div><div class="veil"></div>
+<main><div class="logo">{logo}</div><h1>LectusPlay for this TV</h1><a href="/get/LectusPlay-TV.apk" autofocus>{load}Install</a>{note}</main></html>

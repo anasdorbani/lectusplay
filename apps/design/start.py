@@ -1,0 +1,57 @@
+# The start: opening, who is watching, and the first time.
+from lib import *
+import json
+from one import glow,GLASS,src,have
+PICS=json.load(open(P+'design/brand/faces.json'))
+FACE={f['name']:f for f in PICS['faces']}; TONES={c['name']:c['tones'] for c in PICS['colors']}
+def ring(on,k): return f'box-shadow: 0 0 0 {k}px #000, 0 0 0 {k*2}px #fff' if on else ''
+def face(n,s,on=False,color='Pink'):
+    c=TONES[color]
+    return f'<svg viewBox="0 0 100 100" role="img" aria-label="{n.capitalize()}" style="width: {s}px; height: {s}px; display: block; border-radius: 50%; flex-shrink: 0; {ring(on,max(3,round(s*.022)))}"><rect width="100" height="100" fill="{c[0]}"/>'+''.join(f'<path d="{d}" fill="{k if isinstance(k,str) else c[k]}"/>' for k,d in FACE[n]['layers'])+'</svg>'
+PEOPLE=[('Sam','popcorn','Purple'),('Noor','tomcat','Pink'),('Alex','bones','Teal'),('Kids','grob','Yellow')]
+def back(*a): return ''
+def person(n,f,c,s,on=False,lock=False): return f'<button style="border: 0; background: none; padding: 0; color: {"#fff" if on else SOFT}; font: 600 {round(s*.13)}px/1.3 {FONT}; display: flex; flex-direction: column; align-items: center; gap: {round(s*.12)}px; {"transform: scale(1.06)" if on else ""}">{face(f,s,on,c)}<span style="display: flex; gap: 8px; align-items: center">{n}{ic("padlock",round(s*.11)) if lock else ""}</span></button>'
+def who(w,h,s,gap,size,cols=0,on=0,touch=False):
+    l=[person(n,f,c,s,i==on,n=='Sam') for i,(n,f,c) in enumerate(PEOPLE)]
+    add=f'<button style="border: 0; background: none; padding: 0; color: {SOFT}; font: 600 {round(s*.13)}px/1.3 {FONT}; display: flex; flex-direction: column; align-items: center; gap: {round(s*.12)}px"><span style="width: {s}px; height: {s}px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 2px #3A3047; display: flex; align-items: center; justify-content: center">{ic("plus",round(s*.3))}</span>Add</button>'
+    grid=f'display: grid; grid-template-columns: repeat({cols},{s}px); justify-content: center; gap: {gap}px' if cols else f'display: flex; justify-content: center; gap: {gap}px'
+    return back('#6D28D9' if not touch else PURPLE)+f'<div style="position: absolute; left: 0; right: 0; top: {round(h*.055)}px; display: flex; justify-content: center">{mark(round(size*.62))}</div><main style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: {round(size*1.15)}px">{t("Who’s watching?",size,700,tag="h1")}<div style="{grid}">{"".join(l)}{add}</div></main><div style="position: absolute; right: {round(w*.03)}px; bottom: {round(h*.04)}px">{btn("pencil","Change people",round(max(48,size*.8)),"rgba(255,255,255,.1)",round(max(20,size*.36)))}</div>'
+page('WhoTv','Who’s watching, TV',1920,1080,who(1920,1080,250,56,76))
+page('WhoDesk','Who’s watching, laptop',1440,900,who(1440,900,180,42,56))
+page('WhoTab','Who’s watching, tablet',1180,820,who(1180,820,164,34,50,touch=True))
+page('WhoPhone','Who’s watching, phone',390,844,who(390,844,130,26,32,2,touch=True))
+WALL=['keeper','metropolis','friday','general','safety','sherlock','phantom','steps','gulliver','charade','carnival']
+def wall(w,h,pw,op=.5):
+    n=w//(pw+16)+3; rows=h//(round(pw*1.5)+16)+3; o=''
+    for r in range(rows): o+=f'<div style="display: flex; gap: 16px; margin-left: {-(r%2)*(pw//2)}px">'+''.join(f'<img src="{A[WALL[(i*3+r*4)%len(WALL)]]}" alt="" style="width: {pw}px; height: {round(pw*1.5)}px; border-radius: 12px; object-fit: cover; flex-shrink: 0">' for i in range(n))+'</div>'
+    return f'<div aria-hidden="true" style="position: absolute; left: -12%; top: -30%; display: flex; flex-direction: column; gap: 16px; transform: rotate(-9deg); opacity: {op}">{o}</div>'
+def welcome(w,h,pw,size,phone=False):
+    side=f'left: {28 if phone else round(w*.065)}px; right: 28px; bottom: {54 if phone else round(h*.13)}px'
+    veil='linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,.35) 40%,#000 74%)' if phone else 'linear-gradient(90deg,#000 8%,rgba(0,0,0,.86) 34%,rgba(0,0,0,.1) 80%),linear-gradient(0deg,#000,rgba(0,0,0,0) 40%)'
+    bs=f'height: {56 if phone else round(size*.95)}px; border-radius: 60px; border: 0; padding: 0 {30 if phone else round(size*.5)}px; font: 600 {17 if phone else round(size*.33)}px/1 {FONT}; color: #fff;'
+    return wall(w,h,pw,.75)+f'<div style="position: absolute; inset: 0; background: {veil}"></div><main style="position: absolute; {side}; display: flex; flex-direction: column; align-items: {"stretch" if phone else "flex-start"}; gap: {16 if phone else round(size*.4)}px"><div>{logo(34 if phone else round(size*.75))}</div>{t("Everything you watch,"+(" " if phone else "<br>")+"in one place",size,700,lh=round(size*1.12),tag="h1",extra=f"margin: {8 if phone else 0}px 0 {10 if phone else round(size*.15)}px")}<div style="display: flex; gap: 14px; {"flex-direction: column" if phone else ""}"><button style="{bs} background: {PURPLE}">Get started</button><button style="{bs} background: {GLASS}">Sign in to my home</button></div></main>'
+page('StartTv','The first time, TV',1920,1080,welcome(1920,1080,250,84))
+page('StartDesk','The first time, laptop',1440,900,welcome(1440,900,190,64))
+page('StartPhone','The first time, phone',390,844,welcome(390,844,120,33,True))
+def ready(w,h,s,size,pad,phone=False):
+    row=['sofa','popcorn','telly','bones','tomcat','boo','zorp','grob','duke','baron','spike','slice']; f=round(s*.36)
+    pick=''.join(f'<button aria-label="{n.capitalize()}" style="border: 0; padding: 0; background: none">{face(n,f,n=="tomcat")}</button>' for n in row)
+    d=44 if phone else round(f*.5); dots=''.join(f'<button aria-label="{c}" style="border: 0; padding: 0; width: {d}px; height: {d}px; border-radius: 50%; flex-shrink: 0; background: {v[0]}; {ring(c=="Pink",3)}; {"margin-left: -198px" if phone and i==0 else ""}"></button>' for i,(c,v) in enumerate(TONES.items()))
+    dots=f'<div role="group" aria-label="Colour" style="display: flex; gap: {12 if phone else round(d*.42)}px; {"align-self: stretch; margin: -8px -28px; padding: 8px 28px; overflow: hidden" if phone else ""}">{dots}</div>'
+    form=f'<div style="display: flex; flex-direction: column; gap: {18 if phone else round(size*.52)}px; {"align-items: center" if phone else ""}">{t("Who are you?",size,700,tag="h1")}<div style="height: {round(size*1.35)}px; width: {"100%" if phone else str(round(s*1.9))+"px"}; box-sizing: border-box; border-radius: 16px; background: {GLASS}; outline: 2px solid rgba(255,255,255,.7); display: flex; align-items: center; padding: 0 22px; font: 600 {round(size*.46)}px/1 {FONT}">Noor</div>{dots}<div style="display: grid; grid-template-columns: repeat({4 if phone else 6},{f}px); gap: {round(f*.2)}px">{pick}</div><div style="display: flex; align-items: center; gap: 14px; font: 600 {max(16,round(size*.36))}px/1 {FONT}"><span style="width: 46px; height: 28px; border-radius: 14px; background: rgba(255,255,255,.2); position: relative"><span style="position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff"></span></span>For a child</div><button style="height: {max(54,round(size*1.1))}px; border: 0; border-radius: 60px; padding: 0 38px; background: {PURPLE}; color: #fff; font: 600 {max(17,round(size*.4))}px/1 {FONT}; {"width: 100%" if phone else "align-self: flex-start"}">Start watching</button></div>'
+    prog=f'<div style="position: absolute; left: {pad}px; right: {pad}px; bottom: {34 if phone else round(h*.055)}px; display: flex; align-items: center; gap: 14px"><div style="flex: 1">{bar(68,4)}</div>{t("12,480 titles",max(14,round(size*.3)),600,SOFT)}</div>'
+    if phone: return back('#1E3A8A')+f'<main style="position: absolute; left: {pad}px; right: {pad}px; top: 58px; display: flex; flex-direction: column; align-items: center; gap: 16px">{face("tomcat",112)}<div style="width: 100%">{form}</div></main>'+prog
+    return back('#1E3A8A')+f'<main style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: {round(s*.35)}px">{face("tomcat",s)}{form}</main>'+prog
+page('PersonTv','Who are you: the lists load meanwhile, TV',1920,1080,ready(1920,1080,360,68,110))
+page('PersonDesk','Who are you, laptop',1440,900,ready(1440,900,270,52,90))
+page('PersonPhone','Who are you, phone',390,844,ready(390,844,190,34,28,True))
+WALLPAGE=f'<body style="margin:0;background:#000"><div style="position:relative;width:1920px;height:1440px;overflow:hidden">{wall(1920,1440,250,1)}</div>'
+
+# ---- Home on the phone, the same rows
+from one import station,chips,REG,top10,soon,SOONS,tonight,TON
+from lib import rail,poster,tabs
+def prow(n,ids,c=None): return f'<section style="display: flex; flex-direction: column; gap: 12px"><div style="padding: 0 20px">{t(n,20,600,tag="h2")}</div>'+(f'<div style="padding-left: 20px; overflow: hidden">{chips(c,0,44,14)}</div>' if c else '')+f'<div style="display: flex; gap: 10px; padding-left: 20px">{"".join(station(i,206) for i in ids)}</div></section>'
+def psec(n,b): return f'<section style="display: flex; flex-direction: column; gap: 12px"><div style="padding: 0 20px">{t(n,20,600,tag="h2")}</div><div style="display: flex; gap: 12px; padding-left: 20px">{b}</div></section>'
+page('HomePhone','Home, phone (scrolls)',390,2900,f'''<div style="position: absolute; left: 0; right: 0; top: 0; height: 560px; -webkit-mask-image: linear-gradient(180deg,#000 45%,transparent); mask-image: linear-gradient(180deg,#000 45%,transparent)"><img src="{A['metropolis']}" alt="Metropolis" style="width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%"></div><div style="position: absolute; left: 0; right: 0; top: 0; height: 130px; background: linear-gradient(180deg,rgba(0,0,0,.65),transparent)"></div><header style="position: absolute; left: 20px; right: 20px; top: 54px; height: 44px; display: flex; align-items: center; justify-content: space-between">{logo(26)}<div style="display: flex; gap: 10px">{btn('search','Search',44,'rgba(0,0,0,.45)')}<a href="#" aria-label="Noor" style="display: block">{face('tomcat',44)}</a></div></header>
+<section style="position: absolute; left: 0; right: 0; top: 410px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px">{t('Metropolis',38,700,lh=42,tag='h1')}{t('Out now, sci-fi, rated 8.3',15,600,'#EDE9F5')}<div style="display: flex; gap: 10px; margin-top: 12px">{btn('heart','My list',50)}{main('Play',h=50,extra='width: 160px')}{btn('more','More',50)}</div></section>
+<div style="position: absolute; left: 0; right: 0; top: 580px; display: flex; flex-direction: column; gap: 28px">{rail('Continue',[poster('keeper',102,62,'S1 E3'),poster('safety',102,35,'48 min'),poster('phantom',102,80,'12 min'),poster('steps',102,20,'1 h 9 min')])}{prow('Channels you watch',[0,2,5])}{psec('Top 10 this week',top10(['charade','general','friday'],102))}{rail('Films for you',[poster(k,102) for k in ('charade','gulliver','steps','phantom')])}{rail('Shows for you',[poster(k,102) for k in ('tide','rower','keeper','carnival')])}{psec('Soon in cinemas',''.join(soon(x,250,i==1) for i,x in enumerate(SOONS[:2])))}{prow('On now',[2,3,0],REG)}{psec('Films on TV tonight',''.join(tonight(*x,w=250) for x in TON[:2]))}{rail('Films you watched',[poster(k,102) for k in ('sherlock','general','gulliver','friday')])}{rail('Shows you watched',[poster(k,102) for k in ('rower','tide','keeper')])}</div>'''+tabs('Home'))

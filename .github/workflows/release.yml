@@ -1,0 +1,330 @@
+# Builds every LectusPlay app. A tag such as v0.1.0 also publishes them; started by hand it only builds, and the files are at the end of the run's page.
+# Names, secrets and how to try: apps/pack/README.md
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  RELEASE: ${{ github.event_name == 'push' && '1' || '' }}
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+
+jobs:
+  ready:
+    name: Version and keys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: v
+        run: |
+          v=$(apps/pack/version.sh ${RELEASE:+"$GITHUB_REF_NAME"}); echo "version=$v" >> "$GITHUB_OUTPUT"
+          apps/pack/notes.sh "$v" >> "$GITHUB_STEP_SUMMARY" || [ -z "$RELEASE" ]
+      - name: Are all keys there?
+        env:
+          TV_KEYSTORE_B64: ${{ secrets.TV_KEYSTORE_B64 }}
+          TV_KEYSTORE_PASS: ${{ secrets.TV_KEYSTORE_PASS }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEY_PASS: ${{ secrets.TV_KEY_PASS }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          missing=; for k in {TV,ANDROID}_{KEYSTORE_B64,KEYSTORE_PASS,KEY_ALIAS,KEY_PASS}; do [ -n "${!k}" ] || missing+=" $k"; done
+          [ -n "$missing" ] || exit 0
+          [ -n "$RELEASE" ] || { echo "::warning::Without the secrets$missing the Android files get a debug key. Fine for trying, never for people."; exit 0; }
+          echo "::error::Nothing is built or published: these secrets are missing:$missing"; exit 1
+
+  tv:
+    name: TV
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: apps/pack/tools.sh jdk gradle
+      - name: Build and sign
+        env:
+          TV_KEYSTORE_B64: ${{ secrets.TV_KEYSTORE_B64 }}
+          TV_KEYSTORE_PASS: ${{ secrets.TV_KEYSTORE_PASS }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEY_PASS: ${{ secrets.TV_KEY_PASS }}
+          CENTRAL: https://maven-central.storage-download.googleapis.com/maven2 # as in check.yml
+        run: apps/pack/apk.sh tv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: file-tv, path: out/, if-no-files-found: error, retention-days: 14 }
+
+  # The shared core, each kind of processor on a computer of its own, and only after a change. The apps below take it from here.
+  core:
+    name: Core for ${{ matrix.name }}
+    needs: ready
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Android arm64, target: aarch64-linux-android, on: ubuntu-24.04 }
+          - { name: Android armv7, target: armv7-linux-androideabi, on: ubuntu-24.04 }
+          - { name: Android x64, target: x86_64-linux-android, on: ubuntu-24.04 }
+          - { name: Linux, target: x86_64-unknown-linux-gnu, on: ubuntu-24.04 }
+          - { name: Windows, target: x86_64-pc-windows-msvc, on: windows-2025 }
+          - { name: Mac arm64, target: aarch64-apple-darwin, on: macos-26 }
+          - { name: Mac x64, target: x86_64-apple-darwin, on: macos-26 }
+          - { name: iPhone, target: aarch64-apple-ios, on: macos-26 }
+    env:
+      TARGET: ${{ matrix.target }}
+      DEVELOPER_DIR: ${{ startsWith(matrix.on, 'macos') && '/Applications/Xcode_26.6.app' || '' }}
+      AWS_LC_SYS_PREBUILT_NASM: '1' # Windows has no nasm there; the crate brings the assembled files
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: made
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/lectusplay/build/cores
+          key: core-${{ matrix.target }}-${{ hashFiles('apps/core/Cargo.*', 'apps/core/src/**', 'apps/home/Cargo.toml', 'apps/lectusplay/rust/Cargo.*', 'apps/lectusplay/rust/src/**', 'apps/lectusplay/rust_builder/cargokit/**', 'apps/pack/core.sh', 'apps/pack/tools.sh', 'apps/apple.sh', 'apps/build.sh', 'apps/tools/Dockerfile') }}
+      - if: steps.made.outputs.cache-hit != 'true' && contains(matrix.target, 'android')
+        uses: ./.github/actions/flutter
+        with: { tools: jdk }
+      - name: The NDK that Flutter wants
+        if: steps.made.outputs.cache-hit != 'true' && contains(matrix.target, 'android')
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358' > /dev/null
+      - name: Build
+        if: steps.made.outputs.cache-hit != 'true' && matrix.name != 'Linux'
+        run: apps/pack/tools.sh rust "$TARGET" && apps/pack/core.sh "$TARGET"
+      - name: Build in the image of the Linux app
+        if: steps.made.outputs.cache-hit != 'true' && matrix.name == 'Linux'
+        run: |
+          # apps/build.sh gives these to the build image.
+          export RUSTUP_HOME=$PWD/.toolchain/rust/rustup CARGO_HOME=$PWD/.toolchain/rust/cargo
+          docker build -q -t lectusplay-build apps/tools & image=$!
+          apps/pack/tools.sh rust; wait $image; apps/build.sh core
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'core-${{ matrix.target }}', path: apps/lectusplay/build/cores, if-no-files-found: error, retention-days: 1 }
+
+  android:
+    name: ${{ matrix.name }}
+    needs: core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Android, what: android, file: file-android, path: out/*.apk }
+          - { name: 'Android for Google Play, not for the release', what: play, file: google-play, path: out/store/ }
+    env:
+      LECTUSPLAY_CORE: ${{ github.workspace }}/apps/lectusplay/build/cores
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: gradle
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('apps/pack/tools.sh', 'apps/lectusplay/pubspec.lock', 'apps/lectusplay/android/**/*.gradle*', 'apps/lectusplay/android/gradle/wrapper/*.properties') }}
+          restore-keys: gradle-android-
+      - uses: ./.github/actions/flutter
+        with: { tools: jdk }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: core-*-linux-android*, merge-multiple: true, path: apps/lectusplay/build/cores }
+      - name: The NDK that Flutter wants
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358' 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
+      - name: Build and sign
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          WHAT: ${{ matrix.what }}
+        run: apps/pack/apk.sh "$WHAT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: '${{ matrix.file }}', path: '${{ matrix.path }}', if-no-files-found: error, retention-days: 14 }
+      - if: matrix.what == 'android' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
+
+  linux:
+    name: Linux
+    needs: core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LECTUSPLAY_CORE: ${{ github.workspace }}/apps/lectusplay/build/cores
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Our own libmpv, from its sources, once for each change of how it is built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .toolchain/libmpv
+          key: libmpv-linux-x64-${{ hashFiles('apps/tools/Dockerfile', 'apps/tools/libmpv/*') }}
+      - uses: ./.github/actions/flutter
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: core-*-linux-gnu, merge-multiple: true, path: apps/lectusplay/build/cores }
+      - run: docker build -t lectusplay-build apps/tools
+      - run: apps/build.sh linux
+      - run: apps/pack/linux.sh
+      - name: Does it start?
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ./out/LectusPlay-Linux.deb xvfb
+          for f in /usr/lib/lectusplay/lectusplay /usr/lib/lectusplay/lib/lib{mpv.so.2,flutter_linux_gtk.so,lectusplay_bridge.so,media_kit_video_plugin.so}; do ! ldd "$f" | grep 'not found' || exit 1; done
+          s=0; LECTUSPLAY_NO_MENU=1 timeout 20 xvfb-run -a out/LectusPlay-Linux.AppImage --appimage-extract-and-run > run.log 2>&1 || s=$?; tail -30 run.log
+          [ $s = 124 ] || { echo "::error::It stopped by itself ($s)"; exit 1; }
+          ! grep -q 'Unhandled Exception' run.log || { echo "::error::It started with an error"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: file-linux, path: out/, if-no-files-found: error, retention-days: 14 }
+
+  windows:
+    name: Windows
+    needs: core
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      LECTUSPLAY_CORE: ${{ github.workspace }}/apps/lectusplay/build/cores
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/flutter
+        with: { tools: inno }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: core-*-windows-*, merge-multiple: true, path: apps/lectusplay/build/cores }
+      - id: build
+        run: cd apps/lectusplay && flutter build windows --release
+      # When the app does not build, the same run still tells whether the installer is fine.
+      - name: The installer alone
+        if: failure() && steps.build.outcome == 'failure'
+        run: apps/pack/windows.sh try
+      - run: apps/pack/windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: file-windows, path: out/, if-no-files-found: error, retention-days: 14 }
+
+  apple:
+    name: ${{ matrix.name }}
+    needs: core
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: macos, name: Mac, more: '' }
+          - { what: ios, name: iPhone, more: --no-codesign }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app
+      LECTUSPLAY_CORE: ${{ github.workspace }}/apps/lectusplay/build/cores
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/flutter
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: core-*-apple-*, merge-multiple: true, path: apps/lectusplay/build/cores }
+      # libmpv comes as Swift packages, each with its checksum (packages/media_kit_libs_*/**/Package.swift).
+      - run: apps/apple.sh ${{ matrix.what }} ${{ matrix.more }}
+      - run: apps/pack/mac.sh ${{ matrix.what }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'file-${{ matrix.what }}', path: out/, if-no-files-found: error, retention-days: 14 }
+
+  home:
+    name: Home for ${{ matrix.name }}
+    needs: ready
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, on: ubuntu-24.04, targets: x86_64-unknown-linux-musl aarch64-unknown-linux-musl }
+          - { name: macOS, on: macos-26, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          - { name: Windows, on: windows-2025, targets: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: apps/pack/tools.sh rust ${{ matrix.targets }}
+      - run: apps/pack/home.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'file-home-${{ matrix.name }}', path: out/, if-no-files-found: error, retention-days: 14 }
+
+  together:
+    name: All files
+    needs: [ready, tv, android, linux, windows, apple, home]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: file-*, merge-multiple: true, path: all }
+      - name: Every fixed name, and the checksums
+        env:
+          VERSION: ${{ needs.ready.outputs.version }}
+        run: |
+          cd all
+          want="LectusPlay-TV.apk LectusPlay-Android.apk LectusPlay-Windows.exe LectusPlay-Mac.dmg LectusPlay-Linux.AppImage LectusPlay-Linux.deb LectusPlay-iPhone-unsigned.ipa lectusplay-home-linux-x64 lectusplay-home-linux-arm64 lectusplay-home-macos lectusplay-home-windows.exe"
+          diff <(tr ' ' '\n' <<<"$want" | sort) <(find . -type f -size +100k -printf '%P\n' | sort) || { echo "::error::Not the files that a release has"; exit 1; }
+          sha256sum -- * > SHA256SUMS; cat SHA256SUMS; ls -la
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: release, path: all/, if-no-files-found: error, retention-days: 30 }
+
+  image:
+    name: Docker image of Home
+    needs: [ready, together]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: file-home-Linux, path: out }
+      - if: env.RELEASE == '1'
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+      - run: apps/pack/image.sh ${RELEASE:+push}
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push'
+    needs: [ready, together, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: release, path: all }
+      - name: First a draft with every file, then for everybody
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.ready.outputs.version }}
+        run: |
+          (cd all && sha256sum --check --quiet SHA256SUMS)
+          apps/pack/notes.sh "$VERSION" > notes.md
+          [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" != true ] || gh release delete "$GITHUB_REF_NAME" --yes
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "LectusPlay $VERSION" --notes-file notes.md all/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

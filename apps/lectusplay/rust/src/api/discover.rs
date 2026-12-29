@@ -1,0 +1,292 @@
+//! Suggestions, marks and reviews for the screens. Asking and matching happen behind the scenes; what a page shows is read from a file.
+use super::library::{Core, TitleOut, plain};
+use flutter_rust_bridge::frb;
+use lectusplay_core as core;
+use lectusplay_core::{Discover, Kind};
+
+/// A row of titles. `page` is 0 for Home, 1 movies, 2 shows.
+pub struct ShelfOut {
+    pub page: u8,
+    pub name: String,
+    pub note: String,
+    /// "Horror" when it is a part of that group, else "".
+    pub group: String,
+    pub titles: Vec<TitleOut>,
+    /// One for each title, often "".
+    pub notes: Vec<String>,
+}
+
+pub struct MarkOut {
+    pub from: String,
+    pub value: String,
+}
+
+pub struct ReviewOut {
+    pub who: String,
+    pub from: String,
+    pub day: String,
+    pub text: String,
+    pub mark: i32,
+}
+
+pub struct ToldOut {
+    pub marks: Vec<MarkOut>,
+    pub reviews: Vec<ReviewOut>,
+    pub critics: Vec<String>,
+    pub plot: String,
+    pub wide: String,
+    pub trailer: String,
+    pub cast: Vec<String>,
+    pub director: String,
+    pub from: Vec<String>,
+}
+
+/// Which episodes came last: "S2 E9", and when, in milliseconds or 0.
+pub struct NewsOut {
+    pub key: String,
+    pub words: String,
+    pub added: i64,
+}
+
+pub struct CodeOut {
+    pub device: String,
+    pub code: String,
+    pub address: String,
+    pub every: i32,
+    pub lasts: i32,
+}
+
+/// Never show or log it.
+pub struct PassOut {
+    pub token: String,
+    pub refresh: String,
+    pub lasts: i32,
+}
+
+#[frb(opaque)]
+pub struct Outside {
+    d: Discover,
+}
+
+fn kind(k: u8) -> Kind {
+    [Kind::Live, Kind::Movie, Kind::Series][k.min(2) as usize]
+}
+fn marks(l: Vec<(String, String)>) -> Vec<MarkOut> {
+    l.into_iter().map(|(from, value)| MarkOut { from, value }).collect()
+}
+fn pass(p: core::TraktPass) -> PassOut {
+    PassOut { token: p.token, refresh: p.refresh, lasts: p.lasts }
+}
+
+impl Outside {
+    /// `dir` is a folder only for this. `stand_in` is "" but for tests: the address of a server that answers for all places.
+    pub fn open(dir: String, stand_in: String) -> Outside {
+        Outside { d: Discover::open(dir, &stand_in) }
+    }
+    #[frb(sync)]
+    pub fn set_keys(&self, tmdb: String, omdb: String, trakt: String) {
+        self.d.set_keys(core::Keys { tmdb, omdb, trakt });
+    }
+
+    /// Asks the places outside for what has become old. It can take a minute; true when anything is there.
+    pub fn fetch(&self, core: &Core) -> bool {
+        self.d.fetch(&core.whole())
+    }
+    /// Works out all rows and keeps them. Comes after `fetch`, and after each update of the lists.
+    pub fn make(&self, core: &Core, outside: bool) {
+        self.d.make(&core.whole(), outside);
+    }
+    /// The ages of films, for the limits; `ask` when they are missing or old. True when the lists were put together anew with them.
+    pub fn ages(&self, core: &Core, ask: bool) -> bool {
+        let other = core.limits.know(self.d.ages(ask));
+        if other {
+            core.join();
+        }
+        other
+    }
+    /// The row of one viewer, from what they watched or saved, the newest first.
+    pub fn make_for(&self, core: &Core, who: String, seen: Vec<String>, outside: bool) {
+        let c = core.all();
+        for k in [Kind::Movie, Kind::Series] {
+            self.d.for_you(&c, &who, &seen, k, outside, outside);
+        }
+    }
+    /// Whether rows were made within so many hours.
+    #[frb(sync)]
+    pub fn made(&self, hours: u32) -> bool {
+        self.d.made(hours as u64 * 3600)
+    }
+    pub fn forget(&self, who: String) {
+        self.d.forget(&who);
+    }
+
+    /// All rows as they were made last. Asks nobody.
+    pub fn shelves(&self, core: &Core, who: String) -> Vec<ShelfOut> {
+        let c = core.all();
+        let mut l = self.d.shelves("rows").unwrap_or_default();
+        for k in 1..3u8 {
+            let mine = self.d.shelves(&format!("you/{who}/{k}")).unwrap_or_default();
+            // After what is popular and new, before the groups.
+            let at = l.iter().rposition(|s| s.page == k && s.genre.is_none()).map_or(0, |i| i + 1);
+            l.splice(at..at, mine);
+        }
+        let one = |s: core::Shelf| {
+            let (titles, notes) = s.titles.iter().filter_map(|(k, n)| c.find_key(k).and_then(|t| c.head(t.number)).filter(|t| !t.adult).map(|t| (plain(t), n.clone()))).unzip();
+            ShelfOut { page: s.page, name: s.name, note: s.note, group: s.genre.and_then(|g| core::GENRES.get(g as usize)).map_or(String::new(), |g| g.to_string()), titles, notes }
+        };
+        l.into_iter().map(one).filter(|s| !s.titles.is_empty()).collect()
+    }
+
+    pub fn marks(&self, kind_of: u8, name: String, year: i32) -> Vec<MarkOut> {
+        marks(self.d.marks(kind(kind_of), &name, year))
+    }
+    pub fn told(&self, kind_of: u8, name: String, year: i32) -> ToldOut {
+        let t = self.d.told(kind(kind_of), &name, year);
+        let reviews = t.reviews.into_iter().map(|r| ReviewOut { who: r.who, from: r.from, day: r.day, text: r.text, mark: r.mark }).collect();
+        ToldOut { marks: marks(t.marks), reviews, critics: t.critics, plot: t.plot, wide: t.wide, trailer: t.trailer, cast: t.cast, director: t.director, from: t.from }
+    }
+
+    /// What came last to these shows, as far as it is known; with `ask` their services are asked for the rest, one show at a time.
+    pub fn news(&self, core: &Core, keys: Vec<String>, ask: bool) -> Vec<NewsOut> {
+        let c = core.all();
+        let one = |k: String| {
+            let changed = c.find_key(&k)?.added * 1000;
+            // The first of several versions carries the time of the latest change; the one it comes from has the episode.
+            let from = c.versions(c.find_key(&k)?.number, 0).into_iter().find(|v| v.title.added * 1000 == changed).map_or(k.clone(), |v| v.title.key);
+            let n = if ask { self.d.news(&k, changed, || core.episode_list(&from).ok().map(|l| l.to_vec())) } else { self.d.news_kept(&k, changed) }?;
+            Some(NewsOut { key: k, words: n.brief(), added: n.added })
+        };
+        keys.into_iter().filter_map(one).collect()
+    }
+
+    /// None when the key works, otherwise what to say.
+    pub fn check_tmdb(&self, key: String) -> Option<String> {
+        self.d.check_tmdb(&key)
+    }
+
+    // ---- Trakt
+    pub fn trakt_code(&self, id: String) -> Result<CodeOut, String> {
+        self.d.trakt_code(&id).map(|c| CodeOut { device: c.device, code: c.code, address: c.address, every: c.every, lasts: c.lasts })
+    }
+    /// None while nobody has typed the code yet.
+    pub fn trakt_try(&self, id: String, secret: String, device: String) -> Result<Option<PassOut>, String> {
+        Ok(self.d.trakt_try(&id, &secret, &device)?.map(pass))
+    }
+    pub fn trakt_renew(&self, id: String, secret: String, refresh: String) -> Result<PassOut, String> {
+        self.d.trakt_renew(&id, &secret, &refresh).map(pass)
+    }
+    /// `what` is start, pause or stop. A movie has no season and number: both 0.
+    #[allow(clippy::too_many_arguments)]
+    pub fn trakt_watch(&self, id: String, token: String, what: String, name: String, year: i32, season: i32, number: i32, percent: f32) -> bool {
+        self.d.trakt_watch((&id, &token), &what, &name, year, (number > 0).then_some((season, number)), percent)
+    }
+}
+
+// ---- Home
+
+pub struct HeroOut {
+    pub title: TitleOut,
+    /// "Out now", "New season" or "New episode".
+    pub word: String,
+    pub wide: String,
+    pub plot: String,
+    pub trailer: String,
+}
+
+/// Not in the lists: it cannot be played.
+pub struct SoonOut {
+    pub id: i32,
+    pub name: String,
+    /// "2027-01-16"
+    pub date: String,
+    pub genre: String,
+    pub about: String,
+    pub wide: String,
+    pub poster: String,
+    pub trailer: String,
+}
+
+#[derive(Default)]
+pub struct FirstOut {
+    pub latest: Vec<HeroOut>,
+    pub top: Vec<TitleOut>,
+    pub soon: Vec<SoonOut>,
+    pub awards: Vec<TitleOut>,
+    pub short: Vec<TitleOut>,
+}
+
+/// Something the viewer waits for.
+pub struct WantedOut {
+    pub name: String,
+    pub year: i32,
+}
+
+/// A film on a channel.
+pub struct TonightOut {
+    pub channel: TitleOut,
+    pub film: TitleOut,
+    pub name: String,
+    pub start: i64,
+    pub stop: i64,
+    pub plot: String,
+}
+
+impl Outside {
+    /// The two letters of the viewer's country, for the days films come to cinemas.
+    #[frb(sync)]
+    pub fn set_region(&self, to: String) {
+        self.d.set_region(&to);
+    }
+    /// Works out what stands on Home and keeps it. Comes after `make`; it can take a minute.
+    pub fn make_first(&self, core: &Core, outside: bool) {
+        let more = |k: &str| core.details(k.to_string()).ok().map(|d| (d.wide, d.plot));
+        self.d.make_first(&core.whole(), outside, &more);
+    }
+    #[frb(sync)]
+    pub fn first_made(&self, hours: u32) -> bool {
+        self.d.first_made(hours as u64 * 3600)
+    }
+    /// As it was made last. Asks nobody.
+    pub fn first(&self, core: &Core) -> FirstOut {
+        let (c, Some(f)) = (core.all(), self.d.first()) else { return FirstOut::default() };
+        let there = |k: &String| c.find_key(k).and_then(|t| c.head(t.number)).filter(|t| !t.adult).map(plain);
+        let all = |l: &[String]| l.iter().filter_map(there).collect();
+        // Nobody knows yet from which age they are.
+        let aged = core.limits.aged();
+        // What came into the lists since then is not "soon" any more.
+        let had = core::arrived(&core.whole(), &f.soon.iter().map(|s| (s.name.clone(), s.date.get(..4).and_then(|y| y.parse().ok()).unwrap_or(0))).collect::<Vec<_>>());
+        FirstOut {
+            latest: f.latest.iter().filter_map(|h| there(&h.key).map(|title| HeroOut { title, word: h.word.clone(), wide: h.wide.clone(), plot: h.plot.clone(), trailer: h.trailer.clone() })).collect(),
+            top: all(&f.top),
+            soon: f
+                .soon
+                .into_iter()
+                .zip(had)
+                .filter(|x| x.1.is_none() && !aged)
+                .map(|(s, _)| SoonOut { id: s.id, name: s.name, date: s.date, genre: s.genre, about: s.about, wide: s.wide, poster: s.poster, trailer: s.trailer })
+                .collect(),
+            awards: all(&f.awards),
+            short: all(&f.short),
+        }
+    }
+}
+
+impl Core {
+    /// For each of these films the title in the lists, once it is there.
+    pub fn arrived(&self, wanted: Vec<WantedOut>) -> Vec<Option<TitleOut>> {
+        let c = self.all();
+        let l: Vec<_> = wanted.into_iter().map(|w| (w.name, w.year)).collect();
+        core::arrived(&c, &l).into_iter().map(|k| k.and_then(|k| c.find_key(&k)).map(plain)).collect()
+    }
+
+    /// Films the viewer knows that begin on a channel between these times, in milliseconds; each once, the soonest first.
+    pub fn films_on(&self, from: i64, to: i64, most: u32) -> Vec<TonightOut> {
+        let c = self.all();
+        let (channels, l) = self.shown(from, to);
+        let one = |(i, k): (usize, String)| {
+            let (at, p) = &l[i];
+            Some(TonightOut { channel: plain(channels[*at].clone()), film: c.find_key(&k).map(plain)?, name: p.title.clone(), start: p.start, stop: p.stop, plot: p.text.clone().unwrap_or_default() })
+        };
+        core::films_on(&c, &l).into_iter().take(most as usize).filter_map(one).collect()
+    }
+}

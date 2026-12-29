@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Up to four channels at once</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#F5F3EE}a:hover{color:#FFFFFF}
+button,input{font-family:inherit}
+@media (prefers-reduced-motion: reduce){*{transition:none !important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; background-color: #000000; color: #F5F3EE; font-family: 'Schibsted Grotesk', sans-serif; transition: background-color 320ms ease-out">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; position: absolute; inset: 0; padding: 12px; background-color: #000000"><div style="position: relative; height: 522px; border-radius: 18px; overflow: hidden; outline: 6px solid #FFFFFF; outline-offset: -6px"><svg role="img" aria-label="Harbour City v Northgate" width="942" height="522" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" style="display: block; width: 100%; height: 100%"><rect width="1920" height="1080" fill="#1F6B45"></rect><path d="M0 300h1920v180H0zM0 660h1920v210H0z" fill="#267A50"></path><path d="M0 0h1920v230H0z" fill="#1A2530"></path><path d="M0 170h1920v60H0z" fill="#E7E3D6"></path><g fill="none" stroke="#DCEBDD" stroke-width="9"><path d="M960 230v850"></path><ellipse cx="960" cy="610" rx="270" ry="150"></ellipse><path d="M0 390h300v460H0M1920 390h-300v460h300"></path></g><g fill="#F3E9D2"><circle cx="700" cy="480" r="20"></circle><path d="M680 504h40l8 70h-14l-4 66h-22l-4-66h-14z"></path><circle cx="1220" cy="700" r="24"></circle><path d="M1196 728h48l10 84h-17l-5 78h-26l-5-78h-16z"></path></g><g fill="#D2542F"><circle cx="880" cy="700" r="24"></circle><path d="M856 728h48l10 84h-17l-5 78h-26l-5-78h-16z"></path><circle cx="1400" cy="470" r="18"></circle><path d="M1382 492h36l8 62h-13l-4 58h-19l-4-58h-12z"></path></g><circle cx="1010" cy="880" r="15" fill="#FFFFFF"></circle></svg><div style="position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-radius: 26px; background-color: #0B1219; font-size: 25px; font-weight: 600"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M5 12v6h5l7 5V7l-7 5z"></path><path d="M21 11c2 2 2 6 0 8"></path></svg>12 Pitch One</div></div><div style="position: relative; height: 522px; border-radius: 18px; overflow: hidden; "><svg role="img" aria-label="Safety Last!" width="942" height="522" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" style="display: block; width: 100%; height: 100%"><rect width="1920" height="1080" fill="#14283A"></rect><circle cx="1480" cy="250" r="86" fill="#E9E2CC"></circle><path d="M640 330 1920 60V520L640 366z" fill="#2B4A5E"></path><path d="M0 760C260 640 520 610 860 760L1040 1080H0z" fill="#0A141D"></path><path d="M560 660 584 380h72l24 280z" fill="#D9D3C3"></path><path d="M572 530h96l6 60H566z" fill="#A5402F"></path><rect x="576" y="318" width="88" height="62" fill="#F2C14E"></rect><path d="M566 318 620 268l54 50z" fill="#A5402F"></path><path d="M0 860H1920V1080H0z" fill="#0F2231"></path><path d="M1280 900h360M1180 950h520M1320 1000h240" stroke="#5E7F92" stroke-width="6" stroke-linecap="round"></path></svg><div style="position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-radius: 26px; background-color: #0B1219; font-size: 25px; font-weight: 600">24 Kino Classics</div></div><div style="position: relative; height: 522px; border-radius: 18px; overflow: hidden; "><svg role="img" aria-label="Quarter final" width="942" height="522" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" style="display: block; width: 100%; height: 100%"><rect width="1920" height="1080" fill="#8A5A2E"></rect><path d="M0 300h1920v180H0zM0 660h1920v210H0z" fill="#97652F"></path><path d="M0 0h1920v230H0z" fill="#1A2530"></path><path d="M0 170h1920v60H0z" fill="#E7E3D6"></path><g fill="none" stroke="#DCEBDD" stroke-width="9"><path d="M960 230v850"></path><ellipse cx="960" cy="610" rx="270" ry="150"></ellipse><path d="M0 390h300v460H0M1920 390h-300v460h300"></path></g><g fill="#F3E9D2"><circle cx="700" cy="480" r="20"></circle><path d="M680 504h40l8 70h-14l-4 66h-22l-4-66h-14z"></path><circle cx="1220" cy="700" r="24"></circle><path d="M1196 728h48l10 84h-17l-5 78h-26l-5-78h-16z"></path></g><g fill="#D2542F"><circle cx="880" cy="700" r="24"></circle><path d="M856 728h48l10 84h-17l-5 78h-26l-5-78h-16z"></path><circle cx="1400" cy="470" r="18"></circle><path d="M1382 492h36l8 62h-13l-4 58h-19l-4-58h-12z"></path></g><circle cx="1010" cy="880" r="15" fill="#FFFFFF"></circle></svg><div style="position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-radius: 26px; background-color: #0B1219; font-size: 25px; font-weight: 600">17 Court Two</div></div><div style="position: relative; height: 522px; border-radius: 18px; overflow: hidden; "><div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; height: 100%; background-color: #17191E; font-size: 30px; font-weight: 600"><span style="font-size: 80px; font-weight: 500; line-height: 1">+</span>Add a channel</div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

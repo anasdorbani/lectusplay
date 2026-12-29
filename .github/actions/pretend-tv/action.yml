@@ -1,0 +1,13 @@
+name: What the pretend TV service needs
+description: ffmpeg, and the short films and channels that tests/fake_tv.py makes with it. Both are kept between runs.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          tests/media
+          .toolchain/debs
+        key: pretend-tv-${{ hashFiles('tests/fake_tv.py', 'apps/pack/ffmpeg.sh') }}
+    - shell: bash
+      run: apps/pack/ffmpeg.sh

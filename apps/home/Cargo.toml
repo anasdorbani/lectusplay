@@ -1,0 +1,20 @@
+[package]
+name = "lectusplay-home"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Keeps the LectusPlay apps of one home together. See docs/home.md."
+publish = false
+
+[dependencies]
+getrandom = "0.2"
+httparse = "1"
+sha2 = "0.10"
+unicode-normalization = "0.1"
+
+[profile.release]
+lto = true
+strip = true
+panic = "unwind"
+
+[workspace]

@@ -1,0 +1,71 @@
+# LectusPlay Home
+
+A small program for a computer at home. It keeps your TV, laptop, tablet and phone together: stop a film on one and go on with it on another, at the same place. Your list, favourite channels and TV services are the same everywhere too. Nothing leaves your house and there is no account anywhere else.
+
+LectusPlay works without it. It is for homes with more than one device.
+
+## Start it
+
+Pick one. A computer that is always on is best: a server, a NAS, a Raspberry Pi.
+
+**In the app, on a computer.** Settings, Your devices, "Use this computer as the home". It runs while LectusPlay is open.
+
+**Docker**, on Linux or a NAS:
+
+    docker run -d --name lectusplay-home --restart unless-stopped --network host -v lectusplay-home:/data ghcr.io/anasdorbani/lectusplay-home:latest
+
+On Docker Desktop write `-p 18333:18333` in place of `--network host`. Or use [compose.yaml](compose.yaml): `docker compose up -d`. The image is for PCs and for ARM (64 bit).
+
+**Linux**, without Docker (on ARM the file is `lectusplay-home-linux-arm64`):
+
+    curl -L -o lectusplay-home https://github.com/anasdorbani/lectusplay/releases/latest/download/lectusplay-home-linux-x64
+    chmod +x lectusplay-home && ./lectusplay-home install
+
+**Mac:**
+
+    curl -L -o lectusplay-home https://github.com/anasdorbani/lectusplay/releases/latest/download/lectusplay-home-macos
+    chmod +x lectusplay-home && ./lectusplay-home install
+
+**Windows**, in PowerShell. Windows asks once whether it may be reached from your network: yes, for private networks.
+
+    curl.exe -L -o lectusplay-home.exe https://github.com/anasdorbani/lectusplay/releases/latest/download/lectusplay-home-windows.exe
+    .\lectusplay-home.exe install
+
+`install` copies the program to its place, starts it, and lets it start with the computer; nobody needs to be an administrator. `status` says whether it runs. `remove` ends it and keeps its data. For a newer version do the same again, with the same choices.
+
+## Get the apps
+
+Open `http://<its address>:18333` on any device: it offers the app for that device. On a TV, install Downloader from the TV's own store and type the address in it.
+
+The files come from the newest release on GitHub. For devices without internet put them into the folder `apps` in its data, with their usual names, and a file `version` with the number in it.
+
+## Your devices
+
+Open LectusPlay, Settings, Your devices. It finds the computer by itself. The first device joins at once and makes a login. After that, sign in with your name and password, or without typing:
+
+- **Phone or tablet:** point its camera at the code on a device that has joined.
+- **TV or computer:** it shows a code for your phone, or press "Let it in" on any device where LectusPlay is open.
+- **Six digits:** a device that has joined shows them under "Type a code".
+
+Away from home it works over Tailscale: type the computer's Tailscale address in the same place.
+
+## Choices
+
+After the command, also after `install`, or as a variable (in Docker with `-e`):
+
+| Command | Variable | What it is | If you leave it out |
+| --- | --- | --- | --- |
+| `--name` | `HOME_NAME` | the name devices see | LectusPlay Home |
+| `--port` | `HOME_PORT` | the port | 18333. Devices only find it by themselves there |
+| `--films` | `HOME_FILMS` | a folder with films, for watching them on every device | no films |
+| `--data` | `HOME_DATA` | the folder for its data | `/data` in Docker, otherwise a folder of your own user |
+
+A subtitle file next to a film counts when it has the same name: `Nosferatu.mkv` and `Nosferatu.en.srt`.
+
+## Good to know
+
+- Everything is in one file, `home.jsonl`, in the folder for its data. The logins of your TV services are in it, so only this program may read it. Copy it to keep a copy.
+- It never gets your password, only something to check it with.
+- It only answers devices of your home network and Tailscale. Don't open its port to the internet: it speaks plain HTTP.
+- To build it yourself: `cargo build --release` in this folder, or `docker compose up -d --build`.
+- How devices talk to it is in [docs/home.md](../../docs/home.md).

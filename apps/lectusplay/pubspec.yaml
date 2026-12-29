@@ -1,0 +1,60 @@
+name: lectusplay
+description: LectusPlay, a TV player for your own service, on phones, tablets and computers.
+publish_to: none
+version: 0.1.0+5
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  crypto: ^3.0.6
+  flutter:
+    sdk: flutter
+  file_picker: ^13.6.3
+  flutter_rust_bridge: 2.13.0
+  flutter_svg: ^2.2.0
+  lectusplay_bridge:
+    path: rust_builder
+  material_ui: ^1.1.0
+  media_kit: 1.2.6
+  media_kit_libs_ios_video: any
+  media_kit_libs_macos_video: any
+  media_kit_libs_windows_video: any
+  media_kit_video: 2.0.1
+  path_provider: ^2.1.5
+  wakelock_plus: ^1.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# The player of computers, iPhone and iPad; Android has Media3 (android/app/src/main/kotlin). main of 23 Nov 2026, because pub.dev is behind.
+# packages/ holds its libraries for each system, changed only to fetch the LGPL builds that play everything (apps/player_test/README.md), and media_kit_video, whose Linux part
+# drew with the processor only (see video_output.cc) and whose Android part is not wanted here. Linux gets libmpv from apps/tools/libmpv.
+dependency_overrides:
+  media_kit: {git: {url: https://github.com/media-kit/media-kit, ref: 16ea5564266ae7e6a53df62c6cff4ba69e9288d9, path: media_kit}}
+  media_kit_video: {path: packages/media_kit_video}
+  media_kit_libs_ios_video: {path: packages/media_kit_libs_ios_video}
+  media_kit_libs_macos_video: {path: packages/media_kit_libs_macos_video}
+  media_kit_libs_windows_video: {path: packages/media_kit_libs_windows_video}
+
+flutter:
+  uses-material-design: true
+  assets:
+    - pubspec.yaml
+    - assets/demo/
+    - assets/from/
+    - assets/fonts/OFL.txt
+    - assets/licences/
+    - assets/start/
+    - assets/logos/
+  fonts:
+    - family: Schibsted
+      fonts:
+        - asset: assets/fonts/500.ttf
+          weight: 500
+        - asset: assets/fonts/600.ttf
+          weight: 600
+        - asset: assets/fonts/700.ttf
+          weight: 700

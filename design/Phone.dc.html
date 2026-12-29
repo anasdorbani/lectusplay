@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The page on your phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#F5F3EE}a:hover{color:#FFFFFF}
+button,input{font-family:inherit}
+@media (prefers-reduced-motion: reduce){*{transition:none !important}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background-color: #17191E; color: #F5F3EE; font-family: 'Schibsted Grotesk', sans-serif; transition: background-color 320ms ease-out">
+<div style="display: flex; flex-direction: column; gap: 18px; padding: 28px 22px"><h1 style="margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.5px">Set up your Fire TV</h1><div style="display: flex; gap: 8px"><button style="height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background-color: #FFFFFF; color: #17191E; font-size: 15px; font-weight: 600">Xtream login</button><button style="height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background-color: #2B2F38; color: #F5F3EE; font-size: 15px; font-weight: 600">Playlist link</button><button style="height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background-color: #2B2F38; color: #F5F3EE; font-size: 15px; font-weight: 600">More</button></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="pn" style="font-size: 15px; font-weight: 600">Name</label><input id="pn" type="text" value="My TV" style="width: 100%; height: 50px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 14px; background-color: #2B2F38; color: #FFFFFF; font-size: 17px"></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="ps" style="font-size: 15px; font-weight: 600">Server address</label><input id="ps" type="text" value="http://tv.example.com:8080" style="width: 100%; height: 50px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 14px; background-color: #2B2F38; color: #FFFFFF; font-size: 17px"></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="pu" style="font-size: 15px; font-weight: 600">Username</label><input id="pu" type="text" value="living-room" style="width: 100%; height: 50px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 14px; background-color: #2B2F38; color: #FFFFFF; font-size: 17px"></div><div style="display: flex; flex-direction: column; gap: 6px"><label for="pp" style="font-size: 15px; font-weight: 600">Password</label><input id="pp" type="text" value="••••••••••" style="width: 100%; height: 50px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 14px; background-color: #2B2F38; color: #FFFFFF; font-size: 17px"></div><button style="height: 54px; border: 0; border-radius: 27px; background-color: #FFFFFF; color: #17191E; font-size: 17px; font-weight: 700">Send to the TV</button><p style="margin: 0; font-size: 15px; line-height: 1.5; color: #C9C6BE">Under More: OpenSubtitles, Trakt and TMDB accounts, a site address, and saving or restoring a backup.</p></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

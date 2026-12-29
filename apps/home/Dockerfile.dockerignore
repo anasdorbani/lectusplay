@@ -1,0 +1,6 @@
+*
+!home/Cargo.toml
+!home/Cargo.lock
+!home/src
+!core/src/records.rs
+!core/src/login.rs

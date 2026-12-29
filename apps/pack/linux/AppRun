@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts LectusPlay from its AppImage. It also puts itself into the menu of this person, so that lectusplay:// links open it; LECTUSPLAY_NO_MENU=1 leaves that out.
+here=$(dirname "$(readlink -f "$0")")
+if [ -n "$APPIMAGE" ] && [ -z "$LECTUSPLAY_NO_MENU" ]; then
+  data=${XDG_DATA_HOME:-$HOME/.local/share}; id=app.lectusplay.player; entry=$data/applications/$id.desktop
+  run=$(printf %s "$APPIMAGE" | sed 's/[\\"`$]/\\\\&/g; s/%/%%/g; s/[&|]/\\&/g')
+  new=$(sed "s|^Exec=.*|Exec=\"$run\" %u|" "$here/$id.desktop")
+  if [ "$new" != "$(cat "$entry" 2>/dev/null)" ]; then
+    mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps" && cp "$here/$id.svg" "$data/icons/hicolor/scalable/apps/" && printf '%s\n' "$new" > "$entry" \
+      && { update-desktop-database "$data/applications"; xdg-mime default $id.desktop x-scheme-handler/lectusplay; }
+  fi >/dev/null 2>&1
+fi
+exec "$here/app/lectusplay" "$@"

@@ -1,0 +1,43 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.couch.browser'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'dev.couch.browser'
+        minSdk 25                                                 // Fire OS 6: no Fire TV has 23 or 24
+        targetSdk 34
+        versionCode 13                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
+        versionName '0.1.0'
+    }
+    // On GitHub the key comes from there (apps/pack/apk.sh); here it is ~/.android/debug.keystore, the same one.
+    def key = System.getenv('TV_KEYSTORE')
+    if (key) signingConfigs { site { storeFile file(key); storePassword System.getenv('TV_KEYSTORE_PASS'); keyAlias System.getenv('TV_KEY_ALIAS'); keyPassword System.getenv('TV_KEY_PASS') } }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'rules.pro'
+            ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
+            signingConfig key ? signingConfigs.site : signingConfigs.debug   // same key as before, so updates keep the saved sites
+        }
+    }
+    testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = '2g'; if (System.getenv('CENTRAL')) systemProperty 'robolectric.dependency.repo.url', System.getenv('CENTRAL'); testLogging { events 'passed', 'failed'; exceptionFormat 'full' } } } }
+    // Stops the build when the app uses something an older Fire TV does not have. The screen tests cannot see that.
+    lint { checkOnly 'NewApi', 'Override', 'MissingSuperCall'; abortOnError true; checkReleaseBuilds false; textReport true; textOutput file('build/lint.txt') }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    def media3 = '1.9.0'                                          // the sound decoders below are built for this one
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    implementation "androidx.media3:media3-exoplayer-dash:$media3"
+    implementation "androidx.media3:media3-ui:$media3"
+    implementation "org.jellyfin.media3:media3-ffmpeg-decoder:$media3+1"
+    implementation "androidx.media3:media3-datasource-okhttp:$media3"   // so that everything open can be dropped when the network changes
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'androidx.test:core:1.6.1'
+}
