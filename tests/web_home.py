@@ -122,10 +122,10 @@ class Page:
             for _ in range(20):
                 if await self.g.evaluate("/INPUT|TEXTAREA/.test(document.activeElement.tagName)"): break
                 await self.g.wait_for_timeout(100)
-            await self.g.wait_for_timeout(more * 400)
+            await self.g.wait_for_timeout(300 + more * 400)
             await self.g.keyboard.press('Control+a')
             await self.g.keyboard.type(text)
-            for _ in range(20):                         # the browser types into a field of its own, which Flutter lays over the drawn one
+            for _ in range(20):
                 if await self.g.evaluate('document.activeElement.value') == text: return
                 await self.g.wait_for_timeout(100)
         raise AssertionError(f'nothing takes {text}')
@@ -160,10 +160,16 @@ class Page:
             await self.g.wait_for_timeout(700)
             await self.g.screenshot(path=f'{pics}/{name}.png')
 
-    async def sign_in(self, name, password):
-        await self.type('Name', name)
-        await self.type('Password', password)
-        await self.tap('Sign in', exact=True)
+    async def sign_in(self, name, password, wrong=False):
+        """Once more when the page stays: a field may have the keys a moment before the app listens to it."""
+        for more in range(4):
+            await self.type('Name', name)
+            await self.type('Password', password)
+            await self.tap('Sign in', exact=True)
+            if wrong: return
+            try: return await expect(self.at('Get the apps')).to_have_count(0, timeout=8000)
+            except AssertionError:
+                if more == 3: raise
 
 
 async def new_page(chrome, home, errors, w=1440, h=900, state=None):
