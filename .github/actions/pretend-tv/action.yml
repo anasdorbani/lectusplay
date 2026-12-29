@@ -11,3 +11,5 @@ runs:
         key: pretend-tv-${{ hashFiles('tests/fake_tv.py', 'apps/pack/ffmpeg.sh') }}
     - shell: bash
       run: apps/pack/ffmpeg.sh
+    - shell: bash
+      run: cd tests && python3 -c 'import fake_tv; fake_tv.make_media()'      # only what is not there yet

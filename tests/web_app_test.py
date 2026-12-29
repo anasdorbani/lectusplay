@@ -360,7 +360,7 @@ with tempfile.TemporaryDirectory() as data:
     service = dict(type='xtream', name='Harbour TV', addresses=[f'http://127.0.0.1:{tv}'], user='test', url='', guide='', on=True, **{'pass': 'pw'})
     try:
         for n in (tv, jelly):
-            for _ in range(100):
+            for _ in range(2400):      # the first time they make their films
                 try: socket.create_connection(('127.0.0.1', n)).close(); break
                 except OSError: time.sleep(.05)
         for i in range(4): homes.append(Home(program, f'{data}/{i}', made=i > 0, service=('xtream\ntest\npw', service), env={'HOME_OUTSIDE': f'http://127.0.0.1:{tv}'}))
