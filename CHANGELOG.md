@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.0
+
+Your devices tell you when a new one wants to join.
+
+- **Notifications for your devices.** A device that wants to join now shows as a small notification at the top instead of a page over everything, and a film goes on under it. On a TV the remote stays with the film; Menu opens the answer.
+- When a new device has joined, the others say so for a few seconds.
+- With LectusPlay in the background, phones and computers show a notification of the system with "Let it in" and "No", for as long as the app is still running. A browser shows it in the page and in the title of its tab.
+- Settings, Your devices has a switch for them.
+
 ## 0.2.0
 
 LectusPlay in your browser, and any device of yours can keep the others together.
