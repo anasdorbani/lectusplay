@@ -5769,6 +5769,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CameOut dco_decode_came_out(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CameOut(
+      name: dco_decode_String(arr[0]),
+      kind: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   CardOut dco_decode_card_out(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -6203,6 +6215,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CameOut> dco_decode_list_came_out(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_came_out).toList();
+  }
+
+  @protected
   List<CardOut> dco_decode_list_card_out(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_card_out).toList();
@@ -6414,13 +6432,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LiveOut dco_decode_live_out(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return LiveOut(
       news: dco_decode_bool(arr[0]),
       asks: dco_decode_list_guest_out(arr[1]),
-      away: dco_decode_bool(arr[2]),
-      gone: dco_decode_bool(arr[3]),
+      came: dco_decode_list_came_out(arr[2]),
+      away: dco_decode_bool(arr[3]),
+      gone: dco_decode_bool(arr[4]),
     );
   }
 
@@ -7448,6 +7467,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CameOut sse_decode_came_out(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    return CameOut(name: var_name, kind: var_kind);
+  }
+
+  @protected
   CardOut sse_decode_card_out(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_title = sse_decode_title_out(deserializer);
@@ -7936,6 +7963,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CameOut> sse_decode_list_came_out(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CameOut>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_came_out(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<CardOut> sse_decode_list_card_out(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -8350,11 +8389,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_news = sse_decode_bool(deserializer);
     var var_asks = sse_decode_list_guest_out(deserializer);
+    var var_came = sse_decode_list_came_out(deserializer);
     var var_away = sse_decode_bool(deserializer);
     var var_gone = sse_decode_bool(deserializer);
     return LiveOut(
       news: var_news,
       asks: var_asks,
+      came: var_came,
       away: var_away,
       gone: var_gone,
     );
@@ -9532,6 +9573,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_came_out(CameOut self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.kind, serializer);
+  }
+
+  @protected
   void sse_encode_card_out(CardOut self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_title_out(self.title, serializer);
@@ -9862,6 +9910,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bool(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_came_out(List<CameOut> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_came_out(item, serializer);
     }
   }
 
@@ -10244,6 +10301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.news, serializer);
     sse_encode_list_guest_out(self.asks, serializer);
+    sse_encode_list_came_out(self.came, serializer);
     sse_encode_bool(self.away, serializer);
     sse_encode_bool(self.gone, serializer);
   }

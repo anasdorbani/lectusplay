@@ -1,66 +1,131 @@
 package dev.couch.browser;
 
 import android.os.SystemClock;
+import android.view.View;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
-/** What comes from Home while the app is open: a new place in Continue, and devices that want to join. */
+/** What comes from Home while the app is open: a new place in Continue, devices that want to join, and those that have. */
 @androidx.media3.common.util.UnstableApi
 final class HomeNews implements Home.Watcher {
+    /** Over a film a question does not stay for minutes: it comes back when the film is over. */
+    static final int FILM = 20000;
+    static final int CAME = 4000;
+
     private final MainActivity app;
-    private final Runnable look = this::look;
-    /** The question on the screen now. */
-    private static String open;
-    private static SidePanel panel;
+    private final Runnable look = this::look, hide = this::hide, done = this::done;
+    private JoinBanner banner;
+    /** The question in the banner now, and the one that made way for the film. */
+    private String open, later = "";
+    private final Deque<String[]> came = new ArrayDeque<>();
+    /** Whom this TV let in a moment ago: said already. */
+    private String said = "";
+    private long saidAt;
 
     HomeNews(MainActivity app) { this.app = app; }
+
+    /** For the keys of the remote. */
+    JoinBanner banner() { return banner; }
 
     @Override public void went() { if (app.screen() instanceof HomeScreen) ((HomeScreen) app.screen()).continued(); }
 
     @Override public void asks(List<Home.Ask> l) {
         boolean still = false;
         for (Home.Ask a : l) still |= a.id.equals(open);
-        if (open != null && !still) { if (app.panel() != null && app.panel() == panel) app.closePanel(); open = null; panel = null; }      // answered elsewhere, or too late
+        if (open != null && !still) drop();                         // answered elsewhere, or too late
         look();
     }
 
-    /** Never over a film or a page where something is typed: there it is a short note, or waits. */
-    private void look() {
-        app.tv.main.removeCallbacks(look);
-        List<Home.Ask> l = app.tv.home.asks();
-        if (l.isEmpty() || MainActivity.showing != app) return;
-        android.view.View s = app.screen();
-        boolean film = s == null || s instanceof PlayerScreen || s instanceof MultiScreen;
-        boolean later = !film && (!app.calm() || s instanceof ConnectScreen || s instanceof JoinScreen || s instanceof SmallScreens.Pin || s instanceof WelcomeScreen || s instanceof WhoScreen || s instanceof PersonScreen || s instanceof SearchScreen);
-        if (later) { app.tv.main.postDelayed(look, 2000); return; }
-        for (Home.Ask a : l) if (app.tv.home.first(a)) {
-            if (film) { app.say(a.name + " wants to join. " + (app.tv.isAdmin() ? "Answer in Settings, Your devices" : "The admin can let it in"), R.drawable.ic_sync, 6000); return; }
-            ask(app, a);
-            if (l.size() > 1) app.tv.main.postDelayed(look, 2000);
-            return;
-        }
+    @Override public void came(String name, String kind) {
+        if (!app.tv.home.tells() || name.equals(said) && SystemClock.uptimeMillis() - saidAt < 30000) return;
+        came.add(new String[]{name, kind});
+        look();
     }
 
+    /** The switch in Settings was turned. */
+    void turned() { if (!app.tv.home.tells()) { drop(); came.clear(); } look(); }
+
+    void close() { drop(); app.tv.main.removeCallbacks(look); came.clear(); }
+
+    private void drop() {
+        app.tv.main.removeCallbacks(hide);
+        app.tv.main.removeCallbacks(done);
+        if (banner != null) banner.close();
+        banner = null;
+        open = null;
+    }
+    private void hide() { if (banner != null && !banner.open()) { later = open == null ? "" : open; drop(); look(); } }
+    private void done() { drop(); look(); }
+
+    /** Something plays, in a small picture too, or a website is open. */
+    private boolean film() { View s = app.screen(); return s == null || s instanceof PlayerScreen || s instanceof MultiScreen || app.tv.watching.getAsBoolean(); }
+
+    private void look() {
+        app.tv.main.removeCallbacks(look);
+        Home home = app.tv.home;
+        if (MainActivity.showing != app || !home.tells()) return;
+        if (banner != null) {
+            // The film is over, and the question still there.
+            if (open != null && !banner.open()) { if (mayTake()) banner.ask(); else app.tv.main.postDelayed(look, 2000); }
+            return;
+        }
+        if (!came.isEmpty() && app.settled()) {
+            String[] c = came.poll();
+            show(new JoinBanner(app, c[0] + " is connected", Devices.icon(c[1]), null, null, null, null));
+            app.tv.main.postDelayed(done, CAME);
+            return;
+        }
+        boolean waits = !came.isEmpty();
+        for (Home.Ask a : home.asks()) if (!home.wasPut(a)) {
+            waits = true;
+            if (!app.settled() || personal() || film() && a.id.equals(later)) continue;
+            boolean admin = app.tv.isAdmin();                       // a no counts on every device, so it is the admin's too
+            show(new JoinBanner(app, a.name + " wants to join", Devices.icon(a.kind), a, admin ? "No" : "Not now",
+                in -> { home.put(a); done(); if (in) app.needAdmin("Only the admin lets devices in.", () -> answer(app, a, true)); else if (admin) answer(app, a, false); },
+                () -> { home.put(a); done(); }));
+            open = a.id;
+            if (mayTake()) banner.ask();
+            else { if (!a.id.equals(later)) app.tv.main.postDelayed(hide, FILM); app.tv.main.postDelayed(look, 2000); }
+            return;
+        }
+        if (waits) app.tv.main.postDelayed(look, 2000);
+    }
+
+    /** Somebody says who they are, or types a PIN. */
+    private boolean personal() {
+        View s = app.screen();
+        return s instanceof ConnectScreen || s instanceof JoinScreen || s instanceof SmallScreens.Pin || s instanceof WelcomeScreen || s instanceof WhoScreen || s instanceof PersonScreen;
+    }
+    /** Whether it may have the highlight by itself: never over a film, a website or where something is typed. */
+    private boolean mayTake() { return !film() && app.calm() && !personal() && !(app.screen() instanceof SearchScreen); }
+
+    private void show(JoinBanner b) { banner = b; app.over(b); }
+
+    /** The question as a panel, for a row of Settings, Your devices. */
     static void ask(MainActivity app, Home.Ask a) {
-        final long at = SystemClock.uptimeMillis();
+        app.tv.home.put(a);
         List<SidePanel.Item> l = new ArrayList<>();
-        // It may come up just as somebody presses OK for something else: that press does not count.
-        l.add(new SidePanel.Item("Let it in", R.drawable.ic_check, a.match, () -> { if (SystemClock.uptimeMillis() - at < 700) ask(app, a); else app.needAdmin("Only the admin lets devices in.", () -> answer(app, a, true)); }).front());
-        boolean admin = app.tv.isAdmin();                           // a no counts on every device, so it is the admin's too
-        l.add(new SidePanel.Item(admin ? "No" : "Not now", R.drawable.ic_remove, null, () -> { if (SystemClock.uptimeMillis() - at < 700) ask(app, a); else if (admin) answer(app, a, false); }));
+        l.add(new SidePanel.Item("Let it in", R.drawable.ic_check, a.match, () -> app.needAdmin("Only the admin lets devices in.", () -> answer(app, a, true))).front());
+        boolean admin = app.tv.isAdmin();
+        l.add(new SidePanel.Item(admin ? "No" : "Not now", R.drawable.ic_remove, null, () -> { if (admin) answer(app, a, false); }));
         app.openPanel("Let " + a.name + " in?", "It shows the number " + a.match + ". It gets your lists and your TV services.", l);
-        open = a.id;
-        panel = app.panel();
     }
 
     private static void answer(MainActivity app, Home.Ask a, boolean in) {
-        open = null;
-        panel = null;
         app.tv.ask(() -> app.tv.home.let(a, in), (ok, why) -> {
             if (why != null) app.say(app.tv.home.trouble(), R.drawable.ic_alert, 4000);
             else if (!ok) app.say(a.name + " no longer asks", R.drawable.ic_info, 3000);
-            else if (in) app.say(a.name + " is in", R.drawable.ic_check, 3000);
+            else if (in) app.news().let(a);
         });
+    }
+    private void let(Home.Ask a) {
+        if (!app.tv.home.tells()) { app.say(a.name + " is connected", R.drawable.ic_check, 3000); return; }
+        said = "";
+        came(a.name, a.kind);
+        said = a.name;
+        saidAt = SystemClock.uptimeMillis();
     }
 }

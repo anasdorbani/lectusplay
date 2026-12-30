@@ -259,9 +259,13 @@ void main() {
     await until(() => a.home.guests.isNotEmpty, 'the question');
     expect(a.home.guests.single.digits, q.digits);
     final waits = b.home.letIn(q);
+    final came = <String>[], ear = a.home.came.listen((c) => came.add('${c.name}, ${c.kind}'));
     await a.home.answer(a.home.guests.single, true);
     await waits;
     expect([b.home.joined, b.services.length, a.home.guests], [true, 1, isEmpty]);
+    await until(() => came.isNotEmpty, 'the news that it has joined');
+    expect(came, ['${HomeSync.deviceName}, ${HomeSync.deviceKind}']);
+    await ear.cancel();
     final all = await a.home.devices();
     expect([all.length, all.first.this_], [2, true]);
     // While its app is open it hears of changes by itself.

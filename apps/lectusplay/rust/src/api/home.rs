@@ -106,9 +106,16 @@ pub struct AskedOut {
     pub link: String,
 }
 
+/// A device that has just joined.
+pub struct CameOut {
+    pub name: String,
+    pub kind: String,
+}
+
 pub struct LiveOut {
     pub news: bool,
     pub asks: Vec<GuestOut>,
+    pub came: Vec<CameOut>,
     /// Home does not answer at the moment.
     pub away: bool,
     pub gone: bool,
@@ -269,27 +276,28 @@ impl HomeLink {
     pub fn live(&self, sink: StreamSink<LiveOut>) {
         let (c, home) = (fresh(&self.live), self.home.clone());
         std::thread::spawn(move || {
-            let (mut known, mut away): (Vec<String>, u64) = (vec![], 0);
+            let (mut known, mut last, mut away): (Vec<String>, Option<i64>, u64) = (vec![], None, 0);
             while !c.is_cancelled() {
-                let said = match home.wait(&known, &c) {
-                    Ok((news, l)) => {
+                let said = match home.wait(&known, last, &c) {
+                    Ok(core::HomeNews { news, asks: l, came, last: to }) => {
+                        last = to.or(last);
                         let same = l.len() == known.len() && l.iter().all(|a| known.contains(&a.ask));
                         known = l.iter().map(|a| a.ask.clone()).collect();
                         let was = std::mem::take(&mut away);
-                        if !news && same && was == 0 {
+                        if !news && same && came.is_empty() && was == 0 {
                             continue;
                         }
-                        LiveOut { news: news || was > 0, asks: l.into_iter().map(asks).collect(), away: false, gone: false }
+                        LiveOut { news: news || was > 0, asks: l.into_iter().map(asks).collect(), came: came.into_iter().map(|c| CameOut { name: c.name, kind: c.kind }).collect(), away: false, gone: false }
                     }
                     Err(_) if c.is_cancelled() => return,
                     Err(HomeProblem::Gone) => {
-                        let _ = sink.add(LiveOut { news: false, asks: vec![], away: false, gone: true });
+                        let _ = sink.add(LiveOut { news: false, asks: vec![], came: vec![], away: false, gone: true });
                         return;
                     }
                     Err(_) => {
                         away += 1;
                         known.clear();
-                        LiveOut { news: false, asks: vec![], away: true, gone: false }
+                        LiveOut { news: false, asks: vec![], came: vec![], away: true, gone: false }
                     }
                 };
                 let news = said.news;

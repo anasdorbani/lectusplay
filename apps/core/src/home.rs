@@ -120,6 +120,25 @@ pub struct HomeCode {
     pub at: String,
 }
 
+/// A device that has just joined.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HomeCame {
+    pub name: String,
+    pub kind: String,
+}
+
+/// What `wait` heard.
+pub struct HomeNews {
+    /// Something is newer than what is here.
+    pub news: bool,
+    /// Those that ask to be let in now.
+    pub asks: Vec<HomeAsk>,
+    /// Never this device itself.
+    pub came: Vec<HomeCame>,
+    /// For the next `wait`; none from a Home that does not know who came.
+    pub last: Option<i64>,
+}
+
 /// What this device asked, to be let in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HomeAsked {
@@ -734,11 +753,16 @@ impl Home {
         Ok(changed.iter().filter_map(|k| s.own.get(k)?.out(k, s.me.ahead)).collect())
     }
 
-    /// Comes back when Home has something newer (true), when others than the `known` devices ask to be let in, or after a while. Gives those that ask now.
-    pub fn wait(&self, known: &[String], cancel: &Cancel) -> Result<(bool, Vec<HomeAsk>), HomeProblem> {
+    /// Comes back when Home has something newer, when others than the `known` devices ask to be let in, when somebody has joined since `last` (none: from now on), or after a while.
+    pub fn wait(&self, known: &[String], last: Option<i64>, cancel: &Cancel) -> Result<HomeNews, HomeProblem> {
         let since = self.state().me.since;
-        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}", known.join(",")), "", WAIT, cancel)?;
-        Ok((j.int("rev").ok_or(HomeProblem::Other)? as u64 != self.state().me.since, j.list("asks").iter().map(one).collect()))
+        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}&came={}", known.join(","), last.map_or(String::new(), |n| n.to_string())), "", WAIT, cancel)?;
+        Ok(HomeNews {
+            news: j.int("rev").ok_or(HomeProblem::Other)? as u64 != self.state().me.since,
+            asks: j.list("asks").iter().map(one).collect(),
+            came: j.list("came").iter().map(|c| HomeCame { name: c.str("name").into(), kind: c.str("kind").into() }).collect(),
+            last: j.int("last"),
+        })
     }
 }
 

@@ -26,6 +26,8 @@ const HOUR: Duration = Duration::from_secs(3600);
 /// Questions that wait at a time, and from one address in an hour.
 const ASKS: usize = 3;
 const ASKS_HOUR: usize = 10;
+/// So long somebody who just joined is news, in ms.
+const CAME: i64 = 120_000;
 
 #[derive(Clone, Debug)]
 pub struct Device {
@@ -71,6 +73,25 @@ pub struct Asked {
     pub digits: String,
 }
 
+/// A device that joined a moment ago, for the others.
+#[derive(Clone)]
+pub struct Came {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    /// Larger than those before it, also after a new start.
+    at: i64,
+}
+
+/// What somebody who waits hears.
+pub struct News {
+    pub rev: u64,
+    pub asks: Vec<Asked>,
+    /// Who joined since the `last` that the device brought.
+    pub came: Vec<Came>,
+    pub last: i64,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Said {
     Wait,
@@ -97,6 +118,9 @@ pub(crate) struct All {
     asks: Vec<Asker>,
     /// Who asked, and when.
     asked: Vec<(IpAddr, Instant)>,
+    came: Vec<Came>,
+    /// The `at` of the last one that joined, or when Home started.
+    last: i64,
     /// When old things were last thrown away.
     day: i64,
 }
@@ -169,6 +193,13 @@ impl All {
         let token = hex(&random::<32>());
         let d = Device { name: tidy_name(name), kind: kind.into(), who: who.into(), seen: now(), hash: hash(&token), told: now() };
         self.log.add(&device_line(id, &d))?;
+        // One that only signs in again is no news.
+        if !self.devices.contains_key(id) {
+            self.last = now().max(self.last + 1);
+            let (at, name) = (self.last, d.name.clone());
+            self.came.retain(|c| c.at > at - CAME);
+            self.came.push(Came { id: id.into(), name, kind: kind.into(), at });
+        }
         self.devices.insert(id.into(), d);
         Ok(token)
     }
@@ -260,6 +291,8 @@ impl Keep {
             code: None,
             asks: vec![],
             asked: vec![],
+            came: vec![],
+            last: now(),
             day: 0,
         };
         let mut id = String::new();
@@ -487,9 +520,9 @@ impl Keep {
     }
     /// As `wait`, for a browser, which has no token. It ends at once when `over`.
     #[allow(dead_code)]
-    pub(crate) fn wait_for(&self, id: &str, since: u64, known: &[String], most: Duration, over: &AtomicBool) -> Option<(u64, Vec<Asked>)> {
+    pub(crate) fn wait_for(&self, id: &str, since: u64, known: &[String], came: i64, most: Duration, over: &AtomicBool) -> Option<News> {
         let known: Vec<&str> = known.iter().map(|s| s.as_str()).collect();
-        self.waits(since, &known, most, &|a| a.devices.contains_key(id), &|| over.load(Ordering::SeqCst))
+        self.waits(since, &known, Some(came), most, &|a| a.devices.contains_key(id).then(|| id.into()), &|| over.load(Ordering::SeqCst))
     }
 
     /// Takes what a device brings and gives what is newer than `since`, as the text of the answer.
@@ -595,22 +628,25 @@ impl Keep {
     }
 
     /// Comes back when something is newer, when the open questions are not those that are `known`, or when the time is over; with nothing when the device is let go meanwhile.
-    pub fn wait(&self, since: u64, known: &[&str], token: &str, most: Duration) -> Option<(u64, Vec<Asked>)> {
+    pub fn wait(&self, since: u64, known: &[&str], came: Option<i64>, token: &str, most: Duration) -> Option<News> {
         let h = hash(token);
-        self.waits(since, known, most, &|a| a.devices.values().any(|d| d.hash == h), &|| false)
+        self.waits(since, known, came, most, &|a| a.devices.iter().find(|(_, d)| d.hash == h).map(|(id, _)| id.clone()), &|| false)
     }
-    fn waits(&self, since: u64, known: &[&str], most: Duration, there: &dyn Fn(&All) -> bool, over: &dyn Fn() -> bool) -> Option<(u64, Vec<Asked>)> {
+    /// `me` gives the id of the device that waits, as long as it has joined.
+    fn waits(&self, since: u64, known: &[&str], came: Option<i64>, most: Duration, me: &dyn Fn(&All) -> Option<String>, over: &dyn Fn() -> bool) -> Option<News> {
         let end = Instant::now() + most;
         let mut a = self.all();
+        // Without a number of its own a device hears of those that join from now on. A clock may also have been put back.
+        let from = came.filter(|n| (1..=a.last).contains(n)).unwrap_or(a.last);
         loop {
-            if !there(&a) {
-                return None;
-            }
+            let me = me(&a)?;
             let left = end.saturating_duration_since(Instant::now());
-            let open = a.open();
-            let same = open.len() == known.len() && open.iter().all(|x| known.contains(&x.id.as_str()));
-            if a.rev != since || !same || left.is_zero() || a.over || over() {
-                return Some((a.rev, open));
+            let asks = a.open();
+            let same = asks.len() == known.len() && asks.iter().all(|x| known.contains(&x.id.as_str()));
+            let new = from.max(now() - CAME);
+            let others: Vec<Came> = if came.is_some() { a.came.iter().filter(|c| c.at > new && c.id != me && a.devices.contains_key(&c.id)).cloned().collect() } else { vec![] };
+            if a.rev != since || !same || !others.is_empty() || left.is_zero() || a.over || over() {
+                return Some(News { rev: a.rev, asks, came: others, last: a.last });
             }
             a = self.news.wait_timeout(a, left).unwrap_or_else(|e| e.into_inner()).0;
         }
@@ -814,13 +850,13 @@ mod tests {
         let d = dir("wait");
         let h = Keep::open(&d, "x").unwrap();
         let t = h.join("", "", ID, "TV", "tv").unwrap();
-        assert_eq!(h.wait(0, &[], &t, Duration::from_millis(30)).map(|w| w.0), Some(0));
+        assert_eq!(h.wait(0, &[], None, &t, Duration::from_millis(30)).map(|w| w.rev), Some(0));
         std::thread::scope(|s| {
-            let w = s.spawn(|| h.wait(0, &[], &t, Duration::from_secs(20)).map(|w| w.0));
+            let w = s.spawn(|| h.wait(0, &[], None, &t, Duration::from_secs(20)).map(|w| w.rev));
             std::thread::sleep(Duration::from_millis(50));
             sync(&h, 0, &[set("a", 1, "{}")]);
             assert_eq!(w.join().unwrap(), Some(1));
-            let w = s.spawn(|| h.wait(1, &[], &t, Duration::from_secs(20)).map(|w| w.0));
+            let w = s.spawn(|| h.wait(1, &[], None, &t, Duration::from_secs(20)).map(|w| w.rev));
             std::thread::sleep(Duration::from_millis(50));
             h.let_go(ID).unwrap();
             assert_eq!(w.join().unwrap(), None);
@@ -855,18 +891,18 @@ mod tests {
         assert_eq!(h.ask(ip, "x", "Mac", "computer"), Err(Why::Bad));
         std::thread::scope(|s| {
             // It appears where somebody waits, and the one who asked hears the answer.
-            let w = s.spawn(|| h.wait(0, &[], &t, Duration::from_secs(20)).unwrap().1);
+            let w = s.spawn(|| h.wait(0, &[], None, &t, Duration::from_secs(20)).unwrap().asks);
             std::thread::sleep(Duration::from_millis(50));
             let (ask, secret, digits) = h.ask(ip, ID2, "Mac\u{7}", "computer").unwrap();
             let seen = w.join().unwrap();
             assert_eq!((seen.len(), seen[0].id.as_str(), seen[0].name.as_str(), seen[0].kind.as_str(), seen[0].digits.as_str()), (1, ask.as_str(), "Mac", "computer", digits.as_str()));
             assert!(digits.len() == 2);
-            assert_eq!(h.wait(0, &[&ask], &t, Duration::from_millis(20)).unwrap().1.len(), 1, "what is known is no news");
+            assert_eq!(h.wait(0, &[&ask], None, &t, Duration::from_millis(20)).unwrap().asks.len(), 1, "what is known is no news");
             assert_eq!(h.heard(&ask, &secret, none), Ok(Said::Wait));
             assert_eq!(h.heard(&ask, "wrong", none), Ok(Said::Old));
             assert_eq!(h.devices().len(), 1);
             let (h, t, a2, a3, s2) = (&h, &t, ask.clone(), ask.clone(), secret.clone());
-            let gone = s.spawn(move || h.wait(0, &[&a2], t, Duration::from_secs(20)).unwrap().1.len());
+            let gone = s.spawn(move || h.wait(0, &[&a2], None, t, Duration::from_secs(20)).unwrap().asks.len());
             let hears = s.spawn(move || h.heard(&a3, &s2, Duration::from_secs(20)).unwrap());
             std::thread::sleep(Duration::from_millis(50));
             assert!(h.answer(&ask, true) && !h.answer(&ask, false), "the first answer counts");
@@ -888,6 +924,36 @@ mod tests {
             h.ask(ip, "0000000000000002", "x", "tv").unwrap();
         }
         assert_eq!(h.ask(ip, "0000000000000002", "x", "tv"), Err(Why::Many));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn who_came() {
+        let d = dir("came");
+        let h = Keep::open(&d, "x").unwrap();
+        let (none, long) = (Duration::ZERO, Duration::from_secs(20));
+        let tv = h.join("", "", ID, "TV", "tv").unwrap();
+        let first = h.wait(0, &[], Some(0), &tv, none).unwrap();
+        assert!(first.came.is_empty() && first.last > 0, "its own arrival is no news, and neither is what was before");
+        std::thread::scope(|s| {
+            let (new, old) = (s.spawn(|| h.wait(0, &[], Some(first.last), &tv, long).unwrap()), s.spawn(|| h.wait(0, &[], None, &tv, Duration::from_millis(300)).unwrap()));
+            std::thread::sleep(Duration::from_millis(50));
+            let phone = h.join(&h.code().0, "", ID2, "Phone", "phone").unwrap();
+            let n = new.join().unwrap();
+            assert_eq!(n.came.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.kind.as_str())).collect::<Vec<_>>(), [(ID2, "Phone", "phone")]);
+            assert!(old.join().unwrap().came.is_empty(), "an app from before hears nothing it does not know");
+            assert!(n.last > first.last && h.wait(0, &[], Some(n.last), &tv, none).unwrap().came.is_empty(), "once");
+            assert_eq!(h.wait(0, &[], Some(first.last), &tv, none).unwrap().came.len(), 1, "it is there for whoever was not waiting just then");
+            assert!(h.wait(0, &[], Some(first.last), &phone, none).unwrap().came.is_empty());
+            // The same device again is no news, and one that is gone neither.
+            h.join(&h.code().0, "", ID2, "Phone", "phone").unwrap();
+            assert!(h.wait(0, &[], Some(n.last), &tv, none).unwrap().came.is_empty());
+            h.let_go(ID2).unwrap();
+            assert!(h.wait(0, &[], Some(first.last), &tv, none).unwrap().came.is_empty());
+        });
+        drop(h);
+        let h = Keep::open(&d, "x").unwrap();
+        assert!(h.wait(0, &[], Some(first.last), &tv, none).unwrap().came.is_empty(), "nor is anybody after a new start");
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

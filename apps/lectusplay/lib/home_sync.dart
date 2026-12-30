@@ -13,7 +13,7 @@ import 'people.dart' show adminElsewhere;
 import 'rust/api/home.dart';
 import 'rust/api/library.dart' show Core;
 
-export 'rust/api/home.dart' show AskedOut, FoundHome, GuestOut, HomeCodeOut, HomeDeviceOut, Looking, NoHome;
+export 'rust/api/home.dart' show AskedOut, CameOut, FoundHome, GuestOut, HomeCodeOut, HomeDeviceOut, Looking, NoHome;
 
 /// LectusPlay Home as the screens see it (lib/screens/devices.dart). [HomeSync] is the real one.
 abstract class Homes extends ChangeNotifier implements Logins {
@@ -71,8 +71,13 @@ abstract class Homes extends ChangeNotifier implements Logins {
   /// The squares of a QR code, row after row, true for dark ones.
   List<bool> squares(String link);
 
-  /// The app is in front, or no longer.
-  void front(bool on) {}
+  /// Another device has just joined. Never this one, and never one that was here before.
+  Stream<CameOut> get came => _arrived.stream;
+  final _arrived = StreamController<CameOut>.broadcast(sync: true);
+  void arrived(CameOut c) => _arrived.add(c);
+
+  /// The app is in front, or no longer. With [listens] it goes on hearing of new devices for a while, as long as the system lets it.
+  void front(bool on, {bool listens = false}) {}
 
   /// The page may be gone in a moment: what waits goes now.
   void hurry() {}
@@ -356,13 +361,15 @@ class HomeSync extends Homes {
   List<bool> squares(String link) => qr(text: link);
 
   @override
-  void front(bool on) {
-    _front = on;
-    if (on) { _listen(); if (joined) sync().catchError((_) {}); return; }
-    _live?.cancel(); _live = null;
-    _link.quiet();
-    if (_soon != null) { _soon!.cancel(); _soon = null; sync().catchError((_) {}); }
+  void front(bool on, {bool listens = false}) {
+    _rest?.cancel(); _rest = null;
+    if (on) { _front = true; _listen(); if (joined) sync().catchError((_) {}); return; }
+    // A phone that is the home stays awake anyway. Any other rests after ten minutes, if it was not put to sleep before.
+    if (listens && joined) { _rest = Timer(const Duration(minutes: 10), () { if (!HomeHere.one.on) _quiet(); }); } else { _quiet(); }
+    hurry();
   }
+  Timer? _rest;
+  void _quiet() { _front = false; _live?.cancel(); _live = null; _link.quiet(); }
 
   @override
   void hurry() { if (_soon != null) { _soon!.cancel(); _soon = null; sync().catchError((_) {}); } }
@@ -373,6 +380,7 @@ class HomeSync extends Homes {
     _live = _link.live().listen((l) {
       if (l.gone) return _gone();
       if (l.away != _away || !listEquals([for (final g in l.asks) g.ask], [for (final g in guests) g.ask])) { _away = l.away; guests = l.asks; notifyListeners(); }
+      l.came.forEach(arrived);
       if (l.news) sync().catchError((_) {});
       if (!l.away) { _lost = 0; } else if (++_lost == 3) { unawaited(_seek()); }
     });

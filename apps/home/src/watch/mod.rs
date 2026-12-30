@@ -11,8 +11,8 @@ mod line;
 mod seal;
 mod stream;
 
-use super::{Ask, Home, near, one, ours, page, say, why};
-use crate::keep::{Keep, Why, hex, random};
+use super::{Ask, Home, joined, near, one, ours, page, say, why};
+use crate::keep::{self, Keep, Why, hex, random};
 use crate::login::Mac;
 use crate::records::{self, map, number, text};
 use allowed::Rights;
@@ -308,21 +308,25 @@ impl Speaker<'_> {
     /// Tells the browser that something changed, and follows itself what changed about services and limits.
     fn news<'s>(&'s self, t: &'s std::thread::Scope<'s, '_>) {
         let k = &self.home.keep;
-        let (mut since, mut known, mut tended) = (k.newer(u64::MAX, &mut |_, _, _| {}), vec![], None::<Instant>);
+        let (mut since, mut known, mut last, mut tended) = (k.newer(u64::MAX, &mut |_, _, _| {}), vec![], 0, None::<Instant>);
         loop {
             if tended.is_none_or(|x| x.elapsed() > TEND) {
                 tended = Some(Instant::now());
                 let l = &self.lists;
                 t.spawn(move || l.tend());
             }
-            let n = k.wait_for(&self.r.id, since, &known, Duration::from_secs(25), &self.over);
+            let n = k.wait_for(&self.r.id, since, &known, last, Duration::from_secs(25), &self.over);
             if self.over.load(Ordering::SeqCst) || k.all().over {
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             }
-            let Some((rev, asks)) = n else {
+            let Some(keep::News { rev, asks, came, last: to }) = n else {
                 self.say("[\"gone\"]");
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             };
+            last = to;
+            if !came.is_empty() {
+                self.say(&records::Json::List(vec![text("came"), records::Json::List(came.iter().map(joined).collect())]).text());
+            }
             let ids: Vec<String> = asks.iter().map(|x| x.id.clone()).collect();
             if rev == since && ids == known {
                 if line::write(&mut held(&self.out), 9, b"").is_err() {

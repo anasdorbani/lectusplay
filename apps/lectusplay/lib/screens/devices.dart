@@ -2,18 +2,22 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
 import '../demo_home.dart';
+import '../engine.dart' show deck;
 import '../home_sync.dart';
 import '../home.dart';
 import '../links.dart';
 import '../look.dart';
+import '../notices.dart';
 import '../outside.dart';
 import '../parts.dart';
 import '../rust/api/home.dart' show nearAddress, typedAddress;
+import 'join_note.dart';
 import 'login.dart' show LoginPage, iconPill;
 import 'services.dart' show Dot, Line, Plain, Rule, Toggle, ago, primary, sure;
 import 'sign_in.dart' show Entry, Turning;
@@ -23,7 +27,6 @@ import 'time_up.dart' show askAdmin;
 Homes homeOf(Library lib) => lib is HomeHost ? (lib as HomeHost).home : DemoHome.one;
 
 String _why(Object e) => e is NoHome ? e.words : 'That did not work. Try again.';
-String _icon(String kind) => switch (kind) { 'tv' => 'tv', 'computer' => 'desktop', 'browser' => 'globe', _ => 'phone' };
 void _open(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => page));
 
 /// In a browser everybody can go: then it asks for a name and a password again.
@@ -217,7 +220,7 @@ class _JoinedState extends State<_Joined> {
 
   Widget _device(HomeDeviceOut d) {
     final away = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(d.seen.toInt())), when = d.this_ ? 'This one' : away.inSeconds < 60 ? 'Now' : ago(away);
-    return Line(_icon(d.kind), d.name, value: when, end: Dot(d.this_ || away.inMinutes < 15 ? Health.good : Health.unknown), onTap: d.this_ || !home.admin ? null : () async {
+    return Line(deviceIcon(d.kind), d.name, value: when, end: Dot(d.this_ || away.inMinutes < 15 ? Health.good : Health.unknown), onTap: d.this_ || !home.admin ? null : () async {
       if (!await sure(context, 'Remove ${d.name}?', d.kind == 'browser' ? 'It has to sign in again.' : 'It keeps what it has, but nothing new comes to it.', 'Remove')) return;
       try { await home.letGo(d.id); await _look(); } catch (e) { if (mounted) say(context, _why(e)); }
     });
@@ -237,7 +240,11 @@ class _JoinedState extends State<_Joined> {
       const SizedBox(height: 26),
       if (shows && _page.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 14), child: _Choice('globe', 'http://$_page', 'LectusPlay, in any browser',
         iconPill('right', 'Open in a browser', () async { if (!await Outside.open('http://$_page') && context.mounted) say(context, 'No browser could be opened.'); }))),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(children: [for (final d in devices) _device(d)])),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(children: [
+        if (home.admin) for (final g in home.guests) Line(deviceIcon(g.kind), 'Let ${g.name} in?', value: g.digits, onTap: () => HomeFront.ask?.call(g)),
+        for (final d in devices) _device(d),
+        const _Tells(),
+      ])),
       const SizedBox(height: 18),
       if (!home.admin) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text('Only the admin adds devices and changes what is shared', style: type(16, 500, Hue.soft, 22)))
       else if (code case final c?) Padding(padding: EdgeInsets.symmetric(horizontal: wide ? 0 : 20), child: _add(c, wide)),
@@ -274,6 +281,20 @@ class _JoinedState extends State<_Joined> {
     return Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(color: const Color(0xFF131313), borderRadius: BorderRadius.circular(22)), child: wide
       ? Row(children: [QrPicture(squares, 168), const SizedBox(width: 28), Expanded(child: text)])
       : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [QrPicture(squares, 168), const SizedBox(height: 20), text]));
+  }
+}
+
+/// The switch for the banner and for the notifications of the system.
+class _Tells extends StatelessWidget {
+  const _Tells();
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryOf.of(context), on = HomeFront.tells(lib);
+    return Line('bell', 'Notifications', said: 'Notifications, ${on ? 'on' : 'off'}', end: Toggle(on), onTap: () async {
+      lib.choose('notify', on ? 'Off' : 'On');
+      final n = Notices.one;
+      if (!on && n.there && !await n.allow() && context.mounted) say(context, 'They show while LectusPlay is open. For more, allow notifications for it in the settings of this device.');
+    });
   }
 }
 
@@ -541,11 +562,15 @@ Widget _sheet(String icon, String title, String words, {String number = '', requ
   for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(height: 10), b],
 ]);
 
-/// Stands around the pages of the app: keeps this device together with the others while it is in front, asks "Let it in?" wherever somebody is, and opens links from a phone's camera.
+/// Lies over the pages of the app: keeps this device together with the others while it is in front, says in a banner who wants to join and who has, and opens links from a phone's camera.
+/// While the app is behind something else the system says it, where it can ([Notices]).
 class HomeFront extends StatefulWidget {
-  const HomeFront({super.key, required this.pages, required this.child});
+  const HomeFront(this.pages, {super.key});
   final GlobalKey<NavigatorState> pages;
-  final Widget child;
+
+  /// Asks about one of those who want in, as a card.
+  static void Function(GuestOut)? ask;
+  static bool tells(Library lib) => lib.choice('notify', 'On') == 'On';
   @override
   State<HomeFront> createState() => _FrontState();
 }
@@ -554,32 +579,111 @@ class _FrontState extends State<HomeFront> {
   late final Library lib = LibraryOf.read(context);
   Homes? home;
   late final AppLifecycleListener life;
+  StreamSubscription<CameOut>? _came;
 
-  /// The one that is asked about now, and those that were put away.
+  /// The one in the banner, those that were put away or answered, and those the system was told about.
+  GuestOut? now;
+  final put = <String>{}, told = <String>{};
+
+  /// Who has just joined, one after the other.
+  final came = <CameOut>[];
+  Timer? _next, _film;
+
+  /// The one that a card asks about now.
   String asks = '';
-  final put = <String>{};
   NavigatorState? get _pages => widget.pages.currentState;
+  bool get _tells => HomeFront.tells(lib);
+  static bool get _front => WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused;
+
+  /// Another window, or another app, has the attention.
+  static bool get _behind => !const {null, AppLifecycleState.resumed}.contains(WidgetsBinding.instance.lifecycleState);
 
   @override
   void initState() {
     super.initState();
-    life = AppLifecycleListener(onResume: () => home?.front(true), onPause: () => home?.front(false), onHide: () { if (kIsWeb) scheduleMicrotask(() => home?.hurry()); });
+    life = AppLifecycleListener(
+      onResume: () { home?.front(true); Notices.one.look(); _guests(); },
+      onPause: () => home?.front(false, listens: _tells && Notices.one.allowed),
+      onHide: () { if (kIsWeb) scheduleMicrotask(() => home?.hurry()); },
+      onInactive: _guests);
     if (lib case final HomeHost h) {
       home = h.home..addListener(_guests);
+      _came = h.home.came.listen(_joined);
       lib.addListener(_guests); // somebody else may watch now
-      WidgetsBinding.instance.addPostFrameCallback((_) { if (!mounted) return; h.home.front(true); Links.listen(_link); _guests(); });
+      HomeFront.ask = _ask;
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (!mounted) return; h.home.front(true); Links.listen(_link); Notices.one.listen(_pressed); _guests(); });
     }
   }
 
   @override
-  void dispose() { life.dispose(); if (home case final h?) { h..removeListener(_guests)..front(false); lib.removeListener(_guests); Links.listen(null); } super.dispose(); }
+  void dispose() {
+    life.dispose(); _next?.cancel(); _film?.cancel(); _came?.cancel();
+    if (home case final h?) { h..removeListener(_guests)..front(false); lib.removeListener(_guests); Links.listen(null); Notices.one.listen(null); if (HomeFront.ask == _ask) HomeFront.ask = null; }
+    super.dispose();
+  }
 
   void _guests() {
-    final l = home!.guests;
-    if (asks.isNotEmpty) { if (!l.any((g) => g.ask == asks) && !_mine) _shut?.call(); return; }
-    if (!home!.admin) return;
-    final g = l.where((g) => !put.contains(g.ask)).firstOrNull;
-    if (g != null) _ask(g);
+    final home = this.home;
+    if (!mounted || home == null) return;
+    final l = home.guests, open = {for (final g in l) g.ask};
+    if (asks.isNotEmpty && !open.contains(asks) && !_mine) _shut?.call();
+    for (final a in told.difference(open)) { Notices.one.over(a); }
+    told.retainAll(open);
+    final want = !home.admin || !_tells || !home.joined ? null : l.where((g) => g.ask != asks && !put.contains(g.ask)).firstOrNull;
+    if (want?.ask != now?.ask) {
+      _film?.cancel();
+      // Over a film it does not stay for minutes. The question is still in Your devices.
+      if (want != null) _film = Timer.periodic(const Duration(seconds: 20), (t) { if (deck.engine?.playing ?? false) { t.cancel(); _away(want.ask); } });
+      // It can come in the middle of drawing.
+      now = want; _draw();
+      if (kIsWeb) SystemChrome.setApplicationSwitcherDescription(ApplicationSwitcherDescription(label: want == null ? 'LectusPlay' : '(1) ${want.name} wants to join', primaryColor: Hue.tile.toARGB32()));
+    }
+    if (!_behind || !home.admin || !_tells) return;
+    for (final g in l) { if (!put.contains(g.ask) && told.add(g.ask)) Notices.one.wants(g, 'Its number is ${g.digits}. The same number is on ${deviceWhere(g.kind)}'); }
+  }
+
+  void _draw() => WidgetsBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks ? WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) setState(() {}); }) : setState(() {});
+  void _away(String ask) { put.add(ask); _guests(); }
+
+  /// Names that were said here a moment ago, when this device let them in.
+  final _said = <String, DateTime>{};
+  void _joined(CameOut c) {
+    if (!_tells) return;
+    final t = DateTime.now();
+    _said.removeWhere((_, at) => t.difference(at).inSeconds > 30);
+    if (_said.remove(c.name) != null) return;
+    if (_behind) Notices.one.joined(c.name);
+    if (!_front) return; // nobody wants to read it later
+    came.add(c); _draw(); _next ??= Timer(_long, _then);
+  }
+  static const _long = Duration(seconds: 4);
+  void _then() { _next = null; if (came.isNotEmpty) came.removeAt(0); if (came.isNotEmpty) _next = Timer(_long, _then); if (mounted) setState(() {}); }
+
+  /// Somebody pressed a notification of the system. The app may have been started by it, so the question may not be here yet.
+  Future<void> _pressed(String ask, bool? ok) async {
+    told.remove(ask); put.remove(ask);
+    Notices.one.over(ask);
+    if (ok == null) return _guests();
+    if (!home!.joined || !home!.admin) return;
+    try { await _answer(home!.guests.where((g) => g.ask == ask).firstOrNull ?? await home!.guest(ask), ok); } catch (e) { _say(e is NoHome && e.code == 'refused' ? 'This question is over' : _why(e)); }
+  }
+
+  /// [sure]: the admin's PIN was typed for this. True when it was answered.
+  Future<bool> _answer(GuestOut g, bool ok, {bool sure = false}) async {
+    put.add(g.ask); _guests();
+    final c = _pages?.context;
+    if (ok && !sure && !(c != null && c.mounted && await askAdmin(c))) { put.remove(g.ask); if (mounted) _guests(); return false; }
+    Notices.one.over(g.ask);
+    try {
+      await home!.answer(g, ok);
+      if (!ok) return true;
+      if (!_tells) { _say('${g.name} is connected'); return true; }
+      _joined(CameOut(name: g.name, kind: g.kind));
+      _said[g.name] = DateTime.now();
+      // Now it is clear what they are for.
+      if (Notices.one.there && !Notices.one.allowed && lib.choice('notifyAsked', '').isEmpty) { lib.choose('notifyAsked', 'yes'); unawaited(Notices.one.allow()); }
+    } catch (e) { _say(e is NoHome && e.code == 'refused' ? 'This question is over' : _why(e)); }
+    return true;
   }
 
   VoidCallback? _shut;
@@ -587,25 +691,20 @@ class _FrontState extends State<HomeFront> {
   /// This device answers, so that its own answer does not close the card twice.
   bool _mine = false;
 
-  /// [sure]: the admin's PIN was typed for this.
+  /// The card, for who asked for it: a row of Your devices, or a phone's camera. [sure] as above.
   Future<void> _ask(GuestOut g, {bool sure = false}) async {
     final c = _pages?.context;
     if (c == null || asks.isNotEmpty) return;
     asks = g.ask; _mine = false;
-    // Never inside the change that brought it here.
-    await Future<void>.delayed(Duration.zero);
-    if (!c.mounted) { asks = ''; return; }
-    final where = switch (g.kind) { 'tv' => 'the TV', 'computer' => 'the computer', 'tablet' => 'the tablet', 'browser' => 'the browser', _ => 'the phone' };
+    if (mounted) _guests(); // the banner makes way
     final ok = await _card<bool>(c, (c) {
       _shut = () { if (c.mounted && (ModalRoute.of(c)?.isCurrent ?? false)) Navigator.of(c).pop(); };
       void say(bool ok) { _mine = true; Navigator.of(c).pop(ok); }
-      return _sheet(_icon(g.kind), 'Let ${g.name} in?', 'The same number is on $where', number: g.digits, buttons: [primary('Let it in', () => say(true)), _second('No', () => say(false))]);
+      return _sheet(deviceIcon(g.kind), 'Let ${g.name} in?', 'The same number is on ${deviceWhere(g.kind)}', number: g.digits, buttons: [primary('Let it in', () => say(true)), _second('No', () => say(false))]);
     });
     _shut = null;
     put.add(g.ask);
-    if (ok != null && (!ok || sure || c.mounted && await askAdmin(c))) {
-      try { await home!.answer(g, ok); if (ok) _say('${g.name} is in'); } catch (e) { _say(e is NoHome && e.code == 'refused' ? 'This question is over' : _why(e)); }
-    }
+    if (ok != null && mounted) await _answer(g, ok, sure: sure);
     asks = '';
     if (mounted) _guests();
   }
@@ -637,7 +736,7 @@ class _FrontState extends State<HomeFront> {
       if (!h.joined) return _say('Join on this device first: Settings, Your devices');
       if (!await _allowed()) return;
       if (asks == ask) return;
-      try { final g = await h.guest(ask); put.remove(ask); await _ask(g, sure: true); } catch (e) { _say(e is NoHome && e.code == 'refused' ? 'This code is too old. A new one is on the other device' : _why(e)); }
+      try { final g = await h.guest(ask); await _ask(g, sure: true); } catch (e) { _say(e is NoHome && e.code == 'refused' ? 'This code is too old. A new one is on the other device' : _why(e)); }
       return;
     }
     if (u.host != 'join' || !RegExp(r'^[0-9a-f]{32}$').hasMatch(key)) return;
@@ -661,5 +760,8 @@ class _FrontState extends State<HomeFront> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => Material(type: MaterialType.transparency, child: JoinNote(
+    asks: came.isEmpty ? now : null, came: came.firstOrNull,
+    onAnswer: (ok) { if (now case final g?) unawaited(_answer(g, ok)); },
+    onAway: () { if (came.isNotEmpty) { _next?.cancel(); _then(); } else if (now case final g?) { _away(g.ask); } }));
 }

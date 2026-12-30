@@ -45,7 +45,7 @@ final class Home {
     static final class Code { String digits, link; long until; }
 
     /** The app, while it is in front. Both come on the screen's thread. */
-    interface Watcher { void went(); void asks(List<Ask> l); }
+    interface Watcher { void went(); void asks(List<Ask> l); void came(String name, String kind); }
 
     /** In words that can be shown. */
     static final class No extends IOException { final String kind; No(String kind, String words) { super(words); this.kind = kind; } }
@@ -503,8 +503,17 @@ final class Home {
         catch (JSONException e) { throw new IOException(e); }
         catch (Http.Refused e) { if (e.code == 404) return false; throw e; }
     }
-    /** Whether the question about this device has not come up here yet; it does so once. */
-    boolean first(Ask a) { return shown.add(a.id); }
+    /** This question was answered or put away here. It is still in Settings, Your devices, as long as it is open. */
+    void put(Ask a) { shown.add(a.id); }
+    boolean wasPut(Ask a) { return shown.contains(a.id); }
+
+    /** The switch "Notifications". */
+    boolean tells() { return own.getBoolean("notify", true); }
+    void tells(boolean on) { own.edit().putBoolean("notify", on).apply(); }
+    /** Home knows who came; one of 0.2.0 or before does not. */
+    boolean knowsWhoCame() { return last > 0; }
+    /** Who joined after this one is news. */
+    private volatile long last;
 
     // ---------------------------------------------------------------- while the app is in front
 
@@ -591,9 +600,15 @@ final class Home {
                 try {
                     StringBuilder known = new StringBuilder();
                     for (Ask a : asks) known.append(known.length() > 0 ? "," : "").append(a.id);
-                    JSONObject o = ask(waits, at(), "GET", "/v1/wait?since=" + rev + "&known=" + known, null, 40000);
+                    JSONObject o = ask(waits, at(), "GET", "/v1/wait?since=" + rev + "&came=" + (last > 0 ? last : "") + "&known=" + known, null, 40000);
                     if (over) return;
                     asked(o.optJSONArray("asks"));
+                    last = o.optLong("last");
+                    JSONArray came = o.optJSONArray("came");
+                    for (int i = 0; came != null && i < came.length(); i++) {
+                        final JSONObject c = came.optJSONObject(i);
+                        if (c != null) tell(w -> w.came(c.optString("name"), c.optString("kind")));
+                    }
                     if (o.optLong("rev") != rev) {
                         checked = 0;
                         in(0);

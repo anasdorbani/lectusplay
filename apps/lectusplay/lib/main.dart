@@ -15,6 +15,7 @@ import 'faces.dart';
 import 'home.dart' show HomeHere;
 import 'links.dart';
 import 'look.dart';
+import 'notices_system.dart' if (dart.library.js_interop) 'web/no_notices.dart';
 import 'real.dart';
 import 'record.dart';
 import 'releases.dart';
@@ -41,6 +42,7 @@ Future<void> main(List<String> args) async {
   final library = await Real.start(await getApplicationSupportDirectory(), releases: Releases(mine: version), outside: '');
   plans = await Plans.start(library, await getApplicationSupportDirectory());
   Theme8.one.begin(library.choice('theme', 'Purple'));
+  unawaited(SystemNotices.start());
   runApp(LectusPlay(library: library, start: true));
   WidgetsBinding.instance.addPostFrameCallback((_) => keepFresh(library));
 }
@@ -93,10 +95,11 @@ class LectusPlay extends StatelessWidget {
     theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF000000), fontFamily: 'Schibsted', colorScheme: const ColorScheme.dark(primary: Hue.purple, surface: Color(0xFF000000)), splashFactory: NoSplash.splashFactory,
       textSelectionTheme: const TextSelectionThemeData(cursorColor: Hue.lilac, selectionColor: Hue.here, selectionHandleColor: Hue.lilac)),
     navigatorKey: _pages,
-    builder: (_, page) => ListenableBuilder(listenable: deck, child: HomeFront(pages: _pages, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!)), builder: (_, page) => Stack(fit: StackFit.expand, children: [
+    builder: (_, page) => ListenableBuilder(listenable: deck, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!), builder: (_, page) => Stack(fit: StackFit.expand, children: [
       page!,
       LiveCard(_pages),
       Guard(_pages),
+      HomeFront(_pages),
       // The small window of a phone, over other apps, has room for the picture only.
       if (deck.engine case final e? when e.floating) ColoredBox(color: const Color(0xFF000000), child: e.view(fit: BoxFit.contain)),
     ])),

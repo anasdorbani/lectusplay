@@ -115,6 +115,26 @@ class Page:
             await self.g.wait_for_timeout(200)
         await self.write(text, there)
 
+    async def leave(self):
+        """Out of the player. A computer that draws slowly may lose the key, so it is pressed again, as anybody would; that is told."""
+        for more in range(4):
+            await self.g.keyboard.press('Escape')
+            try: return await expect(self.at(re.compile('^(Show|Hide) the controls'))).to_have_count(0, timeout=6000)
+            except AssertionError:
+                if more == 3: raise
+                print('        Escape once more', flush=True)
+
+    async def name(self, name):
+        """The page that asks who one is says itself whether it has the name. The box has the keys from the start; when what a screen reader
+        gets is made only then, Flutter may not hear that box until one leaves it and comes back. Without a screen reader it does."""
+        for more in range(4):
+            if more: await self.g.locator('input[aria-label^="Password"]').first.click(force=True)
+            await self.type('Your name', name)
+            try: return await expect(self.g.get_by_text('Type your name')).to_have_count(0, timeout=6000)
+            except AssertionError:
+                if more == 3: raise
+                print('        the name once more', flush=True)
+
     async def write(self, text, before=None):
         """Into the field that has the keys, until it is there: a page that is still on its way takes the letters late, or not at all."""
         for more in range(8):

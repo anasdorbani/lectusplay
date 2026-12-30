@@ -6646,6 +6646,18 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::api::home::CameOut {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        return crate::api::home::CameOut {
+            name: var_name,
+            kind: var_kind,
+        };
+    }
+}
+
 impl SseDecode for crate::api::browse::CardOut {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7187,6 +7199,18 @@ impl SseDecode for Vec<bool> {
     }
 }
 
+impl SseDecode for Vec<crate::api::home::CameOut> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::home::CameOut>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::browse::CardOut> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7606,11 +7630,13 @@ impl SseDecode for crate::api::home::LiveOut {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_news = <bool>::sse_decode(deserializer);
         let mut var_asks = <Vec<crate::api::home::GuestOut>>::sse_decode(deserializer);
+        let mut var_came = <Vec<crate::api::home::CameOut>>::sse_decode(deserializer);
         let mut var_away = <bool>::sse_decode(deserializer);
         let mut var_gone = <bool>::sse_decode(deserializer);
         return crate::api::home::LiveOut {
             news: var_news,
             asks: var_asks,
+            came: var_came,
             away: var_away,
             gone: var_gone,
         };
@@ -8786,6 +8812,22 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::sources::BesideOut>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::home::CameOut {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::home::CameOut {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::home::CameOut> for crate::api::home::CameOut {
+    fn into_into_dart(self) -> crate::api::home::CameOut {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::browse::CardOut {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -9343,6 +9385,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::home::LiveOut {
         [
             self.news.into_into_dart().into_dart(),
             self.asks.into_into_dart().into_dart(),
+            self.came.into_into_dart().into_dart(),
             self.away.into_into_dart().into_dart(),
             self.gone.into_into_dart().into_dart(),
         ]
@@ -10281,6 +10324,14 @@ impl SseEncode for bool {
     }
 }
 
+impl SseEncode for crate::api::home::CameOut {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.kind, serializer);
+    }
+}
+
 impl SseEncode for crate::api::browse::CardOut {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -10638,6 +10689,16 @@ impl SseEncode for Vec<bool> {
     }
 }
 
+impl SseEncode for Vec<crate::api::home::CameOut> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::home::CameOut>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::browse::CardOut> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -10983,6 +11044,7 @@ impl SseEncode for crate::api::home::LiveOut {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.news, serializer);
         <Vec<crate::api::home::GuestOut>>::sse_encode(self.asks, serializer);
+        <Vec<crate::api::home::CameOut>>::sse_encode(self.came, serializer);
         <bool>::sse_encode(self.away, serializer);
         <bool>::sse_encode(self.gone, serializer);
     }

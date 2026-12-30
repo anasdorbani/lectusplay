@@ -211,6 +211,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Wants dco_decode_box_autoadd_wants(dynamic raw);
 
   @protected
+  CameOut dco_decode_came_out(dynamic raw);
+
+  @protected
   CardOut dco_decode_card_out(dynamic raw);
 
   @protected
@@ -314,6 +317,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<bool> dco_decode_list_bool(dynamic raw);
+
+  @protected
+  List<CameOut> dco_decode_list_came_out(dynamic raw);
 
   @protected
   List<CardOut> dco_decode_list_card_out(dynamic raw);
@@ -759,6 +765,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Wants sse_decode_box_autoadd_wants(SseDeserializer deserializer);
 
   @protected
+  CameOut sse_decode_came_out(SseDeserializer deserializer);
+
+  @protected
   CardOut sse_decode_card_out(SseDeserializer deserializer);
 
   @protected
@@ -862,6 +871,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<bool> sse_decode_list_bool(SseDeserializer deserializer);
+
+  @protected
+  List<CameOut> sse_decode_list_came_out(SseDeserializer deserializer);
 
   @protected
   List<CardOut> sse_decode_list_card_out(SseDeserializer deserializer);
@@ -1383,6 +1395,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_wants(Wants self, SseSerializer serializer);
 
   @protected
+  void sse_encode_came_out(CameOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_card_out(CardOut self, SseSerializer serializer);
 
   @protected
@@ -1495,6 +1510,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_bool(List<bool> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_came_out(List<CameOut> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_card_out(List<CardOut> self, SseSerializer serializer);

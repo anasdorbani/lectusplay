@@ -57,7 +57,8 @@ fn two_devices() {
     assert!(a.status().waiting == 0 && a.status().same > 0);
     // Whoever waits hears of it.
     let cancel = Cancel::new();
-    assert!(b.wait(&[], &cancel).unwrap().0);
+    let n = b.wait(&[], None, &cancel).unwrap();
+    assert!(n.news && n.came.is_empty());
     let got = b.sync().unwrap();
     assert_eq!(keys(&got), ["list|0|s:1:2", "seen|0|s:1:1"]);
     assert_eq!(got[1].value.as_deref(), Some(r#"{"len":5000,"pos":100}"#));
@@ -102,7 +103,7 @@ fn two_devices() {
     // A third one asks; the first to answer decides.
     let c = Home::open(&d.join("c")).unwrap();
     let q = c.ask_in(&at, "Fire TV", "tv").unwrap();
-    let (_, asks) = a.wait(&[], &cancel).unwrap();
+    let HomeNews { asks, last, .. } = a.wait(&[], None, &cancel).unwrap();
     assert_eq!((asks[0].name.as_str(), asks[0].kind.as_str(), &asks[0].digits), ("Fire TV", "tv", &q.digits));
     assert_eq!(a.asked(&q.ask).unwrap(), asks[0]);
     std::thread::scope(|t| {
@@ -112,6 +113,10 @@ fn two_devices() {
         assert_eq!(b.answer(&q.ask, false), Err(HomeProblem::Refused));
         w.join().unwrap().unwrap();
     });
+    // The others hear who came, once.
+    let n = a.wait(&[], last, &cancel).unwrap();
+    assert_eq!(n.came, [HomeCame { name: "Fire TV".into(), kind: "tv".into() }]);
+    assert!(n.last > last && c.wait(&[], last, &cancel).unwrap().came.is_empty());
     assert!(!c.sync().unwrap().is_empty());
     let q = c.ask_in(&at, "Again", "tv").unwrap();
     b.answer(&q.ask, false).unwrap();

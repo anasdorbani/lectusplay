@@ -53,11 +53,11 @@ final class Devices {
         for (Home.Ask a : home.asks()) page.row(icon(a.kind), "Let " + a.name + " in?", "It shows the number " + a.match, a.match, () -> HomeNews.ask(app, a));
         for (Home.Device d : all) device(d);
         if (!home.away()) card();                                   // nobody could join now
+        tells();
         for (int i = 0; i < NAMES.length; i++) {
             final int n = i;
             Ui.Switch[] s = {null};
             Line l = page.row(ICONS[i], NAMES[i], null, "", () -> { boolean on = !home.on(n); home.on(n, on); s[0].set(on); SettingsScreen.said((View) s[0].getParent(), NAMES[n], on); });
-            if (i == 0) ((LinearLayout.LayoutParams) l.getLayoutParams()).topMargin = ui.px(28);
             s[0] = l.flip(home.on(i));
             SettingsScreen.said(l, NAMES[i], home.on(i));
         }
@@ -67,6 +67,14 @@ final class Devices {
             l.add(new SidePanel.Item("Stay", R.drawable.ic_check, null, () -> { }).front());
             app.openPanel("Leave " + home.name() + "?", "This TV and your other devices then go their own ways", l);
         });
+    }
+
+    private void tells() {
+        Ui.Switch[] s = {null};
+        Line l = page.row(R.drawable.ic_bell, "Notifications", "When a device wants to join, or has joined", "", () -> { boolean on = !home.tells(); home.tells(on); s[0].set(on); SettingsScreen.said((View) s[0].getParent(), "Notifications", on); app.news().turned(); });
+        ((LinearLayout.LayoutParams) l.getLayoutParams()).topMargin = ui.px(28);
+        s[0] = l.flip(home.tells());
+        SettingsScreen.said(l, "Notifications", home.tells());
     }
 
     /** "Use this TV as the home", for a TV that has not joined another one. */
@@ -234,7 +242,7 @@ final class Devices {
                     java.util.Set<String> had = new java.util.HashSet<>();
                     for (Home.Device d : all) had.add(d.id);
                     boolean more = false;
-                    for (Home.Device d : l) if (!had.isEmpty() && !had.contains(d.id)) { more = true; app.say(d.name + " has joined", R.drawable.ic_check, 4000); }
+                    for (Home.Device d : l) if (!had.isEmpty() && !had.contains(d.id)) { more = true; if (!home.knowsWhoCame()) app.say(d.name + " has joined", R.drawable.ic_check, 4000); }
                     if (more) { code = null; tried = 0; }            // it is used up
                     all = l;
                 });

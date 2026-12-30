@@ -205,6 +205,8 @@ All your devices keep the same place, lists, people and services. It needs a hom
 - Settings, Your devices, then Connect your devices. It finds LectusPlay Home by itself, or you type its address. An account you made on the device before moves there without typing.
 - Sign in with your name and password, and the device opens as you. Whoever creates the first account is the admin, and gives each other person a password in Settings, People. The password never leaves the device you type it on. On a TV it is easier to type with the phone remote.
 - Or without typing: a new TV shows a QR code. Scan it with a phone that has joined, or press Let it in on any device where LectusPlay is open. The same two digits show on both.
+- That question is a small notification at the top, never a page in the way: a film goes on under it. On a TV it leaves the remote to the film, and Menu opens the answer. When a new device has joined, the others say so for a few seconds.
+- With LectusPlay in the background, phones and computers show a notification of the system with the same two answers, for as long as the app is still running. Nothing goes through a push service, so an app that is closed hears nothing. A browser shows it in the page and in the title of its tab.
 - A new phone or tablet scans the QR code in Your devices with its camera. Type a code shows six digits instead.
 - At `/get` behind the address of the server is the app for every device, also for a TV.
 - It can share a folder of films with every device.

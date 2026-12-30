@@ -197,7 +197,14 @@ public class MainActivity extends Activity {
     private final Net.Watcher net = this::net;
     private final HomeNews homeNews = new HomeNews(this);
     /** Nothing lies over the page, so a question may. */
-    boolean calm() { return intro == null && panel == null && web == null && showing == this; }
+    boolean calm() { return settled() && web == null; }
+    /** No question or menu is open, and the app has begun. */
+    boolean settled() { return intro == null && panel == null && showing == this; }
+    HomeNews news() { return homeNews; }
+    /** Over all pages, also those that are opened later. */
+    void over(View v) { root.addView(v, new FrameLayout.LayoutParams(-1, -1)); }
+    /** The rest of this press is for nobody. */
+    void eat() { cut = true; }
     private void net(boolean moved) {
         if (moved && Net.online) { pics.forgive(); tv.home.net(); }
         if (engine != null) engine.net(moved);
@@ -283,6 +290,7 @@ public class MainActivity extends Activity {
         if (tv.hasPin()) { tv.unlocked = false; art = null; }                     // the next one to pick up the remote has to know it too
         Net.off(net);
         tv.home.stop(homeNews);
+        homeNews.close();
         if (phone != null) phone.close();
         if (screen instanceof MultiScreen) ((MultiScreen) screen).rest(true);
         if (engine == null) return;
@@ -325,6 +333,7 @@ public class MainActivity extends Activity {
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         if (down && engine != null && engine.quiet) engine.wake();             // somebody is there
+        if (panel == null && homeNews.banner() != null && homeNews.banner().key(e)) return true;
         if (panel != null) {
             if (k == KeyEvent.KEYCODE_MENU) { if (down && e.getRepeatCount() == 0) closePanel(); return true; }
             return super.dispatchKeyEvent(e);

@@ -473,17 +473,66 @@ public class HomeTest {
         app.goHome(); idle();
         Other mac = new Other(at, "0123456789abcdef", "MacBook", "computer");
         JSONObject ask = mac.json("POST", "/v1/ask", "{\"device\":{\"id\":\"0123456789abcdef\",\"name\":\"MacBook\",\"kind\":\"computer\"}}");
-        until("the question", () -> app.panel() != null && shows("Let MacBook in?"));
-        assertTrue(shows(ask.getString("match")));
+        for (int i = 0; i < 400 && !shows("MacBook wants to join"); i++) { Thread.sleep(25); ShadowLooper.idleMainLooper(25, TimeUnit.MILLISECONDS); }
+        ShadowLooper.idleMainLooper(25, TimeUnit.MILLISECONDS);
+        assertTrue(shows(ask.getString("match")) && shows("The same number is on the computer"));
+        assertNull("a banner, no panel", app.panel());
+        assertEquals("Let it in", label(focus()));
+        press(OK);
+        assertTrue("an OK that was for something else does not count", shows("MacBook wants to join"));
+        android.os.SystemClock.sleep(800);
         picture("home-question");
         press(OK);
         String[] said = {""};                                       // Home says yes once, with the token
         until("let in", () -> said[0].equals("yes") || (said[0] = mac.json("GET", "/v1/ask/" + ask.getString("ask") + "?secret=" + ask.getString("secret"), null).getString("state")).equals("yes"));
+        until("it is in", () -> shows("MacBook is connected"));
+        picture("home-connected");
+        until("gone by itself, once", () -> !shows("MacBook is connected"));
         // One that is answered elsewhere goes away.
         JSONObject two = mac.json("POST", "/v1/ask", "{\"device\":{\"id\":\"0123456789abcde0\",\"name\":\"Tablet\",\"kind\":\"tablet\"}}");
-        until("the next question", () -> app.panel() != null && shows("Let Tablet in?"));
+        until("the next question", () -> shows("Tablet wants to join"));
         phone.call("POST", "/v1/ask/" + two.getString("ask"), "{\"ok\":false}");
-        until("gone by itself", () -> app.panel() == null);
+        until("gone by itself", () -> !shows("Tablet wants to join"));
+
+        // Over a film the remote stays with the film, until somebody presses Menu.
+        app.watch(Play.of(app.tv, app.tv.catalog.movies.get(0)), 0); idle();
+        View had = focus();
+        JSONObject three = mac.json("POST", "/v1/ask", "{\"device\":{\"id\":\"0123456789abcde1\",\"name\":\"Pixel\",\"kind\":\"phone\"}}");
+        until("the question over the film", () -> shows("Pixel wants to join"));
+        assertTrue(shows("Menu to answer") && app.screen() instanceof PlayerScreen);
+        assertSame(had, focus());
+        picture("home-question-film");
+        press(KeyEvent.KEYCODE_MENU);
+        assertEquals("Let it in", label(focus()));
+        picture("home-question-film-open");
+        press(RIGHT); assertEquals("No", label(focus()));
+        android.os.SystemClock.sleep(800);
+        press(OK);
+        until("no", () -> mac.json("GET", "/v1/ask/" + three.getString("ask") + "?secret=" + three.getString("secret"), null).getString("state").equals("no"));
+        assertTrue(app.screen() instanceof PlayerScreen);
+        assertNull(app.panel());
+        // Put away with Back, it does not come again by itself, and is still in the settings. Someone who comes is told here, too.
+        app.goHome(); idle();
+        JSONObject four = mac.json("POST", "/v1/ask", "{\"device\":{\"id\":\"0123456789abcde2\",\"name\":\"Laptop\",\"kind\":\"computer\"}}");
+        until("the fourth", () -> shows("Laptop wants to join"));
+        press(BACK);
+        until("away", () -> !shows("Laptop wants to join"));
+        app.showSettings("Your devices"); idle();
+        until("in the settings", () -> shows("Let Laptop in?"));
+        assertFalse(shows("Laptop wants to join"));
+        picture("home-devices-asks");
+        phone.call("POST", "/v1/ask/" + four.getString("ask"), "{\"ok\":true}");
+        mac.json("GET", "/v1/ask/" + four.getString("ask") + "?secret=" + four.getString("secret"), null);
+        until("another device let it in", () -> shows("Laptop is connected"));
+        until("a few seconds", () -> !shows("Laptop is connected"));
+        // The switch.
+        app.tv.home.tells(false); app.news().turned();
+        JSONObject five = mac.json("POST", "/v1/ask", "{\"device\":{\"id\":\"0123456789abcde3\",\"name\":\"Browser\",\"kind\":\"browser\"}}");
+        until("only in the settings", () -> shows("Let Browser in?"));
+        assertFalse(shows("Browser wants to join"));
+        phone.call("POST", "/v1/ask/" + five.getString("ask"), "{\"ok\":false}");
+        app.tv.home.tells(true);
+        app.goHome(); idle();
 
         // Removed there, removed here; and this TV can leave.
         phone.set("service|" + sid, null);
@@ -544,8 +593,9 @@ public class HomeTest {
         app.goHome(); idle();
         Other mac = new Other(at, "0123456789abcdef", "MacBook", "computer");
         JSONObject ask = mac.json("POST", "/v1/ask", "{\"device\":{\"id\":\"0123456789abcdef\",\"name\":\"MacBook\",\"kind\":\"computer\"}}");
-        until("the question", () -> app.panel() != null && shows("Let MacBook in?"));
+        until("the question", () -> shows("MacBook wants to join"));
         assertTrue(shows("Not now"));
+        android.os.SystemClock.sleep(800);
         press(OK);
         until("the PIN", () -> app.screen() instanceof SmallScreens.Pin);
         assertTrue(shows("Only the admin lets devices in."));
@@ -1083,7 +1133,8 @@ public class HomeTest {
         }
         private static Object[] no(int code, String why) { return new Object[]{code, "{\"why\":\"" + why + "\"}"}; }
 
-        private String in(JSONObject d) throws Exception { String t = hex(64); devices.put(d.getString("id"), new JSONObject(d.toString()).put("token", t).put("seen", System.currentTimeMillis())); code = key = ""; return t; }
+        private final List<JSONObject> came = new ArrayList<>();
+        private String in(JSONObject d) throws Exception { String t = hex(64); if (!devices.containsKey(d.getString("id"))) came.add(new JSONObject(d.toString())); devices.put(d.getString("id"), new JSONObject(d.toString()).put("token", t).put("seen", System.currentTimeMillis())); code = key = ""; return t; }
 
         private Object[] answer(String method, String path, String token, JSONObject b) throws Exception {
             String at = "192.168.1.20:18333";
@@ -1154,13 +1205,21 @@ public class HomeTest {
                 if (path.startsWith("/v1/wait")) {
                     long since = Long.parseLong(path.replaceAll(".*since=(\\d+).*", "$1"));
                     String has = path.contains("known=") ? path.substring(path.indexOf("known=") + 6) : "";
+                    String me = "";
+                    for (JSONObject d : devices.values()) if (d.getString("token").equals(token)) me = d.getString("id");
+                    int started = came.size() + 1;
                     waiting++;
                     try {
                         for (long end = System.nanoTime() + 4000000000L; ; wait(100)) {
                             JSONArray l = new JSONArray();
                             List<String> ids = new ArrayList<>();
                             for (JSONObject q : asks.values()) if (q.getString("state").equals("wait")) { ids.add(q.getString("ask")); l.put(new JSONObject().put("ask", q.getString("ask")).put("match", q.getString("match")).put("name", q.getJSONObject("device").getString("name")).put("kind", q.getJSONObject("device").getString("kind"))); }
-                            if (rev != since || !String.join(",", ids).equals(has) || System.nanoTime() > end) return new Object[]{200, new JSONObject().put("rev", rev).put("asks", l)};
+                            // Who came, for apps that ask for it.
+                            JSONArray news = new JSONArray();
+                            long from = path.contains("came=") ? Long.parseLong("0" + path.replaceAll(".*came=(\\d*).*", "$1")) : -1, last = came.size() + 1;
+                            if (from < 0) from = last; else if (from == 0) from = started;
+                            for (int i = (int) from - 1; i < came.size(); i++) if (!came.get(i).getString("id").equals(me)) news.put(came.get(i));
+                            if (rev != since || !String.join(",", ids).equals(has) || news.length() > 0 || System.nanoTime() > end) return new Object[]{200, new JSONObject().put("rev", rev).put("asks", l).put("came", news).put("last", last)};
                         }
                     } finally { waiting--; }
                 }

@@ -174,9 +174,9 @@ class FarLink implements HomeLink {
   final _live = StreamController<LiveOut>.broadcast();
   List<GuestOut> _guests = const [];
   bool _isAway = false;
-  void heard({bool news = false, bool? away, List<GuestOut>? asks}) {
+  void heard({bool news = false, bool? away, List<GuestOut>? asks, List<CameOut> came = const []}) {
     _isAway = away ?? _isAway; _guests = asks ?? _guests;
-    if (_live.hasListener) _live.add(LiveOut(news: news, asks: _guests, away: _isAway, gone: false));
+    if (_live.hasListener) _live.add(LiveOut(news: news, asks: _guests, came: came, away: _isAway, gone: false));
   }
   @override
   Stream<LiveOut> live() => _live.stream;

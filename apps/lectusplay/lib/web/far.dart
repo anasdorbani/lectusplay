@@ -154,6 +154,7 @@ class FarApi extends FarCalls {
   void _came(List<dynamic> l) {
     switch (l) {
       case ['news', final num _, final List<dynamic> asks]: link.heard(news: true, away: false, asks: [for (final a in asks) FarLink.guest(a as Map)]);
+      case ['came', final List<dynamic> l]: link.heard(came: [for (final c in l) if (c is Map) CameOut(name: '${c['name']}', kind: '${c['kind']}')]);
       case ['gone']: gone();
       case [final int n, final int how, final x]:
         final q = _open[n];

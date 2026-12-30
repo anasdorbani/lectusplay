@@ -1,7 +1,7 @@
 //! The little of HTTP that is needed: one thread and one answer for each connection.
 
 use crate::films::{self, Films};
-use crate::keep::{Asked, BYTES, Keep, MOST, Said, Why, now};
+use crate::keep::{Asked, BYTES, Came, Keep, MOST, Said, Why, now};
 use crate::records::{Json, map, number, text};
 use crate::{Fault, page};
 use std::fs::File;
@@ -429,8 +429,13 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         "/v1/wait" if get => {
             let since = part_of(&a.query, "since").and_then(|s| s.parse().ok()).unwrap_or(0);
             let known: Vec<&str> = part_of(&a.query, "known").unwrap_or("").split(',').filter(|s| !s.is_empty()).collect();
-            let (rev, asks) = k.wait(since, &known, &a.token, WAIT).ok_or((401, "token"))?;
-            map([("rev", number(rev)), ("asks", Json::List(asks.iter().map(one).collect()))]).text()
+            let came = part_of(&a.query, "came").map(|n| n.parse().unwrap_or(0));
+            let n = k.wait(since, &known, came, &a.token, WAIT).ok_or((401, "token"))?;
+            let (rev, asks) = (("rev", number(n.rev)), ("asks", Json::List(n.asks.iter().map(one).collect())));
+            if came.is_none() {
+                return Ok(Some(map([rev, asks]).text()));
+            }
+            map([rev, asks, ("came", Json::List(n.came.iter().map(joined).collect())), ("last", number(n.last))]).text()
         }
         "/v1/films" if get => films::json(&home.films.as_ref().map(|f| f.all()).unwrap_or_default()),
         p if p.starts_with("/v1/film/") && get => return Ok(None),
@@ -458,6 +463,10 @@ fn ours(origin: &str, host: &str) -> bool {
 
 fn one(x: &Asked) -> Json {
     map([("ask", text(&x.id)), ("name", text(&x.name)), ("kind", text(&x.kind)), ("match", text(&x.digits))])
+}
+
+fn joined(x: &Came) -> Json {
+    map([("id", text(&x.id)), ("name", text(&x.name)), ("kind", text(&x.kind))])
 }
 
 /// Where a phone at home finds this computer, for a QR code: the address the device that asks uses itself, unless that only works on this computer.
@@ -711,6 +720,10 @@ pub mod tests {
         let a = say("GET", &format!("{path}?secret={}", q.str("secret")), "x", "", "").1;
         assert_eq!(a.str("state"), "yes");
         assert_eq!(say("GET", "/v1/devices", "x", a.str("token"), "").0, 200);
+        assert!(w.get("came").is_none() && w.get("last").is_none());
+        let last = say("GET", "/v1/wait?since=9&came=", "x", &t, "").1.int("last").unwrap();
+        let n = say("GET", &format!("/v1/wait?since=9&came={}", last - 1), "x", &t, "").1;
+        assert_eq!((n.list("came").len(), n.list("came")[0].text().as_str(), n.int("last")), (1, "{\"id\":\"ffffffffffffffff\",\"kind\":\"tv\",\"name\":\"Fire TV\"}", Some(last)));
         // Signing in, as docs/home.md says it.
         use crate::login::{hex, key, stored, turned, unhex};
         let salt = "00112233445566778899aabbccddeeff";

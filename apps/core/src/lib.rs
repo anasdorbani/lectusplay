@@ -40,7 +40,8 @@ pub use client::{Account, AddressState, Client, Episode, MovieDetails, Progress,
 pub use discover::{Discover, First, Hero, Keys, Review, Shelf, Soon, Told, TraktCode, TraktPass, arrived, films_on};
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};
 pub use home::{
-    HOME_PORT, Home, HomeAsk, HomeAsked, HomeChange, HomeCode, HomeDevice, HomeFound, HomeLogin, HomeProblem, HomeRecord, HomeStatus, find_home, hello, home_address, is_near, pin_hash, sid,
+    HOME_PORT, Home, HomeAsk, HomeAsked, HomeCame, HomeChange, HomeCode, HomeDevice, HomeFound, HomeLogin, HomeNews, HomeProblem, HomeRecord, HomeStatus, find_home, hello, home_address, is_near,
+    pin_hash, sid,
 };
 pub use limits::{Ages, GroupLimit, Limited, Limits, age_of};
 pub use lists::{Category, Headers, List, PlaylistEpisode, read_lists, read_playlist};

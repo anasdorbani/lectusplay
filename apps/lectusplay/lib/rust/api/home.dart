@@ -195,6 +195,25 @@ class AskedOut {
           link == other.link;
 }
 
+/// A device that has just joined.
+class CameOut {
+  final String name;
+  final String kind;
+
+  const CameOut({required this.name, required this.kind});
+
+  @override
+  int get hashCode => name.hashCode ^ kind.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CameOut &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          kind == other.kind;
+}
+
 class ChangeIn {
   final String key;
 
@@ -435,6 +454,7 @@ class HomeState {
 class LiveOut {
   final bool news;
   final List<GuestOut> asks;
+  final List<CameOut> came;
 
   /// Home does not answer at the moment.
   final bool away;
@@ -443,13 +463,18 @@ class LiveOut {
   const LiveOut({
     required this.news,
     required this.asks,
+    required this.came,
     required this.away,
     required this.gone,
   });
 
   @override
   int get hashCode =>
-      news.hashCode ^ asks.hashCode ^ away.hashCode ^ gone.hashCode;
+      news.hashCode ^
+      asks.hashCode ^
+      came.hashCode ^
+      away.hashCode ^
+      gone.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -458,6 +483,7 @@ class LiveOut {
           runtimeType == other.runtimeType &&
           news == other.news &&
           asks == other.asks &&
+          came == other.came &&
           away == other.away &&
           gone == other.gone;
 }

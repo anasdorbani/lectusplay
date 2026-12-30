@@ -332,8 +332,14 @@ On a new device, choose **Sign in to my home** at the first start, or Settings, 
 
 - **Name and password.** The device opens as you.
 - **A phone or tablet scans.** Open Settings, Your devices on a device that has joined, and point the phone's camera at the code there.
-- **A TV or computer is scanned.** It shows a code; on a computer it is behind Use my phone. Point the camera of a phone that has joined at it. Or press **Let it in**, which shows up on every device where LectusPlay is open. The same two digits stand on both.
+- **A TV or computer is scanned.** It shows a code; on a computer it is behind Use my phone. Point the camera of a phone that has joined at it. Or press **Let it in** in the small notification that shows up on every device where LectusPlay is open. The same two digits stand on both. While a film plays on a TV, press Menu on the remote first; the film goes on.
 - **Six digits.** A device that has joined shows them under Type a code. They are good for 5 minutes.
+
+**Notifications.** A device that wants to join, or has just joined, shows as a small notification at the top, also over a film. It goes away by itself. Put it away without an answer and the question is still in Settings, Your devices, for its five minutes. When LectusPlay is open but not in front, a phone or computer shows a notification of the system instead; it asks for your permission after you let in the first device.
+
+- LectusPlay uses no push service, so an app that is closed hears nothing. Android stops an app in the background after a while. An iPhone does it within seconds, unless sound is playing.
+- In a browser it shows in the page, and in the title of its tab.
+- **Too many?** Settings, Your devices, Notifications turns them off on this device. The question is then only in that list.
 
 ![Another device asks to come in, with the same two digits on both](../site/pictures/desk-allow.webp)
 

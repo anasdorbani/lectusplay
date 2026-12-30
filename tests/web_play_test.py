@@ -101,7 +101,7 @@ async def film(m, home, name, file, changed, with_ffmpeg):
     v = await plays(m, sound=with_ffmpeg or not changed)
     assert v['src'].startswith('blob:') == (changed and with_ffmpeg), v
     assert abs(v['long'] - 100) < 2, v
-    if not with_ffmpeg: return await m.g.keyboard.press('Escape')
+    if not with_ffmpeg: return await m.leave()
     for _ in range(6): await m.g.keyboard.press('ArrowRight')
     await plays(m, after=59, before=75)
     for _ in range(3): await m.g.keyboard.press('ArrowLeft')
@@ -110,13 +110,13 @@ async def film(m, home, name, file, changed, with_ffmpeg):
         await m.tap('Audio')
         await m.tap(re.compile('^French'))
         await plays(m, after=29)
-    await m.g.keyboard.press('Escape')
+    await m.leave()
 
 
 async def channel(m, home, name, with_ffmpeg):
     await find(m, name)
     await plays(m, sound=with_ffmpeg or name.startswith('Merlin'))
-    await m.g.keyboard.press('Escape')
+    await m.leave()
 
 
 async def main():

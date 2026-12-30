@@ -52,7 +52,7 @@ The files come from the newest release on GitHub. For devices without internet p
 Open LectusPlay, Settings, Your devices. It finds the computer by itself. Sign in with your name and password, or without typing:
 
 - **Phone or tablet:** point its camera at the code on a device that has joined.
-- **TV or computer:** it shows a code for your phone, or press "Let it in" on any device where LectusPlay is open.
+- **TV or computer:** it shows a code for your phone, or press "Let it in" in the notification on any device where LectusPlay is open.
 - **Six digits:** a device that has joined shows them under "Type a code".
 
 Away from home it works over Tailscale: type the computer's Tailscale address in the same place.

@@ -61,7 +61,7 @@ async def main(first, second, third, fourth):
             await m.tap('Own Film')
             await m.tap('Play', exact=True)
             await m.plays(wide=None)
-            await m.g.keyboard.press('Escape')
+            await m.leave()
             step('services')
 
         async def login():
@@ -144,7 +144,7 @@ async def main(first, second, third, fourth):
             await m.sign_in('Mia', 'secret-1', wrong=True)
             await m.says('The name or the password is not right')
             await m.sign_in('mia ', 'horse battery')
-            await m.sees('Who’s watching, Mia', 'Harbour News')
+            await m.sees('Who’s watching, Mia', 'The General')          # the channels may be further down
             step('a forgotten password')
 
         only = os.environ.get('ONLY', '').split()
@@ -162,7 +162,7 @@ async def main(first, second, third, fourth):
         await mia.says('Create your account')
         await mia.tap('Continue')
         await mia.says('Type your name')
-        await mia.type('Your name', 'Mia')
+        await mia.name('Mia')
         await mia.type('Password', 'secret-1')
         await mia.snap('account')
         await mia.tap('Blue')
@@ -221,7 +221,7 @@ async def main(first, second, third, fourth):
             await m.g.keyboard.press('Space')
             await m.g.wait_for_timeout(400)
             assert all(x['still'] for x in await m.video())
-            await m.g.keyboard.press('Escape')
+            await m.leave()
             await m.sees('Continue')
             step('a film')
             # a ticket is for the browser that got it
@@ -233,7 +233,7 @@ async def main(first, second, third, fourth):
             await m.tap("The Keeper's Log")
             await m.tap(re.compile('^Play'))
             await m.plays()
-            await m.g.keyboard.press('Escape')
+            await m.leave()
             step('an episode')
 
         async def channels():
@@ -247,7 +247,7 @@ async def main(first, second, third, fourth):
             await m.tap('Next channel')
             await m.g.wait_for_timeout(1000)
             await m.plays()
-            await m.g.keyboard.press('Escape')
+            await m.leave()
             await m.tap('Live TV', exact=True)
             await m.sees('Pitch One', 'Order: by')
             await m.plays()
@@ -308,16 +308,23 @@ async def main(first, second, third, fourth):
 
         async def others():
             # a phone asks, and the admin's browser lets it in
-            m, k = await browser(state=state), await browser(390, 844)
-            await asyncio.gather(m.open(), k.open())
+            m, k, o = await browser(state=state), await browser(390, 844), await browser(state=state)
+            await asyncio.gather(m.open(), k.open(), o.open())
             await m.tap('Mia', exact=True)
+            await o.tap('Mia', exact=True)
             await k.snap('phone-sign-in')
             await k.tap('Use another device')
             await k.says('This number shows there too')
             await k.snap('phone-asks')
-            await m.says('Let')
+            # a banner on every browser of the admin, and the title of the tab; the answer in one ends it in the other
+            await asyncio.gather(m.says('wants to join'), o.says('wants to join'))
+            await m.g.wait_for_function("document.title.startsWith('(1) ')")
             await m.snap('asked')
             await m.tap('Let it in')
+            await o.says('is connected')
+            await o.snap('connected')
+            await o.g.wait_for_function("!document.title.startsWith('(')")
+            assert not await o.g.get_by_text('wants to join').count()
             await k.sees('Leo')
             await k.snap('phone-who')
             await k.tap('Mia')

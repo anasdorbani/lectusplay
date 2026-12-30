@@ -49,6 +49,8 @@
         </activity>
         <service android:name=".Recording" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".HomeHere" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <!-- "No" in a notification: lib/notices_system.dart -->
+        <receiver android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" android:exported="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -9,6 +9,7 @@ import 'package:lectusplay/demo_home.dart';
 import 'package:lectusplay/home.dart';
 import 'package:lectusplay/home_sync.dart';
 import 'package:lectusplay/links.dart';
+import 'package:lectusplay/notices.dart';
 import 'package:lectusplay/outside.dart';
 import 'package:lectusplay/parts.dart' show Ic, MainButton;
 import 'package:lectusplay/rust/frb_generated.dart';
@@ -26,6 +27,21 @@ class House extends Demo implements HomeHost {
   final DemoHome home;
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+/// What the system was told.
+class Told extends Notices {
+  final said = <String>[];
+  @override
+  bool get there => true;
+  @override
+  Future<bool> allow() async { said.add('allow'); return allowed = true; }
+  @override
+  void wants(GuestOut g, String words) => said.add('wants ${g.ask} $words');
+  @override
+  void joined(String name) => said.add('joined $name');
+  @override
+  void over(String ask) => said.add('over $ask');
 }
 
 /// Long enough for what begins only after the next frame.
@@ -69,6 +85,8 @@ void main() {
   group('pictures', () {
     for (final (n, s) in all) {
       testWidgets('joined on $n', (t) => look(t, 'devices-$n', s, library: House(DemoHome()), home: const DevicesScreen()));
+      testWidgets('who wants to join on $n', (t) async { final h = DemoHome()..guests = const [tv]; await look(t, 'join-asks-$n', s, library: House(h)); });
+      testWidgets('who has joined on $n', (t) async { final h = DemoHome(); await look(t, 'join-came-$n', s, library: House(h), still: true, then: () async { h.arrived(const CameOut(name: 'Fire TV', kind: 'tv')); await t.pump(); await t.pump(const Duration(milliseconds: 400)); }); await t.pump(const Duration(seconds: 5)); });
       testWidgets('not joined on $n', (t) => look(t, 'devices-alone-$n', s, library: House(DemoHome(joined: false)), home: const DevicesScreen()));
       testWidgets('this computer can be the home on $n', (t) { here(); return look(t, 'home-here-$n', s, library: House(DemoHome(joined: false)), home: const DevicesScreen()); });
       testWidgets('this computer is the home on $n', (t) { here(on: true); return look(t, 'home-on-$n', s, library: House(DemoHome()), home: const DevicesScreen()); });
@@ -392,25 +410,95 @@ void main() {
     expect([h.said.last, h.joined], ['join 192.168.1.9 482913', true]);
   });
 
-  testWidgets('let it in: anywhere, once, and gone when another device answered', (t) async {
-    final h = DemoHome();
-    await show(t, const Scaffold(body: SizedBox()), lib: House(h));
-    h..guests = const [tv]..tell(); await wait(t);
-    expect([find.text('Let Fire TV in?'), find.text('47')], everyElement(findsOneWidget));
-    h..guests = const []..tell(); await wait(t);
-    expect(find.text('Let Fire TV in?'), findsNothing);
-    expect(h.said, isEmpty);
-    h..guests = const [GuestOut(ask: '1', name: 'Pixel', kind: 'phone', digits: '12')]..tell(); await wait(t);
-    await t.tap(find.text('Let it in')); await wait(t);
-    expect(h.said, ['answer 1 true']);
-    // Put away without an answer: it does not come back by itself.
-    const other = GuestOut(ask: '2', name: 'MacBook', kind: 'computer', digits: '80');
-    h..guests = const [other]..tell(); await wait(t);
-    await t.tapAt(const Offset(10, 10)); await wait(t);
-    h.tell(); await wait(t);
-    expect(find.text('Let MacBook in?'), findsNothing);
-    expect(h.said.length, 1);
-    await wait(t, 6000);
+  group('a banner', () {
+    testWidgets('who wants to join: anywhere, without a stop, and gone when another device answered', (t) async {
+      final h = DemoHome();
+      var under = 0;
+      await show(t, Scaffold(body: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => under++, child: const SizedBox.expand())), lib: House(h));
+      h..guests = const [tv]..tell(); await wait(t);
+      expect([find.text('Fire TV wants to join'), find.text('47'), find.text('The same number is on the TV')], everyElement(findsOneWidget));
+      await t.tapAt(const Offset(200, 600)); await wait(t);
+      expect([under, find.text('Fire TV wants to join').evaluate().length], [1, 1], reason: 'the page goes on under it');
+      h..guests = const []..tell(); await wait(t);
+      expect(find.text('Fire TV wants to join'), findsNothing);
+      expect(h.said, isEmpty);
+      const pixel = GuestOut(ask: '1', name: 'Pixel', kind: 'phone', digits: '12');
+      h..guests = const [pixel, tv]..tell(); await wait(t);
+      await t.tap(find.text('Let it in')); await wait(t);
+      expect(h.said, ['answer 1 true']);
+      expect(find.text('Pixel is connected'), findsOneWidget);
+      // Home says so too, a moment later: once is enough. The next one is asked about after it.
+      h.arrived(const CameOut(name: 'Pixel', kind: 'phone'));
+      await wait(t, 5000);
+      expect([find.text('Pixel is connected').evaluate().length, find.text('Fire TV wants to join').evaluate().length], [0, 1]);
+      await t.tap(find.text('No')); await wait(t);
+      expect(h.said, ['answer 1 true', 'answer 0011223344556677 false']);
+      expect(find.textContaining('wants to join'), findsNothing);
+    });
+
+    testWidgets('a push upwards puts it away, and Your devices still has it', (t) async {
+      final h = DemoHome();
+      await show(t, const DevicesScreen(), lib: House(h)); await wait(t);
+      h..guests = const [tv]..tell(); await wait(t);
+      await t.drag(find.text('Fire TV wants to join'), const Offset(0, -8)); await wait(t);
+      expect(find.text('Fire TV wants to join'), findsOneWidget);
+      await t.drag(find.text('Fire TV wants to join'), const Offset(0, -80)); await wait(t);
+      h.tell(); await wait(t);
+      expect([find.text('Fire TV wants to join').evaluate().length, h.said], [0, isEmpty]);
+      await t.tap(find.text('Let Fire TV in?')); await wait(t);
+      expect(find.text('Let it in'), findsOneWidget);
+      await t.tap(find.text('Let it in')); await wait(t);
+      expect(h.said, ['answer 0011223344556677 true']);
+      await wait(t, 6000);
+    });
+
+    testWidgets('who has joined, one after the other, for a few seconds', (t) async {
+      final h = DemoHome()..admin = false;
+      await show(t, const Scaffold(body: SizedBox()), lib: House(h));
+      h..guests = const [tv]..tell(); await wait(t);
+      expect(find.text('Fire TV wants to join'), findsNothing, reason: 'only the admin may answer');
+      h..arrived(const CameOut(name: 'Fire TV', kind: 'tv'))..arrived(const CameOut(name: 'Pixel', kind: 'phone')); await wait(t);
+      expect([find.text('Fire TV is connected').evaluate().length, find.text('Pixel is connected').evaluate().length], [1, 0]);
+      await wait(t, 4000);
+      expect([find.text('Fire TV is connected').evaluate().length, find.text('Pixel is connected').evaluate().length], [0, 1]);
+      await wait(t, 4500);
+      expect(find.textContaining('is connected'), findsNothing);
+    });
+
+    testWidgets('the switch ends all of it', (t) async {
+      final h = DemoHome(), lib = House(h), n = Notices.one = Told();
+      addTearDown(() => Notices.one = Notices());
+      await show(t, const DevicesScreen(), lib: lib); await wait(t);
+      final line = find.bySemanticsLabel('Notifications, on');
+      await t.ensureVisible(line); await t.tap(line); await wait(t);
+      expect(lib.choice('notify', 'On'), 'Off');
+      h..guests = const [tv]..tell()..arrived(const CameOut(name: 'Pixel', kind: 'phone')); await wait(t);
+      expect([find.textContaining('wants to join').evaluate().length, find.textContaining('is connected').evaluate().length, find.text('Let Fire TV in?').evaluate().length], [0, 0, 1]);
+      await t.tap(find.bySemanticsLabel('Notifications, off')); await wait(t);
+      expect([lib.choice('notify', 'On'), n.said, find.text('Fire TV wants to join').evaluate().length], ['On', ['allow'], 1], reason: 'the system is asked when somebody switches it on');
+    });
+
+    testWidgets('the system says it while the app is behind something else', (t) async {
+      final h = DemoHome(), lib = House(h), n = Notices.one = Told();
+      addTearDown(() { Notices.one = Notices(); t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed); });
+      Future<void> state(AppLifecycleState s) async { t.binding.handleAppLifecycleStateChanged(s); await wait(t); }
+      await show(t, const Scaffold(body: SizedBox()), lib: lib); await wait(t);
+      h..guests = const [tv]..tell(); await wait(t);
+      expect(n.said, isEmpty, reason: 'the banner is enough');
+      await state(AppLifecycleState.inactive);
+      expect(n.said, ['wants 0011223344556677 Its number is 47. The same number is on the TV']);
+      h.tell(); await wait(t);
+      h.arrived(const CameOut(name: 'Pixel', kind: 'phone')); await wait(t);
+      h..guests = const []..tell(); await wait(t);
+      expect(n.said.skip(1), ['joined Pixel', 'over 0011223344556677']);
+      // Pressed there: "Let it in" answers, also when the question is not here yet, and then the system may be asked to allow more.
+      h..guests = const [tv]..tell(); await wait(t);
+      n..said.clear()..pressed(tv.ask, true); await wait(t);
+      expect([h.said, n.said], [['answer 0011223344556677 true'], ['over 0011223344556677', 'over 0011223344556677', 'joined Fire TV', 'allow']]);
+      n.pressed('0011223344556688', false); await wait(t);
+      expect(h.said.last, 'answer 0011223344556688 false');
+      await wait(t, 9000);
+    });
   });
 
   group('links', () {
