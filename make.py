@@ -1,6 +1,6 @@
 """Builds the website and checks it: python3 site/make.py
 The front page, the download page and the page for TVs come from site/src; the guide, the features, what changed and the picture credits come from their Markdown files. Nothing to install."""
-import html, pathlib, re, sys
+import html, json, pathlib, re, sys
 R = pathlib.Path(__file__).resolve().parent
 P = R.parent
 BRAND = P / 'design/brand'
@@ -22,12 +22,25 @@ def pic(m):
     name, alt, sizes, *now = m[1].split('|')
     (w, h), (s, _) = size(name), size(name + '-small')
     return f'<img src="pictures/{name}.webp" srcset="pictures/{name}-small.webp {s}w, pictures/{name}.webp {w}w" sizes="{sizes}" width="{w}" height="{h}" alt="{html.escape(alt)}" ' + ('fetchpriority="high">' if now else 'loading="lazy" decoding="async">')
+FACES = json.loads(read(BRAND / 'faces.json'))
+def face(m):
+    layers, tones = (next(x[k] for x in FACES[g] if x['name'] == name) for g, k, name in (('faces', 'layers', m[1]), ('colors', 'tones', m[2])))
+    return f'<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="{tones[0]}"/>' + ''.join(f'<path d="{d}" fill="{c if isinstance(c, str) else tones[c]}"/>' for c, d in layers) + '</svg>'
+FILMS = [('carnival', 'Carnival of Souls'), ('charade', 'Charade'), ('steps', 'The 39 Steps'), ('plan9', 'Plan 9 from Outer Space'), ('phantom', 'The Phantom of the Opera'), ('safety', 'Safety Last!'), ('general', 'The General'), ('gulliver', 'Gulliver’s Travels'),
+         ('friday', 'His Girl Friday'), ('metropolis', 'Metropolis'), ('haunted', 'House on Haunted Hill')]
+YEARS = dict(carnival='1962, horror', charade='1963, comedy', steps='1935, thriller', plan9='1957, sci-fi', phantom='1925, horror', safety='1923, comedy', general='1926, comedy', gulliver='1939, animation', friday='1940, comedy', metropolis='1927, sci-fi', haunted='1959, horror')
+def film(name, title, late=True): (w, h) = size('film-' + name); return f'<img src="pictures/film-{name}.webp" width="{w}" height="{h}" alt="{title}" data-room="{name}" data-about="{YEARS[name]}"' + (' loading="lazy" decoding="async">' if late else '>')
 def size(name):
     b = (R / f'pictures/{name}.webp').read_bytes()             # a plain WebP says its size at the same place every time
     return (int.from_bytes(b[26:28], 'little') & 0x3fff, int.from_bytes(b[28:30], 'little') & 0x3fff)
 def fill(s):
     s = re.sub(r'<!--pic:(.*?)-->', pic, s, flags=re.S)
     s = re.sub(r'<!--ic:(\w+)-->', lambda m: icon(m[1]), s)
+    s = re.sub(r'<!--face:(\w+):(\w+)-->', face, s)
+    s = re.sub(r'<!--film:(\w+)\|(.*?)-->', lambda m: film(m[1], m[2]), s)
+    s = re.sub(r'<!--scene:(\w+)-->', lambda m: '<img src="pictures/scene-%s.webp" width="480" height="270" alt="" loading="lazy" decoding="async">' % m[1], s)
+    s = re.sub(r'<!--ch:(.):(#\w+):(.*?)-->', r'<li><i style="background: \2">\1</i>\3</li>', s)
+    s = s.replace('<!--POSTERS-->', ''.join(film(*f, late=False) for f in FILMS)).replace('<!--SHELF-->', ''.join(film(*f) for f in FILMS[5:] + FILMS[:3]))
     return s.replace('<!--LOGO-->', LOGO).replace('<!--MARK-->', MARK).replace('{VERSION}', VERSION).replace('{FILES}', FILES).replace('{REPO}', REPO).replace('{SITE}', SITE.split('//')[1].rstrip('/'))
 
 # ---- Markdown, the part of it these files use
@@ -83,6 +96,8 @@ def markdown(text):
 def command(s): return '<div class="cmd"><pre tabindex="0"><code>' + html.escape(s, quote=False) + '</code></pre><button type="button">Copy</button></div>'
 
 # ---- the pages
+# the front page moves, unless somebody asked their device for less of that
+FRONT = '\n<link rel="stylesheet" href="front.css">\n<script>matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.add("on")</script>'
 NAV = [('index.html', 'Start'), ('features.html', 'Features'), ('guide.html', 'Guide'), ('download.html', 'Download')]
 def page(name, title, about, body, kind='', script=True):
     up = '../' * name.count('/')
@@ -110,7 +125,7 @@ def page(name, title, about, body, kind='', script=True):
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css">{FRONT if kind == 'front' else ''}
 </head>
 <body{f' class="{kind}"' if kind else ''}>
 ''' + (body if kind == 'tv-page' else f'''<a class="skip" href="#main">Skip to the page</a>
@@ -123,7 +138,7 @@ def page(name, title, about, body, kind='', script=True):
   <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
   <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="credits.html">Picture credits</a></nav>
   <p>LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin or Emby.</p>
-</footer>''') + ('\n<script src="app.js" defer></script>' if script else '') + '\n</body>\n</html>\n')
+</footer>''') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
     if up: s = re.sub(r'(href|src)="(?!https?:|#|data:)', r'\1="' + up, s)
     (R / name).parent.mkdir(exist_ok=True)
     (R / name).write_text(s, encoding='utf-8')
@@ -135,7 +150,7 @@ def document(name, title, about, source):
 
 def own(name): return read(R / 'src' / name)
 (R / 'icon.svg').write_text(read(BRAND / 'lectusplay-icon.svg'))
-page('index.html', 'LectusPlay, a player for your own TV service', 'A calm, free player for your own TV service, playlist, Jellyfin or Emby server, on Fire TV, Android, iPhone, Windows, Mac and Linux.', own('index.html'))
+page('index.html', 'LectusPlay, a player for your own TV service', 'A calm, free player for your own TV service, playlist, Jellyfin or Emby server, on Fire TV, Android, iPhone, Windows, Mac and Linux.', own('index.html'), 'front')
 page('download.html', 'Download LectusPlay', 'LectusPlay for Fire TV, Android, Windows, Mac, Linux and iPhone, and LectusPlay Home for a server in your house, with the steps for each.', own('download.html'))
 page('tv/index.html', 'LectusPlay for your TV', 'One button that gets LectusPlay on a Fire TV or Android TV.', own('tv.html'), 'tv-page', False)
 document('guide.html', 'How to use LectusPlay', 'The manual of LectusPlay: the first start, your TV service, live TV, films and shows, the player, people, LectusPlay Home, and what to do when something is wrong.', 'docs/guide.md')
@@ -160,7 +175,7 @@ for n, s in pages.items():
         if ref.startswith('/') or not to.exists(): bad.append(f'{n}: {ref} is missing'); continue
         if to.is_dir(): to = to / 'index.html'
         if a and a not in ids.get(to.relative_to(R).as_posix(), []): bad.append(f'{n}: no place called {ref}')
-if re.search(r'url\((?!fonts/)', read(R / 'style.css')): bad.append('style.css asks for something else than its fonts')
+if re.search(r'url\((?!fonts/)', read(R / 'style.css') + read(R / 'front.css')): bad.append('style.css asks for something else than its fonts')
 for f in ('README.md', 'FEATURES.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/guide.md'):
     t = read(P / f)
     if '\u2014' in t: bad.append(f'{f}: an em dash')
