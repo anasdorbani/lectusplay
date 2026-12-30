@@ -13,6 +13,7 @@ if (own && mine) {
     const then = document.getElementById('then');
     then.href = '#' + mine; then.hidden = mine === 'iphone';
     row.parentElement.classList.add('mine');
+    document.getElementById(mine).open = true;
   }
 }
 
@@ -22,3 +23,17 @@ document.querySelectorAll('.cmd button').forEach(b => b.onclick = async () => {
   catch { getSelection().selectAllChildren(code); b.textContent = 'Selected'; }
   setTimeout(() => b.textContent = 'Copy', 2000);
 });
+
+// A link to a step opens it, also one inside of it.
+const open = () => { const e = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))), d = e && e.closest('details'); if (d && !d.open) { d.open = true; d.scrollIntoView(); } };
+addEventListener('hashchange', open); open();
+
+// The list of contents: closed on a phone, and it marks where you are.
+const toc = document.querySelector('.toc');
+if (toc) {
+  const small = matchMedia('(max-width: 900px)'), fit = () => toc.open = !small.matches; fit(); small.onchange = fit;
+  const links = [...toc.querySelectorAll('a')], heads = links.map(l => document.getElementById(decodeURIComponent(l.hash.slice(1))));
+  toc.onclick = e => { if (small.matches && e.target.closest('a')) toc.open = false; };
+  const mark = () => { const n = heads.findLastIndex(h => h.getBoundingClientRect().top < innerHeight * .4); links.forEach((l, i) => { const on = i === Math.max(0, n); if (on !== l.classList.contains('here')) { l.classList.toggle('here', on); if (on && !small.matches) { l.setAttribute('aria-current', 'location'); const b = l.parentElement; b.scrollTop = l.offsetTop - b.offsetTop - b.clientHeight / 2; } else l.removeAttribute('aria-current'); } }); };
+  const look = new IntersectionObserver(mark, { rootMargin: '0px 0px -60% 0px', threshold: [0, 1] }); heads.forEach(h => look.observe(h)); mark();
+}

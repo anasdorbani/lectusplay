@@ -98,7 +98,7 @@ def command(s): return '<div class="cmd"><pre tabindex="0"><code>' + html.escape
 # ---- the pages
 # the front page moves, unless somebody asked their device for less of that
 FRONT = '\n<link rel="stylesheet" href="front.css">\n<script>matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.add("on")</script>'
-NAV = [('index.html', 'Start'), ('features.html', 'Features'), ('guide.html', 'Guide'), ('download.html', 'Download')]
+NAV = [('features.html', 'Features'), ('guide.html', 'Guide'), ('download.html', 'Download')]
 def page(name, title, about, body, kind='', script=True):
     up = '../' * name.count('/')
     nav = ''.join(f'<a href="{f}"' + (' aria-current="page"' if f == name else '') + f'>{t}</a>' for f, t in NAV)
@@ -121,7 +121,7 @@ def page(name, title, about, body, kind='', script=True):
 <meta property="og:image" content="{SITE}pictures/social.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="LectusPlay on a TV, a laptop and a phone">
+<meta property="og:image:alt" content="Your own TV, on every screen: a row of film posters in LectusPlay">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/700.woff2" as="font" type="font/woff2" crossorigin>
@@ -129,10 +129,10 @@ def page(name, title, about, body, kind='', script=True):
 </head>
 <body{f' class="{kind}"' if kind else ''}>
 ''' + (body if kind == 'tv-page' else f'''<a class="skip" href="#main">Skip to the page</a>
-<header class="wrap top">
+<header class="bar"><div class="wrap top">
   <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
   <nav aria-label="Main">{nav}</nav>
-</header>
+</div></header>
 {body}
 <footer class="wrap">
   <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
@@ -145,7 +145,7 @@ def page(name, title, about, body, kind='', script=True):
 
 def document(name, title, about, source):
     body, heads = markdown(read(P / source))
-    toc = '<nav class="toc" aria-label="On this page">' + ''.join(f'<a href="#{a}">{t}</a>' for a, t in heads) + '</nav>' if heads else '<div></div>'
+    toc = '<details class="toc" open><summary>On this page<!--ic:down--></summary><nav aria-label="On this page">' + ''.join(f'<a href="#{a}">{t}</a>' for a, t in heads) + '</nav></details>' if heads else '<div></div>'
     page(name, title, about, f'<div class="wrap doc">\n{toc}\n<main id="main">\n{body}\n</main>\n</div>')
 
 def own(name): return read(R / 'src' / name)

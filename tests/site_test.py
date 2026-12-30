@@ -31,10 +31,15 @@ with sync_playwright() as p:
     c = b.new_context(java_script_enabled=False); g = c.new_page(); g.goto((S / 'download.html').as_uri())
     check(g.locator('.files a:visible').count() == 7, 'without JavaScript the list is not there'); check(g.locator('#own').get_attribute('href') == '#all', 'without JavaScript the button leads nowhere'); c.close()
     # Keys: every link and button is reached with Tab and shows it.
-    g = b.new_page(viewport=dict(width=1440, height=900)); g.goto((S / 'download.html').as_uri()); n = g.locator('a:visible, button:visible, [tabindex="0"]').count(); seen = set()
+    g = b.new_page(viewport=dict(width=1440, height=900)); g.goto((S / 'download.html').as_uri()); n = g.locator('a:visible, button:visible, summary:visible, [tabindex="0"]:visible').count(); seen = set()
     for _ in range(n + 2):
-        g.keyboard.press('Tab'); seen.add(g.evaluate("[...document.querySelectorAll('a, button, [tabindex]')].indexOf(document.activeElement)"))
+        g.keyboard.press('Tab'); seen.add(g.evaluate("[...document.querySelectorAll('a, button, summary, [tabindex]')].indexOf(document.activeElement)"))
         check(g.evaluate("(e => e === document.body || getComputedStyle(e).outlineStyle !== 'none' || !!e.closest('.files li:focus-within'))(document.activeElement)"), 'a key press leads to something that does not show it')
     check(len(seen) >= n, f'only {len(seen)} of {n} are reached with Tab')
+    # Every page has the same bar, and it stays; a link to a step opens it; the list of contents says where one is.
+    for name in pages:
+        if name == 'tv/index.html': continue
+        g.goto((S / name).as_uri()); g.evaluate("scrollTo({ top: 900, behavior: 'instant' })"); box = g.locator('.bar').bounding_box(); check(box and box['y'] == 0 and box['height'] == 60, f'{name}: the bar does not stay')
+    g.goto((S / 'download.html').as_uri() + '#mac'); check(g.locator('#mac[open]').count() == 1, 'the steps for a Mac stay closed'); g.goto((S / 'guide.html').as_uri()); g.locator('.toc a').nth(4).click(); g.wait_for_timeout(1500); check(g.locator('.toc .here').inner_text() == g.locator('.toc a').nth(4).inner_text(), 'the list of contents marks ' + g.locator('.toc .here').inner_text())
     b.close()
 print('site: %d pages, %s' % (len(pages), 'failures: %d' % len(bad) if bad else 'all good')); sys.exit(bool(bad))

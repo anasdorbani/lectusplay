@@ -1,4 +1,4 @@
-"""Checks the front page of the website, which moves: everything one can press does what it says, every light leaves the words readable, no card covers another, and it is all there without JavaScript, with less movement and on a slow computer. The parts run at the same time."""
+"""Checks the front page of the website, which moves: everything one can press does what it says, every light and colour leaves the words readable, no card covers another, and it is all there without JavaScript, with less movement and on a slow computer. The parts run at the same time."""
 import os, pathlib, sys
 from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
@@ -26,39 +26,41 @@ def part(name):
     return bad
 
 def wall(page, check):
-    g = page(); front = lambda: g.locator('.ring .now').get_attribute('alt'); lit = lambda: g.evaluate("document.querySelector('.room').style.getPropertyValue('--a')")
-    g.wait_for_timeout(1900); g.locator('[data-do=stop]').click(); one = front(); light = lit()
-    g.locator('[data-do=next]').click(); g.wait_for_timeout(900); check(front() != one and lit() != light, 'the next film does not light the room')
+    g = page(); front = lambda: g.locator('.ring .now').get_attribute('alt'); lit = lambda: g.evaluate("document.querySelector('.start .pool').style.getPropertyValue('--a')")
+    g.wait_for_timeout(1500); one = front(); g.wait_for_timeout(5000); check(front() != one, 'the films do not move by themselves'); g.locator('[data-do=stop]').click(); one = front(); light = lit()
+    g.locator('[data-do=next]').click(); g.wait_for_timeout(900); check(front() != one and lit() != light, 'the next film does not change the light')
     check(g.locator('.console b').inner_text() == front(), 'the panel names another film'); g.locator('.films').focus(); g.keyboard.press('ArrowLeft'); g.wait_for_timeout(900); check(front() == one, 'the arrow key does not go back')
-    g.wait_for_timeout(4200); check(front() == one, 'the films move although they are stopped')
-    box = g.locator('.films').bounding_box(); y = box['y'] + 90; g.mouse.move(720, y); g.mouse.down(); g.mouse.move(300, y, steps=6); g.mouse.up(); g.wait_for_timeout(1100); check(front() != one, 'the films cannot be pulled')
+    g.wait_for_timeout(5600); check(front() == one, 'the films move although they are stopped')
+    box = g.locator('.films').bounding_box(); y = box['y'] + 90; g.mouse.move(720, y); g.mouse.down(); g.mouse.move(300, y, steps=6); g.mouse.up(); g.wait_for_timeout(1300); check(front() != one, 'the films cannot be pulled')
+    # caught in the middle of a move: it stays under the hand
+    g.locator('[data-do=next]').click(); g.wait_for_timeout(90); g.mouse.move(720, y); g.mouse.down(); g.wait_for_timeout(60); where = g.evaluate('at'); g.wait_for_timeout(300); check(g.evaluate('at') == where, 'a moving film cannot be caught'); g.mouse.up(); g.wait_for_timeout(1000); check(g.evaluate('at === to'), 'the films stop between two')
 
 def controls(page, check):
-    g = page(); lit = lambda: g.evaluate("document.querySelector('.room').style.getPropertyValue('--a')")
-    g.evaluate(INTO, ['.bring', .3]); g.locator('.join button').click(); check('connected' in g.locator('.done').inner_text(), 'letting a phone in says nothing')
+    g = page(); g.evaluate(INTO, ['.bring', .3]); g.locator('.join button').click(); check('connected' in g.locator('.done').inner_text(), 'letting a phone in says nothing')
     for i in range(4):
-        g.locator('.live li button').nth(i).click(); g.wait_for_timeout(1500); check(g.evaluate("[...document.querySelectorAll('.screen img')].findIndex(e => e.classList.contains('now'))") == i, f'step {i + 1} of Live TV shows another picture')
-    g.evaluate(INTO, ['.people', .5]); g.wait_for_timeout(900)
+        g.locator('.live li button').nth(i).click(); g.wait_for_timeout(1500); check(g.evaluate("shots.findIndex(e => e.classList.contains('now'))") == i, f'step {i + 1} of Live TV shows another picture')
+    g.evaluate(INTO, ['.people', .5]); g.wait_for_timeout(900); was = ''
     for who in ('Sam', 'Alex', 'Kids', 'Noor'):
-        light = lit(); g.locator('.faces button', has_text=who).click(); g.wait_for_timeout(120); check(g.locator('.theirs b').inner_text() == who and lit() != light, f'{who} is not chosen'); check(all(g.evaluate("[...document.querySelectorAll('.theirs .row img')].map(e => e.alt)")), f'a film of {who} has no name')
+        g.locator('.faces button', has_text=who).click(); now = g.locator('.theirs').inner_text(); check(who in now and now != was, f'{who} is not chosen'); was = now; check(all(g.evaluate("[...document.querySelectorAll('.theirs .row img')].map(e => e.alt)")), f'a film of {who} has no name')
     g.evaluate(INTO, ['.remote', .5]); g.wait_for_timeout(300); g.locator('[data-go="1"]').click(); g.wait_for_timeout(250); was = g.locator('.name').inner_text(); g.locator('[data-go="1"]').click(); check(g.locator('.name').inner_text() != was, 'the remote does not move the shelf')
     g.locator('[data-go="0"]').click(); check(g.locator('.shelf.playing').count() == 1, 'OK does not play')
-    g.evaluate(INTO, ['.more', .2]); g.wait_for_timeout(900); g.locator('.many button').click(); check(g.locator('.on-four').count() == 1, 'no four channels'); was = g.locator('.dice img').get_attribute('src'); g.locator('.dice button').click(); check(g.locator('.dice img').get_attribute('src') != was, 'the dice shows the same film')
-    light = lit(); g.locator('.tones button').first.click(); check(lit() != light, 'the colour does not change the room'); g.locator('.words-on input').fill('34'); check(g.evaluate("getComputedStyle(document.querySelector('.words-on .demo p')).fontSize") == '34px', 'the subtitles keep their size')
-    g.locator('.wind input').fill('45'); check(g.locator('.wind b').inner_text() == '-15 min', 'winding back says ' + g.locator('.wind b').inner_text()); g.locator('.bell button').click(); check(g.locator('.bell button').get_attribute('aria-pressed') == 'true', 'the bell stays off')
+    g.evaluate(INTO, ['.more', .2]); g.wait_for_timeout(900); g.locator('.many button').click(); check(g.locator('.on-four').count() == 1, 'no four channels'); g.locator('.jumps button').click(); check(g.locator('.jumps .past').count() == 1, 'the intro stays'); was = g.locator('.dice img').get_attribute('src'); g.locator('.dice button').click(); check(g.locator('.dice img').get_attribute('src') != was, 'the dice shows the same film')
+    was = g.evaluate("getComputedStyle(document.querySelector('.end .btn')).backgroundColor"); g.locator('.tones button').nth(2).click(); g.wait_for_timeout(600); check(g.evaluate("getComputedStyle(document.querySelector('.end .btn')).backgroundColor") != was, 'the colour changes nothing'); g.locator('.words-on input').fill('34'); check(g.evaluate("getComputedStyle(document.querySelector('.words-on .demo p')).fontSize") == '34px', 'the subtitles keep their size')
 
 def lights(page, check):
     import io
     from PIL import Image
     f = lambda c: c / 3294.6 if c <= 10.3 else ((c / 255 + .055) / 1.055) ** 2.4
     shine = lambda c: .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2])
-    def words(back, much=.86): return (shine([c + (255 - c) * much for c in back]) + .05) / (shine(back) + .05)   # white words, .86 of it
-    g = page(); g.add_style_tag(content='.room { transition: none !important } main, header, .films { visibility: hidden !important }'); g.locator('[data-do=stop]').dispatch_event('click')
-    for name, (a, _) in g.evaluate('LIGHT').items():
-        g.evaluate('n => light(n)', name); shot = Image.open(io.BytesIO(g.screenshot())).convert('RGB').resize((144, 90)); a = [int(a[k:k + 2], 16) for k in (1, 3, 5)]
-        top = max((shot.getpixel((x, y)) for x in range(144) for y in range(48)), key=shine); check(words(top) >= 4.5, f'the light of {name} leaves {words(top):.2f} to the words above the films')
-        pane = [(c * .54 + d * .46) for c, d in zip(a, (9, 4, 24))]; pane = [c + (255 - c) * .08 for c in pane]; check(words(pane) >= 4.5, f'the light of {name} leaves {words(pane):.2f} to the words on glass')
-        if name in ('metropolis', 'general', 'sam'): check(words(a) >= 4.5, f'the light of {name} leaves {words(a):.2f} to the words right on it')
+    def words(back, say): return (max(shine(back), shine(say)) + .05) / (min(shine(back), shine(say)) + .05)
+    colour = lambda c: [int(c[k:k + 2], 16) for k in (1, 3, 5)]
+    g = page(); g.add_style_tag(content='.pool { transition: none !important } .say, .films { visibility: hidden !important }')
+    var = lambda n: colour(g.evaluate("n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()", n)); soft, dim, tile, lift = var('--soft'), var('--dim'), var('--tile'), var('--lift')
+    for name, a in g.evaluate('LIGHT').items():
+        g.evaluate("a => document.querySelector('.start .pool').style.setProperty('--a', a)", a); shot = Image.open(io.BytesIO(g.screenshot())).convert('RGB').resize((144, 90))
+        worst = min(words(shot.getpixel((x, y)), soft) for x in range(144) for y in range(12, 52)); check(worst >= 4.5, f'the light of {name} leaves {worst:.2f} to the words above the films')
+    for name, a in g.evaluate('COLOURS'): check(words(colour(a), (255, 255, 255)) >= 4.5, f'{name} leaves {words(colour(a), (255, 255, 255)):.2f} to the words on a button')
+    for name, back in (('black', (0, 0, 0)), ('a tile', tile), ('a raised tile', lift)): check(words(back, dim) >= 4.5, f'the dim words have {words(back, dim):.2f} on {name}')
 
 def sizes(page, check):
     for w, h in ((340, 700), (390, 844), (768, 1024), (1024, 768), (1440, 900), (1920, 1080)):
@@ -67,7 +69,7 @@ def sizes(page, check):
         own = g.locator('#own').bounding_box(); check(own['y'] + own['height'] < h, f'{w}: the button is below the screen'); check(g.evaluate("document.querySelector('h1').offsetHeight < 2.4 * parseFloat(getComputedStyle(document.querySelector('h1')).fontSize)"), f'{w}: the title takes more than two lines'); g.context.close()
 
 def quiet(page, check):
-    there = "[...document.querySelectorAll('main h2, main h3, main p, main img, main li')].filter(e => !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.matches('.done, .screen img, .console *, .kinds > p')).map(e => e.tagName + ' ' + (e.textContent || e.alt).slice(0, 30))"
+    there = "[...document.querySelectorAll('main h2, main h3, main p, main img, main li')].filter(e => !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.matches('.done, .screen img, .console *, .kinds > p, [hidden]')).map(e => e.tagName + ' ' + (e.textContent || e.alt).slice(0, 30))"
     for what, more in (('without JavaScript', dict(java_script_enabled=False)), ('with less movement', dict(reduced_motion='reduce'))):
         for w in (390, 1440):
             g = page(w, **more); lost = [] if 'Java' in what else g.evaluate(there)
