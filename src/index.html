@@ -1,127 +1,101 @@
-<div class="room" aria-hidden="true"></div>
 <main id="main">
-<section class="start" data-room="carnival">
+<section class="start">
+  <i class="pool" aria-hidden="true"></i>
   <div class="say">
     <h1><span><b>Your own TV,</b></span> <span><b>on every screen</b></span></h1>
-    <p class="lead">A free player for your TV service, playlist or media server. On every device, or in your browser.</p>
-    <p class="act"><a class="btn light" id="own" href="download.html"><!--ic:load--><span>Download</span></a><a class="quiet" href="guide.html">Read the guide</a></p>
+    <p class="lead">A free player for your TV service, playlist or media server.</p>
+    <p class="act"><a class="btn" id="own" href="download.html"><!--ic:load--><span>Download</span></a><a class="quiet" href="guide.html">Read the guide</a></p>
     <span id="os" hidden><span class="tv"><!--ic:tv--></span><span class="android"><!--ic:android--></span><span class="iphone"><!--ic:apple--></span><span class="mac"><!--ic:apple--></span><span class="windows"><!--ic:windows--></span><span class="linux"><!--ic:linux--></span></span>
   </div>
   <div class="films" role="group" aria-label="Old films. The one in front lights the page">
     <div class="ring"><!--POSTERS--></div>
-    <div class="console glass" hidden>
+    <div class="console" hidden>
       <button type="button" data-do="back" aria-label="Film before"><!--ic:previous--></button>
       <button type="button" data-do="stop" aria-label="Stop the films"><!--ic:pause--><!--ic:play--></button>
       <button type="button" data-do="next" aria-label="Next film"><!--ic:next--></button>
       <p><b>Carnival of Souls</b><span>1962, horror</span></p>
-      <i class="run"><i></i></i>
     </div>
   </div>
 </section>
 
-<section class="wrap bring" data-room="metropolis">
+<section class="wrap bring">
   <h2>Bring what you already watch</h2>
   <div class="bento">
-    <article class="glass race">
-      <h3>TV service</h3><p>Your Xtream login. With several addresses, the fastest that works is used.</p>
-      <ol class="demo" aria-hidden="true"><li><span>Address 1</span><i><i></i></i><b>84 ms</b></li><li class="won"><span>Address 2</span><i><i></i></i><b>31 ms</b></li><li><span>Address 3</span><i><i></i></i><b>140 ms</b></li><li><span>Address 4</span><i><i></i></i><b>62 ms</b></li></ol>
-    </article>
-    <article class="glass turn">
-      <h3>Playlist</h3><p>An M3U link or a file becomes channels.</p>
+    <article class="race"><h3>TV service</h3><p>Your Xtream login. With several addresses, the fastest that works is used.</p>
+      <ol class="demo" aria-hidden="true"><li><span>Address 1</span><b>84 ms</b></li><li class="won"><span>Address 2</span><b><!--ic:done-->31 ms</b></li><li><span>Address 3</span><b>140 ms</b></li><li><span>Address 4</span><b>62 ms</b></li></ol></article>
+    <article class="join"><h3>Another device</h3><p>It asks once, and has everything.</p>
+      <div class="demo"><div class="ask"><p>A phone wants to join</p><strong>47</strong><button class="btn" type="button">Let it in</button></div><p class="done" role="status"></p></div></article>
+    <article class="turn"><h3>Playlist</h3><p>A link or a file becomes channels.</p>
       <div class="demo" aria-hidden="true"><pre>#EXTM3U
 #EXTINF:-1,Harbour News
 http://…/101.ts
 #EXTINF:-1,Pitch One
 http://…/102.ts
 #EXTINF:-1,Kino Classics
-http://…/103.ts
-#EXTINF:-1,Quiet Jazz
-http://…/104.ts</pre><ul><!--ch:H:#2F5BEA:Harbour News--><!--ch:P:#D92C37:Pitch One--><!--ch:K:#24344F:Kino Classics--><!--ch:Q:#5B3FE0:Quiet Jazz--></ul><i></i></div>
-    </article>
-    <article class="glass join">
-      <h3>Another device</h3><p>It asks once, and has everything.</p>
-      <div class="demo"><div class="ask"><!--ic:phone--><p><b>A phone wants to join</b><span>The same number is on it</span></p><strong>47</strong><button type="button">Let it in</button></div><p class="done" role="status"></p></div>
-    </article>
-    <article class="glass fan">
-      <h3>Folder</h3><p>Films on this computer, with their posters.</p>
-      <div class="demo" aria-hidden="true"><!--film:phantom|--><!--film:friday|--><!--film:plan9|--><i></i></div>
-    </article>
-    <article class="glass near">
-      <h3>Jellyfin or Emby</h3><p>Found by itself at home. Your place in a film goes both ways.</p>
-      <div class="demo" aria-hidden="true"><i></i><i></i><i></i><span class="me"><!--MARK--></span><span class="s1"><!--ic:server-->Jellyfin</span><span class="s2"><!--ic:server-->Emby</span></div>
-    </article>
+http://…/103.ts</pre><ul><!--ch:H:#2F5BEA:Harbour News--><!--ch:P:#D92C37:Pitch One--><!--ch:K:#24344F:Kino Classics--></ul></div></article>
+    <article class="fan"><h3>Folder</h3><p>Films on this computer.</p>
+      <div class="demo" aria-hidden="true"><!--film:phantom|--><!--film:friday|--><!--film:steps|--></div></article>
+    <article class="near"><h3>Jellyfin or Emby</h3><p>Found by itself at home. Your place in a film goes both ways.</p>
+      <div class="demo" aria-hidden="true"><span><!--ic:server-->Jellyfin</span><i></i><span class="me"><!--MARK--></span><i></i><span><!--ic:server-->Emby</span></div></article>
   </div>
 </section>
 
-<section class="scene live" data-room="plan9">
+<section class="scene live">
   <div class="stage">
-    <div class="words">
-      <h2>It plays on while you look</h2>
-      <ol class="glass">
-        <li><button type="button"><!--ic:layers-->Pick a group</button></li>
-        <li><button type="button"><!--ic:list-->Pick a channel</button></li>
-        <li><button type="button"><!--ic:calendar-->See what comes later</button></li>
-        <li><button type="button"><!--ic:full-->Only the picture</button></li>
-      </ol>
-    </div>
-    <div class="screen">
-      <!--pic:tv-live-groups|Live TV: the groups at the left, the channels beside them, and the chosen channel playing|(max-width: 900px) 150vw, 1050px-->
-      <!--pic:tv-live|Live TV: the list of channels, and the chosen channel playing across the rest of the page|(max-width: 900px) 150vw, 1050px-->
-      <!--pic:tv-live-programmes|Live TV: the programmes of every channel along the time|(max-width: 900px) 150vw, 1050px-->
-      <!--pic:tv-live-full|Live TV: only the picture, with the name of the programme|(max-width: 900px) 150vw, 1050px-->
-      <i class="cut c1" aria-hidden="true"></i><i class="cut c2" aria-hidden="true"></i><i class="cut c3" aria-hidden="true"></i>
-    </div>
+    <h2>It plays on while you look</h2>
+    <div class="screen"><div class="cam">
+      <!--pic:tv-live-groups|Live TV: the groups at the left, the channels beside them, and the chosen channel playing|1400px-->
+      <!--pic:tv-live|Live TV: the list of channels, and the chosen channel playing across the rest of the page|1400px-->
+      <!--pic:tv-live-programmes|Live TV: the programmes of every channel along the time|1400px-->
+      <!--pic:tv-live-full|Live TV: only the picture, with the name of the programme|1400px-->
+    </div></div>
+    <ol><li><button type="button">Pick a group</button></li><li><button type="button">Pick a channel</button></li><li><button type="button">See what is next</button></li><li><button type="button">Only the picture</button></li></ol>
   </div>
 </section>
 
-<section class="scene once" data-room="gulliver">
-  <div class="stage">
+<section class="scene once">
+  <div class="stage"><i class="pool" aria-hidden="true"></i>
     <h2><span>Seven in the list</span> <span>One film</span></h2>
     <ul class="mess" aria-label="How a service lists one film">
       <li><i>EN</i>The General (1926) FHD</li><li><i>EN</i>The General (1926) [4K]</li><li><i>FR</i>The General (1926) VOSTFR</li><li><i>?</i>The.General.1926.1080p</li><li><i>IT</i>The General HD</li><li><i>EN</i>The General (1926) FHD (2)</li><li><i>ES</i>El maquinista de La General</li>
     </ul>
     <div class="one">
       <div class="film"><!--film:general|The General--></div>
-      <div class="glass kinds"><p><b>The General</b>1926, comedy</p>
+      <div class="kinds"><p><b>The General</b>1926, comedy</p>
         <ul aria-label="Its versions in LectusPlay"><li><i>EN</i>English<b>4K</b></li><li><i>EN</i>English<b>Full HD</b></li><li><i>FR</i>French, subtitles<b>Full HD</b></li><li><i>IT</i>Italian<b>HD</b></li><li><i>ES</i>Spanish<b>HD</b></li></ul></div>
     </div>
   </div>
 </section>
 
-<section class="scene goes" data-room="metropolis">
-  <div class="stage">
+<section class="scene goes">
+  <div class="stage"><i class="pool" aria-hidden="true"></i>
     <h2><span>Stop on the TV</span> <span>Go on at your desk</span> <span>Finish it in bed</span></h2>
     <div class="on-tv"><!--pic:tv-player|The player on a TV, with Metropolis stopped at 38 minutes|(max-width: 900px) 92vw, 990px--></div>
     <div class="on-desk"><!--pic:desk-player|The same film on a laptop, at the same second|(max-width: 900px) 78vw, 780px--></div>
     <div class="on-phone"><!--pic:phone-player|The same film on a phone, at the same second|(max-width: 900px) 78vw, 640px--></div>
-    <div class="way glass" aria-hidden="true"><i class="run"><i></i></i><span><!--ic:tv--></span><span><!--ic:desktop--></span><span><!--ic:phone--></span><b>38:07</b></div>
+    <div class="way" aria-hidden="true"><span><!--ic:tv--></span><i><i></i></i><span><!--ic:desktop--></span><i><i></i></i><span><!--ic:phone--></span><b>38:07</b></div>
   </div>
 </section>
-<section class="wrap facts" data-room="metropolis">
-  <p>Each device works alone. Together they stay in step through LectusPlay Home, a small program on a computer in your house. It can also be a TV or a phone. Your account stays in your house. <a href="download.html#home">Get LectusPlay Home</a></p>
-  <div class="bento">
-    <article class="glass jumps"><div class="demo" aria-hidden="true"><!--scene:storm--><i class="run"><i></i></i><span>Skip intro</span></div><h3>Skips what you skip</h3><p>Intro, recap and credits. The next episode starts by itself.</p></article>
-    <article class="glass calm"><div class="demo" aria-hidden="true"><!--scene:rowing--><div><b>Harbour City v Northgate</b><i class="run"><i></i></i><p><!--ic:play--><!--ic:sound--><!--ic:subs--><!--ic:more--></p></div></div><h3>Out of the way</h3><p>A name, a thin line, a few icons. After a moment, only the film.</p></article>
-    <article class="glass back"><div class="demo" aria-hidden="true"><svg viewBox="0 0 320 130" preserveAspectRatio="none"><path d="M0 70 20 58 40 74 60 50 80 66 100 44 118 60 L122 122 L188 122 L192 60 210 48 230 70 250 52 270 64 290 46 320 58" pathLength="100"/></svg><b>38:12</b></div><h3>Comes back</h3><p>After a break in the internet it goes on at the same second.</p></article>
-  </div>
+<section class="wrap home">
+  <p>Each device works alone. Together they stay in step through <strong>LectusPlay Home</strong>, a small program on a computer, a TV or a phone in your house. Your account never leaves it. After a break in the internet, a film goes on at the same second.</p>
+  <p><a href="download.html#home">Get LectusPlay Home</a></p>
 </section>
 
-<section class="people" data-room="noor">
+<section class="wrap people">
   <h2>Everybody gets their own</h2>
   <div class="faces">
-    <button type="button" data-room="sam" data-films="safety,metropolis,charade" data-left="100" data-time="As long as they like" data-can="All services,Every group,The admin"><!--face:popcorn:Purple--><span>Sam</span></button>
-    <button type="button" data-room="noor" data-films="friday,carnival,haunted" data-left="100" data-time="As long as they like" data-can="All services,News,Films" aria-pressed="true"><!--face:tomcat:Pink--><span>Noor</span></button>
-    <button type="button" data-room="alex" data-films="general,plan9,steps" data-left="62" data-time="1 h 15 min left today" data-can="Up to 16,Sports,Has a PIN"><!--face:bones:Teal--><span>Alex</span></button>
-    <button type="button" data-room="kids" data-films="gulliver,safety,general" data-left="28" data-time="17 min left today" data-can="Up to 7,Kids only,Until seven"><!--face:grob:Yellow--><span>Kids</span></button>
+    <button type="button" data-films="safety,metropolis,charade" data-time="As long as they like" data-say="Looks after it all: services, groups, times, and what each of the others may see."><!--face:popcorn:Purple--><span>Sam</span></button>
+    <button type="button" data-films="friday,carnival,haunted" data-time="As long as they like" data-say="Has their own list, and their own place in every film." aria-pressed="true"><!--face:tomcat:Pink--><span>Noor</span></button>
+    <button type="button" data-films="general,plan9,steps" data-left=".62" data-time="1 h 15 min left today" data-say="Films up to age 16. A PIN keeps the others out."><!--face:bones:Teal--><span>Alex</span></button>
+    <button type="button" data-films="gulliver,safety,general" data-left=".28" data-time="17 min left today" data-say="Films up to age 7, and only the children’s channels. Until seven in the evening."><!--face:grob:Yellow--><span>Kids</span></button>
   </div>
-  <div class="glass theirs" aria-live="polite">
+  <div class="theirs" aria-live="polite">
     <div class="row"><!--film:friday|His Girl Friday--><!--film:carnival|Carnival of Souls--><!--film:haunted|House on Haunted Hill--></div>
-    <div class="time"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="42" pathLength="100"/></svg><p><b>Noor</b><span>As long as they like</span></p></div>
-    <ul><li>All services</li><li>News</li><li>Films</li></ul>
+    <div><h3>Noor</h3><p class="time">As long as they like</p><i class="run" hidden><i></i></i><p class="can">Has their own list, and their own place in every film.</p></div>
   </div>
 </section>
 
-<section class="wrap remote" data-room="safety">
+<section class="wrap remote">
   <h2>Your phone is a remote too</h2>
   <p>Scan the code on the TV. It opens in the phone’s browser, with nothing to install. Try it.</p>
   <div class="both">
@@ -130,25 +104,22 @@ http://…/104.ts</pre><ul><!--ch:H:#2F5BEA:Harbour News--><!--ch:P:#D92C37:Pitc
   </div>
 </section>
 
-<section class="wrap more" data-room="general">
+<section class="wrap more">
   <h2>Small things that make a TV yours</h2>
   <div class="bento">
-    <article class="glass many"><div class="demo"><div class="four"><!--scene:rowing--><!--scene:watch--><!--scene:sail--><!--scene:stream--></div><button type="button" aria-pressed="false">4 at once</button></div><h3>Two or four channels at once</h3></article>
-    <article class="glass dice"><div class="demo"><!--film:charade|Charade--><button type="button" aria-label="Roll the dice"><!--ic:dice--></button></div><h3>A dice for when you can’t decide</h3></article>
-    <article class="glass tones"><div class="demo"></div><h3>Your colour</h3></article>
-    <article class="glass ten"><div class="demo" aria-hidden="true"><b>1</b><!--film:metropolis|--><b>2</b><!--film:friday|--><b>3</b><!--film:haunted|--></div><h3>Rows picked for you, and a Top 10</h3></article>
-    <article class="glass words-on"><div class="demo"><!--scene:fog--><p>We should turn back.</p></div><label><span>Subtitles, your size</span><input type="range" min="15" max="34" value="22"></label></article>
-    <article class="glass wind"><div class="demo"><i class="run"><i></i></i><b>Live</b></div><label><span>Pause live TV and wind back</span><input type="range" min="0" max="60" value="60"></label></article>
-    <article class="glass bell"><div class="demo"><button type="button" aria-pressed="false"><!--ic:bell--><span>Tell me</span></button></div><h3>Soon in cinemas, with a bell</h3></article>
-    <article class="glass sleep"><div class="demo" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="42" pathLength="100"/></svg><!--ic:moon--></div><h3>A sleep timer</h3></article>
+    <article class="many"><div class="demo"><div class="four"><!--scene:rowing--><!--scene:watch--><!--scene:sail--><!--scene:stream--></div><button type="button" aria-pressed="false">Show four</button></div><h3>Two or four channels at once</h3></article>
+    <article class="jumps"><div class="demo"><!--scene:storm--><i class="run"><i></i></i><button type="button">Skip intro</button></div><h3>Skips intro, recap and credits</h3></article>
+    <article class="words-on"><div class="demo"><!--scene:fog--><p>We should turn back.</p></div><label><span>Subtitles, your size</span><input type="range" min="15" max="34" value="22"></label></article>
+    <article class="tones"><div class="demo"></div><h3>Your colour</h3></article>
+    <article class="dice"><div class="demo"><!--film:charade|Charade--><button type="button" aria-label="Roll the dice"><!--ic:dice--></button></div><h3>A dice, if you can’t decide</h3></article>
   </div>
   <p><a href="features.html">See every feature</a></p>
 </section>
 
-<section class="end" data-room="sam">
-  <button class="sofa" type="button" aria-label="Bounce"><!--MARK--></button>
+<section class="end"><i class="pool" aria-hidden="true"></i>
+  <div class="sofa"><!--MARK--></div>
   <h2>Take a seat</h2>
-  <a class="btn light" href="download.html"><!--ic:load--><span>Download</span></a>
+  <a class="btn" href="download.html"><!--ic:load--><span>Download</span></a>
   <p>LectusPlay comes with no channels, films or shows. It plays what you already have. The films in these pictures are old ones from the public domain, the shows and channels are invented.</p>
 </section>
 </main>

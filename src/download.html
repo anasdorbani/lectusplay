@@ -1,12 +1,9 @@
 <main id="main">
 <section class="get wrap">
-  <div class="wall"><img src="pictures/wall.webp" srcset="pictures/wall-small.webp 700w, pictures/wall.webp 1200w" sizes="(max-width: 900px) 100vw, 900px" width="1200" height="675" alt=""></div>
-  <div class="which">
-    <h1>Download LectusPlay</h1>
-    <p class="act"><a class="btn" id="own" href="#all"><!--ic:load--><span>Choose your device</span></a><a class="quiet" id="then" href="#all" hidden>Opening it the first time</a></p>
-    <span id="os" hidden><span class="tv"><!--ic:tv--></span><span class="android"><!--ic:android--></span><span class="iphone"><!--ic:apple--></span><span class="mac"><!--ic:apple--></span><span class="windows"><!--ic:windows--></span><span class="linux"><!--ic:linux--></span></span>
-    <p class="small">Version {VERSION}. Free, and nothing to sign up for. <a href="changes.html">What is new</a></p>
-  </div>
+  <h1>Download LectusPlay</h1>
+  <p class="lead">Version {VERSION}. Free, and nothing to sign up for. <a href="changes.html">What is new</a></p>
+  <p class="act"><a class="btn" id="own" href="#all"><!--ic:load--><span>Choose your device</span></a><a class="quiet" id="then" href="#all" hidden>Opening it the first time</a></p>
+  <span id="os" hidden><span class="tv"><!--ic:tv--></span><span class="android"><!--ic:android--></span><span class="iphone"><!--ic:apple--></span><span class="mac"><!--ic:apple--></span><span class="windows"><!--ic:windows--></span><span class="linux"><!--ic:linux--></span></span>
 </section>
 
 <section class="wrap" id="all">
@@ -24,8 +21,10 @@
   <p class="small">Google Play and the App Store come later. Every file is also on the <a href="{REPO}/releases/latest">page of the release</a>.</p>
 </section>
 
-<section class="wrap step" id="tv">
-  <h2>Fire TV and Android TV</h2>
+<section class="wrap steps">
+<h2>Opening it the first time</h2>
+<details class="step" id="tv">
+  <summary><h3>Fire TV and Android TV</h3><!--ic:down--></summary>
   <div>
     <ol>
       <li>On the TV, get <strong>Downloader</strong> from the TV’s own app store. It is free.</li>
@@ -35,30 +34,30 @@
     </ol>
     <p>Do you have LectusPlay Home already? Then type its address in step 3 instead, such as <code>192.168.1.20:18333</code>. New versions come by themselves later: LectusPlay says so on Home.</p>
   </div>
-</section>
+</details>
 
-<section class="wrap step" id="android">
-  <h2>Android</h2>
+<details class="step" id="android">
+  <summary><h3>Android</h3><!--ic:down--></summary>
   <div>
     <ol>
       <li>Open the file you downloaded.</li>
       <li>The phone asks once whether your browser may install apps. Allow it, go back, and press <strong>Install</strong>.</li>
     </ol>
   </div>
-</section>
+</details>
 
-<section class="wrap step" id="windows">
-  <h2>Windows</h2>
+<details class="step" id="windows">
+  <summary><h3>Windows</h3><!--ic:down--></summary>
   <div>
     <ol>
       <li>Open <code>LectusPlay-Windows.exe</code>.</li>
       <li>Windows does not know this app yet and shows a blue window. Press <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
     </ol>
   </div>
-</section>
+</details>
 
-<section class="wrap step" id="mac">
-  <h2>Mac</h2>
+<details class="step" id="mac">
+  <summary><h3>Mac</h3><!--ic:down--></summary>
   <div>
     <p>LectusPlay is not registered with Apple yet, so the Mac asks once more than usual.</p>
     <ol>
@@ -68,28 +67,30 @@
     </ol>
     <p>After that it opens like any other app.</p>
   </div>
-</section>
+</details>
 
-<section class="wrap step" id="linux">
-  <h2>Linux</h2>
+<details class="step" id="linux">
+  <summary><h3>Linux</h3><!--ic:down--></summary>
   <div>
     <p>Make the file executable, then open it. In the file manager: Properties, allow running as a program. Or in a terminal:</p>
     <div class="cmd"><pre tabindex="0"><code>chmod +x LectusPlay-Linux.AppImage
 ./LectusPlay-Linux.AppImage</code></pre><button type="button">Copy</button></div>
     <p>For Debian and Ubuntu there is also a <a href="{FILES}LectusPlay-Linux.deb">.deb file</a>.</p>
   </div>
-</section>
+</details>
 
-<section class="wrap step" id="iphone">
-  <h2>iPhone and iPad</h2>
+<details class="step" id="iphone">
+  <summary><h3>iPhone and iPad</h3><!--ic:down--></summary>
   <div>
     <p>There is no simple way yet. The app is made for iPhone and iPad with iOS 15 or later, and will come through TestFlight and the App Store.</p>
     <p>If you know how to sign apps yourself, there is an <a href="{FILES}LectusPlay-iPhone-unsigned.ipa">unsigned file</a>. It does not install without that.</p>
     <p>Until then, an iPhone works as the <a href="guide.html#use-your-phone-as-the-remote">remote for your TV</a> in its browser.</p>
   </div>
+</details>
+
 </section>
 
-<section class="wrap step" id="home">
+<section class="wrap server" id="home">
   <h2>In your browser, with LectusPlay Home</h2>
   <div>
     <p>A small program for a computer in the house that is on when you watch: a server, a NAS, a Raspberry Pi or a laptop. Every browser at home then opens LectusPlay from there, and it keeps your place, lists, services and people the same on every device. The apps work without it too. For 4K and very old films <a href="guide.html#what-a-browser-plays">the app plays more</a>.</p>
