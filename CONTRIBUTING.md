@@ -18,7 +18,7 @@ Thank you. Small, clear changes are the easiest to take in. For something larger
 | `apps/core` | Its shared part: logins, lists, guide, search | Rust |
 | `apps/home` | LectusPlay Home, the server for a house. `apps/lectusplay`, built for the web, is its app in a browser | Rust |
 | `apps/design` | The drawings of every page | Python |
-| `site` | The website | HTML, CSS |
+| `site` | The website | HTML, CSS, JavaScript |
 | `docs` | The guide, [how devices talk to Home](docs/home.md), and [the player](docs/player.md) | |
 | `tests` | A pretend TV service with made-up channels, and the web tests | Python |
 
@@ -56,7 +56,7 @@ Its pictures land in `apps/lectusplay/build/look`. [apps/README.md](apps/README.
 python3 site/make.py
 ```
 
-`python3 tests/site_test.py` looks at it in a browser (needs Playwright). `python3 docs/pictures/make.py` takes new pictures of the apps from their tests.
+`python3 tests/site_test.py` and `python3 tests/site_front_test.py` look at it in a browser (need Playwright and Pillow). `python3 docs/pictures/make.py` takes new pictures of the apps from their tests.
 
 ## Send it
 
