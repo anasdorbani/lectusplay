@@ -3,7 +3,7 @@
 use super::ask::{self, field, safe, word};
 use super::source::{beside_from, end_of, source};
 use super::{Call, No, Reply, convert, item, parts, podcasts, profile};
-use lectusplay_library::convert::{How, Want};
+use lectusplay_library::convert::{How, Inside, Want};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
 
@@ -66,6 +66,14 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
     let f = if parts::several(f) && !(several && known && !not("EnableTranscoding")) {
         one = parts::each(f).swap_remove(0);
         &one
+    } else {
+        f
+    };
+    // Nobody could look into it: then its ending says what it may be, and the app falls back when it does not play.
+    let guess;
+    let f = if f.inside.streams.is_empty() {
+        guess = File { inside: Inside { container: profile::container(&end_of(&f.way)).into(), ..f.inside.clone() }, ..f.clone() };
+        &guess
     } else {
         f
     };

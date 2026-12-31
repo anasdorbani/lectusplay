@@ -92,8 +92,8 @@ fn scan(t: &Tools, path: &Path, i: &Inside, limit: Duration) -> Option<Keys> {
 
 // ---- Matroska
 
-struct Ebml<R> {
-    r: R,
+pub(crate) struct Ebml<R> {
+    pub r: R,
 }
 impl<R: Read + Seek> Ebml<R> {
     fn number(&mut self, keep: bool) -> Option<u64> {
@@ -113,12 +113,12 @@ impl<R: Read + Seek> Ebml<R> {
         Some(if all { u64::MAX } else { v })
     }
     /// The next part: its name, where its inside begins, and how long that is.
-    fn head(&mut self) -> Option<(u64, u64, u64)> {
+    pub fn head(&mut self) -> Option<(u64, u64, u64)> {
         let id = self.number(true)?;
         let long = self.number(false)?;
         Some((id, self.r.stream_position().ok()?, long))
     }
-    fn inside(&mut self, long: u64) -> Option<Vec<u8>> {
+    pub fn inside(&mut self, long: u64) -> Option<Vec<u8>> {
         if long > 64 << 20 {
             return None;
         }
@@ -128,7 +128,7 @@ impl<R: Read + Seek> Ebml<R> {
     }
 }
 /// The parts of a small one that is in memory.
-fn parts(b: &[u8]) -> Vec<(u64, &[u8])> {
+pub(crate) fn parts(b: &[u8]) -> Vec<(u64, &[u8])> {
     let mut e = Ebml { r: std::io::Cursor::new(b) };
     let mut l = vec![];
     while let Some((id, at, long)) = e.head() {
@@ -138,7 +138,7 @@ fn parts(b: &[u8]) -> Vec<(u64, &[u8])> {
     }
     l
 }
-fn whole(b: &[u8]) -> u64 {
+pub(crate) fn whole(b: &[u8]) -> u64 {
     b.iter().take(8).fold(0, |a, x| a << 8 | *x as u64)
 }
 
@@ -214,16 +214,16 @@ fn cues(path: &Path) -> Option<Vec<i64>> {
 
 // ---- mp4
 
-fn n32(b: &[u8], at: usize) -> Option<i64> {
+pub(crate) fn n32(b: &[u8], at: usize) -> Option<i64> {
     Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?) as i64)
 }
-fn n64(b: &[u8], at: usize) -> Option<i64> {
+pub(crate) fn n64(b: &[u8], at: usize) -> Option<i64> {
     Some(i64::from_be_bytes(b.get(at..at + 8)?.try_into().ok()?))
 }
-fn find<'a>(b: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
+pub(crate) fn find<'a>(b: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
     path.iter().try_fold(b, |b, name| all(b, name).into_iter().next())
 }
-fn all<'a>(mut b: &'a [u8], name: &[u8; 4]) -> Vec<&'a [u8]> {
+pub(crate) fn all<'a>(mut b: &'a [u8], name: &[u8; 4]) -> Vec<&'a [u8]> {
     let mut l = vec![];
     while let Some(n) = n32(b, 0) {
         let Some((one, rest)) = b.split_at_checked(n as usize) else { break };
@@ -238,10 +238,11 @@ fn all<'a>(mut b: &'a [u8], name: &[u8; 4]) -> Vec<&'a [u8]> {
     l
 }
 
-fn table(path: &Path) -> Option<Vec<i64>> {
+/// What an mp4 says of itself, without the box around it.
+pub(crate) fn moov(path: &Path) -> Option<Vec<u8>> {
     let mut f = net::open(path).ok()?;
     let mut at = 0u64;
-    let moov = loop {
+    loop {
         f.seek(SeekFrom::Start(at)).ok()?;
         let mut h = [0; 16];
         f.read_exact(&mut h[..8]).ok()?;
@@ -258,13 +259,17 @@ fn table(path: &Path) -> Option<Vec<i64>> {
             }
             let mut b = vec![];
             f.take(long.checked_sub(head)?).read_to_end(&mut b).ok()?;
-            break b;
+            return Some(b);
         }
         if long < head {
             return None;
         }
         at = at.checked_add(long)?;
-    };
+    }
+}
+
+fn table(path: &Path) -> Option<Vec<i64>> {
+    let moov = moov(path)?;
     let t = all(&moov, b"trak").into_iter().find(|t| find(t, &[b"mdia", b"hdlr"]).and_then(|h| h.get(8..12)) == Some(b"vide"))?;
     let scale = |h: &[u8]| n32(h, if h.first()? == &1 { 20 } else { 12 }).filter(|x| *x > 0);
     let own = scale(find(t, &[b"mdia", b"mdhd"])?)?;

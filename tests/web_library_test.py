@@ -43,6 +43,7 @@ async def main(home, there, at, old):
             await m.tap('Search', exact=True)
             await m.g.wait_for_timeout(500)
             await m.write(name)
+            await m.g.mouse.move(900, 700)          # off the menu, which would lie over the first one
             await m.tap(name)
             await m.tap('More', exact=True)
             await m.tap('Change', exact=True)

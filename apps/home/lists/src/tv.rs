@@ -2,7 +2,7 @@
 //! What the household and the person made of the channels is worked out by `ChannelRules` of the core.
 
 use super::{DAY, Known, Lists, held, limits};
-use crate::api::library::{Core, ProgrammeOut};
+use crate::api::library::{Core, ProgrammeOut, StepOut};
 use crate::api::wants::Wants;
 use lectusplay_core as core;
 use lectusplay_core::{CatalogOptions, Channel, ChannelRules, Filter, Group, Json, Kind, List, Order, Title};
@@ -93,7 +93,12 @@ impl Lists {
         }
         let ((tell, there), me) = (mpsc::channel::<()>(), self.clone());
         let tell = std::sync::Mutex::new(tell);
-        let run = move || me.refresh(service, DAY, Arc::new(move |x| if x.step == 4 { let _ = held(&tell).send(()); }));
+        let told = Arc::new(move |x: StepOut| {
+            if x.step == 4 {
+                let _ = held(&tell).send(());
+            }
+        });
+        let run = move || me.refresh(service, DAY, told);
         if std::thread::Builder::new().name("lists".into()).spawn(run).is_ok() && age.is_none() {
             let _ = there.recv();
         }

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lectusplay/engines/media3_sound.dart';
 import 'package:lectusplay/music.dart';
 import 'package:lectusplay/sound.dart';
@@ -15,8 +15,9 @@ Future<dynamic> ask(String method, String path, String token, [Object? body]) as
   try {
     final q = await c.openUrl(method, Uri.parse('$at$path'));
     q.headers.set('Authorization', 'Bearer $token');
-    if (body != null) q.write(jsonEncode(body));
-    return jsonDecode(await (await q.close()).transform(utf8.decoder).join());
+    final b = utf8.encode(body == null ? '' : jsonEncode(body));
+    q..contentLength = b.length..add(b);
+    return jsonDecode(await utf8.decoder.bind(await q.close()).join());
   } finally { c.close(); }
 }
 
@@ -26,7 +27,7 @@ Future<void> main() async {
   final clock = Stopwatch()..start();
   void say(String s) => debugPrint('TRY ${clock.elapsedMilliseconds} $s'); // ignore: avoid_print
   runApp(const ColoredBox(color: Colors.black));
-  final joined = await ask('POST', '/v1/setup', '', {'login': jsonDecode(utf8.decode(base64.decode(const String.fromEnvironment('LOGIN')))), 'device': {'id': 'aabbccdd00112233', 'name': 'Phone', 'kind': 'phone'}});
+  final joined = await ask('POST', '/v1/setup', '', {...jsonDecode(utf8.decode(base64.decode(const String.fromEnvironment('LOGIN')))) as Map, 'device': {'id': 'aabbccdd00112233', 'name': 'Phone', 'kind': 'phone'}});
   final token = joined['token'] as String;
   await ask('POST', '/v1/library/folders', token, {'name': 'Music', 'path': const String.fromEnvironment('SONGS'), 'kind': 'music'});
   List<Song> songs = const [];

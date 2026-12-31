@@ -34,6 +34,16 @@ class Spy extends Demo {
   }
 }
 
+/// Its films come later than the page.
+class Late extends Spy {
+  bool here = false;
+  void come() { here = true; notifyListeners(); }
+  @override
+  Future<Found> find(String text) async => here ? super.find(text) : const Found([], [], []);
+  @override
+  Future<Pageful> page(Kind kind, Ask ask, {int from = 0, int count = 60}) async => here ? super.page(kind, ask, from: from, count: count) : const Pageful([], 0);
+}
+
 /// The first evening with a service that has none of the newest titles, or that has only channels.
 class First extends Spy {
   First({this.films = true});
@@ -287,6 +297,18 @@ void main() {
   });
 
   group('search', () {
+    page('films that come while it is open appear by themselves', (t) async {
+      for (final words in const ['', 'metropolis']) {
+        await t.pumpWidget(const SizedBox()); final lib = Late(); // a page of its own
+        await put(t, lib, SearchScreen(section: words.isEmpty ? 'movies' : ''));
+        if (words.isNotEmpty) { await t.enterText(find.byType(TextField), words); await t.pump(const Duration(milliseconds: 250)); }
+        await calm(t);
+        final none = find.text(words.isEmpty ? 'Nothing fits this filter.' : 'Nothing is called “$words”.');
+        expect(none, findsOneWidget);
+        lib.come(); await t.pump(const Duration(seconds: 1)); await calm(t);
+        expect(none, findsNothing); expect(find.byWidgetPredicate((w) => w is Press && '${w.label}'.startsWith(words.isEmpty ? 'The General' : 'Metropolis')), findsWidgets);
+      }
+    });
     page('a late answer is dropped', (t) async {
       final lib = Many();
       await put(t, lib, const SearchScreen());

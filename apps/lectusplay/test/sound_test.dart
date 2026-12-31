@@ -88,6 +88,24 @@ void main() {
     expect((s.playing, s.problem), (true, null));
   });
 
+  test('something long: from its place, at its speed, and its place is told', () async {
+    final told = <String>[];
+    const part = Song(id: '1', name: 'One', length: Duration(minutes: 30)), other = Song(id: '2', name: 'Two', length: Duration(minutes: 20));
+    final s = Sound((l) async => [for (final x in l) Ticket('http://home/${x.id}')])..tell = (h) => told.add('${h.song.id} ${h.at.inSeconds}${h.on ? ' on' : ''}${h.over ? ' over' : ''}');
+    await s.play([part, other], at: const Duration(minutes: 5), long: true, pace: 1.2);
+    final p = player;
+    expect((p.at, p.pace, s.pace), (const Duration(minutes: 5), 1.2, 1.2)); expect(told, isEmpty);
+    p.onAt!(const Duration(seconds: 301), part.length); expect(told, ['1 301 on']);
+    p.onAt!(const Duration(seconds: 302), part.length); expect(told.length, 1); // not yet ten seconds
+    p.onNext!(); expect(p.at.inSeconds, 332); p.onPrevious!(); expect(p.at.inSeconds, 322);
+    s.run(false); expect(told.last, '1 322');
+    s.run(true); s.sleepAt(const Duration(seconds: 400)); expect(s.sleeps, true);
+    p.onAt!(const Duration(seconds: 400), part.length); expect((s.playing, s.sleeps, told.last), (false, false, '1 400'));
+    s.run(true); s.sleepAt(part.length); p.end(); // its end is the end of the chapter
+    expect((told.last, s.song!.id, s.playing), ('1 1800 over', '2', false));
+    await s.stop(); expect(told.last, '1 1800 over');
+  });
+
   test('about as loud, and never louder than it was made', () {
     const a = Song(id: 'a', name: 'a', gain: -10, albumGain: -16), quiet = Song(id: 'b', name: 'b', gain: 5), usual = Song(id: 'u', name: 'u', gain: -4), none = Song(id: 'c', name: 'c');
     expect(Sound.loudness(a, album: false), closeTo(.501, .001)); expect(Sound.loudness(a, album: true), closeTo(.251, .001));

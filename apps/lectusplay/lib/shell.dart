@@ -79,7 +79,7 @@ class _ShellState extends State<Shell> {
   }
 
   Widget _bottom(BuildContext context, Room room) {
-    final low = MediaQuery.paddingOf(context).bottom;
+    final low = MediaQuery.viewPaddingOf(context).bottom; // the small bar of music stands above this one
     return Align(alignment: Alignment.bottomCenter, child: Container(
       padding: EdgeInsets.fromLTRB(14, 40, 14, low > 0 ? low : 16), alignment: Alignment.bottomCenter, height: 104 + (low > 0 ? low : 16),
       decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xFF000000)], stops: [0, .75])),

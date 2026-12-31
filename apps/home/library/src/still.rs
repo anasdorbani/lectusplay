@@ -148,7 +148,10 @@ mod tests {
     fn a_list_is_no_photo() {
         let d = std::env::temp_dir().join(format!("lp-still-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64", "-frames:v", "1"]).args([d.join("a.png"), d.join("a.tif"), d.join("a.bmp")].iter().flat_map(|p| ["-frames:v".into(), "1".into(), p.as_os_str().to_owned()])).status();
+        let made = Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64", "-frames:v", "1"])
+            .args([d.join("a.png"), d.join("a.tif"), d.join("a.bmp")].iter().flat_map(|p| ["-frames:v".into(), "1".into(), p.as_os_str().to_owned()]))
+            .status();
         if made.is_ok_and(|s| s.success()) {
             std::fs::write(d.join("b.heic"), "ffconcat version 1.0\nfile a.png\n").unwrap();
             let opens = |n: &str| run(Command::new("ffmpeg").args(["-v", "error", "-nostdin"]).args(input(&d.join(n))).args(JPEG)).is_some();

@@ -99,7 +99,7 @@ class _StripState extends State<Strip> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180), curve: Curves.easeOutCubic, width: (open ? Strip.open + 60 : Strip.width) + pad.left, height: double.infinity, clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(gradient: LinearGradient(colors: open ? const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)] : const [Color(0x00000000), Color(0x00000000), Color(0x00000000)], stops: const [0, .7, 1])),
-          padding: EdgeInsets.fromLTRB(15 + pad.left, 26 + pad.top, open ? 75 : 15, 22 + pad.bottom),
+          padding: EdgeInsets.fromLTRB(15 + pad.left, 26 + pad.top, open ? 75 : 15, 22 + MediaQuery.viewPaddingOf(context).bottom),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(height: 27, child: OverflowBox(alignment: Alignment.centerLeft, maxHeight: 46, maxWidth: 220, child: widget.back
               ? Focus(focusNode: _node('left'), skipTraversal: true, canRequestFocus: false, child: Round('left', 'Back', () => Go.back(context), size: 46, inner: 22, color: const Color(0x00000000)))

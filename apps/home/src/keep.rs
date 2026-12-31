@@ -1393,7 +1393,12 @@ mod tests {
         (d, h, t)
     }
     fn of(h: &Keep, device: &str, since: u64, l: &[Json]) -> BTreeMap<String, String> {
-        Json::read(&h.sync_of(Some(device), since, l).unwrap()).unwrap().list("set").iter().map(|x| (x.str("k").to_string(), format!("{} {}", x.int("t").unwrap(), x.get("v").unwrap().text()))).collect()
+        Json::read(&h.sync_of(Some(device), since, l).unwrap())
+            .unwrap()
+            .list("set")
+            .iter()
+            .map(|x| (x.str("k").to_string(), format!("{} {}", x.int("t").unwrap(), x.get("v").unwrap().text())))
+            .collect()
     }
 
     #[test]

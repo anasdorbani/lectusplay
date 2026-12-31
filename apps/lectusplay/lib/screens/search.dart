@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,10 +61,38 @@ class _SearchScreenState extends State<SearchScreen> {
     super.initState();
     if (lists) { ask ??= const Ask(all: true); _list(); }
     if (widget.filter) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _filter(); });
+    lib.addListener(_changed);
+  }
+
+  late final lib = LibraryOf.read(context);
+  Timer? news;
+
+  /// Films came or went while the page is open: the same is asked again, without a word. The library tells much, so not each time.
+  void _changed() => news ??= Timer(const Duration(seconds: 1), () async {
+    news = null;
+    if (!mounted) return;
+    final text = field.text.trim(), mine = turn, list = listing;
+    if (text.isNotEmpty) {
+      try {
+        final f = _here(await lib.find(text)), was = found;
+        List<String> ids(Found f) => [for (final i in [...f.movies, ...f.shows]) i.id, for (final c in f.channels) c.id];
+        if (mounted && mine == turn && was != null && !listEquals(ids(f), ids(was))) setState(() { found = f; lit = null; });
+      } catch (_) {}
+    }
+    if (!lists || !mounted) return;
+    try {
+      final p = await lib.pages.page(kind, ask!, from: 0, count: _page);
+      if (mounted && list == listing && (failed || p.count != count)) { listing++; asking.clear(); setState(() { pages..clear()..[0] = p.items; count = p.count; failed = false; }); }
+    } catch (_) {}
+  });
+
+  Found _here(Found f) {
+    bool here(String s) => section.isEmpty || section == s;
+    return Found(here('movies') ? f.movies : const [], here('shows') ? f.shows : const [], here('live') ? f.channels : const []);
   }
 
   @override
-  void dispose() { wait?.cancel(); field.dispose(); node.dispose(); super.dispose(); }
+  void dispose() { lib.removeListener(_changed); news?.cancel(); wait?.cancel(); field.dispose(); node.dispose(); super.dispose(); }
 
   void _list() { listing++; pages.clear(); asking.clear(); count = null; failed = false; _fetch(0); }
 
@@ -97,7 +126,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _find(String text, int ms) {
-    final mine = ++turn, lib = LibraryOf.read(context);
+    final mine = ++turn;
     wait?.cancel();
     wait = Timer(Duration(milliseconds: ms), () async {
       if (section.isEmpty || section == 'live') {
@@ -106,8 +135,7 @@ class _SearchScreenState extends State<SearchScreen> {
       Found f;
       try { f = await lib.find(text); } catch (_) { f = const Found([], [], []); }
       if (!mounted || mine != turn) return;
-      bool here(String s) => section.isEmpty || section == s;
-      setState(() { asked = text; lit = null; if (text.length < 3 || !here('live')) airings = const []; found = Found(here('movies') ? f.movies : const [], here('shows') ? f.shows : const [], here('live') ? f.channels : const []); });
+      setState(() { asked = text; lit = null; if (text.length < 3 || section != '' && section != 'live') airings = const []; found = _here(f); });
     });
   }
 

@@ -4,7 +4,7 @@ use crate::build::label;
 use crate::tags::{self, Tags};
 use crate::tree::{entry, hex, split};
 use crate::{Event, File, FolderKind, Item, Library, Mark, More, Part, Shot, State, lock, now, pages, photos};
-use lectusplay_convert::Inside;
+use lectusplay_convert::{Inside, glance, only_glanced};
 use lectusplay_core::folder::split_name;
 use lectusplay_know::Sort;
 use std::collections::{HashMap, HashSet};
@@ -14,6 +14,8 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::time::{Duration, Instant};
 
 struct Todo {
+    /// Read already, but without ffmpeg.
+    glanced: bool,
     /// Films and episodes come before all others.
     film: bool,
     added: i64,
@@ -39,8 +41,8 @@ impl Library {
         let mut l = self.unread();
         let ready = !l.is_empty() && (self.probe.ready)();
         if !ready {
-            // Most of the others need no ffprobe.
-            l.retain(|x| !matches!(x.sort, Sort::Movie | Sort::Episode | Sort::Video | Sort::Extra));
+            // Most of the others need no ffprobe, and of a film its first lines say enough to play it.
+            l.retain(|x| !x.glanced);
         }
         if l.is_empty() {
             self.tell_new();
@@ -67,6 +69,10 @@ impl Library {
                 // The feed says what it is called; only ffprobe finds the chapters.
                 Sort::PodcastEpisode if ready => Some((self.probe.read)(&x.path).map(|inside| Read { inside: Inside { tags: vec![], ..inside }, ..Read::default() })),
                 Sort::PodcastEpisode => tags::read(&x.path).map(|(inside, _)| Ok(Read { inside, ..Read::default() })),
+                _ if !ready => glance(&x.path).map(|inside| {
+                    let rest = x.parts.iter().filter_map(|(id, p)| Some((id.clone(), Ok(glance(p)?))));
+                    Ok(Read { inside, rest: rest.collect(), ..Read::default() })
+                }),
                 _ => Some((self.probe.read)(&x.path).map(|inside| {
                     let rest = x.parts.iter().filter(|p| p.1.is_file()).map(|(id, p)| (id.clone(), (self.probe.read)(p)));
                     Read { inside, rest: rest.collect(), ..Read::default() }
@@ -137,7 +143,7 @@ impl Library {
         let k = lock(&self.known);
         let roots: HashMap<&str, (&str, FolderKind)> = k.folders.iter().filter(|f| !k.away.contains(&f.id)).map(|f| (f.id.as_str(), (f.path.as_str(), f.kind))).collect();
         let new = |i: &Arc<Item>| -> Vec<Todo> {
-            let open = |f: &&File| f.inside == Inside::default() || f.rest.iter().any(|r| r.inside == Inside::default() && !r.broken);
+            let open = |f: &&File| f.inside == Inside::default() || only_glanced(&f.inside) || f.rest.iter().any(|r| r.inside == Inside::default() && !r.broken);
             let all = i.files.iter().filter(|f| f.broken.is_empty()).filter(open);
             all.filter_map(|f| {
                 let (root, kind) = *roots.get(i.folder_of(f))?;
@@ -149,7 +155,7 @@ impl Library {
                 };
                 let part = |w: &String| Some((hex(&entry(k.trees.get(i.folder_of(f))?, w)?.id), at(w)));
                 let parts = if i.sort == Sort::AudioBook || !f.rest.is_empty() { f.parts.iter().filter_map(part).collect() } else { vec![] };
-                Some(Todo { film, added: f.added, item: i.id.clone(), file: f.id.clone(), sort: i.sort, path: at(&f.way), parts })
+                Some(Todo { glanced: only_glanced(&f.inside), film, added: f.added, item: i.id.clone(), file: f.id.clone(), sort: i.sort, path: at(&f.way), parts })
             })
             .collect()
         };

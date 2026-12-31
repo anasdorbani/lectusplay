@@ -105,6 +105,8 @@ def tour(h, b, shots, converted, name):
     assert b.js('App.page.direct') is (not converted), 'as it is, or changed'
     b.until("document.querySelector('.subs')!==null")
     b.key('down'); time.sleep(.3); pic('10-player')
+    # When the beginning took long, the first key only showed what is written over the picture.
+    while not b.js("(App.page.tools[App.page.at]||{}).name"): b.key('down')
     while b.js("(App.page.tools[App.page.at]||{}).name") != 'subs': b.key('right')
     b.key('ok'); time.sleep(.4); pic('11-panel')
     assert b.on == 'Off', b.on

@@ -185,7 +185,7 @@ class HomeSync extends Homes {
     final a = await _link.plain(method: method, path: path, body: body == null ? '' : jsonEncode(body));
     Object? j;
     try { j = jsonDecode(a.body); } on FormatException { /* no answer of Home */ }
-    return a.code == 200 ? j : throw Homes.refusal(j);
+    return a.code == 200 || a.code == 204 ? j : throw Homes.refusal(j);
   }
   @override
   Future<String> base() => _link.base();

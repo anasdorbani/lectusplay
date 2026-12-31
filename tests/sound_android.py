@@ -21,7 +21,7 @@ def main(program, apk, sdk, work):
     (work / 'avd/phone.ini').write_text(f'avd.ini.encoding=UTF-8\npath={avd}\ntarget=android-34\n')
     (avd / 'config.ini').write_text('abi.type=x86_64\nhw.cpu.arch=x86_64\nhw.cpu.ncore=4\nhw.ramSize=2048\nimage.sysdir.1=system-images/android-34/google_apis/x86_64/\ntag.id=google_apis\nhw.lcd.width=1080\nhw.lcd.height=2400\nhw.lcd.density=420\ndisk.dataPartition.size=2G\nhw.keyboard=yes\nhw.audioOutput=yes\n')
     log = open(work / 'emulator.log', 'w')
-    emu = subprocess.Popen([f'{sdk}/emulator/emulator', '-avd', 'phone', '-no-window', '-no-snapshot', '-no-boot-anim', '-gpu', 'swangle_indirect', '-feature', '-Vulkan', '-no-metrics', '-audio', 'none'], stdout=log, stderr=log)
+    emu = subprocess.Popen([f'{sdk}/emulator/emulator', '-avd', 'phone', '-no-window', '-no-snapshot', '-no-boot-anim', '-gpu', 'swiftshader_indirect', '-no-metrics', '-audio', 'none'], stdout=log, stderr=log)
 
     def adb(*a, wait=60): return subprocess.run([f'{sdk}/platform-tools/adb', *a], capture_output=True, text=True, timeout=wait).stdout
     def sh(c): return adb('shell', c)
@@ -46,7 +46,7 @@ def main(program, apk, sdk, work):
         d = sh(f'dumpsys activity services {APP}/.Listening'); assert 'isForeground=true' in d, d
         print('ok   its service is in front')
 
-        sh('input keyevent 223'); time.sleep(1); assert 'Asleep' in sh('dumpsys power | grep mWakefulness='), 'the screen is on'
+        sh('input keyevent 223'); until('the screen to go off', lambda: re.search('Asleep|Dozing', sh('dumpsys power | grep mWakefulness=')))
         t = time.time(); until('the next song with the screen off', lambda: song() != first, 40); second = song()
         until('one more', lambda: song() != second, 40)
         print(f'ok   with the screen off: {first}, {second}, {song()}')

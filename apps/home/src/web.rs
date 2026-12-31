@@ -781,7 +781,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         "/v1/films" if get => {
             let l = home.films.as_ref().map(|f| f.all()).unwrap_or_default();
             films::json(l.iter().filter(in_reach(home, &by, rules || itself)))
-        },
+        }
         p if p.starts_with("/v1/film/") && get => {
             let (id, l) = (p["/v1/film/".len()..].split('/').next().unwrap_or(""), home.films.as_ref().map(|f| f.all()).unwrap_or_default());
             return if l.iter().filter(in_reach(home, &by, rules || itself)).any(|f| f.id == id) { Ok(None) } else { Err(No::Why(404, "film")) };

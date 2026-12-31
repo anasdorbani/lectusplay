@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 
 import 'music.dart';
 
@@ -76,6 +77,16 @@ class StillSounder extends Sounder {
 
 enum Again { off, all, one }
 
+/// Where somebody is in a song, a chapter or an episode, for Home to keep.
+class Heard {
+  const Heard(this.song, this.at, this.length, {this.on = false, this.over = false});
+  final Song song;
+  final Duration at, length;
+
+  /// It still plays; [over]: it was heard to its end.
+  final bool on, over;
+}
+
 /// The one thing that sounds while people look around: the songs in their order, and where it is. It belongs to no page.
 class Sound extends ChangeNotifier {
   Sound(this._tickets, {Random? dice}) : _dice = dice ?? Random();
@@ -97,8 +108,23 @@ class Sound extends ChangeNotifier {
   List<int> _order = const [];
   int _at = 0, _asked = 0, _failed = 0;
   final _have = <String, (Ticket, DateTime)>{};
+  static String _key(Song s) => '${s.id} ${s.file}';
   bool _album = false, _on = false, _waits = false;
   Timer? _sleep;
+  Duration? _until;
+  DateTime _told = DateTime(0);
+
+  /// Hears where people are: every ten seconds, and when it rests, ends or makes way for another one. Set in lib/main.dart, for everything that sounds.
+  void Function(Heard h)? tell;
+
+  /// An audiobook or a podcast: next and previous of a headset go 30 seconds on and 10 back, and nothing is left out when a part does not come.
+  bool long = false;
+
+  /// 1 is as it was recorded.
+  double pace = 1;
+
+  /// What the small bar at the bottom opens; null is the page of the song that plays.
+  void Function(BuildContext context)? page;
 
   Song? get song => _at < _order.length ? _songs[_order[_at]] : null;
   bool get playing => _on;
@@ -117,14 +143,15 @@ class Sound extends ChangeNotifier {
   int get place => _at;
   bool get hasNext => _at + 1 < _order.length || again != Again.off;
 
-  /// Plays [songs] beginning with number [from]. [album]: they belong together, so the loudness between them stays as it was made.
-  Future<void> play(List<Song> songs, {int from = 0, bool mix = false, bool album = false}) async {
+  /// Plays [songs] beginning with number [from], and that one from [at]. [album]: they belong together, so the loudness between them stays as it was made.
+  Future<void> play(List<Song> songs, {int from = 0, Duration at = Duration.zero, bool mix = false, bool album = false, bool long = false, double pace = 1, void Function(BuildContext context)? page}) async {
     if (songs.isEmpty) return;
-    _songs = [...songs]; _album = album; mixed = mix; _failed = 0;
+    _tell();
+    _songs = [...songs]; _album = album; mixed = mix; _failed = 0; this.long = long; this.pace = pace; this.page = page; _until = null;
     _order = [for (var i = 0; i < songs.length; i++) i];
     _at = from.clamp(0, songs.length - 1);
     if (mix) { _shuffle(first: from > 0 ? _order[_at] : null); _at = 0; }
-    await _open(Duration.zero);
+    await _open(at);
   }
 
   /// Another order for those that come; the one that plays goes on.
@@ -171,7 +198,7 @@ class Sound extends ChangeNotifier {
     _follow(); notifyListeners();
   }
 
-  void goTo(int place) { if (place >= 0 && place < _order.length) { _at = place; _failed = 0; unawaited(_open(Duration.zero)); } }
+  void goTo(int place) { if (place >= 0 && place < _order.length) { _tell(); _at = place; _failed = 0; unawaited(_open(Duration.zero)); } }
   void next() {
     if (_at + 1 < _order.length) { goTo(_at + 1); } else if (again != Again.off) { goTo(0); }
   }
@@ -187,17 +214,44 @@ class Sound extends ChangeNotifier {
 
   void seek(Duration to) { position = to < Duration.zero ? Duration.zero : to; _player?.seek(position); notifyListeners(); }
 
+  /// [seconds] on, or back when it is less than 0, within this one.
+  void skip(int seconds) {
+    final to = position + Duration(seconds: seconds);
+    seek(length > Duration.zero && to > length ? length : to);
+  }
+
+  void speed(double v) { pace = v.clamp(.5, 3); _player?.speed(pace); notifyListeners(); }
+
   /// Silence after [after]; null takes it back.
   void sleep(Duration? after) {
-    _sleep?.cancel();
+    _sleep?.cancel(); _until = null;
     _sleep = after == null ? null : Timer(after, () { _sleep = null; run(false); notifyListeners(); });
     notifyListeners();
   }
 
-  bool get sleeps => _sleep != null;
+  /// Silence when this one reaches [at], such as the end of a chapter.
+  void sleepAt(Duration at) { _sleep?.cancel(); _sleep = null; _until = at; notifyListeners(); }
+  bool get sleeps => _sleep != null || _until != null;
+
+  void _tell({bool over = false}) {
+    final s = song;
+    if (s == null || _waits || !over && position == Duration.zero) return;
+    _told = DateTime.now();
+    tell?.call(Heard(s, over ? length : position, length, on: _on && !over, over: over));
+  }
+
+  void _moved(Duration at, Duration l) {
+    position = at; _failed = 0;
+    if (l > Duration.zero) length = l;
+    if (_waits && at > Duration.zero) _waits = false;
+    if (_until case final u? when at >= u) { _until = null; run(false); }
+    if (_on && DateTime.now().difference(_told) >= const Duration(seconds: 10)) _tell();
+    notifyListeners();
+  }
 
   Future<void> stop() async {
-    _asked++; _sleep?.cancel(); _sleep = null;
+    _tell();
+    _asked++; _sleep?.cancel(); _sleep = null; _until = null;
     _songs = const []; _order = const []; _at = 0; _on = _waits = false; position = length = Duration.zero; problem = null;
     notifyListeners();
     await _player?.stop();
@@ -223,25 +277,25 @@ class Sound extends ChangeNotifier {
   }
 
   Future<List<Cue>> _cues(List<Song> l) async {
-    final now = DateTime.now(), missing = <String, Song>{for (final s in l) if (switch (_have[s.id]) { final h? => now.difference(h.$2) > _good, _ => true }) s.id: s};
+    final now = DateTime.now(), missing = <String, Song>{for (final s in l) if (switch (_have[_key(s)]) { final h? => now.difference(h.$2) > _good, _ => true }) _key(s): s};
     if (missing.isNotEmpty) {
       final t = await _tickets([...missing.values]);
       for (final (i, id) in missing.keys.indexed) { _have[id] = (t[i], now); }
     }
-    final cues = [for (final s in l) Cue(s, _have[s.id]!.$1.url, picture: _have[s.id]!.$1.picture, volume: loudness(s, album: _album))];
-    final keep = {for (final s in l) s.id, ?song?.id};
+    final cues = [for (final s in l) Cue(s, _have[_key(s)]!.$1.url, picture: _have[_key(s)]!.$1.picture, volume: loudness(s, album: _album))];
+    final keep = {for (final s in [...l, ?song]) _key(s)};
     if (_have.length > 60) _have.removeWhere((k, _) => !keep.contains(k));
     return cues;
   }
 
   Sounder _made() => _player ??= Sounder.make()
-    ..onAt = (at, l) { position = at; if (l > Duration.zero) length = l; if (_waits && at > Duration.zero) _waits = false; _failed = 0; notifyListeners(); }
-    ..onRuns = (on) { _on = on; notifyListeners(); }
+    ..onAt = _moved
+    ..onRuns = (on) { final was = _on; _on = on; if (was && !on) _tell(); notifyListeners(); }
     ..onWent = _went
-    ..onEnded = () { _on = false; position = Duration.zero; notifyListeners(); }
+    ..onEnded = () { _tell(over: true); _on = false; position = Duration.zero; notifyListeners(); }
     ..onFailed = _lost
-    ..onNext = next
-    ..onPrevious = previous;
+    ..onNext = (() => long ? skip(30) : next())
+    ..onPrevious = (() => long ? skip(-10) : previous());
 
   Future<void> _open(Duration from) async {
     final mine = ++_asked, s = song!;
@@ -250,6 +304,7 @@ class Sound extends ChangeNotifier {
     try {
       final first = await _cues([s]);
       if (mine != _asked) return;
+      _made().speed(pace);
       await _made().open(first, from, on: true);
       if (mine == _asked) await _follow();
     } catch (_) { if (mine == _asked) _lost(); }
@@ -267,16 +322,18 @@ class Sound extends ChangeNotifier {
   }
 
   void _went() {
+    _waits = false; _tell(over: true);
     if (again != Again.one) _at = _at + 1 < _order.length ? _at + 1 : 0;
     position = Duration.zero; length = song?.length ?? Duration.zero;
+    if (_until != null) { _until = null; run(false); }
     unawaited(_follow()); notifyListeners();
   }
 
   /// One song that does not come is left out; three in a row mean that Home is not there.
   void _lost() {
     final s = song;
-    if (s != null) _have.remove(s.id);
-    if (++_failed < 3 && _at + 1 < _order.length) { _at++; unawaited(_open(Duration.zero)); return; }
+    if (s != null) _have.remove(_key(s));
+    if (++_failed < 3 && !long && _at + 1 < _order.length) { _at++; unawaited(_open(Duration.zero)); return; }
     _on = _waits = false;
     problem = 'This cannot be played now.';
     notifyListeners();
@@ -285,3 +342,6 @@ class Sound extends ChangeNotifier {
   @override
   void dispose() { _sleep?.cancel(); super.dispose(); }
 }
+
+/// The one of the app; lib/main.dart gives it Home. Like [deck] for films.
+Sound sound = Sound((_) async => throw StateError('This cannot be played now.'));

@@ -251,4 +251,5 @@ def main():
     open(at, "w", encoding="utf-8").write(text)
 
 
-main()
+if __name__ == "__main__":
+    main()

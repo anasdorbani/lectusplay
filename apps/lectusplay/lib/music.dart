@@ -25,11 +25,14 @@ class By {
 }
 
 class Song {
-  const Song({required this.id, required this.name, this.by = const [], this.album = '', this.albumId = '', this.cover = '', this.length = Duration.zero, this.number, this.disc, this.words = false, this.loved = false, this.gain, this.albumGain});
+  const Song({required this.id, required this.name, this.file = '', this.by = const [], this.album = '', this.albumId = '', this.cover = '', this.length = Duration.zero, this.number, this.disc, this.words = false, this.loved = false, this.gain, this.albumGain});
   final String id, name, album, albumId, cover;
   final List<By> by;
   final Duration length;
   final int? number, disc;
+
+  /// Which file of it, for an audiobook in several ones: an id of `LectusParts`.
+  final String file;
 
   /// Whether Home has its words.
   final bool words, loved;
@@ -53,6 +56,13 @@ class Artist {
   final String id, name, picture, about;
 }
 
+/// Songs in an order somebody chose. It belongs to one person.
+class SongList {
+  const SongList({required this.id, required this.name, this.songs = const []});
+  final String id, name;
+  final List<Song> songs;
+}
+
 /// One line of a song; [at] is null when nobody wrote down when it is sung.
 class SungLine {
   const SungLine(this.text, [this.at]);
@@ -67,8 +77,9 @@ class Ticket {
 }
 
 class Music {
-  Music(this.home, this.who);
-  final Homes home;
+  Music(this._home, this.who);
+  final Homes? _home;
+  Homes get home => _home ?? (throw StateError('There is no LectusPlay Home.'));
 
   /// The number of the person who listens.
   final String Function() who;
@@ -109,6 +120,52 @@ class Music {
     return [for (final m in _maps((await _ask('/Items/$id/InstantMix', {'limit': '100'}))['Items'])) song(m, at)];
   }
 
+  // ---- playlists and hearts
+
+  /// Those of the person that hold songs, or nothing yet. A list of films is not for here.
+  Future<List<SongList>> lists() async {
+    final l = _maps((await _ask('/Items', {'recursive': 'true', 'includeItemTypes': 'Playlist'}))['Items']);
+    final all = await Future.wait([for (final m in l) _inside(_s(m['Id']))]);
+    return [for (final (i, m) in l.indexed) if (all[i].isEmpty || all[i].any(_sung)) SongList(id: _s(m['Id']), name: _s(m['Name']), songs: await _songs(all[i]))];
+  }
+
+  static bool _sung(MediaMap m) => m['Type'] == 'Audio';
+  Future<List<MediaMap>> _inside(String list) async => _maps((await _ask('/Playlists/$list/Items'))['Items']);
+  Future<List<Song>> _songs(List<MediaMap> l) async { final at = await home.base(); return [for (final m in l) if (_sung(m)) song(m, at)]; }
+  Future<List<Song>> inList(String id) async => _songs(await _inside(id));
+
+  String _way(String path, [Map<String, String> q = const {}]) => Uri(path: '/media$path', queryParameters: {...q, 'userId': who()}).toString();
+
+  /// Gives the number of the new one.
+  Future<String> makeList(String name, [List<Song> l = const []]) async => _s(((await home.request('POST', _way('/Playlists'), {'Name': name, 'Ids': [for (final s in l) s.id]})) as Map?)?['Id']);
+  Future<void> nameList(String id, String name) => home.request('POST', _way('/Playlists/$id'), {'Name': name});
+  Future<void> dropList(String id) => home.request('DELETE', _way('/Items/$id'));
+
+  /// Each song is in a list once; many go in several steps, as an address has an end.
+  Future<void> addTo(String list, List<Song> l) async {
+    for (var i = 0; i < l.length; i += 50) { await home.request('POST', _way('/Playlists/$list/Items', {'ids': l.skip(i).take(50).map((s) => s.id).join(',')})); }
+  }
+  Future<void> takeFrom(String list, Song s) async {
+    final e = [for (final m in await _inside(list)) if (_s(m['Id']) == s.id) _s(m['PlaylistItemId'])];
+    if (e.isNotEmpty) await home.request('DELETE', _way('/Playlists/$list/Items', {'entryIds': e.join(',')}));
+  }
+  Future<void> put(String list, Song s, int place) async {
+    final e = [for (final m in await _inside(list)) if (_s(m['Id']) == s.id) _s(m['PlaylistItemId'])];
+    if (e.isNotEmpty) await home.request('POST', _way('/Playlists/$list/Items/${e.first}/Move/$place'));
+  }
+
+  /// A song, an album or an artist.
+  Future<void> love(String id, bool on) => home.request(on ? 'POST' : 'DELETE', _way('/UserFavoriteItems/$id'));
+
+  /// Tells Home what plays, for those who look after it. It is not kept.
+  Future<void> plays(Song s, Duration at, {required bool on, required bool over}) => home.request('POST', _way('/Sessions/Playing/${over ? 'Stopped' : 'Progress'}'), {
+    'ItemId': s.id, if (s.file.isNotEmpty) 'MediaSourceId': s.file, 'PositionTicks': at.inMicroseconds * 10, 'IsPaused': !on, 'PlayMethod': 'DirectPlay'});
+
+  Future<Album?> albumOf(String id) async {
+    final m = await _ask('/Items/$id');
+    return m['Type'] == 'MusicAlbum' ? album(m, await home.base()) : null;
+  }
+
   Future<List<SungLine>> words(Song s) async {
     if (!s.words) return const [];
     return [for (final l in _maps((await _ask('/Audio/${s.id}/Lyrics'))['Lyrics'])) SungLine(_s(l['Text']), l['Start'] == null ? null : _ticks(l['Start']))];
@@ -120,7 +177,7 @@ class Music {
   /// Addresses for these songs, in their order. Home gives at most fifty at once.
   Future<List<Ticket>> tickets(List<Song> l) async {
     final a = await home.request('POST', '/v1/tickets', {
-      'who': who(), 'items': [for (final s in l) {'item': s.id}],
+      'who': who(), 'items': [for (final s in l) {'item': s.id, if (s.file.isNotEmpty) 'file': s.file}],
       'profile': {'DirectPlayProfiles': [for (final (c, k) in _plays) {'Type': 'Audio', 'Container': c, 'AudioCodec': k}]},
     });
     final t = [for (final m in _maps((a as Map?)?['items'])) Ticket(_s(m['url']), picture: _s(m['picture']))];
@@ -131,3 +188,6 @@ class Music {
 
 /// "7 songs, 28 min"
 String lengthOf(List<Song> l) => ['${l.length} song${l.length == 1 ? '' : 's'}', spell(l.fold(Duration.zero, (a, s) => a + s.length).inMinutes)].join(', ');
+
+/// The music of the person who listens; lib/main.dart gives it Home.
+Music music = Music(null, () => '');
