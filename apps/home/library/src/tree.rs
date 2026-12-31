@@ -119,6 +119,7 @@ pub fn is_title(kind: FolderKind, name: &str) -> bool {
     match kind {
         FolderKind::Photos => crate::photos::is_photo(name) || is_video(name),
         FolderKind::Books | FolderKind::AudioBooks => is_book(name) || is_sound(name) || split_name(name).1 == "m4b",
+        FolderKind::Podcasts => false,
         _ => is_video(name) || is_sound(name),
     }
 }
@@ -128,6 +129,9 @@ pub fn is_book(name: &str) -> bool {
 pub fn wanted(kind: FolderKind, name: &str) -> bool {
     let e = split_name(name).1;
     let e = e.as_str();
+    if kind == FolderKind::Podcasts {
+        return false;
+    }
     VIDEO.contains(&e)
         || SUBS.contains(&e)
         || PICTURES.contains(&e)

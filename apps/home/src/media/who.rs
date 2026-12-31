@@ -4,8 +4,9 @@ use super::ask::{self, Q};
 use super::query::inside;
 use super::shelf::Index;
 use super::taped;
-use super::{Ask, Home, No};
+use super::{Ask, Home, No, guest};
 use crate::records::Json;
+use crate::web::care::guests::MARK as GUEST;
 use crate::web::watch::{limit, sid};
 use lectusplay_library::Item;
 use lectusplay_library::know::Sort;
@@ -62,7 +63,7 @@ pub struct Me {
 }
 /// Without a record of its own only the first person is known.
 pub fn known(home: &Home, who: &str) -> bool {
-    home.keep.is_admin(who) || home.keep.value(&format!("person|{who}")).is_some()
+    home.keep.is_admin(who) || home.keep.value(&format!("person|{who}")).is_some() || home.care.guests.of(who).is_some()
 }
 impl Me {
     /// Whoever has a ticket of this device is this one person.
@@ -80,6 +81,9 @@ impl Me {
         }
         if let Some(k) = home.care.keys.of(&t) {
             return Some(Me { all: true, key: true, ..Me::holds(&k.device, "") });
+        }
+        if let Some(g) = home.care.guests.with(&t) {
+            return Some(Me::holds(&g.device, &g.who));
         }
         let (device, d) = home.keep.device_of(&t)?;
         // Apps made for Jellyfin: only as long as the admin wants them.
@@ -153,6 +157,8 @@ pub fn folders<'a>(x: &'a Index, i: &'a Item) -> Vec<&'a str> {
 #[derive(Default)]
 pub struct May {
     nothing: bool,
+    /// For a guest: the title of the link and what is in it, and nothing else.
+    only: Option<HashSet<String>>,
     age: Option<u8>,
     known_only: bool,
     folders: Option<Rule>,
@@ -165,6 +171,12 @@ impl May {
     pub fn of(home: &Home, who: &str) -> May {
         if who.is_empty() {
             return May::default();
+        }
+        if who.starts_with(GUEST) {
+            // What the one who made the link may see, and of that only this.
+            let of = home.care.guests.of(who).filter(|x| known(home, &x.0));
+            let (Some((by, item)), Some(s)) = (of, home.library.get()) else { return May { nothing: true, ..May::default() } };
+            return May { only: Some(guest::parts(&s.now(), &item)), ..May::of(home, &by) };
         }
         let (l, _) = limit(&home.keep, who);
         if l.is_empty() {
@@ -184,6 +196,7 @@ impl May {
             folders: rule(1),
             shows: rule(2),
             taped: taped::hidden(home, who),
+            only: None,
         }
     }
     pub fn folder(&self, id: &str) -> bool {
@@ -239,7 +252,7 @@ impl May {
         !self.nothing && of.is_none_or(|f| self.place(show, &f.id))
     }
     pub fn sees(&self, x: &Index, i: &Item) -> bool {
-        if self.nothing {
+        if self.nothing || self.only.as_ref().is_some_and(|o| !o.contains(&i.id)) {
             return false;
         }
         if is_bunch(i) {

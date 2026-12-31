@@ -1,1 +1,604 @@
 openapi: 3.1.0
+info:
+  title: LectusPlay Home
+  version: '1'
+  license: {name: MIT, identifier: MIT}
+  description: |
+    The calls of LectusPlay Home for other programs. An admin makes a key under "Other apps and keys" (`POST /v1/care/keys`); a program sends it as `Authorization: Bearer <key>`, as `X-Emby-Token` or as `?api_key=`.
+    `x-right` says what a key needs: `now` sees what plays, `read` sees the library, `play` plays, stops and changes (and sees the library), `all` is everything an admin may. What says `device` is for no key at all, `guest` is for the token of a guest, and `free` needs none. With too little: 403 `{"why":"right"}`; a key that was taken back: 401 `{"why":"token"}`.
+    A key belongs to no person: name one with `userId` or `who`, else it is the admin. Times are milliseconds since 1970 where nothing else is said. More fields may come.
+    Everything below `/media` has the form of Jellyfin, and has more calls than stand here (docs/library.md). How devices join and what the records mean is in docs/home.md. An answer for a page of another address is never given: these calls are for programs, not for scripts in a browser.
+servers: [{url: 'http://{home}', variables: {home: {default: 'localhost:18333'}}}]
+security: [{key: []}]
+paths:
+  /v1/hello:
+    get:
+      x-right: free
+      tags: [Home]
+      summary: 'Whether this is a LectusPlay Home, and what it can'
+      security: []
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {app: {type: string, description: 'always `lectusplay-home`'}, v: {type: integer}, id: {type: string, description: 'the number of this home'}, name: {type: string}, new: {type: boolean, description: 'nobody has joined yet'}, now: {type: integer, description: 'its clock in ms'}, web: {type: boolean, description: 'the app opens at `/`'}, library: {type: boolean}, together: {type: boolean}, screens: {type: boolean}, guests: {type: boolean}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/openapi:
+    get:
+      x-right: free
+      tags: [Home]
+      summary: 'This description'
+      security: []
+      responses: {'200': {description: Good, content: {application/yaml: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/watched:
+    get:
+      x-right: now
+      tags: [What plays]
+      summary: 'Who watches now, and what was watched by day'
+      parameters: [{name: days, in: query, schema: {type: integer}, description: 'how many days, 7'}, {name: until, in: query, schema: {type: string}, description: 'the last day, `2027-01-16`'}, {name: who, in: query, schema: {type: string}, description: 'only this person'}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {now: {type: array, items: {$ref: '#/components/schemas/Playing'}}, days: {type: array, items: {type: object}}, off: {type: array, items: {type: string}, description: 'people who are left out'}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    put:
+      x-right: all
+      tags: [What plays]
+      summary: 'Leaves people out; what was kept of them is deleted'
+      requestBody: {content: {application/json: {schema: {type: object, required: [off], properties: {off: {type: array, items: {type: string}}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {now: {type: array, items: {$ref: '#/components/schemas/Playing'}}, days: {type: array, items: {type: object}}, off: {type: array, items: {type: string}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: all
+      tags: [What plays]
+      summary: 'Forgets what was watched'
+      parameters: [{name: who, in: query, schema: {type: string}, description: 'only by this person'}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {now: {type: array, items: {$ref: '#/components/schemas/Playing'}}, days: {type: array, items: {type: object}}, off: {type: array, items: {type: string}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Sessions:
+    get:
+      x-right: now
+      tags: [What plays]
+      summary: 'What plays, in the form of Jellyfin'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/screens:
+    get:
+      x-right: now
+      tags: [Other screens]
+      summary: 'Chromecasts and TVs, and what Home plays there'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {screens: {type: array, items: {$ref: '#/components/schemas/Screen'}}, looking: {type: boolean, description: 'ask again in a second'}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/screens/{id}/now:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: now
+      tags: [Other screens]
+      summary: 'What plays there, as soon as it is another than `since`, after 10 s at the latest'
+      parameters: [{name: since, in: query, schema: {type: integer}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/ScreenNow'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/screens/{id}/play:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: play
+      tags: [Other screens]
+      summary: 'Plays titles there'
+      parameters: [{name: who, in: query, schema: {type: string}, description: 'for whom'}]
+      requestBody: {content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Wanted'}}, from: {type: integer, description: 'milliseconds'}, sound: {type: integer}, subtitle: {type: integer}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/ScreenNow'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/screens/{id}/tell:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: play
+      tags: [Other screens]
+      summary: 'The remote'
+      requestBody: {content: {application/json: {schema: {type: object, required: [do], properties: {do: {type: string, description: '`pause`, `go`, `stop`, `to` (milliseconds), `volume` (0 to 1), `mute`, `words`, `item`'}, to: {type: number, description: 'true or false for `mute`'}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/ScreenNow'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'Titles, in the form of Jellyfin'
+      parameters: [{name: userId, in: query, schema: {type: string}, description: 'the person whose places are told'}, {name: parentId, in: query, schema: {type: string}}, {name: includeItemTypes, in: query, schema: {type: string}, description: '`Movie`, `Series`, `Episode`, ...'}, {name: searchTerm, in: query, schema: {type: string}}, {name: recursive, in: query, schema: {type: boolean}}, {name: sortBy, in: query, schema: {type: string}}, {name: startIndex, in: query, schema: {type: integer}}, {name: limit, in: query, schema: {type: integer}}, {name: fields, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Items'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'One title'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Item'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items/{id}/Images/{look}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}, {name: look, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'A picture: `Primary`, `Backdrop`, `Logo`, `Thumb`'
+      parameters: [{name: maxWidth, in: query, schema: {type: integer}}, {name: maxHeight, in: query, schema: {type: integer}}, {name: tag, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {'image/*': {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/UserViews:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'The folders of the library'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Items'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Users:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'The people'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Shows/{id}/Seasons:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'Seasons of a show'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Items'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Shows/{id}/Episodes:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'Episodes of a show'
+      parameters: [{name: userId, in: query, schema: {type: string}}, {name: season, in: query, schema: {type: integer}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Items'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Shows/NextUp:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'The next episodes of a person'
+      parameters: [{name: userId, in: query, schema: {type: string}}, {name: limit, in: query, schema: {type: integer}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Items'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/UserItems/Resume:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'What a person stopped in the middle'
+      parameters: [{name: userId, in: query, schema: {type: string}}, {name: limit, in: query, schema: {type: integer}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Items'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items/Latest:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'What came last'
+      parameters: [{name: userId, in: query, schema: {type: string}}, {name: parentId, in: query, schema: {type: string}}, {name: limit, in: query, schema: {type: integer}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Search/Hints:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'Quick search'
+      parameters: [{name: searchTerm, in: query, schema: {type: string}}, {name: limit, in: query, schema: {type: integer}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items/{id}/PlaybackInfo:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'How a title comes to a device: as it is, or converted'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {DeviceProfile: {type: object, description: 'what the device plays'}, MediaSourceId: {type: string, description: 'the version'}, AudioStreamIndex: {type: integer}, SubtitleStreamIndex: {type: integer}, StartTimeTicks: {type: integer}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Videos/{id}/stream:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: play
+      tags: [Playing]
+      summary: 'The file as it is, with `Range`'
+      parameters: [{name: mediaSourceId, in: query, schema: {type: string}}, {name: static, in: query, schema: {type: boolean}}]
+      responses: {'200': {description: Good, content: {'video/*': {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items/{id}/Download:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: play
+      tags: [Playing]
+      summary: 'The whole file'
+      parameters: [{name: mediaSourceId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/octet-stream: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Audio/{id}/universal:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: play
+      tags: [Playing]
+      summary: 'A song, converted when the device does not play it'
+      parameters: [{name: container, in: query, schema: {type: string}}, {name: audioCodec, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {'audio/*': {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Sessions/Playing:
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'A device begins; the place is kept for the person'
+      requestBody: {content: {application/json: {schema: {type: object, required: [ItemId], properties: {ItemId: {type: string}, PositionTicks: {type: integer, description: '10,000 in a millisecond'}, IsPaused: {type: boolean}, UserId: {type: string}, MediaSourceId: {type: string}, PlaySessionId: {type: string}}}}}}
+      responses: {'204': {description: Done}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Sessions/Playing/Progress:
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'Where it is, about every 10 seconds; the place is kept for the person'
+      requestBody: {content: {application/json: {schema: {type: object, required: [ItemId], properties: {ItemId: {type: string}, PositionTicks: {type: integer, description: '10,000 in a millisecond'}, IsPaused: {type: boolean}, UserId: {type: string}, MediaSourceId: {type: string}, PlaySessionId: {type: string}}}}}}
+      responses: {'204': {description: Done}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Sessions/Playing/Stopped:
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'It ended; the place is kept for the person'
+      requestBody: {content: {application/json: {schema: {type: object, required: [ItemId], properties: {ItemId: {type: string}, PositionTicks: {type: integer, description: '10,000 in a millisecond'}, IsPaused: {type: boolean}, UserId: {type: string}, MediaSourceId: {type: string}, PlaySessionId: {type: string}}}}}}
+      responses: {'204': {description: Done}, default: {$ref: '#/components/responses/Problem'}}
+  /media/UserPlayedItems/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'Marks it as seen'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: play
+      tags: [Playing]
+      summary: 'Marks it as not seen'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/UserFavoriteItems/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'Puts it into the list of a person'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: play
+      tags: [Playing]
+      summary: 'Takes it out of the list of a person'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/tickets:
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'Addresses for a screen that fetches by itself, without a token'
+      requestBody: {content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Wanted'}}, who: {type: string}, profile: {type: object, description: 'a `DeviceProfile`'}, mimes: {type: array, items: {type: string}}, words: {type: string, description: '`vtt`, `srt` or empty'}, stream: {type: boolean}, sound: {type: integer}, subtitle: {type: integer}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {until: {type: integer}, items: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/tickets/{ticket}:
+    parameters: [{name: ticket, in: path, required: true, schema: {type: string}}]
+    delete:
+      x-right: play
+      tags: [Playing]
+      summary: 'Ends one'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/recordings:
+    get:
+      x-right: read
+      tags: [Recordings]
+      summary: 'What was recorded, and what will be'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {recordings: {type: array, items: {type: object}}, planned: {type: array, items: {type: object}}, series: {type: array, items: {type: object}}, space: {type: object}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: all
+      tags: [Recordings]
+      summary: 'Records a programme, a series or a time'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      requestBody: {content: {application/json: {schema: {type: object, required: [kind, sid, channel], properties: {kind: {type: string, description: '`once`, `series` or `time`'}, sid: {type: string}, channel: {type: string}, start: {type: integer}, stop: {type: integer}, title: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {id: {type: string}, planned: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/recordings/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    delete:
+      x-right: all
+      tags: [Recordings]
+      summary: 'Deletes a recording and its file'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guests:
+    get:
+      x-right: all
+      tags: [Guests]
+      summary: 'Links for guests'
+      parameters: [{name: who, in: query, schema: {type: string}, description: 'as whom'}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {guests: {type: array, items: {$ref: '#/components/schemas/Guest'}}, outside: {type: boolean, description: 'guests need not be at home'}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: all
+      tags: [Guests]
+      summary: 'Makes a link to one title; it is shown only now'
+      parameters: [{name: who, in: query, schema: {type: string}, description: 'as whom'}]
+      requestBody: {content: {application/json: {schema: {type: object, required: [item], properties: {item: {type: string}, days: {type: integer, description: '1 to 30, 3'}, most: {type: integer, description: 'so many watch at the same time, 1 to 20, 3'}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {id: {type: string, description: 'the number of the guest as a person'}, link: {type: string}, outside: {type: boolean}, until: {type: integer}, most: {type: integer}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guests/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    delete:
+      x-right: all
+      tags: [Guests]
+      summary: 'Takes a link back at once'
+      parameters: [{name: who, in: query, schema: {type: string}, description: 'as whom'}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guest:
+    post:
+      x-right: free
+      tags: [Guests]
+      summary: 'What stands behind the # of a link becomes a token'
+      security: []
+      requestBody: {content: {application/json: {schema: {type: object, required: [key], properties: {key: {type: string}, name: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/GuestSees'}}}}, default: {$ref: '#/components/responses/Problem'}}
+    get:
+      x-right: guest
+      tags: [Guests]
+      summary: 'The title of the link'
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/GuestSees'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guest/picture/{item}/{look}:
+    parameters: [{name: item, in: path, required: true, schema: {type: string}}, {name: look, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: guest
+      tags: [Guests]
+      summary: 'A picture of it: `primary`, `backdrop`, `logo`'
+      responses: {'200': {description: Good, content: {'image/*': {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guest/play:
+    post:
+      x-right: guest
+      tags: [Guests]
+      summary: 'A place to watch at, and where to fetch it'
+      requestBody: {content: {application/json: {schema: {type: object, required: [item], properties: {item: {type: string}, profile: {type: object, description: 'a `DeviceProfile`'}, sound: {type: integer}, subtitle: {type: integer}, from: {type: integer, description: 'seconds'}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guest/am:
+    post:
+      x-right: guest
+      tags: [Guests]
+      summary: 'Where the player is, twice a minute; `{}` when it ended'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {at: {type: number, description: 'seconds'}, length: {type: number}, paused: {type: boolean}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guest/name:
+    post:
+      x-right: guest
+      tags: [Guests]
+      summary: 'What the guest is called when watching together'
+      requestBody: {content: {application/json: {schema: {type: object, required: [name], properties: {name: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/guest/wait:
+    get:
+      x-right: guest
+      tags: [Guests]
+      summary: 'The rooms as soon as something is new, after 25 s at the latest'
+      parameters: [{name: together, in: query, schema: {type: integer}, description: 'the mark it has'}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {together: {type: object}, names: {type: object}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/log:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'What happened, the newest first'
+      parameters: [{name: kind, in: query, schema: {type: string}}, {name: before, in: query, schema: {type: integer}}, {name: count, in: query, schema: {type: integer}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {entries: {type: array, items: {$ref: '#/components/schemas/LogEntry'}}, more: {type: boolean}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/help:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'A text for whoever helps, without names'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {name: {type: string}, text: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/disks:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'How full the disks are'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {disks: {type: array, items: {$ref: '#/components/schemas/Disk'}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/copies:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Backups'
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Copies'}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Makes a backup now'
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Copies'}}}}, default: {$ref: '#/components/responses/Problem'}}
+    put:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Where they lie, and whether one is made each week'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {weekly: {type: boolean}, folder: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Copies'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/copies/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    delete:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Throws one away'
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Copies'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/copies/{id}/back:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Puts one back; Home starts anew'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {again: {type: boolean}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/copies/{id}/file:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Locks one with a password; `at` is where to fetch it once, within half an hour'
+      requestBody: {content: {application/json: {schema: {type: object, required: [password], properties: {password: {type: string, description: '8 characters at least'}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {at: {type: string}, name: {type: string}, bytes: {type: integer}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/hooks:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Messages to other programs'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {hooks: {type: array, items: {$ref: '#/components/schemas/Hook'}}, forms: {type: array, items: {type: string}}, events: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Makes one; the secret is shown only now'
+      requestBody: {content: {application/json: {schema: {type: object, required: [url], properties: {name: {type: string}, url: {type: string}, form: {type: string, description: '`plain`, `discord`, `ntfy` or `gotify`'}, key: {type: string}, events: {type: array, items: {type: string}}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Hook'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/hooks/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    put:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Changes one'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {name: {type: string}, url: {type: string}, form: {type: string}, key: {type: string}, events: {type: array, items: {type: string}}, on: {type: boolean}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Hook'}}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Takes one away'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/hooks/{id}/test:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Sends a test'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {ok: {type: boolean}, words: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/library:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Folders, how far looking through them is, and settings'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {folders: {type: array, items: {type: object}}, scan: {type: object}, counts: {type: object}, settings: {type: object}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/library/scan:
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Looks through the folders now'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {folder: {type: string}, all: {type: boolean}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/library/folders:
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Adds a folder'
+      requestBody: {content: {application/json: {schema: {type: object, required: [name, path], properties: {name: {type: string}, path: {type: string}, kind: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/library/folders/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    delete:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Takes a folder out; its files stay'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/converter:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Converting for devices that do not play a file'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/devices:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Devices of the home'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Device'}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/devices/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    delete:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Removes one'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/admins:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'The numbers of the admins'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/logins:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Who signs in with a name'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/sync:
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'The records of the home (docs/home.md, "Records"), with the logins of services'
+      requestBody: {content: {application/json: {schema: {type: object, required: [since, set], properties: {since: {type: integer}, set: {type: array, items: {$ref: '#/components/schemas/Record'}}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {rev: {type: integer}, now: {type: integer}, set: {type: array, items: {$ref: '#/components/schemas/Record'}}, more: {type: boolean}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/keys:
+    get:
+      x-right: device
+      tags: [Keys]
+      summary: 'Keys for programs, without the keys themselves'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {keys: {type: array, items: {$ref: '#/components/schemas/Key'}}, rights: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: device
+      tags: [Keys]
+      summary: 'Makes a key; it is shown only now'
+      requestBody: {content: {application/json: {schema: {type: object, required: [name, rights], properties: {name: {type: string}, rights: {type: array, items: {type: string}, description: '`now`, `read`, `play`, `all`'}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Key'}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care/keys/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    put:
+      x-right: device
+      tags: [Keys]
+      summary: 'Another name or other rights'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {name: {type: string}, rights: {type: array, items: {type: string}}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {$ref: '#/components/schemas/Key'}}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: device
+      tags: [Keys]
+      summary: 'Takes it back at once'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/join:
+    post:
+      x-right: free
+      tags: [Devices]
+      summary: 'A device joins; the first one needs no code'
+      security: []
+      requestBody: {content: {application/json: {schema: {type: object, required: [device], properties: {code: {type: string}, key: {type: string}, device: {$ref: '#/components/schemas/NewDevice'}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {token: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/code:
+    post:
+      x-right: device
+      tags: [Devices]
+      summary: 'A code for a new device'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {code: {type: string}, key: {type: string}, at: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/wait:
+    get:
+      x-right: device
+      tags: [Devices]
+      summary: 'Answers as soon as something is new, after 25 s at the latest'
+      parameters: [{name: since, in: query, required: true, schema: {type: integer}}, {name: known, in: query, schema: {type: string}}, {name: came, in: query, schema: {type: string}}, {name: library, in: query, schema: {type: integer}}, {name: together, in: query, schema: {type: integer}}, {name: who, in: query, schema: {type: string}}, {name: at, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {rev: {type: integer}, asks: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/playing:
+    post:
+      x-right: device
+      tags: [Devices]
+      summary: 'What a LectusPlay app plays now; `{}` when it ended'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {name: {type: string}, sub: {type: string}, season: {type: integer}, episode: {type: integer}, live: {type: boolean}, at: {type: number}, length: {type: number}, paused: {type: boolean}, way: {type: string, description: '`direct`, `sound` or `converted`'}, who: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/together:
+    get:
+      x-right: guest
+      tags: [Devices]
+      summary: 'The room this device is in, and who asks'
+      parameters: [{name: who, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {mark: {type: integer}, now: {type: integer}, room: {type: object}, asks: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: device
+      tags: [Devices]
+      summary: 'Begins a room'
+      parameters: [{name: who, in: query, schema: {type: string}}]
+      requestBody: {content: {application/json: {schema: {type: object, required: [title], properties: {title: {type: object}, at: {type: integer}, ask: {type: array, items: {type: string}}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {mark: {type: integer}, now: {type: integer}, room: {type: object}, asks: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/together/{room}/{what}:
+    parameters: [{name: room, in: path, required: true, schema: {type: string}}, {name: what, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: guest
+      tags: [Devices]
+      summary: '`in`, `no`, `out`, `am`, `pause`, `go`, `to`, `title`; and `ask`, which is not for guests'
+      parameters: [{name: who, in: query, schema: {type: string}}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {at: {type: integer}, is: {type: string}, step: {type: integer}, trip: {type: integer}, title: {type: object}, ask: {type: array, items: {type: string}}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {mark: {type: integer}, now: {type: integer}, room: {type: object}, asks: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+components:
+  securitySchemes:
+    key: {type: http, scheme: bearer, description: 'A key, or the token of a device or a guest'}
+  responses:
+    Problem: {description: 'Why not', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+  schemas:
+    Problem: {type: object, properties: {why: {type: string, description: 'one word, such as `right`, `token`, `path`'}, words: {type: string, description: 'a sentence for people, when there is one'}, wait: {type: integer, description: 'seconds, with 429'}}}
+    Playing: {type: object, properties: {who: {type: string}, person: {type: string}, device: {type: string}, name: {type: string, description: 'the film, the show or the channel'}, sub: {type: string, description: 'the episode or the programme'}, live: {type: boolean}, way: {type: string}, at: {type: integer, description: 'seconds'}, length: {type: integer}, paused: {type: boolean}, since: {type: integer}}}
+    Screen: {type: object, properties: {id: {type: string}, way: {type: string, description: '`chromecast`, `dlna` or `airplay`'}, name: {type: string}, maker: {type: string}, model: {type: string}, sound_only: {type: boolean}, now: {type: object}}}
+    ScreenNow: {type: object, properties: {n: {type: integer}, state: {type: string, description: '`idle`, `loading`, `playing`, `paused`, `ended`, `failed`, `other`'}, ms: {type: integer}, length: {type: integer}, volume: {type: number}, muted: {type: boolean}, item: {type: integer}, items: {type: array, items: {type: object}}, words: {type: integer}, who: {type: string}, why: {type: string}, hidden: {type: boolean}}}
+    Wanted: {type: object, properties: {item: {type: string, description: 'a title of the library'}, file: {type: string, description: 'its version'}, sid: {type: string, description: 'of a TV service'}, kind: {type: integer, description: '0 a channel, 1 a film'}, id: {type: string, description: 'its number there'}}}
+    Items: {type: object, properties: {Items: {type: array, items: {$ref: '#/components/schemas/Item'}}, TotalRecordCount: {type: integer}, StartIndex: {type: integer}}}
+    Item: {type: object, properties: {Id: {type: string}, Name: {type: string}, Type: {type: string}, ProductionYear: {type: integer}, RunTimeTicks: {type: integer}, Overview: {type: string}, CommunityRating: {type: number}, UserData: {type: object}}}
+    LogEntry: {type: object, properties: {t: {type: integer}, kind: {type: string}, bad: {type: boolean}, what: {type: string}, with: {type: object}, words: {type: string}, todo: {type: string}}}
+    Disk: {type: object, properties: {place: {type: string}, free: {type: integer, description: 'bytes'}, all: {type: integer}, state: {type: string, description: '`good`, `low` or `full`'}}}
+    Copies: {type: object, properties: {copies: {type: array, items: {type: object}}, weekly: {type: boolean}, folder: {type: string}, at: {type: string}, there: {type: boolean}, locked: {type: boolean}, words: {type: string}, last: {type: integer}, problem: {type: string}, put_back: {type: object}}}
+    Hook: {type: object, properties: {id: {type: string}, name: {type: string}, form: {type: string}, to: {type: string}, events: {type: array, items: {type: string}}, on: {type: boolean}, waiting: {type: integer}, key: {type: boolean}, last: {type: object}, secret: {type: string, description: 'only when it is made'}}}
+    Key: {type: object, properties: {id: {type: string}, name: {type: string}, rights: {type: array, items: {type: string}}, made: {type: integer}, used: {type: integer}, key: {type: string, description: 'only when it is made'}}}
+    Guest: {type: object, properties: {id: {type: string}, item: {type: string}, name: {type: string}, sort: {type: string}, year: {type: integer}, picture: {type: string}, by: {type: string, description: 'who made it'}, made: {type: integer}, until: {type: integer}, most: {type: integer}, opened: {type: integer, description: '0 when nobody opened it'}, seen: {type: integer, description: 'how often somebody watched'}, now: {type: integer, description: 'so many watch now'}}}
+    GuestSees: {type: object, properties: {token: {type: string, description: 'only for the call with a key'}, who: {type: string}, device: {type: string}, from: {type: string, description: 'who shares it'}, until: {type: integer}, title: {type: object, description: 'with `parts`: what plays in it'}}}
+    Device: {type: object, properties: {id: {type: string}, name: {type: string}, kind: {type: string}, seen: {type: integer}}}
+    NewDevice: {type: object, required: [id, name, kind], properties: {id: {type: string, description: '16 hex, made once'}, name: {type: string}, kind: {type: string, description: '`tv`, `computer`, `phone`, `tablet` or `browser`'}}}
+    Record: {type: object, required: [k, t], properties: {k: {type: string}, t: {type: integer}, v: {type: object, description: 'null takes it away'}}}

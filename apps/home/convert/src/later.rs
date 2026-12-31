@@ -13,7 +13,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// One file with a picture.
+/// One film, or a song.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Film {
@@ -27,6 +27,8 @@ pub struct Film {
     pub added: i64,
     /// Whoever gets the marks has those of this file already.
     pub marked: bool,
+    /// Only how loud it is has to be found out.
+    pub song: bool,
 }
 
 /// What came out. Never a list with nothing in it.
@@ -41,7 +43,7 @@ pub enum Told {
 /// For the admin.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Doing {
-    /// The file, and "marks" or "pictures".
+    /// The file, and "marks", "pictures" or "loudness".
     pub key: String,
     pub what: String,
     /// How many files are left.
@@ -91,6 +93,7 @@ pub struct Later {
 enum Job {
     Marks(Vec<Film>, u64),
     Pictures(Film),
+    Loud(Film),
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -168,6 +171,11 @@ impl Later {
     pub fn marks(&self, key: &str) -> Vec<Found> {
         self.kept(key).map_or(Vec::new(), |k| k.marks)
     }
+    /// By how many dB to make this song louder for -18 LUFS, when it was measured.
+    pub fn loud(&self, key: &str) -> Option<f32> {
+        // Only what is remembered: this is asked for each song of a long list.
+        lock(&self.now).kept.get(key)?.loud?.gain
+    }
     pub fn doing(&self) -> Doing {
         lock(&self.now).doing.clone()
     }
@@ -239,6 +247,7 @@ impl Later {
         let (key, what) = match &job {
             Job::Marks(l, _) => (l[0].key.clone(), "marks"),
             Job::Pictures(f) => (f.key.clone(), "pictures"),
+            Job::Loud(f) => (f.key.clone(), "loudness"),
         };
         lock(&self.now).doing = Doing { key, what: what.into(), left, waits: "", bytes };
         // Also when only this thread still knows of it.
@@ -246,6 +255,11 @@ impl Later {
         match job {
             Job::Marks(l, with) => self.find(&t, &l, with, &cancel),
             Job::Pictures(f) => self.draw(&t, &f, &cancel),
+            Job::Loud(f) => match loudness(&t, &f.path, &f.inside, &cancel) {
+                _ if cancel() => {}
+                Ok(gain) => self.keep(&f.key, |k| (k.loud, k.no_loud) = (Some(kept::Loud { gain }), Fail::default())),
+                Err(e) => self.failed(&f, e, |k| &mut k.no_loud),
+            },
         }
     }
 
@@ -264,8 +278,17 @@ impl Later {
             less && !full && f.inside.picture().is_some() && f.inside.ms > 0 && k.no_pictures.again <= now && there(f)
         };
         let new = |f: &Film| f.added > now - NEW;
-        let (mut job, mut left) = (None, HashSet::new());
+        let (mut job, mut left) = (None, HashSet::<&str>::new());
         for l in n.films.iter() {
+            if l.iter().any(|f| f.song) {
+                for f in l.iter().filter(|f| s.loudness && of(f).loud.is_none() && of(f).no_loud.again <= now && there(f)) {
+                    left.insert(f.key.as_str());
+                    if new(f) || any {
+                        job.get_or_insert_with(|| (Job::Loud(f.clone()), new(f)));
+                    }
+                }
+                continue;
+            }
             if s.marks {
                 let with = sum(l);
                 let open: Vec<&Film> = l.iter().filter(|f| of(f).with != Some(with) && of(f).no_marks.again <= now && there(f)).collect();

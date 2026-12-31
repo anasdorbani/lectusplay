@@ -30,7 +30,7 @@ pub fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Clone)]
 pub struct Channel {
     pub title: Title,
-    /// The name of its category.
+    /// The number of its category, as limits name it; of a playlist the name.
     pub group: String,
 }
 
@@ -77,7 +77,7 @@ impl Lists {
             if let Some(e) = &t.epg {
                 self.epgs.entry(e.clone()).or_default().push((t.id.clone(), t.name.clone()));
             }
-            let group = t.category.and_then(|n| c.categories().get(n as usize)).map(|c| c.name.clone()).unwrap_or_default();
+            let group = t.category.and_then(|n| c.categories().get(n as usize)).map(|c| c.id.clone()).unwrap_or_default();
             self.channels.insert(t.id.clone(), Channel { title: t, group });
         }
     }

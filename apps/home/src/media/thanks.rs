@@ -58,7 +58,8 @@ mod tests {
         let mut l = items();
         let gate = l.iter_mut().find(|i| i.id == id("gate.mkv")).unwrap();
         // The second poster is shown nowhere.
-        gate.facts.pictures = vec![of(super::Look::Poster, "a", "Eve Hill, CC BY 4.0"), of(super::Look::Poster, "b", "Nobody"), of(super::Look::Backdrop, "c", ""), of(super::Look::Backdrop, "d", "Public domain")];
+        gate.facts.pictures =
+            vec![of(super::Look::Poster, "a", "Eve Hill, CC BY 4.0"), of(super::Look::Poster, "b", "Nobody"), of(super::Look::Backdrop, "c", ""), of(super::Look::Backdrop, "d", "Public domain")];
         gate.facts.people[0].credit = "Tom Reed, CC BY-SA 3.0".into();
         l.iter_mut().find(|i| i.id == id("Lanterns")).unwrap().facts.pictures = vec![of(super::Look::Poster, "e", "Kay, CC0")];
         let h = At::open("thanks", l, false);

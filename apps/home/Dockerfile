@@ -24,6 +24,7 @@ COPY apps/lectusplay/rust/src/api ../lectusplay/rust/src/api
 COPY app/src/main/assets/known.txt /w/app/src/main/assets/
 COPY apps/screens/web ../screens/web
 COPY design/brand/faces.json /w/design/brand/
+COPY docs/api.yaml /w/docs/
 RUN case "$TARGETARCH" in arm64) t=aarch64 ;; *) t=x86_64 ;; esac; t=$t-unknown-linux-musl; \
   rustup target add $t && bash -c "source ../pack/musl.sh && cargo build --release --locked --target $t" && cp target/$t/release/lectusplay-home /lectusplay-home
 

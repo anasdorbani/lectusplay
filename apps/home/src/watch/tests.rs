@@ -207,7 +207,7 @@ fn browsers() {
     let gate = media::tests::id("gate.mkv");
     let own = |path: &str| {
         let headers = vec![("Authorization".into(), format!("Bearer {}", home.watch.own))];
-        let more = MoreOut { headers, subtitles: vec![], times: String::new(), chapters: vec![], session: None };
+        let more = MoreOut { headers, subtitles: vec![], times: String::new(), chapters: vec![], timeline: None, bits: 0, high: 0, makes: false, why: String::new(), session: None };
         stream::ticket(&home.watch, "ffffffffffffffff", PlayOut { url: format!("http://127.0.0.1:{port}{path}"), agent: String::new(), referer: String::new(), more: Some(more) }, false, 0).url
     };
     let part = say("GET", &own(&format!("/media/Videos/{gate}/stream?static=true")), &format!("Cookie: {leo}\r\nRange: bytes=2-4\r\n"));
@@ -229,6 +229,11 @@ fn browsers() {
     std::thread::sleep(Duration::from_millis(200));
     k.library_is(7);
     assert!(std::iter::from_fn(|| m.next()).any(|x| x == "[\"library\",7]"));
+
+    // Tickets for screens, as over the network.
+    assert_eq!(m.ask(r#""home_ask","POST","/v1/tickets",{"items":[]}"#), r#"1,"bad""#);
+    assert_eq!(m.ask(r#""home_ask","POST","/v1/tickets",{"items":[{"sid":"ab","kind":0,"id":"1"}]}"#), r#"1,"service""#);
+    assert_eq!(m.ask(r#""home_ask","DELETE","/v1/tickets/x""#), r#"1,"ticket""#);
 
     // Let go of, it is over at once: on the line, for streams and for a new visit.
     assert_eq!(m.ask("\"home_let_go\",\"ffffffffffffffff\""), "0,null");

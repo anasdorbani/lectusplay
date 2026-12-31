@@ -20,6 +20,8 @@ pub enum FolderKind {
     Photos,
     Books,
     AudioBooks,
+    /// Home fetches these itself; what lies there otherwise is not looked at.
+    Podcasts,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -241,7 +243,7 @@ pub struct Shelf {
     pub items: Vec<Arc<Item>>,
     /// By every number something is called by: 32 hex, the first 16, those of its files, and the old name.
     pub by_id: Arc<HashMap<String, usize>>,
-    /// Seasons of a show, episodes of a season, extras of a title, songs of an album: in their order.
+    /// Seasons of a show, episodes of a season (those of a podcast the newest first), extras of a title, songs of an album: in their order.
     pub inside: Arc<HashMap<String, Vec<usize>>>,
 }
 

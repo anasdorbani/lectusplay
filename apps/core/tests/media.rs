@@ -338,7 +338,7 @@ fn library_of_home() {
     }
     let m: Vec<&Title> = now.iter().filter(|t| t.name == "Metropolis").collect();
     let best = m.iter().find(|t| t.quality == 4).unwrap();
-    assert!(m.len() == 2 && cat.versions(best.number, 0).iter().any(|v| v.label.contains("Restored")));
+    assert!(m.len() == 2 && cat.versions(best.number, 0).iter().any(|v| v.label.contains("Restored") && v.edition == "Restored"));
 
     // An episode of 0.3.0 is the same one, too.
     let show = now.iter().find(|t| t.name == "The Keeper's Log").unwrap();
@@ -349,7 +349,7 @@ fn library_of_home() {
     assert!(e.iter().all(|e| e.picture.starts_with("home:/") && !e.plot.is_empty()));
 
     let d = s.details(&best.id, &c).unwrap();
-    assert!(d.wide.starts_with("home:/Items/") && d.plot.contains("planners") && d.more.tagline == "The one about Metropolis." && d.more.roles.len() == 3, "{d:?}");
+    assert!(d.wide.starts_with("home:/Items/") && d.plot.contains("planners") && d.more.tagline == "The one about Metropolis." && d.more.roles.len() == 5, "{d:?}");
     // Marks as their places write them, always in the same order, and what it won.
     let marks: Vec<_> = d.more.marks.iter().map(|m| (m.from.as_str(), m.mark.as_str(), m.ten(), m.votes)).collect();
     assert_eq!(marks, [("Rotten Tomatoes", "97%", 9.7, 0), ("TMDB", "82%", 8.2, 2900)]);
@@ -366,6 +366,24 @@ fn library_of_home() {
     assert!(!s.play(&e[0].id, false, &c).unwrap().session.converted);
     let x = s.play(&format!("{}~4000000", best.id), false, &c).unwrap();
     assert!(x.session.converted && x.url.starts_with(&format!("{address}/media/")), "{}", x.url);
+    assert!(x.makes && x.bits > 0 && x.high > 0 && x.session.why.contains("can’t play its picture"), "{} {} {}", x.bits, x.high, x.session.why);
+
+    // Small pictures along a film and its chapters; what comes with a film, and what it belongs to.
+    let general = now.iter().find(|t| t.name == "The General").unwrap();
+    let x = s.play(&general.id, false, &c).unwrap();
+    let l = x.timeline.unwrap();
+    assert_eq!((l.sheets.len(), l.width, l.height, l.across, l.down, l.every, l.count), (4, 320, 180, 5, 5, 2000, 90));
+    assert!(l.sheets[3].contains("/Trickplay/320/3.jpg?mediaSourceId="));
+    assert!(x.chapters.len() > 2 && x.chapters.iter().any(|c| c.name == "End Credits"), "{:?}", x.chapters);
+    let l = s.extras(&best.id, &c);
+    assert_eq!(
+        l.iter().map(|e| (e.name.as_str(), e.kind.as_str(), e.seconds)).collect::<Vec<_>>(),
+        [("Trailer", "trailer", 95), ("How the city was built", "behind", 840), ("A scene that was cut", "deleted", 240)]
+    );
+    assert!(s.play(&l[1].id, false, &c).unwrap().url.contains(&l[1].id));
+    let sets = s.collections(&c).unwrap();
+    assert_eq!((sets.len(), sets[0].name.as_str(), sets[0].items.len()), (1, "Silent cities", 2));
+    assert_eq!(sets[0].items[0], (format!("1:{}", general.id), 79 * 60));
     let gone = MediaServer::home(7, &address, "other-key", "", device());
     let e = gone.everything(&c, &|_| ()).err().unwrap();
     assert!(e.words.contains("Join it again") && !format!("{e:?}").contains("other-key"));

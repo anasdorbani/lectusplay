@@ -2,8 +2,8 @@
 
 use super::ask::Q;
 use super::often::Often;
-use super::shelf::{Index, fold};
 use super::query::inside;
+use super::shelf::{Index, fold};
 use super::who::Me;
 use super::{Ask, Home, No};
 use crate::records::Json;

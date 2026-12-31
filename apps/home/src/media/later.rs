@@ -43,7 +43,7 @@ pub fn want(home: &Arc<Home>) {
 /// A file as the converter wants it, when it is known what is in it.
 pub fn film(s: &Shelf, i: &Item, f: &File) -> Option<Film> {
     let path = s.path(i, f).filter(|_| f.inside.ms > 0)?;
-    Some(Film { key: f.id.clone(), path, inside: f.inside.clone(), size: f.size, changed: f.changed, added: f.added, marked: f.marks.iter().any(|m| m.by == "found" && m.what != "advert") })
+    Some(Film { key: f.id.clone(), path, inside: f.inside.clone(), size: f.size, changed: f.changed, added: f.added, marked: f.marks.iter().any(|m| m.by == "found" && m.what != "advert"), song: false })
 }
 
 /// The seasons with their episodes in order, and everything else alone; the newest first.
@@ -60,12 +60,19 @@ pub fn films(s: &Shelf) -> Vec<Vec<Film>> {
                 // Another version of an episode is no other episode.
                 all.extend(l.iter().flat_map(|e| e.files.iter().skip(1).filter_map(|f| one(e, f))).map(|f| vec![f]));
             }
+            // Those that do not say themselves how loud they are.
+            Sort::Song if i.more.as_ref().is_none_or(|m| m.gain.is_none()) => all.extend(i.files.first().and_then(|f| film(s, i, f)).map(|f| vec![Film { song: true, ..f }])),
             _ => {}
         }
     }
     all.retain(|l| !l.is_empty());
     all.sort_by_cached_key(|l| std::cmp::Reverse(l.iter().map(|f| f.added).max()));
     all
+}
+
+/// How loud a song is, from what it says or as it was measured.
+pub fn gain(home: &Home, i: &Item) -> Option<f32> {
+    i.more.as_ref().and_then(|m| m.gain).or_else(|| of(home)?.loud(&i.files.first()?.id))
 }
 
 fn of(home: &Home) -> Option<&Arc<Later>> {

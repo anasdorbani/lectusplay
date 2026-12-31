@@ -52,8 +52,8 @@ impl MediaServer {
         !self.device.all && self.device.plays.known()
     }
 
-    /// The profile. `easy` leaves out what the device said about itself.
-    pub(super) fn profile(&self, easy: bool) -> String {
+    /// The profile. `easy` leaves out what the device said about itself; `high` is the height nothing may be above, or 0.
+    pub(super) fn profile(&self, easy: bool, high: u32) -> String {
         let p = &self.device.plays;
         let exact = self.exact() && !easy;
         let direct = if self.device.all {
@@ -73,9 +73,10 @@ impl MediaServer {
             ["aac", "mp3", "ac3", "eac3"].into_iter().filter(|a| matches!(*a, "aac" | "mp3") || exact && p.audio.iter().any(|x| x == a)).collect()
         };
         let most = if exact && p.channels > 0 { p.channels.clamp(2, 8) } else { 6 };
+        let low = if high > 0 { format!("[{{\"Condition\":\"LessThanEqual\",\"Property\":\"Height\",\"Value\":\"{high}\",\"IsRequired\":false}}]") } else { "[]".into() };
         let stream = |container: &str, video: &str| {
             format!(
-                "{{\"Type\":\"Video\",\"Context\":\"Streaming\",\"Protocol\":\"hls\",\"Container\":\"{container}\",\"VideoCodec\":\"{video}\",\"AudioCodec\":\"{}\",\"MaxAudioChannels\":\"{most}\",\"MinSegments\":1}}",
+                "{{\"Type\":\"Video\",\"Context\":\"Streaming\",\"Protocol\":\"hls\",\"Container\":\"{container}\",\"VideoCodec\":\"{video}\",\"AudioCodec\":\"{}\",\"MaxAudioChannels\":\"{most}\",\"MinSegments\":1,\"Conditions\":{low}}}",
                 sound.join(",")
             )
         };
@@ -86,10 +87,17 @@ impl MediaServer {
             streams.push(stream("mp4", &format!("{},h264", better.join(","))));
         }
         streams.push(stream("ts", "h264"));
+        let mut limits = vec![];
+        if exact {
+            limits.push(self.conditions());
+        }
+        if high > 0 {
+            limits.push(format!("{{\"Type\":\"Video\",\"Conditions\":{low}}}"));
+        }
         format!(
             "{{\"Name\":\"LectusPlay\",\"DirectPlayProfiles\":[{direct}],\"TranscodingProfiles\":[{}],\"CodecProfiles\":[{}],\"ContainerProfiles\":[],\"SubtitleProfiles\":[{}]}}",
             streams.join(","),
-            if exact { self.conditions() } else { String::new() },
+            limits.join(","),
             subs.into_iter().chain(inside).collect::<Vec<_>>().join(",")
         )
     }
@@ -137,9 +145,9 @@ mod tests {
     fn a_profile_is_json_and_says_what_was_given() {
         let web = "video=h264,hevc;audio=aac,opus;boxes=mp4,webm;hdr=HLG;width=3840;channels=2;pieces=1";
         for (m, easy) in [(of(web, false), false), (of(web, false), true), (of("", false), false), (of(web, true), false), (of("video=\"};;=;width=x", false), false)] {
-            assert!(Json::read(&m.profile(easy)).is_some(), "{}", m.profile(easy));
+            assert!(Json::read(&m.profile(easy, 720)).is_some(), "{}", m.profile(easy, 720));
         }
-        let p = of(web, false).profile(false);
+        let p = of(web, false).profile(false, 0);
         assert!(
             p.contains("\"Container\":\"mp4,webm\"")
                 && p.contains("SDR|HLG|DOVIWithHLG|DOVIWithSDR")
@@ -147,7 +155,8 @@ mod tests {
                 && p.contains("\"Value\":\"3840\"")
                 && !p.contains("Embed")
         );
-        let p = of("", false).profile(false);
-        assert!(p.contains("\"CodecProfiles\":[]") && !p.contains("fmp4") && p.contains("Embed") && !p.contains("ac3"));
+        let p = of("", false).profile(false, 0);
+        assert!(p.contains("\"CodecProfiles\":[]") && !p.contains("fmp4") && p.contains("Embed") && !p.contains("ac3") && !p.contains("Height"));
+        assert_eq!(of("", false).profile(false, 720).matches("\"Property\":\"Height\",\"Value\":\"720\"").count(), 2);
     }
 }

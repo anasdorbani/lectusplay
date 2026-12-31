@@ -20,6 +20,7 @@
 !app/src/main/assets/known.txt
 !apps/screens/web
 !design/brand/faces.json
+!docs/api.yaml
 apps/home/lists/target
 apps/home/library/target
 apps/home/know/target

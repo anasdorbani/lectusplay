@@ -513,7 +513,7 @@ impl Home for Me {
         who != "child"
     }
     fn may_see(&self, who: &str, _: &Airing, group: &str, _: bool) -> bool {
-        who != "teen" || group != "Late"
+        who != "teen" || group != "2"
     }
     fn seen(&self, r: &Recording) -> bool {
         self.0.seen.lock().unwrap().contains(&r.airing.title)

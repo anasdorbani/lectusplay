@@ -20,6 +20,7 @@ mod plan;
 mod probe;
 mod session;
 mod set;
+mod song;
 mod sound;
 mod tools;
 mod trial;
@@ -37,6 +38,7 @@ pub use plan::*;
 pub use probe::probe;
 pub use session::Session;
 pub use set::*;
+pub use song::{Flow, loudness, together};
 pub use tools::{Tools, find_tools};
 pub use trial::{Report, Tried};
 #[cfg(test)]

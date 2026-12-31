@@ -18,12 +18,23 @@ pub(crate) struct Kept {
     /// Which episodes it was compared with, and what was found.
     pub with: Option<u64>,
     pub marks: Vec<Found>,
+    /// Of a song that was measured: by how many dB to make it louder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loud: Option<Loud>,
     /// What the pictures take on the disk.
     pub bytes: u64,
     pub no_pictures: Fail,
     pub no_marks: Fail,
+    pub no_loud: Fail,
     /// Seconds since 1970, when nobody knew this film any more; 0 for one that is there.
     pub gone: i64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Loud {
+    /// None for silence.
+    pub gain: Option<f32>,
 }
 
 /// Something that did not work is tried again after a day, a week, and then each month.

@@ -67,6 +67,7 @@ pub fn shape(tree: &Tree, kind: FolderKind, unit: &str) -> Vec<One> {
         FolderKind::Music => return crate::music::shape(tree, unit),
         FolderKind::Photos => return crate::photos::shape(tree, unit),
         FolderKind::Books | FolderKind::AudioBooks => return crate::books::shape(tree, unit),
+        FolderKind::Podcasts => return vec![],
         _ => {}
     }
     let mut l = vec![];

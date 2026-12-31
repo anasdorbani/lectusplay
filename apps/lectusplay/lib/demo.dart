@@ -213,7 +213,9 @@ class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources
   @override
   Future<Playing> open({Item? item, Episode? episode, Channel? channel, Version? version, bool fromStart = false}) async => channel != null
     ? Playing('', title: channel.name, live: true, channel: channel)
-    : Playing('', title: episode == null ? item!.name : '${episode.number}. ${episode.name}', note: [if (episode != null) item!.name, (version ?? item!.versions.first).name].join(', '), item: item, episode: episode, from: fromStart ? Duration.zero : const Duration(minutes: 38, seconds: 12));
+    : Playing('', title: episode == null ? item!.name : '${episode.number}. ${episode.name}', note: [if (episode != null) item!.name, (version ?? item!.versions.first).name].join(', '), item: item, episode: episode, version: version ?? item!.versions.first, more: item!.id == 'film-1' ? DemoDepth.more() : null, from: fromStart ? Duration.zero : const Duration(minutes: 38, seconds: 12));
+  @override
+  Future<Playing> inSize(Playing s, int bits) async => Playing(s.url, title: s.title, note: s.note, from: s.from, item: s.item, episode: s.episode, version: s.version, more: DemoDepth.more(bits));
   @override
   void watched(Playing s, Duration at, Duration length) {}
   @override

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 const TV: &str = "00112233aabbccdd";
 const BROWSER: &str = "ffeeddccbbaa9988";
 
-fn dir(n: &str) -> PathBuf {
+pub fn dir(n: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("lp-care-{n}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
@@ -79,6 +79,12 @@ fn there_and_back() {
     fs::create_dir_all(d.join("library/pictures/own")).unwrap();
     fs::write(d.join("library/pictures/own/a.jpg"), "a picture").unwrap();
     fs::write(d.join("library/hand.jsonl"), "{}\n").unwrap();
+    // Subtitles somebody brought, and what is fetched again.
+    let words = format!("library/words/{}.srt", "0a".repeat(16));
+    for f in [words.as_str(), "library/podcasts/feed.json"] {
+        fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
+        fs::write(d.join(f), "1").unwrap();
+    }
     // Not from just anybody.
     assert_eq!((j(p, "GET /v1/care/copies", "", Value::Null).0, j(p, "POST /v1/care/copies", "0", json!({})).0), (401, 401));
     let (c, a) = j(p, "POST /v1/care/copies", &t, json!({}));
@@ -88,6 +94,8 @@ fn there_and_back() {
     put(p, &t, "person|1", person("Bo", false));
     put(p, &t, "person|0", person("Eve", true));
     put(p, &t, "list|0|x:1:lamp|", Value::Null);
+    fs::remove_dir_all(d.join("library/podcasts")).unwrap();
+    fs::remove_file(d.join(&words)).unwrap();
     fs::remove_file(d.join("library/pictures/own/a.jpg")).unwrap();
     fs::write(d.join("library/pictures/own/b.jpg"), "another").unwrap();
     let before = j(p, "POST /v1/sync", &t, json!({"since": 0, "set": []})).1["rev"].as_i64().unwrap();
@@ -101,6 +109,7 @@ fn there_and_back() {
     let news = j(p, "POST /v1/sync", &t, json!({"since": before, "set": []})).1;
     assert!(news["rev"].as_i64().unwrap() > before && news["set"].as_array().unwrap().iter().any(|r| r["k"] == "person|1" && r["v"].is_null()), "{news}");
     assert_eq!((fs::read(d.join("library/pictures/own/a.jpg")).unwrap(), d.join("library/pictures/own/b.jpg").exists()), (b"a picture".to_vec(), true));
+    assert!(fs::read(d.join(&words)).unwrap() == b"1" && !d.join("library/podcasts").exists());
     // The state before it is a copy, too, and leads back again.
     let a = j(p, "GET /v1/care/copies", &t, Value::Null).1;
     assert_eq!((a["copies"][0]["why"].as_str(), a["put_back"]["ok"].as_bool()), (Some("back"), Some(true)), "{a}");
@@ -444,4 +453,59 @@ fn nobody_comes_back_in() {
     let k = Keep::open(&d, "x").unwrap();
     assert_eq!((k.admins(), k.value("pin|1").unwrap().contains("new")), (vec!["0".to_string()], true));
     fs::remove_dir_all(d).unwrap();
+}
+
+/// Each call needs what it needs, whatever way a program sends its key; and from the moment it is taken back it is nothing.
+#[test]
+fn keys() {
+    let d = dir("keys");
+    let r = run(&d);
+    let p = r.port();
+    let t = join(p, TV);
+    put(p, &t, "person|0", person("Ada", true));
+    let make = |rights: Value| {
+        let (c, k) = j(p, "POST /v1/care/keys", &t, json!({"name": "Garden screen", "rights": rights}));
+        assert_eq!(c, 200, "{k}");
+        (k["id"].as_str().unwrap().to_string(), k["key"].as_str().unwrap().to_string())
+    };
+    let ((id, now), (_, read), (_, play), (_, every)) = (make(json!(["now"])), make(json!(["read"])), make(json!(["play"])), make(json!(["all"])));
+    let list = j(p, "GET /v1/care/keys", &t, Value::Null).1;
+    assert!(list["keys"].as_array().unwrap().len() == 4 && [&now, &read, &every].iter().all(|k| !list.to_string().contains(k.as_str())), "{list}");
+    assert!(!fs::read_to_string(d.join("care/keys.json")).unwrap().contains(&now));
+    let code = |line: &str, k: &str| j(p, line, k, json!({"since": 0, "set": [], "name": "x", "rights": ["all"], "device": {}})).0;
+    for (line, want) in [
+        ("GET /v1/care/watched", [200, 403, 403, 200]),
+        ("GET /media/Items", [403, 200, 200, 200]),
+        ("GET /media/Items/no/Download", [403, 403, 404, 404]),
+        ("GET /v1/library", [403, 403, 403, 200]),
+        ("GET /v1/care/log", [403, 403, 403, 200]),
+        ("POST /v1/sync", [403, 403, 403, 200]),
+        // What gives others a way in is for no key.
+        ("POST /v1/care/keys", [403; 4]),
+        ("GET /v1/care//keys", [403; 4]),
+        ("POST /v1/code", [403; 4]),
+        ("PUT /v1/logins/0", [403; 4]),
+        ("PUT /v1/admins/5", [403; 4]),
+        ("GET /v1/wait?since=0", [403; 4]),
+        ("GET /v1/openapi", [200; 4]),
+    ] {
+        assert_eq!([&now, &read, &play, &every].map(|k| code(line, k)), want, "{line}");
+    }
+    let ask = |head: &str| crate::web::tests::ask(p, &format!("GET {head}\r\n\r\n")).0;
+    assert_eq!(ask(&format!("/media/Items HTTP/1.1\r\nX-Emby-Token: {read}")), 200);
+    assert_eq!(ask(&format!("/media/Items?api_key={read} HTTP/1.1")), 200);
+    assert_eq!(ask(&format!("/media/Sessions HTTP/1.1\r\nAuthorization: MediaBrowser Client=\"x\", Token=\"{now}\"")), 200);
+    assert_eq!(ask(&format!("/v1/library?token={every} HTTP/1.1")), 200);
+    // Other rights count at once, and so does taking it back; also after a new start.
+    assert_eq!(j(p, &format!("PUT /v1/care/keys/{id}"), &t, json!({"rights": ["read"]})).1["rights"], json!(["read"]));
+    assert_eq!((code("GET /v1/care/watched", &now), code("GET /media/Items", &now)), (403, 200));
+    assert_eq!(j(p, &format!("DELETE /v1/care/keys/{id}"), &t, json!({})).0, 200);
+    assert_eq!((code("GET /media/Items", &now), code("GET /v1/library", &now), code("GET /v1/library", "lectus-0")), (401, 401, 401));
+    drop(r);
+    let r = run(&d);
+    let used = j(r.port(), "GET /v1/care/keys", &t, Value::Null).1;
+    assert!(used["keys"].as_array().unwrap().iter().all(|k| k["used"].as_i64() > Some(0)), "{used}");
+    assert_eq!((j(r.port(), "GET /media/Items", &read, Value::Null).0, j(r.port(), "GET /media/Items", &now, Value::Null).0), (200, 401));
+    drop(r);
+    fs::remove_dir_all(&d).unwrap();
 }

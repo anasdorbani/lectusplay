@@ -179,7 +179,7 @@ def playlists(h, t, app, small, ids):
     k, v = next((x['k'], x['v']) for x in h.json('/v1/sync', t, dict(since=0, set=[]))['set'] if x['k'].startswith('play|'))
     sid = hashlib.sha256(('folder\n' + h.hello['id']).encode()).hexdigest()[:16]
     assert k == f'play|0|{p[:16]}' and p[16:] == '0' * 16 and v['name'] == 'Later' and v['items'][0] == f"{sid}:1:{ids['A Quiet River'][:16]}" and v['items'][1].startswith(f'{sid}:2:') and v['items'][1].endswith('|1x2'), (k, v)
-    h.put(t, {k: {**v, 'items': v['items'][::-1] + ['0011223344556677:1:5']}}); assert names(inside()) == [show[1]['Name'], 'A Quiet River']
+    h.put(t, {k: {**v, 'items': v['items'][::-1] + ['0011223344556677:1:5']}}); assert names(inside()) == [show[1]['Name'], 'A Quiet River'], (names(inside()), v, [x for x in h.json('/v1/sync', t, dict(since=0, set=[]))['set'] if x['k'] == k], time.time())
     # Nobody else's, and nothing they may not see gets into their own.
     for m, q in (('GET', f'/Playlists/{p}/Items'), ('GET', f'/Items/{p}'), ('POST', f'/Playlists/{p}'), ('POST', f"/Playlists/{p}/Items?ids={ids['The Copper Gate']}"), ('DELETE', f'/Playlists/{p}/Items?entryIds={e[2]}'), ('DELETE', f'/Items/{p}')):
         assert h.ask('/media' + q, small, None if m == 'GET' else {}, method=m)[0] in (403, 404), (m, q)

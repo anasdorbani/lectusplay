@@ -28,10 +28,39 @@ class NextEpisode {
   final String name;
 }
 
+/// Something that comes with a title. A trailer that is only a page somewhere has a [url] and no [id].
+class Extra {
+  const Extra(this.name, {this.id = '', this.kind = 'extra', this.seconds = 0, this.picture = '', this.url = ''});
+  final String id, name, picture, url;
+
+  /// "trailer", "behind", "scene", "deleted", "interview", "short" or "extra".
+  final String kind;
+  final int seconds;
+
+  /// "14 min", "2 min"; a short one in seconds.
+  String get length => seconds <= 0 ? '' : seconds < 60 ? '$seconds s' : spell((seconds / 60).round());
+}
+
+/// Films that belong together, in the order of the story.
+class Together {
+  const Together(this.name, this.items, {this.id = '', this.about = '', this.picture = '', this.wide = '', this.seconds = 0});
+  final String id, name, about, picture, wide;
+  final List<Item> items;
+
+  /// All of them.
+  final int seconds;
+
+  /// "3 movies, 5 h 20 min"
+  String get line => [items.every((i) => i.kind == Kind.movie) ? '${items.length} movies' : '${items.length} titles', if (seconds >= 60) spell(seconds ~/ 60)].join(', ');
+
+  /// The first that is not seen yet, or the first of all.
+  Item next(bool Function(String id) seen) => items.where((i) => !seen(i.id)).firstOrNull ?? items.first;
+}
+
 /// What a page of a film or show has below its first screen.
 class TitleFacts {
   const TitleFacts({this.logo = '', this.age = '', this.tagline = '', this.original = '', this.roles = const [], this.awards = const [], this.languages = const [], this.countries = const [], this.places = const [], this.after = const [], this.music = const [], this.companies = const [],
-    this.cost = '', this.earned = '', this.state = '', this.next, this.from = const [], this.links = const []});
+    this.cost = '', this.earned = '', this.state = '', this.next, this.extras = const [], this.from = const [], this.links = const []});
 
   /// Its name as somebody drew it.
   final String logo;
@@ -43,6 +72,7 @@ class TitleFacts {
   final List<Award> awards;
   final List<String> languages, countries, places, after, music, companies, from;
   final NextEpisode? next;
+  final List<Extra> extras;
 
   /// Pages about it: a name and an address.
   final List<(String, String)> links;
@@ -60,6 +90,14 @@ class EpisodeFacts {
   final List<Mark> marks;
   final List<Role> guests;
   final List<Review> reviews;
+
+  /// What others tell joined to it. The service comes first, and somebody both know is named once, with the part whoever knows it says.
+  EpisodeFacts and(EpisodeFacts x) => EpisodeFacts(season: season, number: number, name: x.name, about: about.isNotEmpty ? about : x.about, date: date ?? x.date, minutes: minutes > 0 ? minutes : x.minutes, still: still.isNotEmpty ? still : x.still, stills: x.stills, marks: sorted([...x.marks, ...marks]), finale: x.finale,
+    guests: [
+      for (final g in guests) if (x.guests.where((o) => _same(o.name, g.name)).firstOrNull case final o?) Role(g.name, id: g.id, part: g.part.isNotEmpty ? g.part : o.part, job: g.job, picture: g.picture.isNotEmpty ? g.picture : o.picture) else g,
+      for (final o in x.guests) if (!guests.any((g) => _same(o.name, g.name))) o,
+    ], directors: directors.isNotEmpty ? directors : x.directors, writers: writers.isNotEmpty ? writers : x.writers, reviews: x.reviews, from: x.from);
+  static bool _same(String a, String b) => SeasonFacts._tidy(a) == SeasonFacts._tidy(b);
 
   bool shown(DateTime now) => date == null ? marks.isNotEmpty : !date!.isAfter(now);
 }
@@ -133,6 +171,14 @@ class Somebody {
     if (s.contains('producer')) return 'producer';
     return null;
   }
+}
+
+/// Each place once, however many asked it: "TVmaze" and "TVmaze (CC BY-SA)" are the same, and the one with its licence stays.
+List<String> once(Iterable<String> from) {
+  String bare(String s) => s.split(' (').first.trim();
+  final o = <String, String>{};
+  for (final f in from) { final k = bare(f); if (k.isNotEmpty && (o[k] == null || o[k]!.length < f.trim().length)) o[k] = f.trim(); }
+  return o.values.toList();
 }
 
 /// "Norway, Sweden and Canada"

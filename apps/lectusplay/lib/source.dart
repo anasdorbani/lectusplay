@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'timeline.dart';
+
 /// One film or channel that was added by its address.
 class Link {
   const Link(this.name, this.url, {this.live = false});
@@ -109,13 +111,24 @@ class BesideOf {
   final String url, language, name;
 }
 
-/// What came with the address of a film: subtitles beside it, its chapters, and what its server wants to be told with.
+/// What came with the address of a film: subtitles beside it, its chapters, small pictures along it, and what its server wants to be told with.
 class Extras {
-  const Extras({this.subtitles = const [], this.chapters = const [], this.session, this.tell = true});
+  const Extras({this.subtitles = const [], this.chapters = const [], this.stills = const [], this.timeline, this.bits = 0, this.high = 0, this.makes = false, this.converted = false, this.why = '', this.who = 'your server', this.session, this.tell = true});
   final List<BesideOf> subtitles;
 
   /// Milliseconds and a name.
   final List<(int, String)> chapters;
+
+  /// Milliseconds and the picture of a chapter, where the server has one.
+  final List<(int, String)> stills;
+  final Timeline? timeline;
+
+  /// Of the film as it is: bits a second and height, 0 when nobody knows.
+  final int bits, high;
+
+  /// [who] can make it smaller ([Library.inSize]); whether this one is made anew already, and why, in one sentence or ''.
+  final bool makes, converted;
+  final String why, who;
   final Object? session;
 
   /// False when somebody watches whose places the server does not keep.

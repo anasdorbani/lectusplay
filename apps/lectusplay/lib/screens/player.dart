@@ -17,6 +17,8 @@ import '../parts.dart';
 import '../record.dart';
 import '../skip.dart';
 import '../subtitles.dart';
+import '../suit.dart';
+import '../timeline.dart';
 import '../version_pick.dart';
 import 'player_head.dart';
 import 'player_line.dart';
@@ -24,6 +26,7 @@ import 'player_panel.dart';
 import 'player_strip.dart';
 
 part 'player_more.dart';
+part 'player_picture.dart';
 
 const _clear = Color(0x00000000), _white = Color(0xFFFFFFFF), _point = Color(0x24FFFFFF);
 
@@ -103,6 +106,21 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   String _typed = '';
   Channel? _lastOne;
 
+  // ---- the size of the picture (player_picture.dart)
+  Suit suit = Suit();
+
+  /// The height that plays now, 0 for the film as it is; whether another one is being asked for; and whether nothing was seen since it was opened or wound.
+  int _made = 0;
+  bool _changing = false, _unseen = true;
+
+  /// The sound and the subtitles that were on, by name, when only the size of the picture changes.
+  (String?, String?)? _tracks;
+
+  // ---- moving along the line: the pointer is on it, and keys show the place for a moment
+  bool _aims = false;
+  Timer? _shows;
+  bool get _jumping => _shows?.isActive ?? false;
+
   bool get touch => defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
   bool get _every => lib.choice('everyepisode', 'On') == 'On';
   bool get _itself => lib.choice('autonext', 'On') == 'On';
@@ -114,8 +132,16 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     if (_asked || playing.live || e.sounds.isEmpty) return;
     _asked = true;
     Track? of(List<Track> l, String key) => switch (Online.languages[lib.choice(key, '')]) { final n? => l.where((t) => t.name.startsWith(n)).firstOrNull, _ => null };
+    final had = _tracks;
+    _tracks = null;
     scheduleMicrotask(() {
       if (left) return;
+      if (had case (final sound, final words)?) {
+        if (e.sounds.where((t) => t.name == sound).firstOrNull case final t? when t.id != e.sound?.id) e.chooseSound(t);
+        final t = e.subtitles.where((t) => t.name == words).firstOrNull;
+        if (t?.id != e.subtitle?.id) e.chooseSubtitle(t);
+        return;
+      }
       if (of(e.sounds, 'audiolang') case final t? when t.id != e.sound?.id) e.chooseSound(t);
       if (of(e.subtitles, 'sublang') case final t? when t.id != e.subtitle?.id) e.chooseSubtitle(t);
     });
@@ -162,7 +188,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     deck.removeListener(_onDeck);
     _plans.removeListener(_onPlans);
     Engine.look.removeListener(news.stir);
-    for (final t in [_hide, _clock, _tap, _markOff, _gather, _wind, _number]) { t?.cancel(); }
+    for (final t in [_hide, _clock, _tap, _markOff, _gather, _wind, _number, _shows]) { t?.cancel(); }
     _answer.dispose();
     _life.dispose();
     keys.dispose();
@@ -188,7 +214,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   // ---- what is playing
   void _begin() {
     final p = playing, i = p.item, ep = p.episode;
-    at = p.from; length = Duration.zero; landing = null; finished = false; before = next = null; guide = const []; _parts = null;
+    at = p.from; length = Duration.zero; landing = null; finished = false; _unseen = true; _tracks = null; before = next = null; guide = const []; _parts = null;
     _wind?.cancel(); _aim = null; _aimed = false;
     _tip = null; _nextTip = _refused = _ending = false; _tipFor = 0; _asked = widget.playing != null && identical(p, widget.playing);
     if (item?.id != i?.id) item = i;
@@ -240,10 +266,14 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
       }
     });
     if (s == null || p != playing) return;
+    final (fits, made) = await _alike(s, same: show);
+    if (p != playing || !mounted) return;
+    if (!show) suit = Suit();
+    suit.pick(_made = made, auto: suit.auto);
     this.version = version ?? s.version;
     if (p.live && channel != null && p.channel?.id != channel.id) _lastOne = p.channel;
     if (mounted) setState(() => strip = false);
-    _start(s);
+    _start(fits);
   }
 
   /// Another version at the same place. Without [every] it is only for this episode, and the next one comes in the version before.
@@ -252,8 +282,11 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     final here = at, p = playing, was = version;
     final s = await _ask(() => lib.open(item: p.item, episode: p.episode, version: v));
     if (s == null || p != playing) return;
+    final (fits, made) = await _alike(s, same: true);
+    if (p != playing || !mounted) return;
+    suit.pick(_made = made, auto: suit.auto);
     version = every ? v : was;
-    _start(_from(s, here));
+    _start(_from(fits, here));
   }
 
   /// Null when it can't be opened, and then it says why. What plays goes on.
@@ -360,6 +393,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     if (!mounted || left || !deck.ready || !identical(deck.playing, playing)) return;
     if (e.note != _noted) { _noted = e.note; if (_noted.isNotEmpty) { final words = _noted; WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !left) say(context, words); }); } }
     _wished();
+    if (e.failure != null) _look();
     if (e.failure == null && !finished) {
       if (e.length > Duration.zero) length = e.length;
       if (e.position > Duration.zero && _gather == null) at = e.position;
@@ -382,6 +416,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   void _tick() {
     if (!mounted || left) return;
     if (++_ticks % 40 == 0) _tellWatched();
+    if (_ticks.isEven) _look();
     if (sleepAt case final t? when DateTime.now().isAfter(t)) { sleepAt = null; PlayerScreen.slept = playing.live; e.pause(); Navigator.of(context).popUntil((r) => r.isFirst || r == ModalRoute.of(context)); _over(); if (playing.live) deck.close(playing); return; }
     _offers();
   }
@@ -432,13 +467,15 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   void _jump(int seconds) {
     if (playing.live) return _windBy(seconds);
     _seek(at + Duration(seconds: seconds), gather: true);
+    _shows?.cancel();
+    _shows = Timer(const Duration(milliseconds: 1400), () { if (mounted) setState(() {}); });
     _say(seconds < 0 ? 'back$_far' : 'forward$_far', '', seconds < 0 ? -.7 : .7);
   }
 
   /// Many presses in a row are one jump: the first goes at once, the rest when the fingers rest.
   void _seek(Duration to, {bool gather = false}) {
     final d = to < Duration.zero ? Duration.zero : length > Duration.zero && to > length ? length : to, more = gather && _gather != null;
-    finished = false;
+    finished = false; _unseen = true;
     setState(() => at = d);
     if (!more) e.seek(d);
     _gather?.cancel();
@@ -570,7 +607,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     final size = MediaQuery.sizeOf(context), safe = MediaQuery.viewPaddingOf(context), scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final small = size.height < 500, narrow = size.width < 520 + 140 * scale, pad = narrow ? 20.0 : small ? 41.0 : 48.0;
     final edge = EdgeInsets.fromLTRB(math.max(pad, safe.left), math.max(small ? 14 : 30, safe.top + (narrow ? 6 : 0)), math.max(pad, safe.right), math.max(small ? 14 : 24, safe.bottom));
-    final failed = deck.ready && !finished ? e.failure : null, waiting = (!deck.ready || e.waiting) && failed == null, on = (shown || strip || failed != null || asking) && !side;
+    final failed = deck.ready && !finished && !_changing ? e.failure : null, waiting = (!deck.ready || e.waiting) && failed == null, on = (shown || strip || failed != null || asking) && !side;
     final about = About.of(playing, now: _now, item: item, episode: episode, asking: coming);
 
     // The middle keeps its place, and the block takes what is left between it and the line.
@@ -596,10 +633,10 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
               Positioned(left: edge.left - 12, top: edge.top, child: Round('left', strip ? 'Close the list' : 'Back', () => Navigator.of(context).maybePop(), inner: 24, color: _clear)),
               if (!strip) ...[
                 if (hung) Positioned(left: edge.left + 42, right: edge.right, top: edge.top, child: IgnorePointer(child: PlayerHead(about, fit, top: true)))
-                else if (failed == null) Positioned(left: edge.left, right: edge.right, bottom: foot + 16, child: IgnorePointer(child: PlayerHead(about, fit))),
+                else if (failed == null) Positioned(left: edge.left, right: edge.right, bottom: foot + 16, child: IgnorePointer(child: _away(_card, PlayerHead(about, fit)))),
                 if (failed != null) Center(child: Padding(padding: EdgeInsets.symmetric(horizontal: edge.left), child: _failure(failed)))
                 else if (!asking) ...[
-                  Positioned(left: 0, right: 0, top: y - half, height: half * 2, child: _middle(size, half * 2)),
+                  Positioned(left: 0, right: 0, top: y - half, height: half * 2, child: _away(_card && (small || narrow), _middle(size, half * 2))),
                   Positioned(left: edge.left, right: edge.right, bottom: edge.bottom, child: _foot(size, small, narrow)),
                 ],
               ],
@@ -615,6 +652,22 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   Widget _faded(bool on, Widget child) => IgnorePointer(ignoring: !on, child: ExcludeFocus(excluding: !on, child: AnimatedOpacity(opacity: on ? 1 : 0, duration: Duration(milliseconds: on ? 140 : 260), curve: Curves.easeOut, child: child)));
+
+  /// The picture above the line needs the room.
+  bool get _card => playing.more?.timeline != null && (_aims || landing != null || _jumping);
+  Widget _away(bool on, Widget child) => AnimatedOpacity(opacity: on ? 0 : 1, duration: const Duration(milliseconds: 140), child: child);
+
+  /// What lies at this place: its picture, the time, and the name of the chapter.
+  Widget _place(double part, double width) {
+    final t = length * part, line = playing.more?.timeline, i = _chapterAt(t);
+    const dark = [Shadow(blurRadius: 8, color: Color(0xCC000000))];
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (line != null) Moment(line, t, width: width),
+      const SizedBox(height: 10),
+      Text.rich(_time(span(t), 700, _white, 18), style: const TextStyle(shadows: dark)),
+      if (i >= 0) Text(_named(i), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(15, 500, Hue.bright).copyWith(shadows: dark)),
+    ]);
+  }
 
   Widget _suggest() => Semantics(liveRegion: true, child: Row(mainAxisSize: MainAxisSize.min, children: [
     if (_nextTip) ...[_Offer('Next episode', 'following', () => _to(next), part: _filled), const SizedBox(width: 4), Round('remove', 'Stay here', () { setState(() => _refused = true); keys.requestFocus(); }, inner: 20, color: _clear)]
@@ -641,7 +694,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   /// Digits of one width, so nothing trembles while they count; the font would make the colons wide too.
-  TextSpan _time(String s, int weight, Color color) => TextSpan(children: [for (final (i, p) in s.split(':').indexed) ...[if (i > 0) TextSpan(text: ':', style: type(16, weight, color)), TextSpan(text: p, style: type(16, weight, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))]]);
+  TextSpan _time(String s, int weight, Color color, [double size = 16]) => TextSpan(children: [for (final (i, p) in s.split(':').indexed) ...[if (i > 0) TextSpan(text: ':', style: type(size, weight, color)), TextSpan(text: p, style: type(size, weight, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))]]);
 
   Widget _foot(Size size, bool small, bool narrow) {
     final now = _now, live = playing.live, total = length.inMilliseconds, hit = narrow ? 48.0 : small ? 44.0 : 52.0;
@@ -667,7 +720,8 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
       SizedBox(height: 24, child: live
         ? _room > Duration.zero ? _liveLine(now) : Center(child: Far(now?.part(lib.now) ?? 1, height: 4))
         : Line(
-            label: 'Position', part: total == 0 ? 0 : (landing ?? at).inMilliseconds / total, ahead: total == 0 ? 0 : (at + e.ahead).inMilliseconds / total, now: span(landing ?? at), says: total == 0 ? null : (v) => span(length * v), dragged: landing != null,
+            label: 'Position', part: total == 0 ? 0 : (landing ?? at).inMilliseconds / total, ahead: total == 0 ? 0 : (at + e.ahead).inMilliseconds / total, now: [span(landing ?? at), if (e.chapters.isNotEmpty && _chapterAt(landing ?? at) >= 0) _named(_chapterAt(landing ?? at))].join(', '), says: total == 0 ? null : (v) => span(length * v), dragged: landing != null || _jumping && playing.more?.timeline != null,
+            cuts: _cuts, card: total == 0 || playing.more?.timeline == null && e.chapters.isEmpty ? null : _place, cardWidth: (size.width * .21).clamp(small ? 132 : 180, 300), onAim: (v) => setState(() => _aims = v),
             onMove: total == 0 ? null : (v) => setState(() => landing = length * v),
             onLand: total == 0 ? null : (v) { landing = null; _seek(length * v); wake(); })),
       if (narrow) times else const SizedBox(height: 6),

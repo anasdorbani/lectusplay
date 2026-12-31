@@ -30,6 +30,7 @@ import 'record.dart';
 import 'rust/api/live.dart' as cat;
 import 'screens/live_guide.dart' show Replays;
 import 'setup.dart';
+import 'timeline.dart';
 import 'served.dart';
 import 'version.dart' show version;
 
@@ -256,7 +257,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
 
   /// The one that was watched last comes first.
   Future<List<Version>> _versions(String id) async {
-    final v = [for (final v in await (await _ready).versions(key: id, language: choice('language', 'Any'))) Version(v.key, v.label.isEmpty ? 'Standard' : v.label)], last = (_history[id] as Map?)?['version'];
+    final v = [for (final v in await (await _ready).versions(key: id, language: choice('language', 'Any'))) Version(v.key, v.label.isEmpty ? 'Standard' : v.label, edition: v.region)], last = '${(_history[id] as Map?)?['version'] ?? ''}'.split('~').first;
     return [...v.where((x) => x.id == last), ...v.where((x) => x.id != last)];
   }
 
@@ -269,7 +270,11 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
   Episode _episode(String show, EpisodeOut e) => Episode(id: e.id, season: e.season, number: e.number, name: e.name.isEmpty ? 'Episode ${e.number}' : e.name, picture: e.picture, date: DateTime.tryParse(e.day), minutes: e.seconds > 0 ? e.seconds ~/ 60 : null, plot: e.plot, rating: e.rating > 0 ? (e.rating * 10).round() / 10 : null, times: e.times, marks: _Setup._marked(e.marks),
     part: (((_history[show] as Map?)?['parts'] as Map?)?['${e.season}x${e.number}'] as num?)?.toDouble() ?? 0);
   @override
-  Future<List<Episode>> episodes(Item show, int season) async => [for (final e in await _all(show.id)) if (e.season == season) _episode(show.id, e)];
+  Future<List<Episode>> episodes(Item show, int season) async {
+    final l = [for (final e in await _all(show.id)) if (e.season == season) _episode(show.id, e)], story = show.plot.trim();
+    // Some services tell the show's story at each of its episodes: that is not theirs.
+    return [for (final e in l) e.plot.isEmpty || e.plot.trim() != story ? e : Episode(id: e.id, season: e.season, number: e.number, name: e.name, picture: e.picture, date: e.date, minutes: e.minutes, part: e.part, rating: e.rating, times: e.times, marks: e.marks)];
+  }
 
   @override
   Future<List<Channel>> channels({String? group}) async { await _setting; return _channels(group); }
@@ -427,7 +432,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
     final id = item!.id, h = _history[id] as Map?;
     final all = item.versions.isEmpty || item.versions.any((v) => v.name.isEmpty) ? _with(item, versions: await _versions(id)) : item;
     if (all.versions.isEmpty) throw StateError('This title is no longer there.');
-    final v = all.versions.where((v) => v.id == version?.id).firstOrNull ?? all.versions.where((v) => v.id == h?['version']).firstOrNull ?? all.versions.first;
+    final v = all.versions.where((v) => v.id == version?.id).firstOrNull ?? all.versions.where((v) => v.id == '${h?['version'] ?? ''}'.split('~').first).firstOrNull ?? all.versions.first; // until 0.3.0 a smaller stream was a version of its own: "...~4000000"
     var e = episode;
     final where = h?['episode'] as Map?;
     bool last(int season, int number) => where?['season'] == season && where?['number'] == number;
@@ -444,6 +449,18 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
     served.watch();
     if (p.more?.times case final t? when t.isNotEmpty) e = Episode(id: e.id, season: e.season, number: e.number, name: e.name, picture: e.picture, date: e.date, minutes: e.minutes, part: e.part, plot: e.plot, rating: e.rating, times: t);
     return Playing(p.url, title: '${e.number}. ${e.name}', note: [all.name, v.name].join(', '), item: all, episode: e, version: v, from: from, headers: _headers(p), more: _extras(p, v.id));
+  }
+
+  @override
+  Future<Playing> inSize(Playing s, int bits) async {
+    final key = s.version?.id, core = await _ready;
+    if (key == null) return s;
+    final to = bits > 0 ? '$key~$bits' : key, e = s.episode;
+    // Another service can have another number for the same episode.
+    final o = e == null ? null : (await _all(key)).where((x) => x.season == e.season && x.number == e.number).firstOrNull;
+    if (e != null && o == null) return s;
+    final p = await (o == null ? core.play(key: to) : core.playEpisode(key: to, episode: o.id));
+    return Playing(p.url, title: s.title, note: s.note, from: s.from, item: s.item, episode: e, version: s.version, headers: _headers(p), more: _extras(p, key));
   }
 
   @override

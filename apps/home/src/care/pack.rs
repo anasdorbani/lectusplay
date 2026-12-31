@@ -34,7 +34,7 @@ const FILES: [&str; 15] = [
     "care/keys.json",
     "care/guests.json",
 ];
-const FOLDERS: [(&str, &str); 3] = [("library/pictures/own", ""), ("moving", ".json"), ("care/watched", ".jsonl")];
+const FOLDERS: [(&str, &str); 4] = [("library/pictures/own", ""), ("library/words", ""), ("moving", ".json"), ("care/watched", ".jsonl")];
 
 /// Whether it is one of those: a copy never writes anything else.
 pub fn belongs(name: &str) -> bool {

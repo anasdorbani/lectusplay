@@ -2,7 +2,8 @@
 
     python3 tests/care_test.py apps/home/target/debug/lectusplay-home [the program of an older version]
 
-With an older one its data is taken over, copied and put back, too. All names are invented."""
+With an older one its data is taken over, copied and put back, too. All names are invented.
+An app of 0.3.0 against this Home, with several admins: tests/old_app_test.sh CHECKOUT PROGRAM."""
 import hmac, json, os, pathlib, shutil, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -236,6 +237,94 @@ def eyes(program, at):
     h.stop(); s.shutdown()
 
 
+def keys(program, at):
+    """Programs with a key, against the library and what plays; the description is there for them."""
+    folder(at / 'films')
+    h = Home(program, at, NOWHERE)
+    t = join(h)
+    h.put(t, {'person|0': person('Ada', True)})
+    until(lambda: (s := h.json('/v1/library', t)['scan'])['last'] and not s['on'], 'the library')
+    code, api, head = h.ask('/v1/openapi')
+    assert code == 200 and head['Content-Type'].startswith('application/yaml') and api == (pathlib.Path(__file__).parent.parent / 'docs/api.yaml').read_bytes()
+    make = lambda *r: call(h, 'POST', '/v1/care/keys', t, dict(name='Garden screen', rights=r))[1]
+    now, read, play, every = (make(r) for r in ('now', 'read', 'play', 'all'))
+    films = '/media/Items?recursive=true&includeItemTypes=Movie'
+    gate = next(i['Id'] for i in h.json(films, read['key'])['Items'] if i['Name'] == 'The Copper Gate')
+    code = lambda k, path, method='GET', body=None: h.ask(path, k['key'], body, method=method)[0]
+    file = f'/media/Videos/{gate}/stream?static=true'
+    assert [[code(k, p) for k in (now, read, play, every)] for p in ('/v1/care/watched', films, file, '/v1/care/log', '/v1/care/keys')] == [
+        [200, 403, 403, 200], [403, 200, 200, 200], [403, 403, 200, 200], [403, 403, 403, 200], [403] * 4]
+    # It says what it plays, like any app; that is kept for the one it names.
+    said = dict(ItemId=gate, PositionTicks=20_000_000, UserId='0')
+    assert code(read, '/media/Sessions/Playing', 'POST', said) == 403 and code(play, '/media/Sessions/Playing', 'POST', said) == 204
+    w = until(lambda: h.json('/v1/care/watched', now['key'])['now'], 'what plays')
+    assert (w[0]['device'], w[0]['name']) == ('Garden screen', 'The Copper Gate'), w
+    # Taken back: at once, and what it played is over.
+    assert call(h, 'DELETE', '/v1/care/keys/' + play['id'], t)[0] == 200
+    assert code(play, films) == 401 and code(play, file) == 401
+    until(lambda: not h.json('/v1/care/watched', now['key'])['now'], 'that it is over')
+    h.again()
+    assert (code(play, films), code(read, films)) == (401, 200)
+    h.stop()
+
+
+def guests(program, at):
+    """A link, opened by somebody who has nothing else: it plays, converted when that is needed, and ends when it is taken back."""
+    folder(at / 'films')
+    h = Home(program, at, NOWHERE)
+    t = join(h)
+    h.put(t, {'person|0': person('Ada', True)})
+    until(lambda: (s := h.json('/v1/library', t)['scan'])['last'] and not s['on'], 'the library')
+    all = {i['Name']: i['Id'] for i in h.json('/media/Items?recursive=true&includeItemTypes=Movie,Series', t)['Items']}
+    code, l = call(h, 'POST', '/v1/guests', t, dict(item=all['Lantern Street'], most=1))
+    assert code == 200 and f':{h.port}/g#' in l['link'] and not l['outside'], l
+    code, page, head = h.ask('/g')
+    assert code == 200 and "default-src 'none'" in head['Content-Security-Policy'] and head['Referrer-Policy'] == 'no-referrer' and b'{' + b'nonce}' not in page
+    key = l['link'].split('#')[1]
+    enter = lambda name: call(h, 'POST', '/v1/guest', '', dict(key=key, name=name))[1]
+    sam, eve = enter('Sam'), enter('Eve')
+    parts = sam['title']['parts']
+    assert [p['name'] for p in parts][0] == 'First light' and len(parts) == 2 and sam['from'] == 'Ada', sam
+    plays = lambda who, id, **p: call(h, 'POST', '/v1/guest/play', who['token'], dict(item=id, profile=p))
+    direct = dict(DirectPlayProfiles=[dict(Type='Video', Container='mkv', VideoCodec='h264', AudioCodec='aac')])
+    hls = dict(TranscodingProfiles=[dict(Type='Video', Container='mp4', Protocol='hls', VideoCodec='h264', AudioCodec='aac')])
+    code, p = plays(sam, parts[0]['id'], **direct)
+    assert code == 200, p
+    code, b, _ = h.ask('/' + p['url'], head={'Range': 'bytes=0-99'}); assert (code, len(b)) == (206, 100)
+    a, b = plays(eve, parts[0]['id'], **direct), plays(sam, all['The Copper Gate'], **direct)
+    assert a[0] == 429 and b[0] in (403, 404), (a, b)
+    # In pieces, for a browser that plays no such file; the place before is given up.
+    # Home looks for ffmpeg first, just after it began.
+    code, q = until(lambda: (r := plays(sam, parts[1]['id'], **hls))[0] != 503 and r, 'ffmpeg')
+    assert code == 200 and q['url'].endswith('.m3u8'), q
+    assert h.ask('/' + p['url'])[0] != 200
+    def of(url):
+        code, b, _ = h.ask(url); assert code == 200, (url, code, b)
+        return b
+    at_, n = '/' + q['url'], 0
+    while (b := of(at_)).startswith(b'#EXTM3U'):
+        line = next(x for x in b.decode().splitlines() if x and x[0] != '#')
+        at_ = line if line.startswith('/') else line[len(h.url):] if line.startswith('http') else at_.rsplit('/', 1)[0] + '/' + line
+        n += 1; assert n < 4
+    assert len(b) > 500
+    call(h, 'POST', '/v1/guest/am', sam['token'], dict(at=2, length=4))
+    g = call(h, 'GET', '/v1/guests', t)[1]['guests'][0]
+    assert (g['name'], g['now'], g['seen']) == ('Lantern Street', 1, 1), g
+    # After a new start the page opens the link again; taken back, nothing of it is left.
+    h.again()
+    assert call(h, 'GET', '/v1/guest', sam['token'])[0] == 401
+    sam = enter('Sam'); code, p = plays(sam, parts[0]['id'], **direct); assert code == 200, p
+    assert call(h, 'DELETE', '/v1/guests/' + l['id'], t)[0] == 200
+    assert h.ask('/' + p['url'])[0] != 200 and call(h, 'GET', '/v1/guest', sam['token'])[0] == 401 and enter('Sam') == dict(why='link')
+    # The page stays with a room exactly as the apps do.
+    if shutil.which('node'):
+        here = pathlib.Path(__file__).parent.parent / 'apps/home'
+        s = (here / 'src/page/guest.js').read_text(); s = s[s.index('function follow('):]; s = s[:s.index('\n}\n') + 3]
+        s += f"const j = JSON.parse(require('fs').readFileSync({json.dumps(str(here / 'together/tests/together.json'))}));\nfor (const c of j.follow) require('assert').deepStrictEqual(follow(c.room, c.me, c.now), c.do, c.name);"
+        import subprocess; subprocess.run(['node', '-e', s], check=True)
+    h.stop()
+
+
 def older(program, old, at):
     h = Home(old, at, NOWHERE, films=[])
     t = join(h)
@@ -258,7 +347,7 @@ if __name__ == '__main__':
     program = str(pathlib.Path(sys.argv[1]).resolve())
     top = pathlib.Path(tempfile.mkdtemp(prefix='lp-care-'))
     try:
-        todo = [x for x in [('there_and_back', there_and_back), ('killed', killed), ('people', people), ('eyes', eyes)] if x[0] in os.environ.get('ONLY', x[0])]
+        todo = [x for x in [('there_and_back', there_and_back), ('killed', killed), ('people', people), ('eyes', eyes), ('keys', keys), ('guests', guests)] if x[0] in os.environ.get('ONLY', x[0])]
         if len(sys.argv) > 2: todo.append(('older', lambda p, at: older(p, str(pathlib.Path(sys.argv[2]).resolve()), at)))
         for name, f in todo:
             at = top / name / 'home'; at.mkdir(parents=True)

@@ -202,6 +202,10 @@ pub(super) fn services(k: &Keep) -> Vec<Known> {
 
 /// What somebody may see: nothing for the admin, and a child has limits even before anybody set some.
 pub(super) fn limit(k: &Keep, who: &str) -> (String, bool) {
+    // A guest has no services at all; what it sees of the library is in media/who.rs.
+    if who.starts_with(super::care::guests::MARK) {
+        return ("{\"services\":[]}".into(), false);
+    }
     if k.is_admin(who) {
         return (String::new(), false);
     }
@@ -566,6 +570,13 @@ impl Speaker<'_> {
                 if (word(0), word(1)) == ("POST", "/v1/playing") {
                     let who = held(&self.who).clone();
                     return super::care::told(self.home, &self.r.id, &who, &b).map(|()| "{}".to_string()).map_err(plainly);
+                }
+                if super::care::guests::is_it(word(1).split('?').next().unwrap_or("")) {
+                    let who = held(&self.who).clone();
+                    let at = super::home_address(&self.host, self.to).map_or_else(|| self.host.clone(), |a| a.to_string());
+                    let mut j = super::care::guests::answer(self.home, &who, &format!("http://{at}"), word(0), word(1), &b).map_err(plainly)?;
+                    super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id, who: String::new() }.picture(u));
+                    return Ok(j.to_string());
                 }
                 // Recordings are for everybody, as whoever watches here.
                 let path = word(1).split('?').next().unwrap_or("");

@@ -160,10 +160,14 @@ mixin _Sources on Library {
 
   // ---- playing
 
-  Extras? _extras(PlayOut p, String key) {
-    final m = p.more;
+  /// Without [tell] its server hears nothing of it: what comes with a film has no place that is kept.
+  Extras? _extras(PlayOut p, String key, {bool tell = true}) {
+    final m = p.more, s = _serviceOf(key), home = s != null && _kindOf(s) == 'home', t = m?.timeline;
     if (m == null) return null;
-    return Extras(subtitles: [for (final s in m.subtitles) BesideOf(s.url, language: s.language, name: s.name)], chapters: [for (final c in m.chapters) (c.ms.toInt(), c.name)], session: m.session, tell: switch (_serviceOf(key)) { null => false, final s => _kindOf(s) == 'home' || _isMine(s) }); // Home only wants to know what plays now
+    return Extras(
+      subtitles: [for (final s in m.subtitles) BesideOf(s.url, language: s.language, name: s.name)], chapters: [for (final c in m.chapters) (c.ms.toInt(), c.name)], stills: [for (final c in m.chapters) if (c.picture.isNotEmpty) (c.ms.toInt(), c.picture)],
+      timeline: t == null ? null : Timeline(sheets: t.sheets, width: t.width, height: t.height, across: t.across, down: t.down, every: t.every.toInt(), count: t.count),
+      bits: m.bits.toInt(), high: m.high, makes: m.makes, converted: m.session?.converted ?? false, why: m.why, who: home ? 'Home' : 'your server', session: m.session, tell: tell && s != null && (home || _isMine(s))); // Home only wants to know what plays now
   }
 
   /// The places at the server are those of the person who signed in there.

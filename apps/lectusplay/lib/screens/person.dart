@@ -75,13 +75,13 @@ class _PersonScreenState extends State<PersonScreen> {
       for (final (i, w) in list.take(most).indexed) Strand.block('', id: 'w$i', between: p.phone ? 8 : 14 * p.k, block: (c) => Align(alignment: Alignment.centerLeft, child: _line(w, from, p, c(0)))),
       if (list.length > most) Strand.block('', id: 'more', block: (c) => Align(alignment: Alignment.centerLeft, child: Quiet('down', '${list.length - most} more', () => setState(() => most = 1000), node: c(0).node, lit: c(0).lit))),
       if (who.from.isNotEmpty || who.credit.isNotEmpty) Strand.block('', id: 'from', block: (c) => Align(alignment: Alignment.centerLeft, child: Press(
-        label: 'From ${together(who.from)}, about the picture', radius: 10, node: c(0).node, lit: c(0).lit, lift: true, onTap: _where, child: Text(who.from.isEmpty ? 'About the picture' : 'From ${together(who.from)}', style: type(14, 500, Hue.dim))))),
+        label: 'From ${together(once(who.from))}, about the picture', radius: 10, space: 8, node: c(0).node, lit: c(0).lit, lift: true, onTap: _where, child: Text(who.from.isEmpty ? 'About the picture' : 'From ${together(once(who.from))}', style: type(14, 500, Hue.dim))))),
     ];
     final won = who.awards.where((a) => a.won).toList(), best = won.firstOrNull ?? who.awards.firstOrNull, others = (won.isEmpty ? who.awards.length : won.length) - 1;
     final head = DeepHead(picture: who.picture, name: who.name, high: .44, buttons: const [], lines: [
       if (who.line.isNotEmpty) Text(who.line, style: type(words, 600)),
       if (who.about.isNotEmpty) _About(who.about, style: type(words, 500, Hue.bright, (words * 1.5).roundToDouble()), lines: p.tall ? 5 : p.flat ? 3 : 4, name: who.name),
-      if (best != null) Align(alignment: Alignment.centerLeft, heightFactor: 1, child: Press(label: 'Awards, ${best.name}${others > 0 ? ', and $others more' : ''}', radius: 10, node: prize, onTap: () => allAwards(context, who.awards), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: Row(mainAxisSize: MainAxisSize.min, children: [
+      if (best != null) Align(alignment: Alignment.centerLeft, heightFactor: 1, child: Press(label: 'Awards, ${best.name}${others > 0 ? ', and $others more' : ''}', radius: 10, space: 8, node: prize, onTap: () => allAwards(context, who.awards), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: Row(mainAxisSize: MainAxisSize.min, children: [
         Ic('trophy', size: words * 1.3, color: best.won ? Hue.wait : Hue.dim), const SizedBox(width: 12),
         Flexible(child: Text('${best.name}${best.year > 0 ? ' ${best.year}' : ''}${others > 0 ? ', and $others more' : ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: type(words * .94, 600))), const SizedBox(width: 10), Ic('right', size: words, color: Hue.soft),
       ])))),
@@ -95,7 +95,7 @@ class _PersonScreenState extends State<PersonScreen> {
   /// White with a play sign is here, grey is not.
   Widget _line(Work w, String from, Frame p, Cell c) {
     final here = w.item != null, size = p.phone ? 16.0 : (18 * p.k).clamp(16, 23).toDouble(), m = markOf(w.marks, from), ink = here ? const Color(0xFFFFFFFF) : Hue.soft;
-    return SizedBox(width: _wide(p), child: Press(label: [w.name, if (w.year > 0) '${w.year}', if (w.part.isNotEmpty) w.part, if (m != null) '$from ${m.value}', if (!here) 'not in your home'].join(', '), radius: 12, lift: true, node: c.node, lit: c.lit, onTap: () => _open(w), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 46), child: Row(children: [
+    return SizedBox(width: _wide(p), child: Press(label: [w.name, if (w.year > 0) '${w.year}', if (w.part.isNotEmpty) w.part, if (m != null) '$from ${m.value}', if (!here) 'not in your home'].join(', '), radius: 12, space: 10, above: 0, lift: true, node: c.node, lit: c.lit, onTap: () => _open(w), child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 46), child: Row(children: [
       SizedBox(width: size * 3.5, child: Text(w.year > 0 ? '${w.year}' : '', maxLines: 1, style: type(size * .92, 500, Hue.dim))),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(w.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(size, 600, ink)), if (w.part.isNotEmpty) Text(w.part, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(size * .86, 500, here ? Hue.soft : Hue.dim)),
@@ -107,7 +107,7 @@ class _PersonScreenState extends State<PersonScreen> {
 
   void _where() => panel<void>(context, who.name, (_) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     if (who.credit.isNotEmpty) ...[Text('Picture', style: type(14, 500, Hue.dim)), Text(who.credit, style: type(16, 500)), const SizedBox(height: 14)],
-    if (who.from.isNotEmpty) ...[Text('Facts', style: type(14, 500, Hue.dim)), Text(together(who.from), style: type(16, 500))],
+    if (who.from.isNotEmpty) ...[Text('Facts', style: type(14, 500, Hue.dim)), Text(together(once(who.from)), style: type(16, 500))],
   ]));
 }
 
@@ -122,6 +122,6 @@ class _About extends StatelessWidget {
     final t = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: lines)..layout(maxWidth: b.maxWidth), long = t.didExceedMaxLines;
     t.dispose();
     final words = Text(text, maxLines: lines, overflow: TextOverflow.ellipsis, style: style);
-    return long ? Press(label: '$text, read all of it', radius: 10, onTap: () => panel<void>(context, name, (_) => Text(text, style: type(17, 500, Hue.bright, 26))), child: words) : words;
+    return long ? Press(label: '$text, read all of it', radius: 10, space: 8, onTap: () => panel<void>(context, name, (_) => Text(text, style: type(17, 500, Hue.bright, 26))), child: words) : words;
   });
 }

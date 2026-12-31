@@ -49,6 +49,14 @@ pub struct MoreOut {
     /// "introstartms=5000", a line for each.
     pub times: String,
     pub chapters: Vec<ChapterOut>,
+    pub timeline: Option<TimelineOut>,
+    /// Bits a second and height of the file itself, 0 when nobody knows.
+    pub bits: i64,
+    pub high: i32,
+    /// Its server can make it smaller: see [`Core::play`].
+    pub makes: bool,
+    /// Why it is converted, in one sentence; may be "".
+    pub why: String,
     /// To tell the server with, see [`tell`]; None when nobody has to be told.
     pub session: Option<SessionOut>,
 }
@@ -61,6 +69,17 @@ pub struct BesideOut {
 pub struct ChapterOut {
     pub name: String,
     pub ms: i64,
+    pub picture: String,
+}
+/// Small pictures along a film, `across` by `down` of them on each sheet, one every so many milliseconds.
+pub struct TimelineOut {
+    pub sheets: Vec<String>,
+    pub width: i32,
+    pub height: i32,
+    pub across: i32,
+    pub down: i32,
+    pub every: i64,
+    pub count: i32,
 }
 #[derive(Clone)]
 pub struct SessionOut {
@@ -257,7 +276,7 @@ impl Other {
             url,
             agent: AGENT.into(),
             referer: String::new(),
-            more: Some(MoreOut { headers, subtitles: subs.into_iter().map(|b| BesideOut { url: b.url, language: b.language, name: b.name }).collect(), times: String::new(), chapters: vec![], session: None }),
+            more: Some(MoreOut { headers, subtitles: subs.into_iter().map(|b| BesideOut { url: b.url, language: b.language, name: b.name }).collect(), times: String::new(), chapters: vec![], timeline: None, bits: 0, high: 0, makes: false, why: String::new(), session: None }),
         };
         match self {
             // A list from before Home had a library says where its files are.
@@ -267,7 +286,7 @@ impl Other {
             }
             Other::Media(_) | Other::Home(_) => {
                 let m = self.server(service, who).unwrap()?;
-                let Playable { mut url, headers, subtitles, times, chapters, session: s, .. } = m.play(&format!("{id}{low}"), live, &c)?;
+                let Playable { mut url, headers, subtitles, times, chapters, timeline, bits, high, makes, session: s } = m.play(&format!("{id}{low}"), live, &c)?;
                 if let (Other::Home(_), Some((_, t))) = (self, ITSELF.lock().unwrap().as_ref())
                     && !url.contains(t)
                 {
@@ -276,16 +295,13 @@ impl Other {
                 }
                 let subtitles = subtitles.into_iter().map(|b| BesideOut { url: b.url, language: core::LANGUAGE_CODES[core::language_of_code(&b.language) as usize].to_lowercase(), name: b.name }).collect();
                 let session = Some(SessionOut { service, item: s.item, source: s.source, play: s.play, live: s.live, converted: s.converted });
-                Ok(PlayOut { url, agent: AGENT.into(), referer: String::new(), more: Some(MoreOut { headers, subtitles, times, chapters: chapters.into_iter().map(|c| ChapterOut { name: c.name, ms: c.ms }).collect(), session }) })
+                let chapters = chapters.into_iter().map(|c| ChapterOut { name: c.name, ms: c.ms, picture: picture(&c.picture) }).collect();
+                let timeline = timeline.map(|t| TimelineOut { sheets: t.sheets, width: t.width, height: t.height, across: t.across, down: t.down, every: t.every, count: t.count });
+                Ok(PlayOut { url, agent: AGENT.into(), referer: String::new(), more: Some(MoreOut { headers, subtitles, times, chapters, timeline, bits, high, makes, why: s.why, session }) })
             }
             Other::Folder(p) => core::folder_place(p, url).map(|(u, s)| out(u, s, vec![])),
             _ => Ok(out(url.into(), vec![], vec![])),
         }
-    }
-
-    /// Smaller streams of this one, as more versions: the end of the key, and a name.
-    pub(crate) fn smaller(&self, quality: u8) -> Vec<(String, String)> {
-        if self.media().is_some() { jellyfin::converted(quality) } else { vec![] }
     }
 }
 

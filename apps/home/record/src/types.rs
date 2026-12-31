@@ -258,7 +258,7 @@ pub trait Home: Send + Sync {
     fn may_record(&self, _who: &str) -> bool {
         true
     }
-    /// Whether this person may have this channel and programme, by their services, groups and age. `group` is the category of the channel.
+    /// Whether this person may have this channel and programme, by their services, groups and age. `group` is the number of the category of the channel, as in their limits.
     fn may_see(&self, _who: &str, _airing: &Airing, _group: &str, _adult: bool) -> bool {
         true
     }

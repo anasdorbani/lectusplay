@@ -20,6 +20,7 @@ pub mod jellyfin;
 mod json;
 mod limits;
 mod lists;
+mod loads;
 #[allow(dead_code)] // the server has it, too, and uses the rest
 mod login;
 mod names;
@@ -54,6 +55,7 @@ pub use home::{
 };
 pub use limits::{Ages, GroupLimit, Limited, Limits, age_of};
 pub use lists::{Category, Headers, List, PlaylistEpisode, read_lists, read_playlist};
+pub use loads::{Load, LoadAsk, LoadEpisode, LoadFollow, LoadFrom, LoadNet, LoadOf, LoadPage, LoadPlace, LoadRules, LoadSize, LoadState, LoadUse, LoadWorld, Loads};
 pub use names::{GENRES, LANGUAGE_CODES, LANGUAGES, MANY, Name, category_language, category_name, genres, group_key, is_adult, language_of_code, mark, quality_name, read_episode, read_name};
 pub use net::{Cancel, Guard, Passed, fetch, fetch_all, joined, pass, place_of};
 pub use news::{News, latest};

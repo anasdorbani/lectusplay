@@ -1,7 +1,7 @@
 //! The eyes of Home on itself: who came and went, what plays, whether folders and disks are there. It looks every few seconds, so nothing else has to know of it.
 
 use super::watched::Play;
-use super::{Care, diary, disks, held, watched};
+use super::{Care, diary, disks, guests, held, watched};
 use crate::keep::now;
 use crate::records::Json;
 use crate::web::Home;
@@ -77,6 +77,7 @@ impl Eyes {
         c.watched.look(t).iter().for_each(|p| c.plays_or_stops("stops", p, ""));
         self.devices(home);
         self.new_titles(c, home);
+        guests::tidy(home);
         if self.far.is_none_or(|f| f.elapsed() > FAR) {
             self.far = Some(Instant::now());
             self.folders(home);
@@ -86,7 +87,7 @@ impl Eyes {
         }
         if self.day != t / 86_400_000 {
             self.day = t / 86_400_000;
-            c.watched.tidy(&self.people.keys().cloned().chain(home.keep.admins()).collect(), t);
+            c.watched.tidy(&self.people.keys().cloned().chain(home.keep.admins()).chain(c.guests.people()).collect(), t);
         }
     }
 
@@ -203,7 +204,8 @@ impl Care {
     }
     /// Only for messages: what was watched has a list of its own.
     pub fn plays_or_stops(&self, what: &str, p: &Play, device: &str) {
-        let person = held(&self.names).get(&p.who).cloned().unwrap_or_default();
+        let known = held(&self.names).get(&p.who).cloned();
+        let person = known.or_else(|| self.stranger(&p.who).map(String::from)).unwrap_or_default();
         self.happened(what, json!({"person": person, "name": diary::both(&p.name, &p.sub), "title": p.name, "episode": p.sub, "live": p.live, "device": device}));
     }
 }
@@ -236,8 +238,8 @@ pub fn answer(home: &Home, method: &str, query: &str, body: &Value) -> Result<Va
         _ => return Err(super::no(404, "path")),
     }
     let (people, devices) = (people(home), devices(home));
-    let person = |w: &str| people.get(w).cloned().unwrap_or_default();
-    let device = |d: &str| devices.get(d).map(|x| x.0.clone()).unwrap_or_default();
+    let person = |w: &str| people.get(w).cloned().or_else(|| c.stranger(w).map(String::from)).unwrap_or_default();
+    let device = |d: &str| devices.get(d).map(|x| x.0.clone()).or_else(|| c.keys.name(d)).or_else(|| c.guests.name(d)).unwrap_or_default();
     let last = part("until").parse().unwrap_or_else(|_| watched::today());
     let days = c.watched.days(last, part("days").parse().unwrap_or(7), &if method == "DELETE" { String::new() } else { part("who") }, &person, &device);
     Ok(json!({"now": c.watched.now(now(), &person, &device), "days": days, "off": c.watched.off()}))

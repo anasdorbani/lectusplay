@@ -103,6 +103,8 @@ pub struct Title {
 pub struct Version {
     pub title: Title,
     pub label: String,
+    /// The name of its edition as the label says it, such as "Director's cut"; "" when it has none.
+    pub edition: String,
 }
 
 /// A smaller group of channels, such as "Sky Sports" inside Sports.
@@ -629,7 +631,11 @@ impl Catalog {
             return Vec::new();
         }
         let l = self.sorted_versions(number, language);
-        self.labels(&l).into_iter().zip(&l).map(|(label, &i)| Version { title: self.title(i), label }).collect()
+        let edition = |i: u32| {
+            let tag = self.list(i).word(self.entry(i).tag).unwrap_or("");
+            tag.strip_prefix(EDITION).or(Some(tag).filter(|t| crate::names::is_cut(t))).unwrap_or("").to_string()
+        };
+        self.labels(&l).into_iter().zip(&l).map(|(label, &i)| Version { title: self.title(i), label, edition: edition(i) }).collect()
     }
 
     pub(crate) fn sorted_versions(&self, first: u32, language: u8) -> Vec<u32> {

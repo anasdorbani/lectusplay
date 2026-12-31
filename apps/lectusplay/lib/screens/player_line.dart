@@ -7,7 +7,7 @@ import '../parts.dart';
 
 /// The line that can be dragged: lilac for what is seen, lighter for what is loaded. Thin until the pointer is on it; then it grows and [says] what is there.
 class Line extends StatefulWidget {
-  const Line({super.key, required this.label, required this.part, this.ahead = 0, this.now, this.says, this.color = Hue.lilac, this.high = 24, this.dragged = false, this.onMove, this.onLand});
+  const Line({super.key, required this.label, required this.part, this.ahead = 0, this.now, this.says, this.color = Hue.lilac, this.high = 24, this.dragged = false, this.cuts = const [], this.card, this.cardWidth = 200, this.onAim, this.onMove, this.onLand});
   final String label;
   final double part, ahead, high;
 
@@ -17,6 +17,14 @@ class Line extends StatefulWidget {
   final Color color;
   final bool dragged;
   final ValueChanged<double>? onMove, onLand;
+
+  /// Small gaps, where chapters begin.
+  final List<double> cuts;
+
+  /// Stands above the place instead of what it [says], its picture [cardWidth] wide. [onAim] hears when the pointer comes and goes.
+  final Widget Function(double part, double width)? card;
+  final double cardWidth;
+  final ValueChanged<bool>? onAim;
   @override
   State<Line> createState() => _LineState();
 }
@@ -31,13 +39,13 @@ class _LineState extends State<Line> {
     double at(Offset o) => (o.dx / w).clamp(0, 1);
     String percent(double v) => '${(v.clamp(0, 1) * 100).round()}%';
     const quick = Duration(milliseconds: 120);
-    final x = widget.dragged ? w * p : over ?? 0;
+    final x = widget.dragged ? w * p : over ?? 0, cw = math.min(math.max(widget.cardWidth, 250.0), w); // a name may be wider than the picture
     return Semantics(
       slider: true, label: widget.label, value: widget.now ?? percent(p), increasedValue: percent(p + .05), decreasedValue: percent(p - .05),
       onIncrease: land == null ? null : () => land((p + .05).clamp(0, 1)), onDecrease: land == null ? null : () => land((p - .05).clamp(0, 1)),
       child: MouseRegion(
         cursor: land == null ? MouseCursor.defer : SystemMouseCursors.click, opaque: false,
-        onHover: land == null ? null : (e) => setState(() => over = e.localPosition.dx.clamp(0, w)), onExit: (_) => setState(() => over = null),
+        onHover: land == null ? null : (e) { if (over == null) widget.onAim?.call(true); setState(() => over = e.localPosition.dx.clamp(0, w)); }, onExit: (_) { if (over != null) widget.onAim?.call(false); setState(() => over = null); },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: land == null ? null : (d) => land(at(d.localPosition)),
@@ -46,9 +54,12 @@ class _LineState extends State<Line> {
           onHorizontalDragEnd: land == null ? null : (_) => land(p),
           onHorizontalDragCancel: land == null ? null : () { if (widget.dragged) land(p); },
           child: SizedBox(height: widget.high, child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
-            Positioned.fill(child: Center(child: AnimatedContainer(duration: quick, curve: Curves.easeOut, height: big ? 7 : 4, child: Far(p, height: big ? 7 : 4, ahead: widget.ahead, color: widget.color)))),
+            Positioned.fill(child: Center(child: AnimatedContainer(duration: quick, curve: Curves.easeOut, height: big ? 7 : 4, child: Far(p, height: big ? 7 : 4, ahead: widget.ahead, color: widget.color, cuts: widget.cuts)))),
             Positioned(left: w * p - 7, child: AnimatedScale(scale: big ? 1.3 : 1, duration: quick, curve: Curves.easeOut, child: Container(width: 14, height: 14, decoration: const BoxDecoration(color: Color(0xFFFFFFFF), shape: BoxShape.circle)))),
-            if (widget.says case final says?) Positioned(left: (x - 60).clamp(0, math.max(0, w - 120)), width: 120, bottom: widget.high / 2 + 14, child: IgnorePointer(child: ExcludeSemantics(child: AnimatedOpacity(opacity: big ? 1 : 0, duration: quick, child: Center(child: Container(
+            if (widget.card case final card?) ...[
+              if (big && (x - w * p).abs() > 8) Positioned(left: (x - 1.5).clamp(0, math.max(0, w - 3)), child: IgnorePointer(child: Container(width: 3, height: 16, decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(2))))),
+              if (big) Positioned(left: (x - cw / 2).clamp(0, math.max(0, w - cw)), width: cw, bottom: widget.high / 2 + 16, child: IgnorePointer(child: ExcludeSemantics(child: Center(child: card(widget.dragged ? p : w == 0 ? 0 : x / w, math.min(widget.cardWidth, w)))))),
+            ] else if (widget.says case final says?) Positioned(left: (x - 60).clamp(0, math.max(0, w - 120)), width: 120, bottom: widget.high / 2 + 14, child: IgnorePointer(child: ExcludeSemantics(child: AnimatedOpacity(opacity: big ? 1 : 0, duration: quick, child: Center(child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5), decoration: BoxDecoration(color: const Color(0xF21C1626), borderRadius: BorderRadius.circular(10)),
               child: Text(says(widget.dragged ? p : w == 0 ? 0 : x / w), style: type(15, 600).copyWith(fontFeatures: const [FontFeature.tabularFigures()])))))))),
           ])))));

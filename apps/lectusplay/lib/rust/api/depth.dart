@@ -9,7 +9,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `awards`, `details`, `episode`, `kind`, `marks`, `season`
+// These functions are ignored because they are not marked as `pub`: `awards`, `details`, `episode`, `kind`, `marks`, `season`, `sets_of`
 
 class AwardOut {
   final String name;
@@ -189,6 +189,48 @@ class EpisodeDeep {
           writer == other.writer &&
           reviews == other.reviews &&
           from == other.from;
+}
+
+/// Something that comes with a title: [`Core::play_extra`] plays it by its number. A trailer that is only a page somewhere has a `url` and no number.
+class ExtraOut {
+  final String id;
+  final String name;
+
+  /// "trailer", "behind", "scene", "deleted", "interview", "short" or "extra".
+  final String kind;
+  final int seconds;
+  final String picture;
+  final String url;
+
+  const ExtraOut({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.seconds,
+    required this.picture,
+    required this.url,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      kind.hashCode ^
+      seconds.hashCode ^
+      picture.hashCode ^
+      url.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExtraOut &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          kind == other.kind &&
+          seconds == other.seconds &&
+          picture == other.picture &&
+          url == other.url;
 }
 
 class MoneyOut {
@@ -400,6 +442,52 @@ class SeasonDeep {
           marks == other.marks &&
           episodes == other.episodes &&
           from == other.from;
+}
+
+/// Films that belong together, in the order of the story; only those that are here and may be seen.
+class SetOut {
+  final String id;
+  final String name;
+  final String about;
+  final String picture;
+  final String wide;
+  final List<TitleOut> titles;
+
+  /// All of them together.
+  final int seconds;
+
+  const SetOut({
+    required this.id,
+    required this.name,
+    required this.about,
+    required this.picture,
+    required this.wide,
+    required this.titles,
+    required this.seconds,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      about.hashCode ^
+      picture.hashCode ^
+      wide.hashCode ^
+      titles.hashCode ^
+      seconds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SetOut &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          about == other.about &&
+          picture == other.picture &&
+          wide == other.wide &&
+          titles == other.titles &&
+          seconds == other.seconds;
 }
 
 /// Somebody as a media server or Home knows them. `titles` are those of the lists.

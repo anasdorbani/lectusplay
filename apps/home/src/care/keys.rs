@@ -155,14 +155,10 @@ impl Keys {
     pub fn name(&self, device: &str) -> Option<String> {
         held(&self.all).iter().find(|k| k.device() == device).map(|k| k.name.clone())
     }
-    /// All of them as devices, with their names.
-    pub fn devices(&self) -> Vec<(String, String)> {
-        held(&self.all).iter().map(|k| (k.device(), k.name.clone())).collect()
-    }
 }
 
 /// `/v1/care/keys...`. The second is the device whose key was taken back.
-pub fn answer(c: &Care, method: &str, rest: &[&str], body: &Value) -> Result<(Value, Option<String>), No> {
+pub(super) fn answer(c: &Care, method: &str, rest: &[&str], body: &Value) -> Result<(Value, Option<String>), No> {
     let mut l = held(&c.keys.all);
     let mut new = l.clone();
     let at = |id: &str| l.iter().position(|k| k.id == id).ok_or(no(404, "key"));
@@ -247,6 +243,44 @@ mod tests {
         ] {
             assert_eq!(needs(m, p), n, "{m} {p}");
         }
+    }
+
+    /// docs/api.yaml says for every call what it needs, and that is what counts.
+    #[test]
+    fn as_described() {
+        let (mut path, mut method, mut n) = (String::new(), "", 0);
+        for l in super::super::API.lines() {
+            if let Some(p) = l.strip_prefix("  /").and_then(|p| p.strip_suffix(':')) {
+                path = format!(
+                    "/{}",
+                    p.split('/')
+                        .map(|x| if x == "{what}" {
+                            "in"
+                        } else if x.starts_with('{') {
+                            "1"
+                        } else {
+                            x
+                        })
+                        .collect::<Vec<_>>()
+                        .join("/")
+                );
+            } else if let Some(m) = l.strip_prefix("    ").and_then(|m| m.strip_suffix(':')) {
+                method = m;
+            } else if let Some(r) = l.strip_prefix("      x-right: ") {
+                let m = method.to_uppercase();
+                let (is, guest) = (needs(&m, &path), super::super::guests::may(&m, &path));
+                let good = match r {
+                    // Without any token; one of a key or a guest has nothing to do there.
+                    "free" => is == Needs::Free || m == "POST" && ["/v1/join", "/v1/guest"].contains(&path.as_str()),
+                    "guest" => is == Needs::Never && guest,
+                    "device" => is == Needs::Never && !guest,
+                    r => RIGHTS.iter().any(|x| x.0 == r && x.1 == is) && !guest,
+                };
+                assert!(good, "{m} {path}: {r}, and it is {is:?}");
+                n += 1;
+            }
+        }
+        assert!(n > 70, "{n}");
     }
 
     #[test]

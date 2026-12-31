@@ -1,6 +1,7 @@
 //! From what the names say to the items of the library: the same film twice is one with versions, episodes find their show, and all that was known before stays.
 
 use crate::beside::{self, Whose};
+use crate::casts::Cast;
 use crate::hand::Hand;
 use crate::known::{Kept, number};
 use crate::shape::{One, Says};
@@ -36,16 +37,16 @@ impl<'a> At<'a> {
 pub(crate) struct Builder<'a> {
     pub folders: &'a [Folder],
     trees: &'a BTreeMap<String, Tree>,
-    old: &'a Old,
+    pub old: &'a Old,
     attic: &'a Attic,
     hand: &'a Hand,
     /// Which item had a file.
     had: HashMap<&'a str, &'a str>,
     pub taken: HashSet<String>,
-    out: Old,
+    pub out: Old,
 }
 
-pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usize, Arc<Vec<One>>)], old: &Old, attic: &Attic, hand: &Hand) -> Old {
+pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usize, Arc<Vec<One>>)], old: &Old, attic: &Attic, hand: &Hand, casts: &[Cast]) -> Old {
     let mut had = HashMap::new();
     for k in attic.values().map(|x| &x.1).chain(old.values()) {
         for f in &k.item.files {
@@ -85,6 +86,7 @@ pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usiz
     b.music(songs);
     b.photos(photos);
     b.books(books);
+    b.podcasts(casts);
     b.out
 }
 

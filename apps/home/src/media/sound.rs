@@ -4,19 +4,26 @@ use super::ask::safe;
 use super::convert::{Convert, after, held};
 use super::play::{self, which};
 use super::source::end_of;
-use super::{Call, No, Reply, profile};
-use lectusplay_library::convert::{Can, File as Takes, Hls, How, Kind, Plan, Sound, Want, What, decide};
+use super::{Call, Home, No, Reply, profile};
+use lectusplay_library::convert::{Can, File as Takes, Flow, Hls, How, Kind, Plan, Sound, Want, What, decide};
 use lectusplay_library::{File, Item};
+use std::io::{self, Read, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// So many bytes of songs that were made are kept, and so many are made at a time.
 const MOST: u64 = 2 << 30;
 const AT_ONCE: usize = 2;
+/// So many are made while they are fetched, and so many of them for one device: this song and the next.
+const FLOWS: usize = 16;
+const EACH: usize = 2;
 /// A long book takes a while.
 const PATIENCE: Duration = Duration::from_secs(600);
 
-fn sound(c: &Call, id: &str) -> Result<std::sync::Arc<Item>, No> {
+fn sound(c: &Call, id: &str) -> Result<Arc<Item>, No> {
     c.find(id).and_then(|i| if super::item::media(&i) == "Audio" { Ok(i) } else { Err((404, "item").into()) })
 }
 /// What the question says that the player takes; `pieces`: the end of the pieces it wants.
@@ -95,6 +102,9 @@ fn give(c: &Call, i: &Item, f: &File, id: &str, can: Can, want: Want, hls: bool)
     }
     if !hls {
         let path = c.x.shelf.path(i, f).filter(|p| p.is_file()).ok_or((404, "file"))?;
+        if want.from > 0 {
+            return Ok(Reply::Flow(if c.a.method == "HEAD" { None } else { Some(Flowing::begin(v, &c.me.device, f, &path, &plan, want.from)?) }));
+        }
         return Ok(Reply::File { path: made(v, f, &path, &plan)?, sort: "audio/mp4".into(), more: "Cache-Control: no-store\r\n".into(), tag: None });
     }
     // The same player with the same song is the same session, however often it asks for the list.
@@ -108,10 +118,79 @@ fn give(c: &Call, i: &Item, f: &File, id: &str, can: Can, want: Want, hls: bool)
     Ok(Reply::Text { sort: super::convert::LIST, text })
 }
 
+/// Made while it is fetched, from somewhere in the middle.
+pub struct Flowing {
+    v: Arc<Convert>,
+    from: Flow,
+    number: u64,
+}
+impl Drop for Flowing {
+    fn drop(&mut self) {
+        held(&self.v.flows).retain(|f| f.1 != self.number);
+    }
+}
+impl Flowing {
+    fn begin(v: &Arc<Convert>, device: &str, f: &File, path: &Path, plan: &Plan, ms: u64) -> Result<Flowing, No> {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut l = held(&v.flows);
+            // Whoever jumps does not always hang up first: the oldest one of the device ends.
+            if l.iter().filter(|f| f.0 == device).count() >= EACH
+                && let Some(n) = l.iter().position(|f| f.0 == device)
+            {
+                l.remove(n);
+            }
+            if l.len() >= FLOWS {
+                return Err((503, "busy").into());
+            }
+            l.push((device.into(), number));
+        }
+        match v.all.flow(path, &f.inside, plan, ms) {
+            Ok(from) => Ok(Flowing { v: v.clone(), from, number }),
+            Err(w) => {
+                held(&v.flows).retain(|f| f.1 != number);
+                Err(No::Said(503, w))
+            }
+        }
+    }
+    fn goes(&self) -> bool {
+        held(&self.v.flows).iter().any(|f| f.1 == self.number)
+    }
+}
+/// Without ranges, as each place is asked for with `startTimeTicks`.
+pub fn pour(s: &mut TcpStream, home: &Home, f: Option<Flowing>) -> io::Result<()> {
+    s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mp4\r\nCache-Control: no-store\r\nAccept-Ranges: none\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")?;
+    let Some(mut f) = f else { return Ok(()) };
+    // Looks up now and then, also while a paused player reads nothing.
+    s.set_write_timeout(Some(Duration::from_secs(2)))?;
+    let (mut b, end) = (vec![0; 64 << 10], Duration::from_secs(4 * 3600));
+    loop {
+        let n = f.from.read(&mut b)?;
+        if n == 0 {
+            return Ok(());
+        }
+        let (mut at, since) = (0, Instant::now());
+        while at < n {
+            match s.write(&b[at..n]) {
+                Ok(0) => return Ok(()),
+                Ok(m) => at += m,
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) && since.elapsed() < end => {}
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+            if home.keep.all().over || !f.goes() {
+                return Ok(());
+            }
+        }
+    }
+}
+
 /// The address of a file for a player that takes no pieces.
 pub fn address(i: &Item, f: &File, want: &Want, token: &str) -> String {
     let most = want.most.map_or(String::new(), |m| format!("&AudioBitRate={m}"));
-    format!("/Audio/{}/stream.m4a?MediaSourceId={}&AudioCodec=aac{most}&ApiKey={}", i.id, f.id, safe(token))
+    let from = if want.from > 0 { format!("&StartTimeTicks={}", want.from * 10_000) } else { String::new() };
+    format!("/Audio/{}/stream.m4a?MediaSourceId={}&AudioCodec=aac{most}{from}&ApiKey={}", i.id, f.id, safe(token))
 }
 
 /// A whole song, made once and kept beside the pieces.

@@ -3,7 +3,7 @@
 use crate::{Beside, Mark};
 use lectusplay_know::{Facts, Sort};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -38,6 +38,8 @@ pub enum Said {
     Marks(String, Vec<Mark>),
     /// Subtitles somebody brought for a file, all of them.
     Words(String, Vec<Beside>),
+    /// Who keeps an episode of a podcast: it is not cleared away.
+    Keep(String, BTreeSet<String>),
     /// Files that are one film, all of these groups.
     Joined(Vec<Vec<String>>),
     /// Files that stand alone, all of them.
@@ -54,6 +56,7 @@ pub struct Hand {
     pub editions: HashMap<String, String>,
     pub marks: HashMap<String, Vec<Mark>>,
     pub words: HashMap<String, Vec<Beside>>,
+    pub keep: HashMap<String, BTreeSet<String>>,
     pub joined: Vec<Vec<String>>,
     pub parted: HashSet<String>,
     pub shows: Vec<Vec<String>>,
@@ -140,6 +143,8 @@ impl Hand {
             Said::Marks(f, l) => drop(self.marks.insert(f, l)),
             Said::Words(f, l) if l.is_empty() => drop(self.words.remove(&f)),
             Said::Words(f, l) => drop(self.words.insert(f, l)),
+            Said::Keep(e, l) if l.is_empty() => drop(self.keep.remove(&e)),
+            Said::Keep(e, l) => drop(self.keep.insert(e, l)),
             Said::Joined(l) => self.joined = l,
             Said::Parted(l) => self.parted = l,
             Said::Shows(l) => self.shows = l,
@@ -153,6 +158,7 @@ impl Hand {
         l.extend(self.editions.iter().map(|(f, e)| Said::Edition(f.clone(), Some(e.clone()))));
         l.extend(self.marks.iter().map(|(f, m)| Said::Marks(f.clone(), m.clone())));
         l.extend(self.words.iter().map(|(f, w)| Said::Words(f.clone(), w.clone())));
+        l.extend(self.keep.iter().map(|(e, w)| Said::Keep(e.clone(), w.clone())));
         l.extend(self.sets.iter().map(|(i, s)| Said::Set(i.clone(), s.clone())));
         l
     }

@@ -8,7 +8,7 @@ const SOON: Duration = Duration::from_secs(90);
 
 fn film(key: &str, (path, inside): (PathBuf, Inside)) -> Film {
     let m = fs::metadata(&path).unwrap();
-    Film { key: key.into(), path, inside, size: m.len(), changed: 7, added: 0, marked: false }
+    Film { key: key.into(), path, inside, size: m.len(), changed: 7, added: 0, marked: false, song: false }
 }
 fn open(d: &Dir, busy: &Arc<AtomicBool>, set: Settings) -> (Arc<Later>, Receiver<Told>) {
     let all = Converter::open(d.0.join("work"), d.0.join("tools"), Settings { hardware: Hardware::Off, later: if set.later == When::Night { When::Quiet } else { set.later }, ..set });
@@ -186,4 +186,24 @@ fn by_night() {
     // By choice always.
     later.all.set_settings(Settings { later: When::Quiet, ..later.all.settings() });
     assert!(may(l(&[None, None])));
+}
+
+/// Songs are only measured, and once.
+#[test]
+fn how_loud_songs_are() {
+    let d = dir("loud");
+    let path = d.0.join("a.flac");
+    ff(&format!("-f lavfi -i sine=f=440:r=44100:d=5 {}", path.display()));
+    let inside = probe(&tools(), &path).unwrap();
+    let one = Film { song: true, ..film(&format!("{:032x}", 9), (path, inside)) };
+    let (later, told) = open(&d, &Arc::default(), Settings::default());
+    later.want(vec![vec![one.clone()]]);
+    done(&later, 1);
+    let gain = later.loud(&one.key).unwrap();
+    assert!((-30. ..30.).contains(&gain) && told.try_recv().is_err() && later.tiles(&one.key).is_none());
+    later.stop();
+    let (later, _told) = open(&d, &Arc::default(), Settings { later: When::Never, ..Settings::default() });
+    later.want(vec![vec![one.clone()]]);
+    done(&later, 1);
+    assert_eq!(later.loud(&one.key), Some(gain));
 }

@@ -63,9 +63,9 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| Films and episodes on phone, tablet, computer | Files only | paid | No | In the app, smaller ones made by Home | Home only: smaller files and their queue tested; not in the apps |
-| New episodes by themselves | No | paid | No | The next few of a show; seen ones go | |
-| Places go home later | No | paid | Records already wait for Home | The same way | |
+| Films and episodes on phone, tablet, computer | Files only | paid | No | In the app, smaller ones made by Home | Home and the shared part (apps/core/src/loads.rs): tested; no buttons in the apps yet |
+| New episodes by themselves | No | paid | No | The next few of a show; seen ones go | Shared part: tested; no buttons yet |
+| Places go home later | No | paid | Records already wait for Home | The same way | Shared part, with Home and media servers: tested |
 
 ## 5. Recording and the timeline
 
@@ -125,12 +125,14 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 
 ## 9. More screens
 
+What each needs, what can be done here and what only the owner can give: [screens.md](screens.md).
+
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| LG | Yes | Yes | No | App | |
-| Samsung | Newer ones | Yes | No | App | |
-| Roku | Yes | Yes | No | App | |
-| Apple TV | Beta | Yes | No | App | |
+| LG | Yes | Yes | No | App | Joining, who is watching, Home, movies, shows, titles, playing, continuing, search: tested with the keys of a remote in Chromium 53, 68 and 156, not on a TV. Home gives it at `/tv/`; the package (.ipk) is a frame around it. No live TV yet |
+| Samsung | Newer ones | Yes | No | App | The same app. The package has to be signed with the owner's Samsung account |
+| Roku | Yes | Yes | No | App | Only what it needs is written down |
+| Apple TV | Beta | Yes | No | App | Only what it needs is written down |
 | Apps made for Jellyfin (Kodi, Xbox, ...) | Yes | | No | Work with Home when the owner allows it | |
 
 ## The same on every device

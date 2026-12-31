@@ -105,11 +105,13 @@ void main() {
 
       test('a film with versions, smaller streams, subtitles, parts and chapters', () async {
         final l = await joined(server()), m = await film(l, 'Metropolis');
-        expect(m.versions.where((v) => !v.name.startsWith('Converted')), hasLength(2));
-        expect(m.versions.where((v) => v.name.startsWith('Converted')).length, greaterThan(1));
+        expect(m.versions, hasLength(2));
         expect(m.minutes, 149);
-        final small = await l.open(item: m, version: m.versions.last);
-        expect(small.url, contains('.m3u8'));
+        final whole = await l.open(item: m, version: m.versions.last), small = await l.inSize(whole, 4000000);
+        expect([whole.more!.makes, whole.more!.bits > 0, whole.more!.who], [true, true, 'your server']);
+        expect([small.url.contains('.m3u8'), small.more!.converted, small.version!.id, small.item!.id], [true, true, whole.version!.id, m.id]);
+        final back = await l.inSize(small, 0);
+        expect([back.more!.converted, Uri.parse(back.url).path], [false, Uri.parse(whole.url).path]);
         expect(await answer(small), 200);
         final g = await l.open(item: await film(l, 'The General'));
         expect(await answer(g), 200);
@@ -122,6 +124,17 @@ void main() {
         expect(p.episode!.times, contains('introendms=15000'));
         final live = await l.open(channel: (await l.channels()).firstWhere((c) => c.name == 'Pitch One'));
         expect([live.live, await answer(live)], [true, 200]);
+      });
+
+      test('a place that 0.3.0 kept in a smaller stream goes on in the film itself', () async {
+        final dir = folder(), l = await joined(server(), dir: dir), m = await film(l, 'Metropolis'), second = m.versions.last;
+        l.watched(await l.open(item: m, version: second), const Duration(minutes: 40), const Duration(minutes: 149));
+        await l.settled();
+        final f = File('${dir.path}/lectusplay.json'), text = f.readAsStringSync();
+        expect(text, contains('"version":"${second.id}"'));
+        f.writeAsStringSync(text.replaceAll('"version":"${second.id}"', '"version":"${second.id}~4000000"'));
+        final again = await Real.start(dir), p = await again.open(item: await film(again, 'Metropolis'));
+        expect([p.version!.id, p.from.inMinutes, p.more!.converted], [second.id, 40, false]);
       });
 
       test('the server hears what plays, and what is marked and forgotten', () async {
@@ -255,7 +268,7 @@ void main() {
     await l.signIn(SignIn.other(Source.folder(d.path))).toList();
     expect([for (final s in l.services) s.on], [true, true]);
     // One title with a version from each.
-    expect((await film(l, 'Nosferatu')).versions.where((v) => !v.name.startsWith('Converted')), hasLength(2));
+    expect((await film(l, 'Nosferatu')).versions, hasLength(2));
     l.use(l.services.first.id, false);
     expect([for (final s in l.services) s.on], [false, true]);
   });

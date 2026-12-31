@@ -436,8 +436,10 @@ impl View {
         let c = self.core();
         match c.title(key.into()) {
             Some(t) => Ok((t, c.play(key.into())?)),
-            None if self.lists.base.title(key.into()).is_some() => Err("limit".into()),
-            None => Err("title".into()),
+            None => {
+                let all = self.lists.base.beside(&[service], None, Wants { adult: true, ..Wants::default() }, "");
+                Err(if all.title(key.into()).is_some() { "limit" } else { "title" }.into())
+            }
         }
     }
 
@@ -549,6 +551,12 @@ impl View {
             "told" => give!(o.told(a.next()?, a.next()?, a.next()?)),
             "inside" => give!(c().inside(a.next()?, a.next()?)?),
             "someone" => give!(c().someone(a.next()?, a.next()?)?),
+            "sets" => give!(c().sets(a.next()?)),
+            "play_extra" => {
+                let key: String = a.next()?;
+                let service = number_of(&key);
+                give!(host.play(c().play_extra(key, a.next()?)?, false, service))
+            }
             "with_person" => give!(c().with_person(a.next()?, a.next::<u32>()?.min(200))),
             "seasons" => give!(o.seasons(a.next()?, a.next()?)),
             "season" => give!(o.season(a.next()?, a.next()?, a.next()?)),

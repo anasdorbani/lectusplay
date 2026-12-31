@@ -53,7 +53,20 @@ mixin _Depth on _Setup {
     return TitleFacts(
       logo: d?.logo ?? '', age: d?.age ?? '', tagline: d?.tagline ?? '', original: d?.original ?? '', roles: roles, awards: awards, languages: m?.languages ?? const [], countries: either(m?.countries, d?.countries), places: m?.places ?? const [], after: m?.after ?? const [], music: m?.music ?? const [],
       companies: (m?.on_ ?? '').isNotEmpty ? [m!.on_] : either(d?.studios, m?.companies), cost: paid(m?.budget), earned: paid(m?.income), state: m?.state ?? '', next: date == null ? null : NextEpisode(n!.season, n.number, date, n.name),
-      from: {...?t?.from, ...?m?.from}.toList(), links: [...?d?.from]);
+      extras: [for (final x in d?.extras ?? const <deep.ExtraOut>[]) Extra(x.name, id: x.id, kind: x.kind, seconds: x.seconds, picture: x.picture, url: x.url)],
+      from: once([...?t?.from, ...?m?.from]), links: [...?d?.from]);
+  }
+
+  @override
+  Future<List<Together>> sets(Item item) async {
+    final l = await (await _i._ready).sets(key: item.id);
+    return [for (final s in l) Together(s.name, [for (final t in s.titles) _i._item(t)], id: s.id, about: s.about, picture: s.picture, wide: s.wide, seconds: s.seconds)];
+  }
+
+  @override
+  Future<Playing> playExtra(Item item, Extra extra) async {
+    final p = await (await _i._ready).playExtra(key: item.id, id: extra.id);
+    return Playing(p.url, title: extra.name, note: item.name, headers: _i._headers(p), more: _i._extras(p, item.id, tell: false));
   }
 
   static EpisodeFacts _episodeOf(deep.EpisodeDeep e) => EpisodeFacts(season: e.season, number: e.number, name: e.name, about: e.about, date: DateTime.tryParse(e.date), minutes: e.minutes, still: e.still, stills: e.stills, marks: _Setup._marked(e.marks), finale: e.finale,
@@ -102,9 +115,13 @@ mixin _Depth on _Setup {
 
   @override
   Stream<EpisodeFacts> episodeFacts(Item show, Episode e) async* {
-    final d = await _said(show.id, e.id), roles = _roles(d?.roles ?? const []);
+    // One that is not in the lists: the service has nothing to say about it, and what it says of the show is not about this episode.
+    final d = e.id.isEmpty ? null : await _said(show.id, e.id), roles = _roles(d?.roles ?? const []);
+    var about = d?.plot ?? '';
+    // Some services put the story of the show where that of the episode should be.
+    if (about.isNotEmpty && about.trim() == show.plot.trim()) about = '';
     List<String> by(String job) => [for (final r in roles) if (r.job == job) r.name];
-    final own = EpisodeFacts(season: e.season, number: e.number, name: e.name, about: d?.plot ?? '', date: e.date, minutes: e.minutes ?? 0, still: e.picture, marks: sorted([..._Setup._marked(d?.marks ?? const []), ...e.marks]), guests: [for (final r in roles) if (r.plays) r], directors: by('director'), writers: by('writer'));
+    final own = EpisodeFacts(season: e.season, number: e.number, name: e.name, about: about, date: e.date, minutes: e.minutes ?? 0, still: e.picture, marks: sorted([..._Setup._marked(d?.marks ?? const []), ...e.marks]), guests: [for (final r in roles) if (r.plays) r], directors: by('director'), writers: by('writer'));
     yield own;
     if (!_asks) return;
     deep.EpisodeDeep? t;
@@ -113,8 +130,7 @@ mixin _Depth on _Setup {
     final x = _episodeOf(t);
     // Another one by this number: nothing of it is said here.
     if (SeasonFacts(e.season, episodes: [x]).of(e) == null) return;
-    yield EpisodeFacts(season: e.season, number: e.number, name: x.name, about: own.about.isNotEmpty ? own.about : x.about, date: e.date ?? x.date, minutes: own.minutes > 0 ? own.minutes : x.minutes, still: own.still.isNotEmpty ? own.still : x.still, stills: x.stills, marks: sorted([...x.marks, ...own.marks]), finale: x.finale,
-      guests: own.guests.isNotEmpty ? own.guests : x.guests, directors: own.directors.isNotEmpty ? own.directors : x.directors, writers: own.writers.isNotEmpty ? own.writers : x.writers, reviews: x.reviews, from: x.from);
+    yield own.and(x);
   }
 
   @override

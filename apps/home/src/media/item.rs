@@ -314,8 +314,7 @@ impl<'a> Teller<'a> {
     pub fn person(&self, id: &str) -> Option<Value> {
         let p = self.x.people().get(id)?;
         let tags = if p.picture.is_empty() || !self.may.picture(self.x, false, &p.picture) { json!({}) } else { json!({"Primary": tag(self.home, id, Look::Poster, 0, &p.picture)}) };
-        let mut o =
-            json!({"Name": p.name, "ServerId": self.server, "Id": id, "Type": "Person", "MediaType": "Unknown", "IsFolder": false, "LocationType": "FileSystem", "ImageTags": tags, "BackdropImageTags": [], "ImageBlurHashes": {}});
+        let mut o = json!({"Name": p.name, "ServerId": self.server, "Id": id, "Type": "Person", "MediaType": "Unknown", "IsFolder": false, "LocationType": "FileSystem", "ImageTags": tags, "BackdropImageTags": [], "ImageBlurHashes": {}});
         if self.full && !p.credit.is_empty() && o["ImageTags"]["Primary"].is_string() {
             o["LectusCredits"] = json!([format!("{}: {}", p.name, p.credit)]);
         }

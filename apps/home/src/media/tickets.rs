@@ -7,6 +7,7 @@ use super::source::{beside_from, end_of};
 use super::who::{May, Me, known};
 use super::{Ask, Home, No, Reply, Stock, find, item, pictures, profile, sound};
 use crate::keep::{hex, now, random};
+use crate::web::care::guests::MARK as GUEST;
 use crate::web::watch::{For, limit, stream};
 use crate::web::{home_address, send, word as said};
 use lectusplay_library::convert::{Can, Hls, How, Kind, Plan, Session, SubDo, Want, What as Stream, decide};
@@ -26,7 +27,8 @@ const AT_ONCE: usize = 50;
 const EACH: usize = 200;
 const WORDS: usize = 40;
 /// A Chromecast is a page in a browser: without these it plays no pieces and shows no subtitles.
-const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, Accept-Encoding, Range\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n";
+const CORS: &str =
+    "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, Accept-Encoding, Range\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n";
 const FLAGS: &str = "DLNA.ORG_FLAGS=01700000000000000000000000000000";
 const LIST: &str = "application/x-mpegurl";
 
@@ -59,7 +61,12 @@ enum What {
     /// The same pieces one behind the other.
     Whole(Plan, Want),
     /// Of a service: the ticket that fetches it, what it is, and the limits when that was looked at.
-    Service { ticket: String, sid: String, key: String, limit: Mutex<String> },
+    Service {
+        ticket: String,
+        sid: String,
+        key: String,
+        limit: Mutex<String>,
+    },
 }
 
 pub struct Ticket {
@@ -164,6 +171,10 @@ pub fn ask(home: &Home, me: &Me, watches: &str, method: &str, path: &str, b: &Va
         }
         _ => Err((404, "path").into()),
     }
+}
+/// One that is not needed any more.
+pub fn over(home: &Home, id: &str) {
+    end(home, |k, _| k == id);
 }
 /// A device that is no longer in the household.
 pub fn gone(home: &Home, device: &str) {
@@ -292,8 +303,8 @@ fn how(stock: &Stock, s: &Screen, f: &File, song: bool, want: Want) -> Result<Wh
     let v = stock.convert().ok().filter(|v| v.all.tools().is_some() && f.inside.ms > 0);
     let Some(v) = v else {
         let plan = decide(&f.inside, &can, &want, &Default::default());
-        // Without ffmpeg a song is tried as it is: many screens take more than they say.
-        return if song || plan.how == How::AsItIs { Ok(What::File) } else { Err((503, "ffmpeg").into()) };
+        // Without ffmpeg a song is tried as it is: many screens take more than they say. So is a film of which nothing is known.
+        return if song || plan.how == How::AsItIs || f.inside.streams.is_empty() { Ok(What::File) } else { Err((503, "ffmpeg").into()) };
     };
     let mut plan = decide(&f.inside, &can, &want, &v.all.settings());
     // The screen gets them from the ticket.
@@ -338,7 +349,10 @@ fn of_service(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, id: &str, 
         "ms": of.inside.map_or(0, |i| i.length), "words": [], "again": "",
     });
     let what = What::Service { ticket: of.id, sid, key, limit: Mutex::new(limit(&home.keep, who).0) };
-    Ok((Ticket { device: me.device.clone(), who: who.into(), item: String::new(), file: String::new(), what, mime, picture, words: vec![], first: None, base, port, used: Mutex::new(Instant::now()) }, told))
+    Ok((
+        Ticket { device: me.device.clone(), who: who.into(), item: String::new(), file: String::new(), what, mime, picture, words: vec![], first: None, base, port, used: Mutex::new(Instant::now()) },
+        told,
+    ))
 }
 /// Whether a screen plays a film of a service as it is; Home does not change those.
 fn fits(profile: &Value, i: &stream::Inside) -> bool {
@@ -361,8 +375,8 @@ pub fn give(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result<()>> {
     let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
     let with = a.method != "HEAD";
     let no = |s: &mut TcpStream, code: u16, why: &str| Some(short(s, code, "application/json", &json!({"why": why}).to_string(), "", with));
-    // Screens are at home, and the way from outside leads to none.
-    if !a.at_home() {
+    // Screens are at home, and the way from outside leads to none but those of guests.
+    if !a.at_home() && !home.tickets.get(id).is_some_and(|t| t.who.starts_with(GUEST)) {
         return no(s, 403, "path");
     }
     match a.method.as_str() {
@@ -470,9 +484,16 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
             // It is asked for again before each piece: whoever pauses for long finds that it was put away meanwhile.
             let session = || v.all.session(&session_of(id), &path, &f.inside, plan, &want).map_err(|w| No::Said(503, w));
             let mut all = false;
+            let mut goes = || {
+                v.all.get(&session_of(id)).inspect(|s| s.touch());
+                goes()
+            };
             let r = whole(s, &t.mime, &words, ms, with, &session, &mut goes, &mut all);
-            if all {
-                stop(home, id);
+            match v.all.get(&session_of(id)) {
+                Some(_) if all => stop(home, id),
+                // The screen hung up: it jumps, or it is over.
+                Some(s) if with => s.left(),
+                _ => {}
             }
             r
         }

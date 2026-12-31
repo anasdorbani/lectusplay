@@ -68,7 +68,7 @@ jobs:
           path: |
             apps/home/target/release/lectusplay-home
             apps/lectusplay/rust/target/release/liblectusplay_bridge.so
-          key: talk-${{ hashFiles('apps/pack/tools.sh', 'apps/*/Cargo.*', 'apps/*/src/**', 'apps/home/lists/Cargo.*', 'apps/home/lists/frb/**', 'apps/home/lists/src/**', 'apps/lectusplay/rust/Cargo.*', 'apps/lectusplay/rust/src/**') }}
+          key: talk-${{ hashFiles('apps/pack/tools.sh', 'apps/*/Cargo.*', 'apps/*/src/**', 'apps/screens/web/**', 'design/brand/faces.json', 'apps/home/lists/Cargo.*', 'apps/home/lists/frb/**', 'apps/home/lists/src/**', 'apps/lectusplay/rust/Cargo.*', 'apps/lectusplay/rust/src/**') }}
       - if: steps.made.outputs.cache-hit != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

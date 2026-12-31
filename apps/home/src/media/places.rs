@@ -95,18 +95,19 @@ fn short(id: &str) -> &str {
 impl Places {
     fn read(home: &Home, x: &Index, who: &str) -> Places {
         let (mut p, own) = (Places { may: May::of(home, who), ..Places::default() }, format!("{}:", sid(&home.keep.id)));
-        let (seen, list) = (format!("seen|{who}|{own}"), format!("list|{who}|{own}"));
+        let (seen, list, love) = (format!("seen|{who}|{own}"), format!("list|{who}|{own}"), format!("love|{who}|{own}"));
         let mut l = vec![];
         home.keep.newer(0, &mut |k, t, v| {
-            if let Some(v) = v.filter(|_| k.starts_with(&seen) || k.starts_with(&list)) {
+            if let Some(v) = v.filter(|_| [&seen, &list, &love].iter().any(|p| k.starts_with(*p))) {
                 l.push((k.to_string(), t, v.to_string()));
             }
         });
         // Episodes of the shows that come up, by their season and number.
         let mut shows: HashMap<String, HashMap<String, String>> = HashMap::new();
         for (key, t, v) in l {
-            let loved = key.starts_with(&list);
-            let rest = &key[if loved { list.len() } else { seen.len() }..];
+            let loved = !key.starts_with(&seen);
+            // "list" and "love" are as long as "seen".
+            let rest = &key[seen.len()..];
             let Some((kind, xid)) = rest.split_once(':') else { continue };
             let (xid, episode) = if kind == "2" && !loved { xid.rsplit_once('|').unwrap_or((xid, "")) } else { (xid, "") };
             let Some(i) = x.shelf.find(xid) else { continue };
@@ -243,12 +244,24 @@ impl Pen<'_> {
             .collect(),
         )
     }
-    /// Only films and shows are on a list; with anything else nothing happens.
+    /// Films and shows are on the list; songs, albums and artists have records of their own, as nobody looks for them among films. With anything else nothing happens.
     pub fn love(&self, i: &Item, on: bool) -> Result<(), No> {
         let had = self.places.loved.get(&i.id);
         match (on, had) {
             (false, Some(k)) => self.write(vec![(k.clone(), Json::Null)]),
             (true, None) if matches!(i.sort, Sort::Movie | Sort::Video | Sort::Show) => self.write(vec![(format!("list|{}|{}", self.who, title(self.home, i)), map2(self.card(i)))]),
+            (true, None) => {
+                let kind = match i.sort {
+                    Sort::Song => "song",
+                    Sort::Album => "album",
+                    Sort::Artist => "artist",
+                    _ => return Ok(()),
+                };
+                let (all, album) = super::music::artists(i);
+                let by = album.first().or(all.first()).map_or("", |a| &a.name);
+                let icon = icon(self.home, &self.places.may.cut(self.x, super::music::above(self.x, i).unwrap_or(i)));
+                self.write(vec![(format!("love|{}|{}", self.who, title(self.home, i)), map2(vec![("kind", text(kind)), ("name", text(i.name())), ("by", text(by)), ("icon", text(&icon))]))])
+            }
             _ => Ok(()),
         }
     }

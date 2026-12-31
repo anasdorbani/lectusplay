@@ -8,6 +8,7 @@ import 'data.dart';
 import 'icons.dart';
 import 'light.dart';
 import 'look.dart';
+import 'pixels.dart';
 import 'screens/player_line.dart' show Waiting;
 
 export 'light.dart' show Lit, Pulse, tone;
@@ -66,13 +67,19 @@ abstract final class Pointer { static bool rests = false; }
 /// Anything that can be pressed: works with touch, mouse and keyboard, dips a little while pressed, white ring for the keyboard.
 /// With [lift] it is one of many pictures: the pointer takes the highlight along, so there is only ever one, and [lit] hears of it.
 class Press extends StatefulWidget {
-  const Press({super.key, required this.onTap, required this.child, this.label, this.radius = 14, this.hold, this.chosen, this.lift = false, this.lit, this.node, this.autofocus = false});
+  const Press({super.key, required this.onTap, required this.child, this.label, this.radius = 14, this.hold, this.chosen, this.lift = false, this.space = 0, this.above, this.lit, this.node, this.autofocus = false});
   final VoidCallback? onTap, hold;
   final Widget child;
   final String? label;
   final double radius;
   final bool? chosen;
   final bool lift, autofocus;
+
+  /// For words without a ground of their own: the ring keeps so far away from them, and nothing grows or moves.
+  final double space;
+
+  /// The same above and below, when lines stand close to each other there.
+  final double? above;
   final ValueChanged<bool>? lit;
   final FocusNode? node;
   @override
@@ -98,7 +105,7 @@ class _PressState extends State<Press> {
 
   @override
   Widget build(BuildContext context) {
-    final lift = widget.lift && widget.onTap != null, high = ring || lift && over;
+    final lift = widget.lift && widget.onTap != null, high = ring || lift && over, still = widget.space > 0;
     return Semantics(
       button: true, label: widget.label, selected: widget.chosen, excludeSemantics: widget.label != null, onTap: widget.onTap, onLongPress: widget.hold,
       child: MouseRegion(
@@ -113,11 +120,11 @@ class _PressState extends State<Press> {
             behavior: HitTestBehavior.opaque, onTap: widget.onTap, onLongPress: widget.hold, onSecondaryTap: widget.hold,
             onTapDown: (_) => setState(() => down = true), onTapUp: (_) => setState(() => down = false), onTapCancel: () => setState(() => down = false),
             child: AnimatedScale(
-              scale: down ? .97 : lift && high ? 1.03 : 1, duration: Duration(milliseconds: lift ? 150 : 120), curve: Curves.easeOut,
+              scale: still ? 1 : down ? .97 : lift && high ? 1.03 : 1, duration: Duration(milliseconds: lift ? 150 : 120), curve: Curves.easeOut,
               child: AnimatedOpacity(
-                opacity: over && !down && !lift ? .86 : 1, duration: const Duration(milliseconds: 120),
-                child: lift
-                  ? CustomPaint(foregroundPainter: high ? _Ring(widget.radius) : null, child: widget.child)
+                opacity: still && down ? .7 : over && !down && !lift ? .86 : 1, duration: const Duration(milliseconds: 120),
+                child: lift || still
+                  ? CustomPaint(foregroundPainter: high ? _Ring(widget.radius, widget.space, widget.above) : null, child: widget.child)
                   : DecoratedBox(
                       position: DecorationPosition.foreground,
                       decoration: BoxDecoration(borderRadius: BorderRadius.circular(widget.radius), border: ring ? Border.all(color: const Color(0xFFFFFFFF), width: 3, strokeAlign: BorderSide.strokeAlignOutside) : null),
@@ -128,12 +135,12 @@ class _PressState extends State<Press> {
 
 /// The highlight: a white ring around a picture, with a little air between.
 class _Ring extends CustomPainter {
-  const _Ring(this.radius);
-  final double radius;
+  const _Ring(this.radius, [this.space = 0, double? above]) : above = above ?? space;
+  final double radius, space, above;
   @override
-  void paint(Canvas canvas, Size size) => canvas.drawRRect(RRect.fromRectAndRadius((Offset.zero & size).inflate(4.5), Radius.circular(radius + 4.5)), Paint()..style = PaintingStyle.stroke..strokeWidth = 3..color = const Color(0xFFFFFFFF)..isAntiAlias = true);
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(RRect.fromRectAndRadius(EdgeInsets.symmetric(horizontal: 4.5 + space, vertical: 4.5 + above).inflateRect(Offset.zero & size), Radius.circular(radius + 4.5)), Paint()..style = PaintingStyle.stroke..strokeWidth = 3..color = const Color(0xFFFFFFFF)..isAntiAlias = true);
   @override
-  bool shouldRepaint(_Ring old) => old.radius != radius;
+  bool shouldRepaint(_Ring old) => old.radius != radius || old.space != space || old.above != above;
 }
 
 /// Icons everybody knows. They never show their name.
@@ -262,11 +269,15 @@ class Pill extends StatelessWidget {
 
 /// The thin line that says how far something is; [ahead] is what is already downloaded.
 class Far extends StatelessWidget {
-  const Far(this.part, {super.key, this.height = 3, this.ahead = 0, this.color = Hue.lilac});
+  const Far(this.part, {super.key, this.height = 3, this.ahead = 0, this.color = Hue.lilac, this.cuts = const []});
   final double part, ahead, height;
   final Color color;
+
+  /// Small gaps at these parts of it.
+  final List<double> cuts;
   @override
-  Widget build(BuildContext context) => ClipRRect(
+  Widget build(BuildContext context) => cuts.isEmpty ? _bar() : ClipPath(clipper: _Gaps(cuts), child: _bar());
+  Widget _bar() => ClipRRect(
     borderRadius: BorderRadius.circular(height),
     child: SizedBox(height: height, child: Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: Color(0x3DFFFFFF)),
@@ -275,9 +286,24 @@ class Far extends StatelessWidget {
     ])));
 }
 
+class _Gaps extends CustomClipper<Path> {
+  const _Gaps(this.cuts);
+  final List<double> cuts;
+  static const wide = 3.0;
+  @override
+  Path getClip(Size size) {
+    final all = Path();
+    var from = 0.0;
+    for (final c in cuts) { final to = c * size.width - wide / 2; if (to > from) all.addRect(Rect.fromLTRB(from, 0, to, size.height)); from = to + wide; }
+    return all..addRect(Rect.fromLTRB(from, 0, size.width, size.height));
+  }
+  @override
+  bool shouldReclip(_Gaps old) => old.cuts.length != cuts.length || [for (final (i, c) in cuts.indexed) old.cuts[i] != c].contains(true);
+}
+
 /// A picture of the service: an address, or a file of the app when it begins with "assets/". Shows [other] while there is none.
 class Pic extends StatefulWidget {
-  const Pic(this.url, {super.key, this.width, this.other, this.wait, this.align = Alignment.center, this.label, this.clear = false});
+  const Pic(this.url, {super.key, this.width, this.other, this.wait, this.align = Alignment.center, this.label, this.clear = false, this.trim = false});
   final String url;
   final double? width;
   final Widget? other;
@@ -289,6 +315,9 @@ class Pic extends StatefulWidget {
 
   /// Logos: shown whole, and as they can be see-through, [other] makes way for them.
   final bool clear;
+
+  /// Black bars at the sides of an old picture are cut off, so that it fills its card.
+  final bool trim;
   @override
   State<Pic> createState() => _PicState();
 }
@@ -298,10 +327,21 @@ class _PicState extends State<Pic> {
   static const _again = [4, 10, 30];
   int _tries = 0;
   Timer? _soon;
+  double _bars = 0;
+
+  @override
+  void initState() { super.initState(); _measure(); }
+  void _measure() {
+    final url = widget.url;
+    _bars = !widget.trim || url.isEmpty ? 0 : sideBars.now(url) ?? 0;
+    if (!widget.trim || url.isEmpty || sideBars.now(url) != null) return;
+    sideBars.of(url).then((b) { if (mounted && b != _bars && url == widget.url) setState(() => _bars = b); });
+  }
 
   @override
   void didUpdateWidget(Pic old) {
     super.didUpdateWidget(old);
+    if (old.url != widget.url || old.trim != widget.trim) _measure();
     if (old.url != widget.url) { _soon?.cancel(); _soon = null; _tries = 0; }
   }
 
@@ -323,10 +363,11 @@ class _PicState extends State<Pic> {
     if (url.isEmpty) return none;
     final px = width == null ? null : (width * MediaQuery.devicePixelRatioOf(context)).round();
     final raw = picture(url), image = px == null ? raw : ResizeImage(raw, width: px);
-    return Image(
+    final shown = Image(
       key: ValueKey(_tries), image: image, fit: clear ? BoxFit.contain : BoxFit.cover, alignment: align, semanticLabel: label, excludeFromSemantics: label == null, gaplessPlayback: true,
       errorBuilder: (_, why, _) { _failed(why); return none; },
       frameBuilder: (_, child, frame, now) => now ? child : Stack(fit: StackFit.expand, children: [clear ? AnimatedOpacity(opacity: frame == null ? 1 : 0, duration: const Duration(milliseconds: 220), child: none) : frame == null || wait == null ? wait ?? none : const SizedBox.shrink(), AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 220), child: child)]));
+    return _bars == 0 ? shown : ClipRect(child: Transform.scale(scale: 1 / (1 - 2 * _bars), child: shown));
   }
 }
 

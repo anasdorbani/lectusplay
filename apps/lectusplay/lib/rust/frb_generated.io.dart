@@ -215,6 +215,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionOut dco_decode_box_autoadd_session_out(dynamic raw);
 
   @protected
+  TimelineOut dco_decode_box_autoadd_timeline_out(dynamic raw);
+
+  @protected
   TitleOut dco_decode_box_autoadd_title_out(dynamic raw);
 
   @protected
@@ -261,6 +264,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EpisodeOut dco_decode_episode_out(dynamic raw);
+
+  @protected
+  ExtraOut dco_decode_extra_out(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -362,6 +368,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EpisodeOut> dco_decode_list_episode_out(dynamic raw);
 
   @protected
+  List<ExtraOut> dco_decode_list_extra_out(dynamic raw);
+
+  @protected
   List<GroupLimitIn> dco_decode_list_group_limit_in(dynamic raw);
 
   @protected
@@ -441,6 +450,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ServiceIn> dco_decode_list_service_in(dynamic raw);
+
+  @protected
+  List<SetOut> dco_decode_list_set_out(dynamic raw);
 
   @protected
   List<ShelfOut> dco_decode_list_shelf_out(dynamic raw);
@@ -542,6 +554,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionOut? dco_decode_opt_box_autoadd_session_out(dynamic raw);
 
   @protected
+  TimelineOut? dco_decode_opt_box_autoadd_timeline_out(dynamic raw);
+
+  @protected
   TitleOut? dco_decode_opt_box_autoadd_title_out(dynamic raw);
 
   @protected
@@ -608,6 +623,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionOut dco_decode_session_out(dynamic raw);
 
   @protected
+  SetOut dco_decode_set_out(dynamic raw);
+
+  @protected
   ShelfOut dco_decode_shelf_out(dynamic raw);
 
   @protected
@@ -618,6 +636,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StepOut dco_decode_step_out(dynamic raw);
+
+  @protected
+  TimelineOut dco_decode_timeline_out(dynamic raw);
 
   @protected
   TitleOut dco_decode_title_out(dynamic raw);
@@ -835,6 +856,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionOut sse_decode_box_autoadd_session_out(SseDeserializer deserializer);
 
   @protected
+  TimelineOut sse_decode_box_autoadd_timeline_out(SseDeserializer deserializer);
+
+  @protected
   TitleOut sse_decode_box_autoadd_title_out(SseDeserializer deserializer);
 
   @protected
@@ -881,6 +905,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EpisodeOut sse_decode_episode_out(SseDeserializer deserializer);
+
+  @protected
+  ExtraOut sse_decode_extra_out(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -982,6 +1009,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EpisodeOut> sse_decode_list_episode_out(SseDeserializer deserializer);
 
   @protected
+  List<ExtraOut> sse_decode_list_extra_out(SseDeserializer deserializer);
+
+  @protected
   List<GroupLimitIn> sse_decode_list_group_limit_in(
     SseDeserializer deserializer,
   );
@@ -1073,6 +1103,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ServiceIn> sse_decode_list_service_in(SseDeserializer deserializer);
+
+  @protected
+  List<SetOut> sse_decode_list_set_out(SseDeserializer deserializer);
 
   @protected
   List<ShelfOut> sse_decode_list_shelf_out(SseDeserializer deserializer);
@@ -1186,6 +1219,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TimelineOut? sse_decode_opt_box_autoadd_timeline_out(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TitleOut? sse_decode_opt_box_autoadd_title_out(SseDeserializer deserializer);
 
   @protected
@@ -1256,6 +1294,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionOut sse_decode_session_out(SseDeserializer deserializer);
 
   @protected
+  SetOut sse_decode_set_out(SseDeserializer deserializer);
+
+  @protected
   ShelfOut sse_decode_shelf_out(SseDeserializer deserializer);
 
   @protected
@@ -1266,6 +1307,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StepOut sse_decode_step_out(SseDeserializer deserializer);
+
+  @protected
+  TimelineOut sse_decode_timeline_out(SseDeserializer deserializer);
 
   @protected
   TitleOut sse_decode_title_out(SseDeserializer deserializer);
@@ -1538,6 +1582,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_timeline_out(
+    TimelineOut self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_title_out(
     TitleOut self,
     SseSerializer serializer,
@@ -1587,6 +1637,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_episode_out(EpisodeOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_extra_out(ExtraOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
@@ -1709,6 +1762,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_extra_out(List<ExtraOut> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_group_limit_in(
     List<GroupLimitIn> self,
     SseSerializer serializer,
@@ -1827,6 +1883,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<ServiceIn> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_set_out(List<SetOut> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_shelf_out(List<ShelfOut> self, SseSerializer serializer);
@@ -1970,6 +2029,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_timeline_out(
+    TimelineOut? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_title_out(
     TitleOut? self,
     SseSerializer serializer,
@@ -2045,6 +2110,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_session_out(SessionOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_set_out(SetOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_shelf_out(ShelfOut self, SseSerializer serializer);
 
   @protected
@@ -2055,6 +2123,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_step_out(StepOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_timeline_out(TimelineOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_title_out(TitleOut self, SseSerializer serializer);

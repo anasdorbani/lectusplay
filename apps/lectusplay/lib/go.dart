@@ -6,6 +6,7 @@ import 'data.dart';
 import 'parts.dart';
 import 'browse.dart' show Ask;
 import 'screens/add.dart';
+import 'screens/collection.dart';
 import 'screens/devices.dart';
 import 'screens/episode.dart';
 import 'screens/history.dart';
@@ -32,6 +33,14 @@ abstract final class Go {
   static void title(BuildContext context, Item item) => _to(context, TitleScreen(item), fade: true);
   static Future<void> season(BuildContext context, Item show, int number, {Version? version}) => _to(context, SeasonScreen(show, number, version: version), fade: true);
   static Future<void> episode(BuildContext context, Item show, Episode e, {Version? version}) => _to(context, EpisodeScreen(show, e, version: version), fade: true);
+  static void collection(BuildContext context, Together set) => _to(context, CollectionScreen(set), fade: true);
+  /// Something that comes with a title: a trailer, how it was made.
+  static Future<void> extra(BuildContext context, Item item, Extra x) async {
+    final Playing s;
+    final mine = ++_plays;
+    try { s = await during(context, LibraryOf.read(context).playExtra(item, x)); } catch (e) { if (context.mounted && mine == _plays) say(context, whyNot(e)); return; }
+    if (context.mounted && mine == _plays) await _to(context, PlayerScreen(s), fade: true);
+  }
   static Future<void> person(BuildContext context, Role r, Item item) => _to(context, PersonScreen(r, item), fade: true);
   /// With [ask] the filter is set already and everything that fits is there; with [filter] its panel is open.
   static void search(BuildContext context, {String section = '', Ask? ask, bool filter = false}) => _to(context, SearchScreen(section: section, ask: ask, filter: filter), fade: true);

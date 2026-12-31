@@ -342,6 +342,9 @@ fn seasons_and_episodes_without_a_key() {
     assert_eq!((e.director.join(","), e.writer.join(","), e.reviews.len()), ("Finn Lens".into(), "Cora Ink".into(), 0));
     assert_eq!(e.guests, [Played { name: "Eve Guest".into(), part: "A Sailor".into(), picture: "https://p.test/eve.jpg".into() }]);
     assert!(d.episode("Fog Signal", 1931, 1, 9).is_none() && d.episode("Fog Signal", 1950, 1, 1).is_none(), "another number, another show");
+    // Nobody told this one: nothing of the show stands in its place, neither its story nor its picture nor its people.
+    let e = d.episode("Fog Signal", 1931, 1, 3).unwrap();
+    assert_eq!((e.name.as_str(), e.about.as_str(), e.still.as_str(), e.stills.len(), e.guests.len()), ("Another Order", "", "", 0, 0));
     assert_eq!(d.season("Fog Signal", 1931, 2).episodes[0].finale, "", "it goes on");
     let l = d.seasons("Fog Signal", 1931);
     assert_eq!(

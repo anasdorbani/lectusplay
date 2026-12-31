@@ -353,6 +353,8 @@ impl All {
         if !self.make_room(0) {
             return fail(r, "There is no room left for recordings.");
         }
+        // What was found a moment ago may be from before a change of the settings.
+        self.room.store(true, SeqCst);
         let t = match Tape::open(&r.id, &path, if r.past { i64::MAX } else { r.to }, Stand::default()) {
             Ok(t) => Arc::new(t),
             Err(_) => return fail(r, "The folder for recordings can't be written."),

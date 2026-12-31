@@ -46,7 +46,7 @@ class Home:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.bind(('127.0.0.1', 0)); self.found = s.getsockname()[1]
         self.url = f'http://127.0.0.1:{self.port}'
         self.films = [at / 'films'] if films is None else films
-        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith('HOME_')}, 'HOME_OUTSIDE': outside, 'HOME_FOUND_PORT': str(self.found), **more}
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith('HOME_')}, 'HOME_OUTSIDE': outside, 'HOME_FOUND_PORT': str(self.found), 'HOME_SCREENS': 'off', **more}
         self.start()
     def start(self):
         self.run = subprocess.Popen([self.program, '--data', str(self.at / 'data'), '--port', str(self.port), *(x for f in self.films for x in ('--films', str(f)))], stdout=open(self.log, 'ab') if self.log else subprocess.DEVNULL, stderr=subprocess.STDOUT if self.log else None, env=self.env)

@@ -15,6 +15,8 @@ pub struct Set {
     pub open: Settings,
     /// The key of TMDB, or "".
     pub key: String,
+    /// Their addresses may hold a key, too.
+    pub podcasts: Vec<crate::casts::Sub>,
 }
 
 pub fn load(dir: &Path, films: &[PathBuf]) -> Set {
@@ -92,6 +94,9 @@ impl Set {
         }
         if !new.before.is_empty() && !self.folders.iter().any(|f| f.id == new.before && matches!(f.kind, FolderKind::Films | FolderKind::Home | FolderKind::Mixed)) {
             return Err("Choose a folder of the library with films or videos.".into());
+        }
+        if new.podcast_newest > 20 || !(1..=100_000).contains(&new.podcast_most) || !(1..=100_000).contains(&new.podcast_gb) {
+            return Err("For podcasts: up to 20 of the newest, and at least one episode and 1 GB in all.".into());
         }
         self.open = Settings { language: new.language.to_lowercase(), country: new.country.to_uppercase(), ..new };
         Ok(())

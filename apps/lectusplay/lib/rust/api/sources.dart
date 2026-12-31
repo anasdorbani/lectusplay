@@ -9,7 +9,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `at_once`, `device`, `gallery`, `home_is`, `home_status`, `item_of`, `low`, `media`, `media`, `now`, `of`, `pass`, `picture`, `place`, `play`, `read`, `refresh`, `server`, `smaller`, `unplace`, `way`
+// These functions are ignored because they are not marked as `pub`: `at_once`, `device`, `gallery`, `home_is`, `home_status`, `item_of`, `low`, `media`, `media`, `now`, `of`, `pass`, `picture`, `place`, `play`, `read`, `refresh`, `server`, `unplace`, `way`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Other`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `home_itself`
@@ -164,11 +164,16 @@ class BesideOut {
 class ChapterOut {
   final String name;
   final PlatformInt64 ms;
+  final String picture;
 
-  const ChapterOut({required this.name, required this.ms});
+  const ChapterOut({
+    required this.name,
+    required this.ms,
+    required this.picture,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ ms.hashCode;
+  int get hashCode => name.hashCode ^ ms.hashCode ^ picture.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -176,7 +181,8 @@ class ChapterOut {
       other is ChapterOut &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          ms == other.ms;
+          ms == other.ms &&
+          picture == other.picture;
 }
 
 class DeviceIn {
@@ -328,6 +334,17 @@ class MoreOut {
   /// "introstartms=5000", a line for each.
   final String times;
   final List<ChapterOut> chapters;
+  final TimelineOut? timeline;
+
+  /// Bits a second and height of the file itself, 0 when nobody knows.
+  final PlatformInt64 bits;
+  final int high;
+
+  /// Its server can make it smaller: see [`Core::play`].
+  final bool makes;
+
+  /// Why it is converted, in one sentence; may be "".
+  final String why;
 
   /// To tell the server with, see [`tell`]; None when nobody has to be told.
   final SessionOut? session;
@@ -337,6 +354,11 @@ class MoreOut {
     required this.subtitles,
     required this.times,
     required this.chapters,
+    this.timeline,
+    required this.bits,
+    required this.high,
+    required this.makes,
+    required this.why,
     this.session,
   });
 
@@ -346,6 +368,11 @@ class MoreOut {
       subtitles.hashCode ^
       times.hashCode ^
       chapters.hashCode ^
+      timeline.hashCode ^
+      bits.hashCode ^
+      high.hashCode ^
+      makes.hashCode ^
+      why.hashCode ^
       session.hashCode;
 
   @override
@@ -357,6 +384,11 @@ class MoreOut {
           subtitles == other.subtitles &&
           times == other.times &&
           chapters == other.chapters &&
+          timeline == other.timeline &&
+          bits == other.bits &&
+          high == other.high &&
+          makes == other.makes &&
+          why == other.why &&
           session == other.session;
 }
 
@@ -506,4 +538,48 @@ class SessionOut {
           play == other.play &&
           live == other.live &&
           converted == other.converted;
+}
+
+/// Small pictures along a film, `across` by `down` of them on each sheet, one every so many milliseconds.
+class TimelineOut {
+  final List<String> sheets;
+  final int width;
+  final int height;
+  final int across;
+  final int down;
+  final PlatformInt64 every;
+  final int count;
+
+  const TimelineOut({
+    required this.sheets,
+    required this.width,
+    required this.height,
+    required this.across,
+    required this.down,
+    required this.every,
+    required this.count,
+  });
+
+  @override
+  int get hashCode =>
+      sheets.hashCode ^
+      width.hashCode ^
+      height.hashCode ^
+      across.hashCode ^
+      down.hashCode ^
+      every.hashCode ^
+      count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TimelineOut &&
+          runtimeType == other.runtimeType &&
+          sheets == other.sheets &&
+          width == other.width &&
+          height == other.height &&
+          across == other.across &&
+          down == other.down &&
+          every == other.every &&
+          count == other.count;
 }

@@ -23,6 +23,9 @@ pub enum Sort {
     Photo,
     Book,
     AudioBook,
+    Podcast,
+    /// Its parent is the podcast. It has no file until it was fetched.
+    PodcastEpisode,
 }
 
 /// Nothing (`None`, empty) means: this layer does not know.

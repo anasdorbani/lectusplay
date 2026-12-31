@@ -270,8 +270,26 @@ impl Session {
     pub(crate) fn touched(&self) -> Option<Instant> {
         self.lock().touched
     }
+    /// How long nobody asked for anything.
+    pub(crate) fn idle(&self) -> Duration {
+        self.touched().map_or(Duration::MAX, |t| t.elapsed())
+    }
+    /// The one that read it is gone. Another may come at once, as players do that jump; otherwise it gives way to the next film.
+    pub fn left(&self) {
+        let mut s = self.lock();
+        s.touched = s.touched.map(|t| t.checked_sub(converter::NOBODY * 3 / 4).unwrap_or(t));
+    }
     pub(crate) fn awake(&self) -> bool {
         self.lock().awake
+    }
+    /// Whether ffmpeg has something to do here, or waits for somebody to look.
+    pub(crate) fn works(&self) -> bool {
+        self.lock().run.as_ref().is_some_and(|r| !r.over)
+    }
+
+    /// The pieces from this place on, in milliseconds, to the end.
+    pub fn from(&self, ms: u64) -> std::ops::Range<u32> {
+        self.bounds.at((ms.min(1 << 40) as i64) * CLOCK / 1000)..self.bounds.count()
     }
 
     /// Where piece `n` lies. Waits until it is made.
@@ -323,8 +341,14 @@ impl Session {
         if s.gone {
             return Err("This film was ended.".into());
         }
+        if !s.run.as_ref().is_some_and(|r| !r.over) {
+            // It looks at the others, so none is held meanwhile.
+            drop(s);
+            self.owner.upgrade().ok_or("Home is ending.")?.room(self, false)?;
+            s = self.lock();
+        }
         let near = |r: &Run| !r.over && n >= r.next && self.bounds.start(n) - self.bounds.start(r.next) <= REACH;
-        if !s.run.as_ref().is_some_and(near) {
+        if there(&s).is_none() && !s.run.as_ref().is_some_and(near) {
             // What went wrong a moment ago goes wrong again.
             if let Some((at, why)) = &s.failed
                 && at.elapsed() < Duration::from_secs(5)
@@ -373,10 +397,6 @@ impl Session {
 
     /// Ends what runs, and begins at piece `n`.
     fn start(self: &Arc<Self>, s: &mut State, n: u32) -> Result<(), String> {
-        let owner = self.owner.upgrade().ok_or("Home is ending.")?;
-        if !s.awake {
-            owner.room(self)?;
-        }
         fs::create_dir_all(&self.folder).map_err(|e| files::no_room(&e))?;
         s.awake = true;
         s.failed = None;

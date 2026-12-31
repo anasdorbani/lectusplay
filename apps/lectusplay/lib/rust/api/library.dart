@@ -93,6 +93,9 @@ abstract class Core implements RustOpaqueInterface {
 
   Future<PlayOut> playEpisode({required String key, required String episode});
 
+  /// Plays something that comes with this title, and nothing else: who may see the title may see that.
+  Future<PlayOut> playExtra({required String key, required String id});
+
   /// Something that was on before, from the service's own archive.
   Future<PlayOut> playPast({
     required String key,
@@ -122,6 +125,9 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Puts the lists together anew when that makes a difference for them.
   Future<void> setWants({required Wants wants});
+
+  /// What this title belongs to, with at least one other that is here.
+  Future<List<SetOut>> sets({required String key});
 
   /// Of the same kind, and of about the same time when there are enough.
   Future<List<TitleOut>> similar({required String key, required int most});
@@ -255,6 +261,9 @@ class DetailsOut {
   /// Where the facts are from: a name and a page.
   final List<(String, String)> from;
 
+  /// Trailers and what else comes with it, see api/depth.rs.
+  final List<ExtraOut> extras;
+
   const DetailsOut({
     required this.plot,
     required this.people,
@@ -276,6 +285,7 @@ class DetailsOut {
     required this.marks,
     required this.awards,
     required this.from,
+    required this.extras,
   });
 
   @override
@@ -299,7 +309,8 @@ class DetailsOut {
       wides.hashCode ^
       marks.hashCode ^
       awards.hashCode ^
-      from.hashCode;
+      from.hashCode ^
+      extras.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -325,7 +336,8 @@ class DetailsOut {
           wides == other.wides &&
           marks == other.marks &&
           awards == other.awards &&
-          from == other.from;
+          from == other.from &&
+          extras == other.extras;
 }
 
 class EpisodeOut {
@@ -670,7 +682,7 @@ class TitleOut {
   final int archiveDays;
   final PlatformInt64 added;
 
-  /// Of a channel: its language, as the chips name it, or "".
+  /// Of a channel: its language, as the chips name it, or "". Of a version: the name of its edition, as its label says it, or "".
   final String region;
 
   const TitleOut({

@@ -9,7 +9,7 @@ import 'parts.dart';
 
 /// What the name of a version says, taken apart: "French with subtitles, Full HD HDR, dubbed" is French, Full HD, and "HDR, dubbed, subtitles".
 class VersionWords {
-  VersionWords._(this.version, this.language, this.quality, this.more);
+  VersionWords._(this.version, this.edition, this.language, this.quality, this.more);
   factory VersionWords(Version v) {
     final parts = v.name.split(', ');
     var language = '', quality = '';
@@ -21,6 +21,7 @@ class VersionWords {
       if (first.length < v.name.split(', ').first.length) more.add('subtitles');
     }
     for (final p in parts) {
+      if (v.edition.isNotEmpty && p.toLowerCase() == v.edition.toLowerCase()) continue;
       final q = quality.isNotEmpty ? null : const ['4K', 'Full HD', 'HD', 'Standard'].where((q) => p == q || p.startsWith('$q ')).firstOrNull;
       if (q == null) { more.add(p); continue; }
       quality = q;
@@ -29,7 +30,7 @@ class VersionWords {
     var s = more.join(', ');
     if (s.isNotEmpty) s = s[0].toUpperCase() + s.substring(1);
     if (quality.isEmpty) { quality = s.isEmpty ? (language.isEmpty ? v.name : 'Standard') : s; s = ''; }
-    return VersionWords._(v, language, quality, s);
+    return VersionWords._(v, cut(v.edition), language, quality, s);
   }
 
   final Version version;
@@ -37,8 +38,20 @@ class VersionWords {
   /// [language] is '' when all versions have the same one. [quality] is never empty: the most important word.
   final String language, quality, more;
 
-  /// For the button: "English, 4K".
-  String get short => [if (language.isNotEmpty) language, quality].join(', ');
+  /// "Director’s cut", "As in cinemas", or whatever somebody called it; '' when it has none.
+  final String edition;
+
+  /// For the button: "English, 4K", or "Director’s cut, 4K".
+  String get short => [if (edition.isNotEmpty) edition else if (language.isNotEmpty) language, quality].join(', ');
+
+  /// The name of an edition in plain words.
+  static String cut(String s) {
+    final t = s.trim().replaceAll("'", '’');
+    if (t.isEmpty) return '';
+    if (RegExp(r'^(the )?theatrical( (cut|edition|version|release))?$', caseSensitive: false).hasMatch(t)) return 'As in cinemas';
+    // "Director’s Cut" and "EXTENDED EDITION" are written as sentences are; a name that somebody made up stays.
+    return RegExp(r'^[\p{L}’]+( (cut|edition|version))?$', caseSensitive: false, unicode: true).hasMatch(t) && t != 'IMAX' ? t[0].toUpperCase() + t.substring(1).toLowerCase() : t;
+  }
 
   static const _languages = {'Unknown language', 'Many languages', 'With subtitles', 'English', 'French', 'Arabic', 'Spanish', 'German', 'Italian', 'Portuguese', 'Dutch', 'Turkish', 'Polish', 'Russian', 'Romanian', 'Greek', 'Swedish', 'Norwegian', 'Danish', 'Finnish', 'Hindi', 'Persian', 'Kurdish', 'Albanian', 'Serbian and Croatian', 'Bulgarian', 'Hungarian', 'Czech', 'Hebrew', 'Chinese', 'Japanese', 'Korean', 'Urdu', 'Tamil', 'Punjabi', 'Bengali', 'Vietnamese', 'Thai'};
 }
@@ -54,7 +67,7 @@ class VersionPick extends StatefulWidget {
   final double? width;
 
   /// Shows the list under [beside] (above it where there is more room), on phones as a sheet from the bottom. Gives the version that was chosen, or null.
-    static Future<Version?> open(BuildContext context, {required List<Version> versions, Version? chosen, Rect? beside}) {
+  static Future<Version?> open(BuildContext context, {required List<Version> versions, Version? chosen, Rect? beside}) {
     final own = LibraryOf.read(context).choice('language', 'Any');
     final list = _List(versions, chosen, own == 'Any' ? _mine[View.of(context).platformDispatcher.locale.languageCode] ?? '' : own);
     if (Room.of(context) == Room.phone || beside == null) {
@@ -118,7 +131,7 @@ class _Under extends SingleChildLayoutDelegate {
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints b) {
     final room = (_above(b.biggest) ? button.top : b.maxHeight - button.bottom) - _gap - _edge;
-    return BoxConstraints(minWidth: 300, maxWidth: min(340, b.maxWidth - 2 * _edge), maxHeight: max(120, min(room, b.maxHeight * .6)));
+    return BoxConstraints(minWidth: 300, maxWidth: min(380, b.maxWidth - 2 * _edge), maxHeight: max(120, min(room, b.maxHeight * .6)));
   }
 
   @override
@@ -158,11 +171,21 @@ class _List extends StatefulWidget {
 class _ListState extends State<_List> {
   static const _row = 46.0, _head = 38.0, _many = 12;
   late final all = [for (final v in widget.versions) VersionWords(v)];
-  late final List<String> languages = () {
-    final l = {for (final t in all) t.language}.toList();
-    if (l.remove(widget.own)) l.insert(0, widget.own);
+
+  /// The editions, those with a name first; empty when it makes no difference.
+  late final List<String> cuts = () {
+    final l = {for (final t in all) t.edition}.toList();
+    if (l.length < 2) return const <String>[];
+    if (l.remove('')) l.add('');
     return l;
   }();
+  late String cut = cuts.isEmpty ? '' : all.firstWhere((t) => t.version.id == widget.chosen?.id, orElse: () => all.first).edition;
+  List<VersionWords> get mine => cuts.isEmpty ? all : [for (final t in all) if (t.edition == cut) t];
+  List<String> get languages {
+    final l = {for (final t in mine) t.language}.toList();
+    if (l.remove(widget.own)) l.insert(0, widget.own);
+    return l;
+  }
   String? only; // one language, or all
   late List<VersionWords> shown = _pick();
   late int at = max(0, shown.indexWhere((t) => t.version.id == widget.chosen?.id));
@@ -174,7 +197,7 @@ class _ListState extends State<_List> {
   @override
   void dispose() { scroll.dispose(); node.dispose(); super.dispose(); }
 
-  List<VersionWords> _pick() => [for (final l in languages) if (only == null || only == l) ...all.where((t) => t.language == l)];
+  List<VersionWords> _pick() => [for (final l in languages) if (only == null || only == l) ...mine.where((t) => t.language == l)];
   bool _headed(int i) => shown[i].language.isNotEmpty && (i == 0 || shown[i - 1].language != shown[i].language);
   double _top(int i) { var y = 0.0; for (var n = 0; n <= i && n < shown.length; n++) { if (_headed(n)) y += _head; if (n < i) y += _row; } return y; }
 
@@ -192,6 +215,11 @@ class _ListState extends State<_List> {
     if (scroll.hasClients) scroll.jumpTo(0);
   });
 
+  void _cut(String c) => setState(() {
+    cut = c; only = null; shown = _pick(); at = max(0, shown.indexWhere((t) => t.version.id == widget.chosen?.id));
+    if (scroll.hasClients) scroll.jumpTo(0);
+  });
+
   KeyEventResult _key(FocusNode _, KeyEvent k) {
     if (k is KeyUpEvent) return KeyEventResult.ignored;
     final key = k.logicalKey;
@@ -200,7 +228,8 @@ class _ListState extends State<_List> {
     if (key == LogicalKeyboardKey.home) { _to(0); return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.end) { _to(shown.length - 1); return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
-      if (_chips) { final l = [null, ...languages], n = l.indexOf(only) + (key == LogicalKeyboardKey.arrowRight ? 1 : -1); if (n >= 0 && n < l.length) _only(l[n]); }
+      if (cuts.isNotEmpty) { final n = cuts.indexOf(cut) + (key == LogicalKeyboardKey.arrowRight ? 1 : -1); if (n >= 0 && n < cuts.length) _cut(cuts[n]); }
+      else if (_chips) { final l = [null, ...languages], n = l.indexOf(only) + (key == LogicalKeyboardKey.arrowRight ? 1 : -1); if (n >= 0 && n < l.length) _only(l[n]); }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.space && typed.isEmpty) { if (k is KeyDownEvent) Navigator.of(context).pop(shown[at].version); return KeyEventResult.handled; }
@@ -216,12 +245,15 @@ class _ListState extends State<_List> {
     return KeyEventResult.handled;
   }
 
-  bool get _chips => all.length >= _many && languages.length > 1;
+  bool get _chips => mine.length >= _many && languages.length > 1;
 
   @override
   Widget build(BuildContext context) => Semantics(scopesRoute: true, namesRoute: true, label: 'Versions', explicitChildNodes: true, child: Focus(
     focusNode: node, autofocus: true, onKeyEvent: _key,
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (cuts.isNotEmpty) SizedBox(height: 50, child: ExcludeFocus(child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(28, 6, 16, 0), children: [
+        for (final c in cuts) Padding(padding: const EdgeInsets.only(right: 22), child: Press(label: c.isEmpty ? 'Other' : c, chosen: c == cut, radius: 10, space: 2, onTap: () => _cut(c), child: Center(child: Text(c.isEmpty ? 'Other' : c, style: type(17, 700, c == cut ? const Color(0xFFFFFFFF) : Hue.dim))))),
+      ]))),
       if (_chips) SizedBox(height: 52, child: ExcludeFocus(child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(12, 10, 12, 6), children: [
         for (final l in [null, ...languages]) Padding(padding: const EdgeInsets.only(right: 6), child: Press(label: l ?? 'All languages', chosen: l == only, radius: 18, onTap: () => _only(l), child: Container(
           height: 36, alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: l == only ? Hue.here : Hue.glass, borderRadius: BorderRadius.circular(18)),

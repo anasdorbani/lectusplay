@@ -14,14 +14,14 @@ use std::time::Duration;
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
 /// Written beside its place first, so that nobody ever finds half of it.
-struct Half(PathBuf);
+pub(crate) struct Half(pub PathBuf);
 impl Half {
-    fn of(to: &Path) -> Half {
+    pub fn of(to: &Path) -> Half {
         let mut n = to.as_os_str().to_owned();
         n.push(".part");
         Half(n.into())
     }
-    fn done(self, to: &Path) -> Result<(), String> {
+    pub fn done(self, to: &Path) -> Result<(), String> {
         fs::rename(&self.0, to).map_err(|e| e.to_string())
     }
 }
@@ -52,6 +52,9 @@ pub(crate) fn whole_by(
     cancel: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     let folder = to.parent().ok_or("There is no such folder.")?;
+    if i.picture().is_none() {
+        return song::file(t, source, i, plan, to, on, cancel);
+    }
     // The sound that was chosen comes first, so that it plays by itself.
     let chosen = match &plan.sound {
         SoundDo::Copy { index } | SoundDo::To { index, .. } => Some(*index),

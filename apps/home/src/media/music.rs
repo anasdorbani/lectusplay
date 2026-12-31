@@ -6,7 +6,8 @@ use super::names;
 use super::query::{found, inside, page};
 use super::shelf::{Index, fold, named};
 use super::who::May;
-use super::{Call, Home, No, Reply};
+use super::{Call, Home, No, Reply, later};
+use lectusplay_library::convert::together;
 use lectusplay_library::know::{Look, Sort};
 use lectusplay_library::{Item, Named};
 use serde_json::{Value, json};
@@ -17,6 +18,8 @@ use std::hash::{Hash, Hasher};
 pub const KINDS: &str = "MusicArtist,MusicAlbum,Audio";
 /// A mix has so many songs when nobody says how many.
 const MIX: usize = 200;
+/// More songs have only boxes that hold everything, and nobody hears those as one.
+const BOX: usize = 300;
 
 /// Whose song or album it is: all who play in it, and those the album is by.
 pub fn artists(i: &Item) -> (&[Named], &[Named]) {
@@ -35,19 +38,30 @@ pub fn tell(home: &Home, x: &Index, may: &May, o: &mut Made, i: &Item) {
     o.put("Artists", all.iter().map(|a| a.name.as_str()).collect::<Vec<_>>()).put("ArtistItems", pairs(all)).put("AlbumArtists", pairs(album));
     o.some("AlbumArtist", first.map(|a| a.name.as_str()));
     let gain = |g: Option<f32>| g.filter(|g| g.is_finite()).map(|g| (g as f64 * 100.).round() / 100.);
-    o.some("NormalizationGain", i.more.as_ref().and_then(|m| gain(m.gain)));
+    o.some("NormalizationGain", if i.sort == Sort::Album { gain(album_gain(home, x, i)) } else { gain(later::gain(home, i)) });
     if i.sort == Sort::Album {
         let long: i64 = x.shelf.within(&i.id).filter(|s| s.sort == Sort::Song && may.sees(x, s)).map(|s| ticks(s)).sum();
         o.some("RunTimeTicks", Some(long).filter(|t| *t > 0)).some("CumulativeRunTimeTicks", Some(long).filter(|t| *t > 0));
         return;
     }
     let more = i.more.as_deref();
-    o.some("AlbumNormalizationGain", more.and_then(|m| gain(m.album_gain))).put("HasLyrics", more.is_some_and(|m| m.words));
+    o.some("AlbumNormalizationGain", gain(more.and_then(|m| m.album_gain).or_else(|| album_gain(home, x, above(x, i)?)))).put("HasLyrics", more.is_some_and(|m| m.words));
     o.some("IndexNumber", i.facts.number).some("ParentIndexNumber", i.facts.season).word("Album", more.map_or("", |m| &m.album));
     if let Some(a) = above(x, i) {
         let a = may.cut(x, a);
         o.put("Album", a.name()).put("AlbumId", a.id.as_str()).some("AlbumPrimaryImageTag", tag_of(home, &a, Look::Poster, 0));
     }
+}
+/// What the album says, or what its songs say together when all of them are known.
+fn album_gain(home: &Home, x: &Index, album: &Item) -> Option<f32> {
+    if let Some(g) = album.more.as_ref().and_then(|m| m.gain) {
+        return Some(g);
+    }
+    let l: Vec<&Item> = x.shelf.within(&album.id).filter(|s| s.sort == Sort::Song).map(|s| &**s).take(BOX + 1).collect();
+    if l.len() > BOX {
+        return None;
+    }
+    together(&l.iter().map(|s| Some((s.files.first()?.inside.ms, later::gain(home, s)?))).collect::<Option<Vec<_>>>()?)
 }
 /// The album of a song.
 pub fn above<'a>(x: &'a Index, i: &Item) -> Option<&'a Item> {

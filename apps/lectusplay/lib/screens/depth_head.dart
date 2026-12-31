@@ -6,6 +6,7 @@ import '../go.dart';
 import '../light.dart' show picture;
 import '../look.dart';
 import '../parts.dart';
+import '../pixels.dart';
 import 'front.dart' show Cinema;
 
 const _white = Color(0xFFFFFFFF), _black = Color(0xFF000000), _dark = Color(0x80000000);
@@ -65,16 +66,31 @@ class BigName extends StatelessWidget {
   }
 }
 
-/// A drawn name as large as it may be; the plain one stands there while it is on its way, and when it does not come.
-class _Drawn extends StatelessWidget {
+/// A drawn name as large as it may be; the plain one stands there while it is on its way, when it does not come, and when it cannot stand on black ([stands]).
+class _Drawn extends StatefulWidget {
   const _Drawn(this.url, {required this.high, required this.other});
   final String url;
   final double high;
   final Widget other;
   @override
-  Widget build(BuildContext context) => Image(
-    image: picture(url), height: high, fit: BoxFit.contain, alignment: Alignment.bottomLeft, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => other,
-    frameBuilder: (_, child, frame, now) => frame == null && !now ? other : child);
+  State<_Drawn> createState() => _DrawnState();
+}
+
+class _DrawnState extends State<_Drawn> {
+  bool good = false;
+  @override
+  void initState() { super.initState(); _ask(); }
+  @override
+  void didUpdateWidget(_Drawn old) { super.didUpdateWidget(old); if (old.url != widget.url) _ask(); }
+  void _ask() {
+    final url = widget.url, now = drawnNames.now(url);
+    good = now ?? false;
+    if (now == null) drawnNames.of(url).then((g) { if (mounted && g && url == widget.url) setState(() => good = true); });
+  }
+  @override
+  Widget build(BuildContext context) => !good ? widget.other : Image(
+    image: picture(widget.url), height: widget.high, fit: BoxFit.contain, alignment: Alignment.bottomLeft, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => widget.other,
+    frameBuilder: (_, child, frame, now) => frame == null && !now ? widget.other : child);
 }
 
 /// The first screen of an episode or a person: a wide picture that melts into black, over it the name and what comes with it.
@@ -101,7 +117,7 @@ class DeepHead extends StatelessWidget {
     if (p.tall) {
       final high = has ? min<double>(420, p.size.height * this.high) : 0.0, top = max<double>(high - 116, max<double>(pad.top, 12) + 60);
       return Padding(padding: const EdgeInsets.only(bottom: 26), child: Stack(children: [
-        if (has) Positioned(left: 0, right: 0, top: 0, height: high, child: Pic(picture, align: const Alignment(0, -.4), other: const SizedBox.expand())),
+        if (has) Positioned(left: 0, right: 0, top: 0, height: high, child: Pic(picture, trim: true, align: const Alignment(0, -.4), other: const SizedBox.expand())),
         if (has) Positioned(left: 0, right: 0, top: 0, height: high + 2, child: const Fade(LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_dark, Color(0x00000000), Color(0x00000000), _black], stops: [0, .26, .42, 1]))),
         Positioned(left: 20, right: 20, top: max(pad.top, 12), child: Row(spacing: 10, children: [Round('left', 'Back', () => Go.back(context), inner: 22, color: _dark), const Spacer(), ...corner])),
         Padding(padding: EdgeInsets.fromLTRB(20, top, 20, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

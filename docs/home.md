@@ -41,6 +41,7 @@ On a computer Home gives LectusPlay itself to any browser: the same app as on th
 | `/web/p/…`, `/web/t/…`, `/web/font/…` | pictures, subtitles and fonts, fetched by Home |
 | `/web/s/<ticket>/…` | what plays: `play.<end>` as it is, `what` is in it, `why` it stopped, `as/<sound>/<ms>/<number>` and `live/<sound>` with another sound |
 | `/web/qr` | a code to scan |
+| `/tv/` | the app for the TVs of LG and Samsung ([screens.md](screens.md)), whose browsers `/` leads there. It uses `/v1` with a token of its own, as a device, and `/media` |
 
 A new Home begins with "Create your account"; that person is the admin. Everybody else signs in with their own name and password, or is let in by a device that is in.
 
@@ -230,7 +231,7 @@ No: 400 `bad`, 403 `record` (may not record), `own` (not theirs), 404 `path`, `c
 Everything below is for an admin (403 `{"why":"own"}` for anybody else), over HTTP with the token of a device and in the browser app through `home_ask`. A Home inside the app of a phone or a TV does not have it (404). What goes wrong comes as 400 `{"why","words"}`; the words can be shown as they are.
 
 ### A copy of everything
-One file has all that cannot be made again: records, logins, devices, settings of the library and of ways in from outside, what was changed by hand, pictures somebody chose, the list of recordings. Films, recordings, and what Home fetches or makes again are not in it. Home makes one in the night to Sunday (at 3, or as soon as it runs again) and before the first start of another version. The newest five stay.
+One file has all that cannot be made again: records, logins, devices, settings of the library and of ways in from outside, what was changed by hand, pictures somebody chose, subtitles somebody brought, the list of recordings. Films, recordings, and what Home fetches or makes again are not in it. Home makes one in the night to Sunday (at 3, or as soon as it runs again) and before the first start of another version. The newest five stay.
 
 - `GET /v1/care/copies` gives `{"copies": [{"id","made","why","version","home","bytes"}], "weekly", "folder", "at", "there", "locked": false, "words", "last", "problem", "put_back": {"at","ok"}}`, the newest first. `why` is `week`, `update`, `back` (made before another one was put back), `hand` or `brought`; `version` is empty for data of 0.3.0. A copy that is damaged has `"broken": true`, one of a newer program `"newer": true`. `words` say that the copies in the folder are not locked; an app shows them beside the folder. `at` is the folder they are in, `there` whether it can be found, `problem` why the last one by itself was not made.
 - `POST /v1/care/copies` makes one now. `DELETE /v1/care/copies/<id>` throws one away. Both give the list.
@@ -307,6 +308,7 @@ The same title at the same time on several devices, at home or away. Home keeps 
 - Errors: 403 `limit` (this person may not watch it; somebody asked who may not is left out without a word), 403 `asked` (nobody asked them), 404 `room` (over, or not in it: watch on alone), 409 `step` (ask again with what is there now), 409 `live`, 429 `many` (20 in a room, 50 rooms).
 - Who gets a limit that does not allow the title, is removed, or whose device is let go, is out within a second.
 - A device is in one room at a time. Another device of a person who is in needs no question.
+- **A guest by link** ([Guests](#guests)) is a person, too, with `g` and 16 hex as `who`; everybody of the home has digits. The `id` of a link can stand in `ask`. There is no record `person|g...`: apps show the `name` in `people`, which is what the guest typed, and "A guest" where they have only the `who`. A guest may `in`, `no`, `out`, `am`, `pause`, `go`, `to` and `title`, but begins no room and asks nobody (403 `right`). It may only watch what is behind its link: a `title` that somebody in the room may not watch is refused for all (403 `limit`), so for the next film the guest has to be out first. When the link is over, the guest is out within a second.
 
 **Waiting.**
 - It begins when all who were asked said yes or no and are ready, after a minute without the rest, or at once when somebody presses play. All begin at the same moment: `when` is 0.7 to 3 s ahead, twice the slowest `trip`.
@@ -351,6 +353,41 @@ Home can send a message to an address when something happens, up to 20 of them.
 - `events`: `plays`, `stops`, `new` (in the library), `recorded`, `record_failed`, `asks` (a device wants to join), `disk`, `problem`.
 
 `plain` is a `POST` with `{"id","event","at","home","words","with"}`: `words` for people, `with` has the parts (`person`, `device`, `title`, `episode`, `year`, `free`, ...). The header `X-LectusPlay-Signature: t=<seconds>,v1=<hex>` is HMAC-SHA256 with the secret (its text as it is) over `t`, a dot and the body as it came; whoever takes it should refuse one whose `t` is minutes old. More fields may come. Any answer from 200 to 299 is good. With 408, 429, 500 and more, or no answer, Home tries again after 10 seconds, a minute and five minutes; the `id` stays the same. It follows no redirect and shows nothing of an answer but its number.
+
+### Keys for other programs
+A program at home gets a key of its own, and nobody's password. `docs/api.yaml` describes the calls (OpenAPI 3.1), and every Home gives it at `/v1/openapi` without a token.
+
+- `GET /v1/care/keys` gives `{"keys":[{"id","name","rights","made","used"}],"rights":[{"id","words"}]}`. `POST /v1/care/keys {"name","rights":["read"]}` makes one and gives it with `key`, which is shown only then: Home keeps its hash. `PUT /v1/care/keys/<id> {"name","rights"}` changes it, `DELETE` takes it back; what it plays ends at once. 50 at most.
+- Rights: `now` sees what plays, `read` sees the library, `play` plays, stops and changes what is seen and liked, and sees the library, `all` is everything an admin may.
+- The key is sent like any token: `Authorization: Bearer`, `X-Emby-Token`, or `?api_key=`. It belongs to no person: `userId` or `who` names one, else it is the admin.
+- With too little right: 403 `{"why":"right"}`. One that was taken back: 401. One place decides (`needs` in `care/keys.rs`), and a call nobody thought of there is for no key.
+- No key, not even `all`, makes or changes keys, admins and logins, lets devices in, or stands for a device (`/v1/wait`, `/v1/playing`, rooms, downloads).
+- A page of another address gets no answer, with a key or without: they are for programs.
+
+## Guests
+A link to one title, for so many days, for somebody without an account. It opens in any browser.
+
+| Call, with the token of a device or on the line | What it does |
+| --- | --- |
+| `GET /v1/guests` | `{"guests":[{"id","item","name","sort","year","picture","by","made","until","most","opened","seen","now"}],"outside"}`: one's own links, for an admin those of all. `opened` 0: nobody opened it yet; `seen`: how often somebody watched for a minute or half of it; `now`: so many watch now |
+| `POST /v1/guests {"item","days":3,"most":3}` | makes one: `{"id","link","outside","until","most"}`. 1 to 30 days, 1 to 20 who watch at the same time. The link is shown only now. `outside:false`: this Home has no address of its own on the internet, so the link works only at home or over Tailscale |
+| `DELETE /v1/guests/<id>` | takes it back: whoever watches is stopped at once |
+
+- `item` is a title of Home's own library: a film, a show with all its episodes, a season, an episode, an album, a photo; not a book (400 `kind`) and nothing of a TV service. Somebody with limits makes no links (403 `limit`). A guest sees at most what the one who made the link may see, and when that one leaves the home the link is over.
+- The link is `<address>/g#<key>`. A browser does not send what is behind the `#`, so it stands in no log on the way; Home keeps only a hash.
+
+What the page at `/g` (`page/guest.html`, `page/guest.js`) asks:
+
+| Call | What it does |
+| --- | --- |
+| `POST /v1/guest {"key","name"}` | `{"token","who","device","from","until","title":{...,"parts":[...]}}`; 404 `link` when it is over |
+| `GET /v1/guest`, `GET /v1/guest/picture/<item>/<look>` | the same without `token`; a picture |
+| `POST /v1/guest/play {"item","profile","from"}` | a place to watch at, and a ticket: `url`, `words` and more as in `/v1/tickets`, the addresses without a computer in front. 429 `full` when as many watch as may |
+| `POST /v1/guest/am {"at","length","paused"}` | twice a minute, in seconds; `{}` when it ended. A place where nothing was heard of for 150 s goes to the next one who wants it, and is told 409 `seat` |
+| `POST /v1/guest/name {"name"}` | what the guest is called |
+| `GET /v1/guest/wait?together=<mark>` | `{"together":<the view>,"names":{"<who>":"<name>"}}` as soon as the rooms are news |
+
+The token is for these calls and those of a room, and for nothing else (403 `right`). It is only in memory: after a new start of Home the page opens the link again by itself. Among what plays now a guest is "A guest", with the name it typed as its device.
 
 ## Films on the server
 Started with a folder, Home also gives its films: `GET /v1/films` lists them, `GET /v1/film/<id>` streams one (ranges, bearer token or `?token=`), `GET /v1/film/<id>/subs/<n>` gives a subtitle file beside it.

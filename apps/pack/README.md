@@ -34,6 +34,7 @@ The Mac app is signed "ad hoc" and the Windows installer not at all, so both sys
 | `windows.sh`, `lectusplay.iss` | the installer, which it also tries out |
 | `web.sh` | the web app that LectusPlay Home gives to browsers, `apps/home/web.pack`. Before `home.sh` and `core.sh`, which take it in |
 | `home.sh`, `image.sh` | LectusPlay Home, and its Docker image |
+| `screens.sh` | the frame for the TVs of LG (.ipk) and Samsung (.wgt, unsigned), `docs/screens.md`. Not part of a release yet |
 | `musl.sh` | the C compiler that `home.sh` and the Docker image need for Linux |
 | `version.sh`, `notes.sh` | the version, and the text of the release |
 

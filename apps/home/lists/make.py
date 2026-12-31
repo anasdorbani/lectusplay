@@ -9,16 +9,16 @@ here = pathlib.Path(__file__).resolve().parent
 rust = here.parent.parent / 'lectusplay' / 'lib' / 'rust'
 # What goes over the line. Nothing with a login in it.
 OUT = '''TitleOut GroupOut EpisodeOut ScreensOut DetailsOut ProgrammeOut AiringOut Counts StepOut Facts FoundOut PlayOut MoreOut BesideOut ChapterOut SessionOut SeenOut CategoryOut AgesOut
-CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut PlaceOut AddressOut CodeOut PassOut RoleOut AwardOut EpisodeDeep SeasonDeep MoneyOut NextOut DeepOut WorkOut PersonOut SomeoneOut MediaPlace MediaPerson MediaPass'''.split()
+CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut PlaceOut AddressOut CodeOut PassOut RoleOut AwardOut EpisodeDeep SeasonDeep MoneyOut NextOut DeepOut WorkOut PersonOut SomeoneOut ExtraOut SetOut TimelineOut MediaPlace MediaPerson MediaPass'''.split()
 IN = 'AskOut Wants GuideIn WantedOut SessionOut PlaceIn MediaPlace'.split()
 CALLS = '''CoreAdultAmong CoreAirings CoreArrived CoreCategories CoreCounts CoreDetails CoreEpisodes CoreFilmsOn CoreFind CoreGroups CoreGuide CoreHead CoreHiddenAmong CorePlay CorePlayEpisode CorePlayPast
 CoreRefresh CoreScreens CoreSetWants CoreSimilar CoreTitle CoreTitles CoreUnknownAges CoreVersions OutsideFirst OutsideMakeFor OutsideMarks OutsideNews OutsideShelves OutsideTold
 BrowseBrowse BrowseChoices BrowseFront LiveLiveCategories LiveLiveInside LiveLiveRegions LiveLiveSmaller SourcesForget SourcesMark SourcesSeen SourcesTell HomeHomePlaces
-CoreInside CoreSomeone CoreWithPerson OutsideSeasons OutsideSeason OutsideEpisode OutsideDeep OutsidePerson
+CoreInside CoreSomeone CoreWithPerson CoreSets CorePlayExtra OutsideSeasons OutsideSeason OutsideEpisode OutsideDeep OutsidePerson
 CoreCheckAddresses CoreRefreshGuide OutsideTraktCode OutsideTraktTry OutsideTraktRenew OutsideTraktWatch
 DoorLook DoorPeople DoorSignIn DoorQuickThere DoorQuickStart DoorQuickWait DoorFind'''.split()
 # Addresses of pictures: Home fetches them, so the browser gets another address (watch/seal.rs).
-PICTURES = {'picture', 'wide', 'poster', 'still', 'logo', 'stills', 'wides'}
+PICTURES = {'picture', 'wide', 'poster', 'still', 'logo', 'stills', 'wides', 'sheets'}
 
 text = '\n'.join((rust / 'api' / f).read_text() for f in sorted(p.name for p in (rust / 'api').glob('*.dart')))
 classes = {}

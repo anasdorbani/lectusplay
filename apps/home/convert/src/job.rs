@@ -161,7 +161,7 @@ pub(crate) fn seconds(t: i64) -> String {
 }
 
 /// Fewer channels with voices that stay clear: the middle one, where people speak, is as loud as the sides, and what is behind is softer. Holes in the sound are filled, so it never runs away from the picture.
-fn heard(s: Option<&Stream>, rate: u32, channels: u8, first: Option<i64>) -> String {
+pub(crate) fn heard(s: Option<&Stream>, rate: u32, channels: u8, first: Option<i64>) -> String {
     let had = s.map_or(2, |s| s.channels);
     let first = first.map_or(String::new(), |f| format!(":first_pts={f}"));
     let base = format!("aresample={rate}:async=1{first}");

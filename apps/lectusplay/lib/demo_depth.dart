@@ -1,5 +1,6 @@
 import 'data.dart';
 import 'demo.dart';
+import 'timeline.dart';
 
 String _p(String n) => 'assets/demo/$n.jpg';
 
@@ -37,9 +38,19 @@ mixin DemoDepth on Library {
         companies: const ['Harbour TV'], music: const ['Siv Nord'], original: 'Fyrvokterens logg', next: NextEpisode(2, 4, DateTime(2027, 1, 2)), from: const ['Wikidata', 'TVmaze (CC BY-SA)', 'TMDB'], links: const [('Wikipedia', 'https://example.org/')]);
     } else if (!_nothing && item.id == 'film-1') {
       yield const TitleFacts(age: '6', roles: [Role('Brigitte Helm', id: 'p10', part: 'Maria, and the machine'), Role('Gustav Fröhlich', part: 'Freder'), Role('Alfred Abel', part: 'Joh Fredersen'), Role('Rudolf Klein-Rogge', part: 'Rotwang'), Role('Fritz Lang', job: 'director'), Role('Thea von Harbou', job: 'writer'), Role('Gottfried Huppertz', job: 'composer')],
+        extras: [Extra('Trailer', id: 'x1', kind: 'trailer', seconds: 95, picture: 'assets/demo/still-film.jpg'), Extra('How the city was built', id: 'x2', kind: 'behind', seconds: 840, picture: 'assets/demo/show-5001.jpg'), Extra('A scene that was cut', id: 'x3', kind: 'deleted', seconds: 240, picture: 'assets/demo/show-5003.jpg'), Extra('The machine, a long talk about her', id: 'x4', kind: 'interview', seconds: 2460, picture: 'assets/demo/show-5004.jpg')],
         awards: [Award('Memory of the World', year: 2001)], languages: ['German'], countries: ['Germany'], places: ['Babelsberg'], cost: '5.3 million RM', companies: ['Ufa'], after: ['a novel by Thea von Harbou'], from: ['Wikidata', 'Wikipedia (CC BY-SA)', 'TMDB']);
     }
   }
+  static final silent = Together('Silent cities', [Demo.films[0], Demo.films[2], Demo.films[7]], id: 'set-1', seconds: (95 + 149 + 93) * 60);
+  @override
+  Future<List<Together>> sets(Item item) async => !_nothing && silent.items.any((i) => i.id == item.id) ? [silent] : const [];
+  @override
+  Future<Playing> playExtra(Item item, Extra extra) async => Playing('', title: extra.name, note: item.name);
+
+  /// The film whose server can do everything: small pictures along the line, chapters, and other sizes.
+  static Extras more([int high = 0]) => Extras(makes: true, converted: high > 0, bits: 40000000, high: 2160, who: 'Home', chapters: const [(0, 'The city above'), (780000, 'The workers'), (1890000, 'The machine'), (3420000, 'The machine in her image'), (4930000, 'The flood'), (6320000, ''), (7870000, 'The cathedral')],
+    timeline: Timeline(sheets: [for (var i = 0; i < 15; i++) _p(const ['still-film', 'show-5001', 'show-5003', 'show-5004', 'show-5000'][i % 5])], width: 320, height: 180, every: 600000, count: 15));
   @override
   Stream<List<SeasonFacts>> seasons(Item show) async* { if (_full(show)) yield _both; }
   @override

@@ -1,11 +1,11 @@
 //! Written by make.py: change that, not this.
 use crate::answer::{From, Json, Pictured, Put, Way};
 use crate::api::browse::{AppOut, AskOut, CardOut, ChoicesOut, FrontOut, PageOut, RowOut};
-use crate::api::depth::{AwardOut, DeepOut, EpisodeDeep, MoneyOut, NextOut, PersonOut, RoleOut, SeasonDeep, SomeoneOut, WorkOut};
+use crate::api::depth::{AwardOut, DeepOut, EpisodeDeep, ExtraOut, MoneyOut, NextOut, PersonOut, RoleOut, SeasonDeep, SetOut, SomeoneOut, WorkOut};
 use crate::api::discover::{CodeOut, FirstOut, HeroOut, MarkOut, NewsOut, PassOut, ReviewOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
 use crate::api::library::{AddressOut, AiringOut, Counts, DetailsOut, EpisodeOut, Facts, FoundOut, GroupOut, PlayOut, ProgrammeOut, ScreensOut, StepOut, TitleOut};
 use crate::api::limits::AgesOut;
-use crate::api::sources::{BesideOut, ChapterOut, MediaPass, MediaPerson, MediaPlace, MoreOut, SeenOut, SessionOut};
+use crate::api::sources::{BesideOut, ChapterOut, MediaPass, MediaPerson, MediaPlace, MoreOut, SeenOut, SessionOut, TimelineOut};
 use crate::api::wants::{CategoryOut, GuideIn, Wants};
 use crate::places::{PlaceIn, PlaceOut};
 
@@ -38,7 +38,7 @@ put! {
     GroupOut { name, code, count }
     EpisodeOut { id, season, number, name, picture "p", plot, day, seconds, rating, times, marks }
     ScreensOut { used, of }
-    DetailsOut { plot, people, genre, wide "p", released, seconds, rating, times, director, tagline, original, studios, age, countries, roles, logo "p", wides "p", marks, awards, from }
+    DetailsOut { plot, people, genre, wide "p", released, seconds, rating, times, director, tagline, original, studios, age, countries, roles, logo "p", wides "p", marks, awards, from, extras }
     ProgrammeOut { name, plot, start, stop }
     AiringOut { channel, programme }
     Counts { channels, movies, shows }
@@ -46,9 +46,9 @@ put! {
     Facts { address, zone, hls_only, ends, screens }
     FoundOut { titles, others, instead }
     PlayOut { url, agent, referer, more }
-    MoreOut { headers, subtitles, times, chapters, session }
+    MoreOut { headers, subtitles, times, chapters, timeline, bits, high, makes, why, session }
     BesideOut { url, language, name }
-    ChapterOut { name, ms }
+    ChapterOut { name, ms, picture "p" }
     SessionOut { service, item, source, play, live, converted }
     SeenOut { title, version, episode, at, length, done, when, next }
     CategoryOut { key, service, kind, name, language, groups, count, adult }
@@ -82,6 +82,9 @@ put! {
     WorkOut { title, kind, name, year, part, jobs, marks }
     PersonOut { name, sure, born, born_in, died, died_in, about, jobs, awards, works, picture "p", credit, from }
     SomeoneOut { name, about, picture "p", born, died, place, titles }
+    ExtraOut { id, name, kind, seconds, picture "p", url }
+    SetOut { id, name, about, picture "p", wide "p", titles, seconds }
+    TimelineOut { sheets "p", width, height, across, down, every, count }
     MediaPlace { address, id, name, version, emby }
     MediaPerson { name, picture "p", password }
     MediaPass { user, user_id, token }

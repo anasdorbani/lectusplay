@@ -625,6 +625,7 @@ dependencies = [
  "lectusplay-moving",
  "lectusplay-record",
  "lectusplay-together",
+ "lectusplay_core",
  "rustls",
  "serde",
  "serde_json",

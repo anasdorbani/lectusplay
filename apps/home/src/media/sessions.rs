@@ -81,8 +81,13 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
     if write {
         c.pen().at(&i, &new.file, new.at)?;
     }
-    if end && let Ok(v) = c.stock.convert() {
-        v.stop(&c.me.device, &new.session);
+    if let Ok(v) = c.stock.convert() {
+        match end {
+            true => v.stop(&c.me.device, &new.session),
+            // One that pauses for long gives way to the next film.
+            false if !new.paused => v.touch(&c.me.device, &new.session),
+            false => {}
+        }
     }
     c.home.care.plays(c.home, &c.me.device, (!end).then(|| play(c, &i, &new)));
     if !end {

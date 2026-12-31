@@ -70,7 +70,7 @@ pub struct More {
     pub awards: Vec<Award>,
 }
 
-/// Films that belong together. `items` are the numbers its titles have in the lists.
+/// Films that belong together, in the order of the story. `items` are the numbers its titles have in the lists ("1:abc"), with the seconds each lasts.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Collection {
     pub id: String,
@@ -78,7 +78,7 @@ pub struct Collection {
     pub about: String,
     pub picture: String,
     pub wide: String,
-    pub items: Vec<String>,
+    pub items: Vec<(String, i32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -183,7 +183,8 @@ impl MediaServer {
     }
 
     /// Those that lie on the server. Without any, or when it does not say, none.
-    fn extras(&self, id: &str, cancel: &Cancel) -> Vec<Extra> {
+    pub fn extras(&self, id: &str, cancel: &Cancel) -> Vec<Extra> {
+        let id = item(id);
         let of = |what: &str| match self.get(&self.mine(&format!("/Items/{id}/{what}"), ""), cancel) {
             Ok(Json::List(l)) => l,
             Ok(j) => list(&j, "Items").to_vec(),
@@ -237,7 +238,7 @@ impl MediaServer {
         let (_, t) = sizes.iter().filter_map(|(w, t)| Some((w.parse::<i32>().ok()?, t))).filter(|x| x.0 > 0).min_by_key(|x| (x.0 - 320).abs())?;
         let n = |k: &str| t.int(k, 0);
         let (across, down, count, every) = (n("TileWidth"), n("TileHeight"), n("ThumbnailCount"), long(t, "Interval"));
-        if n("Width") <= 0 || n("Height") <= 0 || !(1..=100).contains(&across) || !(1..=100).contains(&down) || !(1..=100_000).contains(&count) || every <= 0 {
+        if n("Width") <= 0 || n("Height") <= 0 || !(1..=100).contains(&across) || !(1..=100).contains(&down) || !(1..=100_000).contains(&count) || count / (across * down) > 1000 || every <= 0 {
             return None;
         }
         // The token goes into the address, as pictures are fetched without headers.
@@ -298,7 +299,10 @@ impl MediaServer {
                 let mut out = vec![];
                 while let Some(c) = l.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).filter(|_| !cancel.is_cancelled()) {
                     let q = format!("parentId={}&sortBy=PremiereDate,ProductionYear&sortOrder=Ascending", c.id);
-                    let items = self.get(&self.mine("/Items", &q), cancel).map(|j| self.numbers(&j)).unwrap_or_default();
+                    let items: Vec<_> = self
+                        .get(&self.mine("/Items", &q), cancel)
+                        .map(|j| list(&j, "Items").iter().filter_map(|x| Some((self.number(x)?, (long(x, "RunTimeTicks") / TICKS / 1000) as i32))).collect())
+                        .unwrap_or_default();
                     out.push((c.id.clone(), items));
                 }
                 out
@@ -308,7 +312,7 @@ impl MediaServer {
         });
         for (id, items) in inside {
             if let Some(c) = l.iter_mut().find(|c| c.id == id) {
-                c.items = items.into_iter().map(|(k, id)| format!("{}:{id}", k as u8)).collect();
+                c.items = items.into_iter().map(|((k, id), secs)| (format!("{}:{id}", k as u8), secs)).collect();
             }
         }
         l.retain(|c| !c.items.is_empty());

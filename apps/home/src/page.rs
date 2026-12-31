@@ -70,17 +70,15 @@ pub fn looks(agent: &str) -> Looks {
 }
 
 /// The pages with everything that never changes in its place.
-static PAGES: LazyLock<[String; 2]> = LazyLock::new(|| {
-    let all = |p: &str| {
-        p.replace("{500}", &base64(include_bytes!("page/500.woff2")))
-            .replace("{600}", &base64(include_bytes!("page/600.woff2")))
-            .replace("{700}", &base64(include_bytes!("page/700.woff2")))
-            .replace("{wall}", &base64(include_bytes!("page/wall.webp")))
-            .replace("{logo}", include_str!("page/logo.svg").trim())
-            .replace("{load}", LOAD)
-    };
-    [all(include_str!("page/get.html")), all(include_str!("page/tv.html"))]
-});
+static PAGES: LazyLock<[String; 2]> = LazyLock::new(|| [filled(include_str!("page/get.html")), filled(include_str!("page/tv.html"))]);
+pub fn filled(p: &str) -> String {
+    p.replace("{500}", &base64(include_bytes!("page/500.woff2")))
+        .replace("{600}", &base64(include_bytes!("page/600.woff2")))
+        .replace("{700}", &base64(include_bytes!("page/700.woff2")))
+        .replace("{wall}", &base64(include_bytes!("page/wall.webp")))
+        .replace("{logo}", include_str!("page/logo.svg").trim())
+        .replace("{load}", LOAD)
+}
 
 fn base64(b: &[u8]) -> String {
     const L: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

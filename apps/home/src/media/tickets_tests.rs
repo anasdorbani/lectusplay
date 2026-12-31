@@ -52,7 +52,11 @@ fn one_title_and_nothing_else() {
 
     let (code, all) = ask(json!({}));
     let one = &all["items"][0];
-    assert_eq!((code, one["mime"].as_str(), one["form"].as_str(), one["sort"].as_str(), one["ms"].as_u64(), one["id"].as_str()), (200, Some("video/x-mkv"), Some("file"), Some("film"), Some(90_000), Some(&*gate)), "{all}");
+    assert_eq!(
+        (code, one["mime"].as_str(), one["form"].as_str(), one["sort"].as_str(), one["ms"].as_u64(), one["id"].as_str()),
+        (200, Some("video/x-mkv"), Some("file"), Some("film"), Some(90_000), Some(&*gate)),
+        "{all}"
+    );
     assert!(all["until"].as_i64().unwrap() > crate::keep::now() && !all.to_string().contains(&leo));
     let url = path(&one["url"]);
     let ticket = url.split('/').nth(2).unwrap().to_string();
@@ -138,7 +142,10 @@ fn made_for_the_screen() {
     let h = At::with("screens", |d| {
         std::fs::create_dir_all(d.join("films")).unwrap();
         let film = d.join("films/gate.mkv");
-        let made = std::process::Command::new(&tools.ffmpeg).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=12:d=14", "-f", "lavfi", "-i", "sine=d=14", "-c:v", "mpeg4", "-c:a", "ac3"]).arg(&film).status();
+        let made = std::process::Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=12:d=14", "-f", "lavfi", "-i", "sine=d=14", "-c:v", "mpeg4", "-c:a", "ac3"])
+            .arg(&film)
+            .status();
         assert!(made.unwrap().success());
         let mut l = items();
         let f = &mut l.iter_mut().find(|i| i.id == id("gate.mkv")).unwrap().files[0];
@@ -158,7 +165,10 @@ fn made_for_the_screen() {
     let url = path(&one["url"]);
     assert!(url.ends_with("/from/0/play.ts") && one["form"] == "stream" && one["mime"] == "video/mpeg" && path(&one["again"]).ends_with("/from/{ms}/play.ts"), "{one}");
     let (code, head, body) = get(&h, "HEAD", &url, "");
-    assert!(code == 200 && body.is_empty() && !head.contains("\ncontent-length") && !head.contains("chunked") && head.contains("dlna.org_op=00;dlna.org_ci=1") && head.contains("connection: close"), "{head}");
+    assert!(
+        code == 200 && body.is_empty() && !head.contains("\ncontent-length") && !head.contains("chunked") && head.contains("dlna.org_op=00;dlna.org_ci=1") && head.contains("connection: close"),
+        "{head}"
+    );
     let long = |url: &str| {
         let mut s = std::net::TcpStream::connect(("127.0.0.1", h.port)).unwrap();
         io::Write::write_all(&mut s, format!("GET {url} HTTP/1.1\r\nHost: {HOST}\r\n\r\n").as_bytes()).unwrap();

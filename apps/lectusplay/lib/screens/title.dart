@@ -18,6 +18,7 @@ import 'library.dart' show Heart;
 import 'marks.dart' show Marks, reviews;
 import 'options.dart';
 import 'rows.dart';
+import 'title_rows.dart';
 import 'season.dart' show OrderButton, episodeMenu, newestFirst, turnOrder;
 
 /// A film or a show.
@@ -39,6 +40,7 @@ class _TitleScreenState extends State<TitleScreen> {
   Version? version;
   TitleFacts facts = const TitleFacts();
   Told told = const Told();
+  List<Together> sets = const [];
   List<SeasonFacts> all = const []; // what is known of every season, for the dots
   EpisodeFacts? dot; // the one under the highlight
   final heard = <StreamSubscription<Object>>[];
@@ -60,6 +62,7 @@ class _TitleScreenState extends State<TitleScreen> {
     lib.item(item.id).then((i) { if (mounted) setState(() => item = i); }, onError: (_) {});
     lib.similar(item).then((l) { if (mounted) setState(() => alike = l); }, onError: (_) {});
     lib.reviews(item).then((t) { if (mounted) setState(() => told = t); }, onError: (_) {});
+    lib.sets(item).then((l) { if (mounted) setState(() => sets = l); }, onError: (_) {});
     heard.add(lib.facts(item).listen((f) { if (mounted) setState(() => facts = f); }, onError: (_) {}));
     if (!show) return;
     _load(season);
@@ -123,6 +126,8 @@ class _TitleScreenState extends State<TitleScreen> {
       if (show) _season(phone, z),
       if (show) ?_good(lib, phone, k, inner),
       if (who.isNotEmpty) people(context, who.any((r) => !r.plays) && show ? 'Cast and makers' : who.every((r) => !r.plays) ? 'Makers' : 'Cast', who, item: item, phone: phone, k: k, gap: gap, id: 'cast'),
+      ?comesWith(context, item, facts.extras, phone: phone, k: k),
+      for (final s in sets) belongs(context, s, width: phone ? 102 : z.poster, open: () => Go.collection(context, s)),
       if (said.isNotEmpty) wrote(context, said, phone: phone, k: k, room: inner, gap: gap, all: () => reviews(context, item, Told(marks: lib.marks(item), reviews: told.reviews, critics: told.critics, from: told.from))),
       if (facts.awards.isNotEmpty) awards(context, facts.awards, phone: phone, k: k),
       ?about(context, item, facts, now: lib.now, ended: all.lastOrNull?.ended, phone: phone, k: k),
@@ -199,7 +204,11 @@ class _TitleScreenState extends State<TitleScreen> {
     ]);
   }
 
-  void _trailer() => Outside.trailer(context, item: item, url: told.trailer);
+  /// The one that lies beside the film, else the page of one.
+  void _trailer() {
+    final l = facts.extras.where((x) => x.kind == 'trailer'), here = l.where((x) => x.id.isNotEmpty).firstOrNull;
+    here != null ? playExtra(context, item, here) : Outside.trailer(context, item: item, url: l.firstOrNull?.url ?? told.trailer);
+  }
 
   Widget _button(double height) {
     final r = resume, e = r?.episode ?? first;
@@ -235,7 +244,7 @@ class _TitleScreenState extends State<TitleScreen> {
     final e = dot ?? best, two = !phone && inner > 900;
     return Strand.block('How good the episodes are', id: 'good', block: (c) {
       final cell = c(0), dots = Dots(l, from: from, now: lib.now, phone: phone, k: k, node: cell.node, lit: cell.lit, onLit: (x) { if (x != dot) setState(() => dot = x); }, open: _dot, season: _seasonPage);
-      final beside = Press(label: '${dot == null ? 'The best so far, ' : ''}season ${e.season}, ${e.number}. ${e.name}', radius: 12, onTap: () => _dot(e), child: Beheld(e, from: from, best: e == best, phone: phone, k: k));
+      final beside = Press(label: '${dot == null ? 'The best so far, ' : ''}season ${e.season}, ${e.number}. ${e.name}', radius: 12, space: 8, onTap: () => _dot(e), child: Beheld(e, from: from, best: e == best, phone: phone, k: k));
       return two ? Row(children: [Expanded(flex: 53, child: dots), Expanded(flex: 47, child: Padding(padding: EdgeInsets.only(left: 24 * k), child: beside))])
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 18, children: [dots, beside]);
     });
@@ -256,7 +265,7 @@ class EpisodeCard extends StatelessWidget {
     final note = [if (e.minutes != null) going ? '${spell(max(1, (e.minutes! * (1 - e.part)).round()))} left' : spell(e.minutes!), if (e.date != null) day(e.date!)].join(', ');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Press(label: [name, if (note.isNotEmpty) note, if (best) 'the best of the season', if (e.part >= 1) 'watched'].join(', '), chosen: next ? true : null, onTap: onTap, hold: hold, lift: true, lit: cell.lit, node: cell.node, radius: 12, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: width, height: high, child: Stack(fit: StackFit.expand, children: [
-        Pic(e.picture, width: width, wait: const Pulse(radius: 0), other: Container(color: Hue.field, alignment: Alignment.center, child: Text('${e.number}', style: type(high * .36, 700, const Color(0x40FFFFFF))))),
+        Pic(e.picture, width: width, trim: true, wait: const Pulse(radius: 0), other: Container(color: Hue.field, alignment: Alignment.center, child: Text('${e.number}', style: type(high * .36, 700, const Color(0x40FFFFFF))))),
         if (going) Positioned(left: 12, right: 12, bottom: 11, child: Far(e.part)),
         if (e.part >= 1) Positioned(right: 8, top: 8, child: Container(width: 24, height: 24, alignment: Alignment.center, decoration: const BoxDecoration(color: Hue.shade, shape: BoxShape.circle), child: const Ic('check', size: 15))),
       ])))),

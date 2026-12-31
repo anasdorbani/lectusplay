@@ -38,8 +38,11 @@ class Item {
 
 /// The same film in another language or quality: one title, several of these.
 class Version {
-  const Version(this.id, this.name);
+  const Version(this.id, this.name, {this.edition = ''});
   final String id, name;
+
+  /// The name of its edition as [name] says it, or ''.
+  final String edition;
 }
 
 class Episode {
@@ -235,6 +238,15 @@ abstract class Library extends ChangeNotifier {
 
   Future<Playing> open({Item? item, Episode? episode, Channel? channel, Version? version, bool fromStart = false});
   void watched(Playing s, Duration at, Duration length);
+
+  /// The same film from the same place in at most so many bits a second; 0 for the film as it is. Only where [Extras.makes] says so.
+  Future<Playing> inSize(Playing s, int bits) async => s;
+
+  /// Something that comes with a title: a trailer, how it was made. Its place is not remembered.
+  Future<Playing> playExtra(Item item, Extra extra) async => throw StateError('This is no longer there.');
+
+  /// What a film belongs to, with at least one other that is here, in the order of the story.
+  Future<List<Together>> sets(Item item) async => const [];
 
   /// How many screens the service of what plays counts now, and how many it allows; null when it does not say. For the player.
   Future<({int used, int of})?> counted(Playing s) async => null;

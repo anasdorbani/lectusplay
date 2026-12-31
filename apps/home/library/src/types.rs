@@ -19,7 +19,7 @@ pub struct Open {
 pub enum Event {
     /// There is a new shelf, with this number.
     Changed(u64),
-    /// These films, episodes, albums, books and audiobooks came into a folder that was known already. Albums and books are told when they were read.
+    /// These films, episodes, albums, books and audiobooks came into a folder that was known already, or these episodes to a podcast. Albums and books are told when they were read.
     Added(Vec<String>),
     Scan(State),
 }
@@ -56,6 +56,7 @@ pub struct Counts {
     pub photos: usize,
     pub books: usize,
     pub audiobooks: usize,
+    pub podcasts: usize,
     pub unsure: usize,
 }
 
@@ -97,11 +98,16 @@ pub struct Settings {
     pub themes: bool,
     /// The folder a short film before a film comes from, by its id; "" for none.
     pub before: String,
+    /// So many of the newest episodes of each podcast are fetched by themselves.
+    pub podcast_newest: u32,
+    /// How many fetched episodes there may be in all, and how many GB of them.
+    pub podcast_most: u32,
+    pub podcast_gb: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "en".into(), country: "US".into(), outside: true, nfo: false, tmdb: false, others: false, sets: true, themes: false, before: String::new() }
+        Settings { language: "en".into(), country: "US".into(), outside: true, nfo: false, tmdb: false, others: false, sets: true, themes: false, before: String::new(), podcast_newest: 0, podcast_most: 200, podcast_gb: 20 }
     }
 }
 
@@ -116,7 +122,7 @@ pub struct FolderState {
     pub fixed: bool,
     /// Whether its disk is there.
     pub there: bool,
-    /// How many films, shows, videos, songs, photos and books are in it.
+    /// How many films, shows, videos, songs, photos, books and podcasts are in it.
     pub count: usize,
 }
 

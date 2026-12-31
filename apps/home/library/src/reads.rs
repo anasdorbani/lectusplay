@@ -62,6 +62,9 @@ impl Library {
                 Sort::Photo => Some(photos::read(&x.path).map(|(inside, s)| Read { inside, shot: Some(s), ..Read::default() }).ok_or("This is no photo LectusPlay can read.".into())),
                 Sort::Book => Some(pages::read(&x.path).map(|(inside, t)| Read { inside, tags: Some(t), ..Read::default() }).ok_or("This is no book LectusPlay can read.".into())),
                 Sort::AudioBook => self.read_audiobook(&x, ready),
+                // The feed says what it is called; only ffprobe finds the chapters.
+                Sort::PodcastEpisode if ready => Some((self.probe.read)(&x.path).map(|inside| Read { inside: Inside { tags: vec![], ..inside }, ..Read::default() })),
+                Sort::PodcastEpisode => tags::read(&x.path).map(|(inside, _)| Ok(Read { inside, ..Read::default() })),
                 _ => Some((self.probe.read)(&x.path).map(|inside| Read { inside, ..Read::default() })),
             };
             let Some(r) = r else { continue };
@@ -70,7 +73,7 @@ impl Library {
                 continue;
             }
             done += 1;
-            again |= !x.film;
+            again |= !x.film && x.sort != Sort::PodcastEpisode;
             let mut known = lock(&self.known);
             known.change(&x.item, |k, i| {
                 let first = i.files.first().is_some_and(|f| f.id == x.file);
@@ -128,7 +131,7 @@ impl Library {
                 let (root, kind) = *roots.get(i.folder_of(f))?;
                 let at = |w: &str| w.split('/').fold(PathBuf::from(root), |p, x| p.join(x));
                 let film = match i.sort {
-                    Sort::Song | Sort::Photo | Sort::Book | Sort::AudioBook => false,
+                    Sort::Song | Sort::Photo | Sort::Book | Sort::AudioBook | Sort::PodcastEpisode => false,
                     Sort::Video => kind != FolderKind::Photos,
                     _ => true,
                 };

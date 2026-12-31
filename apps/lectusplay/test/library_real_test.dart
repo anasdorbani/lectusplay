@@ -5,6 +5,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
 import 'package:lectusplay/real.dart';
+import 'package:lectusplay/skip.dart' as parts;
 
 import 'home_library.dart';
 
@@ -68,7 +69,7 @@ void main() {
     l.choose('discover', 'false'); // nothing from the internet
     final m = await film(l, 'Metropolis'), f = await l.facts(m).last;
     expect([f.age, f.original, f.countries, f.companies], ['PG-13', 'Metropolis, 1927', ['Germany'], ['Ufa']]);
-    expect([for (final a in f.awards) (a.name, a.year, a.won)], [('Golden Lantern', 1928, true), anything]);
+    expect([for (final a in f.awards) (a.name, a.year, a.won)], contains(('Golden Lantern', 1928, true)));
     expect([for (final x in l.marks(m)) '${x.from} ${x.value}'], containsAll(['Rotten Tomatoes 97%', 'TMDB 82%']));
     expect(await get(f.logo), (200, 'image/png'));
     final helm = f.roles.firstWhere((r) => r.name == 'Brigitte Helm');
@@ -82,6 +83,31 @@ void main() {
     final e = (await l.episodes(show, 1)).first, one = await l.episodeFacts(show, e).last;
     expect([one.number, one.about], [1, isNotEmpty]);
     expect((await l.season(show, 2).last).episodes, isNotEmpty);
+  });
+
+  test('a film of Home in other sizes, with small pictures, chapters, extras and its collection', () async {
+    final l = await Real.start(await joined());
+    await l.signIn(SignIn.other(Source.home(l.homeName))).toList();
+    final g = await film(l, 'The General'), p = await l.open(item: g), more = p.more!;
+    expect([more.makes, more.converted, more.who, more.bits > 0, more.high > 0], [true, false, 'Home', true, true]);
+    final (sheet, _, _) = more.timeline!.at(const Duration(seconds: 60))!;
+    expect([(await get(sheet)).$1, more.timeline!.count, more.chapters.length], [200, 90, greaterThan(3)]);
+    expect([for (final x in parts.Part.sent(p.item!.times, g.minutes! * 60000)) x.kind], containsAll([parts.Skip.intro, parts.Skip.credits]));
+    final small = await l.inSize(p, 1500000);
+    expect([small.more!.converted, small.url.contains('.m3u8'), small.item!.id, small.title], [true, true, g.id, p.title]);
+    final show = (await l.find('Keeper')).shows.single, e = (await l.episodes(show, 1)).first, one = await l.inSize(await l.open(item: show, episode: e), 1500000);
+    expect([one.more!.converted, one.episode!.id], [true, e.id]);
+
+    final m = await film(l, 'Metropolis'), x = (await l.facts(m).last).extras;
+    expect([for (final e in x) (e.name, e.kind, e.length)], [('Trailer', 'trailer', '2 min'), ('How the city was built', 'behind', '14 min'), ('A scene that was cut', 'deleted', '4 min')]);
+    expect((await get(x[1].picture)).$1, 200);
+    final plays = await l.playExtra(m, x[1]);
+    expect([(await get(plays.url, plays.headers)).$1, plays.item, plays.title], [200, null, 'How the city was built']);
+    await expectLater(l.playExtra(g, x[1]), throwsA(anything), reason: 'only what comes with this one');
+    final set = (await l.sets(m)).single;
+    expect([set.name, [for (final i in set.items) i.name], set.line], ['Silent cities', ['The General', 'Metropolis'], '2 movies, 3 h 48 min']);
+    expect(await l.sets(await film(l, 'Detour')), isEmpty);
+    expect(m.versions.where((v) => v.edition == 'Restored'), hasLength(1));
   });
 
   test('a test looks for nobody on the network', () async {

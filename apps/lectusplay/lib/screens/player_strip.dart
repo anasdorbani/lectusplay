@@ -56,7 +56,7 @@ class _PlayerStripState extends State<PlayerStrip> with SingleTickerProviderStat
       } else if (p.live) {
         found = [for (final c in await lib.channels(group: group)) (id: c.id, name: c.name, note: '', story: '', part: 0, on: c.id == p.channel?.id, picture: (w) => ColoredBox(color: Color(c.color), child: Center(child: ChannelMark(c, size: w * .3))), tap: () => widget.onPick(channel: c))];
       } else {
-        found = [for (final e in await lib.episodes(p.item!, season)) (id: e.id, name: '${e.number}. ${e.name}', note: [if (e.date != null) day(e.date!), if (e.minutes != null) spell(e.minutes!)].join(', '), story: clear(e), part: e.part, on: e.season == p.episode!.season && e.number == p.episode!.number, picture: (w) => Pic(e.picture, width: w), tap: () => widget.onPick(item: p.item, episode: e))];
+        found = [for (final e in await lib.episodes(p.item!, season)) (id: e.id, name: '${e.number}. ${e.name}', note: [if (e.date != null) day(e.date!), if (e.minutes != null) spell(e.minutes!)].join(', '), story: clear(e), part: e.part, on: e.season == p.episode!.season && e.number == p.episode!.number, picture: (w) => Pic(e.picture, width: w, trim: true), tap: () => widget.onPick(item: p.item, episode: e))];
       }
     } catch (_) { bad = true; }
     if (!mounted || mine != turn) return;

@@ -199,9 +199,9 @@ class EpisodeLine extends StatelessWidget {
     final w = narrow ? 118.0 : 200 * k, seen = e.part >= 1, date = e.date ?? told?.date, min = e.minutes ?? told?.minutes ?? 0, mark = markOf(told?.marks ?? e.marks, from), story = e.plot.isNotEmpty ? e.plot : told?.about ?? '', size = narrow ? 16.0 : (18 * k).clamp(16, 24).toDouble();
     final when = date == null ? '' : narrow ? day(date).replaceFirst(RegExp(r' \d{4}$'), '') : day(date), note = [if (when.isNotEmpty) when, if (min > 0) spell(min)].join(', '), name = '${e.number}. ${e.name}';
     return Row(children: [
-      Expanded(child: Press(label: [name, if (best) 'the best so far', if (note.isNotEmpty) note, if (seen) 'watched', if (mark != null) '$from ${mark.value}', if (!narrow && story.isNotEmpty) seen ? story : opening(story).$1].join(', '), radius: 14, lift: true, node: row.node, lit: row.lit, onTap: onTap, hold: hold, child: Row(children: [
+      Expanded(child: Press(label: [name, if (best) 'the best so far', if (note.isNotEmpty) note, if (seen) 'watched', if (mark != null) '$from ${mark.value}', if (!narrow && story.isNotEmpty) seen ? story : opening(story).$1].join(', '), radius: 14, space: 6, lift: true, node: row.node, lit: row.lit, onTap: onTap, hold: hold, child: Row(children: [
         ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: w, height: w * .56, child: Stack(fit: StackFit.expand, children: [
-          Pic(e.picture.isNotEmpty ? e.picture : told?.still ?? '', width: w, wait: const Pulse(radius: 0), other: Container(color: Hue.field, alignment: Alignment.center, child: Text('${e.number}', style: type(w * .2, 700, const Color(0x40FFFFFF))))),
+          Pic(e.picture.isNotEmpty ? e.picture : told?.still ?? '', width: w, trim: true, wait: const Pulse(radius: 0), other: Container(color: Hue.field, alignment: Alignment.center, child: Text('${e.number}', style: type(w * .2, 700, const Color(0x40FFFFFF))))),
           if (e.part > 0 && !seen) Positioned(left: 8, right: 8, bottom: 8, child: Far(e.part)),
           if (seen && narrow) Positioned(right: 6, bottom: 6, child: Container(width: 22, height: 22, alignment: Alignment.center, decoration: const BoxDecoration(color: Hue.shade, shape: BoxShape.circle), child: const Ic('check', size: 14))),
         ]))),

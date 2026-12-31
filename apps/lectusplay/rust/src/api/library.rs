@@ -1,6 +1,6 @@
 //! What the screens can ask for. All services together are one catalog; it is put together again when one is switched on or off, or updated.
 use crate::frb_generated::StreamSink;
-use crate::api::depth::{AwardOut, RoleOut};
+use crate::api::depth::{AwardOut, ExtraOut, RoleOut};
 use crate::api::discover::{MarkOut, mark};
 use crate::api::limits::LimitsIn;
 use crate::api::sources::{self, MoreOut, Other, OtherIn};
@@ -82,7 +82,7 @@ pub struct TitleOut {
     pub number: i32,
     pub archive_days: u8,
     pub added: i64,
-    /// Of a channel: its language, as the chips name it, or "".
+    /// Of a channel: its language, as the chips name it, or "". Of a version: the name of its edition, as its label says it, or "".
     pub region: String,
 }
 
@@ -140,6 +140,8 @@ pub struct DetailsOut {
     pub awards: Vec<AwardOut>,
     /// Where the facts are from: a name and a page.
     pub from: Vec<(String, String)>,
+    /// Trailers and what else comes with it, see api/depth.rs.
+    pub extras: Vec<ExtraOut>,
 }
 
 pub struct ProgrammeOut {
@@ -180,19 +182,21 @@ pub(crate) struct Service {
     info: ServiceIn,
     client: Option<Arc<Client>>,
     other: Option<Arc<Other>>,
-    kept: Arc<Kept>,
+    pub(crate) kept: Arc<Kept>,
 }
 
 /// What came with one login. It stays the same one when the service is only renamed or switched, so that an update that runs meanwhile still arrives.
 #[frb(ignore)]
 #[derive(Default)]
-struct Kept {
+pub(crate) struct Kept {
     /// With the number of its file: 0 channels or a whole playlist, 1 movies, 2 shows.
     lists: Mutex<Vec<(u8, Arc<List>)>>,
     guide: RwLock<HashMap<String, Vec<core::Programme>>>,
     /// Channels the guide does not have, and when the service was asked for them.
     asked: Mutex<HashMap<String, (i64, Vec<core::Programme>)>>,
     episodes: Mutex<HashMap<String, Arc<Vec<core::Episode>>>>,
+    /// What belongs together as each person sees it, and when the server was asked.
+    pub(crate) sets: Mutex<HashMap<String, (i64, Arc<Vec<core::jellyfin::Collection>>)>>,
     cancel: Mutex<Cancel>,
 }
 
@@ -428,6 +432,7 @@ impl Core {
         let there = self.keep(&s, &Cancel::new(), || {
             let _ = write(&s.file(&self.dir, "0"), |w| l.save(w));
             *s.kept.lists.lock().unwrap() = vec![(0, l.clone())];
+            s.kept.sets.lock().unwrap().clear();
         });
         if there {
             s.kept.episodes.lock().unwrap().clear();
@@ -662,11 +667,7 @@ impl Core {
         let c = self.all();
         let l = core::LANGUAGES.iter().position(|x| x.eq_ignore_ascii_case(&language)).unwrap_or(0) as u8;
         let Some(t) = c.find_key(sources::low(&key).0) else { return vec![] };
-        let l = c.versions(t.number, l);
-        // A media server can also make smaller streams of them: those come last.
-        let best = l.iter().filter_map(|v| Some((&v.title, self.other(v.title.service)?))).filter(|x| x.0.kind != Kind::Live && x.1.media().is_some()).max_by_key(|x| x.0.quality);
-        let less: Vec<_> = best.map(|(t, o)| o.smaller(t.quality).into_iter().map(|(end, name)| out(core::Title { key: format!("{}{end}", t.key), ..t.clone() }, name)).collect()).unwrap_or_default();
-        l.into_iter().map(|v| out(v.title, v.label)).chain(less).collect()
+        c.versions(t.number, l).into_iter().map(|v| TitleOut { region: v.edition, ..out(v.title, v.label) }).collect()
     }
 
     /// Of the same kind, and of about the same time when there are enough.

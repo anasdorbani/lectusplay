@@ -918,6 +918,11 @@ pub fn genres(words: &str) -> u32 {
     g
 }
 
+/// Whether a service's mark says how the film was cut, such as "Extended".
+pub(crate) fn is_cut(tag: &str) -> bool {
+    CUT.is_match(tag)
+}
+
 /// Whether a category's name says it is for adults only.
 pub fn is_adult(category: &str) -> bool {
     ADULT.is_match(category)

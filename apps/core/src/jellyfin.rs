@@ -15,9 +15,12 @@ use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 mod home;
+mod loads;
 mod plays;
 mod title;
 pub use home::{HOME_PICTURE, home_library};
+pub use loads::LoadOffer;
+pub(crate) use loads::Made;
 pub use plays::Plays;
 pub use title::{Chapter, Collection, Extra, More, Role, Someone, Timeline};
 
@@ -96,6 +99,8 @@ pub struct Outside {
     pub url: String,
     pub language: String,
     pub name: String,
+    /// A file that lies there beside the film, and not one taken out of it.
+    pub beside: bool,
 }
 
 /// Where something plays, with all that belongs to it. The address or the headers hold the token: never log or show them.
@@ -110,6 +115,10 @@ pub struct Playable {
     pub timeline: Option<Timeline>,
     /// Bits a second of the file itself, 0 when nobody knows.
     pub bits: i64,
+    /// Its height, for a wide film that of a usual one as wide; 0 when nobody knows.
+    pub high: i32,
+    /// The server can make it smaller.
+    pub makes: bool,
     pub session: Session,
 }
 
@@ -137,12 +146,14 @@ pub enum Tell {
 
 const TICKS: i64 = 10_000;
 const PAGE: usize = 200;
-/// What a converted stream can be: bits a second and what is said of it. The server picks the picture's size by itself.
-const LOWER: [(u32, u8, &str); 4] = [(20_000_000, 4, "Full HD, 20 Mbit"), (8_000_000, 3, "Full HD, 8 Mbit"), (4_000_000, 3, "HD, 4 Mbit"), (1_500_000, 0, "Standard, 1.5 Mbit")];
-
-/// Smaller streams the server can make of something in this quality: the end of a key, and a name.
-pub fn converted(quality: u8) -> Vec<(String, String)> {
-    LOWER.iter().filter(|x| quality == 0 || quality >= x.1).map(|x| (format!("~{}", x.0), format!("Converted, {}", x.2))).collect()
+/// How high a picture may be for so many bits a second; 0 for any.
+fn high_for(bits: u32) -> u32 {
+    match bits {
+        ..=2_000_000 => 480,
+        2_000_001..=5_000_000 => 720,
+        5_000_001..=10_000_000 => 1080,
+        _ => 0,
+    }
 }
 /// "id~4000000" taken apart.
 pub fn wanted(id: &str) -> (&str, Option<u32>) {
@@ -551,12 +562,18 @@ impl MediaServer {
         let (h, named) = (self.headers(), format!("userId={}", self.user));
         for last in [false, true] {
             let now = self.address();
-            let f = match call(&format!("{now}{path}"), method, &h, body, &agent(&self.device), (8, 60), cancel) {
+            // What is Home's own does not lie under /media.
+            let at = if path.starts_with("/v1/") { now.strip_suffix("/media").unwrap_or(&now) } else { &now };
+            let f = match call(&format!("{at}{path}"), method, &h, body, &agent(&self.device), (8, 60), cancel) {
                 Ok((200..300, b)) if b.is_empty() => return Ok(Json::Null),
                 Ok((200..300, b)) => return Json::read(&b[..]).map_err(|_| why(Fail::Bad, &now)),
                 // This device is somebody's own, and it is another one who watches: then Home goes by whose it is, as without a name.
                 Ok((403, b)) if self.home && path.contains(&named) && Json::read(&b[..]).is_ok_and(|j| j.text("why") == "own") => {
                     return self.ask(method, &path.replacen(&named, "", 1), body, cancel);
+                }
+                // Whole sentences are for people.
+                Ok((400, b)) if self.home && Json::read(&b[..]).is_ok_and(|j| j.text("why").contains(' ')) => {
+                    return Err(Problem::server(Json::read(&b[..]).map(|j| j.text("why")).unwrap_or_default(), "Error 400"));
                 }
                 Ok((401, _)) if self.home => return Err(Problem::new(ProblemKind::Login, "This device has left LectusPlay Home. Join it again under Your devices.", "Not joined")),
                 Ok((401, _)) => return Err(Problem::new(ProblemKind::Login, "Your server has signed this device out. Sign in again.", "Signed out")),
@@ -801,7 +818,7 @@ impl MediaServer {
             format!(
                 "{{\"UserId\":{},\"DeviceProfile\":{},\"AutoOpenLiveStream\":{live},\"MaxStreamingBitrate\":{},\"EnableDirectPlay\":{},\"EnableDirectStream\":{},\"EnableTranscoding\":true{}}}",
                 quote(&self.user),
-                self.profile(easy),
+                self.profile(easy, most.map_or(0, high_for)),
                 most.unwrap_or(400_000_000),
                 most.is_none(),
                 most.is_none() || live,
@@ -866,9 +883,11 @@ impl MediaServer {
                 },
                 language: t.text("Language"),
                 name: Some(t.text("Title")).filter(|x| !x.is_empty()).unwrap_or_else(|| t.text("DisplayTitle")),
+                beside: yes(t, "IsExternal"),
             })
             .collect();
         let end = long(s, "RunTimeTicks") / TICKS;
+        let picture = list(s, "MediaStreams").iter().find(|t| t.text("Type") == "Video");
         let times: Vec<String> =
             parts.iter().map(|&(kind, from, to)| (kind, from, if to == 0 { end } else { to })).filter(|p| p.2 > p.1).map(|(k, from, to)| format!("{k}startms={from}\n{k}endms={to}")).collect();
         Ok(Playable {
@@ -879,6 +898,8 @@ impl MediaServer {
             chapters: self.chapters(id, &more),
             timeline: self.timeline(id, &s.text("Id"), &more),
             bits: long(s, "Bitrate"),
+            high: picture.map_or(0, |p| p.int("Height", 0).max(p.int("Width", 0) / 16 * 9)),
+            makes: !live && s.get("SupportsTranscoding") != Some(&Json::Bool(false)),
             session: Session { item: id.into(), source: s.text("Id"), play, live: line, converted: !direct, why: if direct { String::new() } else { MediaServer::why_converted(&to, s) } },
         })
     }

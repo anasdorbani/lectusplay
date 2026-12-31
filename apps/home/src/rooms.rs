@@ -22,7 +22,7 @@ impl House for Here {
         self.0.upgrade().is_some_and(|h| may_see(&h, who, title))
     }
     fn is(&self, who: &str) -> bool {
-        self.0.upgrade().is_some_and(|h| h.keep.is_admin(who) || h.keep.value(&format!("person|{who}")).is_some())
+        self.0.upgrade().is_some_and(|h| h.keep.is_admin(who) || h.keep.value(&format!("person|{who}")).is_some() || h.care.guests.of(who).is_some())
     }
     fn told(&self) {
         if let Some(h) = self.0.upgrade() {
@@ -44,7 +44,7 @@ pub(super) fn is_it(path: &str) -> bool {
 
 /// `who` has to be looked at before.
 fn by(home: &Home, device: String, who: String) -> By {
-    let name = home.keep.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.name).unwrap_or_default();
+    let name = home.name_of(&device);
     By { device, name, who }
 }
 
@@ -88,7 +88,7 @@ fn run(home: &Weak<Home>) {
         let Some(r) = h.rooms.get() else { return };
         let mut other = false;
         since = h.keep.newer(since, &mut |k, _, _| other |= ["service|", "limit|", "person|", "rule|"].iter().any(|s| k.starts_with(s)));
-        let mut devices: Vec<(String, String)> = h.keep.devices().into_iter().map(|(id, d)| (id, d.who)).collect();
+        let mut devices: Vec<(String, String)> = h.keep.devices().into_iter().map(|(id, d)| (id, d.who)).chain(h.care.guests.devices()).collect();
         devices.sort_unstable();
         let is = Some((devices, h.library.get().map(|s| s.now().shelf.rev)));
         if other || is != had {

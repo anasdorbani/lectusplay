@@ -73,7 +73,7 @@ class Quiet extends StatelessWidget {
   final ValueChanged<bool>? lit;
   final double size;
   @override
-  Widget build(BuildContext context) => Press(label: text, radius: 10, onTap: onTap, node: node, lit: lit, child: SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, spacing: 10, children: [Ic(icon, size: size * 1.2, color: Hue.soft), Text(text, style: type(size, 600, Hue.soft))])));
+  Widget build(BuildContext context) => Press(label: text, radius: 10, space: 6, onTap: onTap, node: node, lit: lit, child: SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, spacing: 10, children: [Ic(icon, size: size * 1.2, color: Hue.soft), Text(text, style: type(size, 600, Hue.soft))])));
 }
 
 // ---- people
@@ -139,7 +139,7 @@ Strand wrote(BuildContext context, List<Review> l, {required bool phone, require
   final wide = phone ? min(286.0, room) : max(300.0, (room - gap * 2) / 3 - 24 * k), lines = phone ? 5 : 3;
   return Strand('What people wrote', count: l.length, width: wide + (phone ? 20 : 24 * k), height: scale.scale(line * lines) + 10 + max(22, scale.scale(20)) + 4, open: all, cell: (i, c) {
     final r = l[i];
-    return SizedBox(width: wide, child: Press(label: '${r.who}, ${r.from}${r.mark > 0 ? ', ${r.mark} of 10' : ''}. ${r.text}', radius: 12, lift: true, node: c.node, lit: c.lit, onTap: () => oneReview(context, r), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return SizedBox(width: wide, child: Press(label: '${r.who}, ${r.from}${r.mark > 0 ? ', ${r.mark} of 10' : ''}. ${r.text}', radius: 12, space: 10, lift: true, node: c.node, lit: c.lit, onTap: () => oneReview(context, r), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(r.text.replaceAll(RegExp(r'\s+'), ' '), maxLines: lines, overflow: TextOverflow.ellipsis, style: type(size, 500, Hue.bright, line)),
       const SizedBox(height: 10),
       Row(mainAxisSize: MainAxisSize.min, spacing: 11, children: [
@@ -172,8 +172,8 @@ void allAwards(BuildContext context, List<Award> l) => panel<void>(context, 'Awa
 Strand awards(BuildContext context, List<Award> l, {required bool phone, required double k}) {
   final size = phone ? 17.0 : (17 * k).clamp(15, 22).toDouble(), some = l.take(4).toList();
   void all() => allAwards(context, l);
-  return Strand.block('Awards', open: all, block: (c) => Align(alignment: Alignment.centerLeft, child: Press(
-    label: ['Awards', for (final a in some) '${a.name}${_Award(a).note.isEmpty ? '' : ', ${_Award(a).note}'}'].join('. '), radius: 12, node: c(0).node, lit: c(0).lit, lift: true, onTap: all,
+  return Strand.block('Awards', open: all, block: (c) => Container(alignment: Alignment.centerLeft, padding: const EdgeInsets.only(top: 6), child: Press(
+    label: ['Awards', for (final a in some) '${a.name}${_Award(a).note.isEmpty ? '' : ', ${_Award(a).note}'}'].join('. '), radius: 12, space: 9, node: c(0).node, lit: c(0).lit, lift: true, onTap: all,
     child: phone ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [for (final a in some) _Award(a, size: size)])
       : Wrap(spacing: 44 * k, runSpacing: 16, children: [for (final a in some) ConstrainedBox(constraints: BoxConstraints(maxWidth: 300 * k), child: _Award(a, size: size))]))));
 }
@@ -210,7 +210,7 @@ Strand? about(BuildContext context, Item item, TitleFacts f, {required DateTime 
   final rest = <(String, String)>[
     if (f.original.isNotEmpty) ('Original name', f.original), if (f.after.isNotEmpty) ('Based on', together(f.after)), if (f.music.isNotEmpty) ('Music', together(f.music)), if (!show && f.companies.isNotEmpty) ('Made by', together(f.companies)),
   ];
-  final from = f.from.isEmpty ? '' : 'From ${together(f.from)}';
+  final from = f.from.isEmpty ? '' : 'From ${together(once(f.from))}';
   if (l.isEmpty && rest.isEmpty && from.isEmpty && f.links.isEmpty) return null;
   final title = l.isEmpty && rest.isEmpty ? '' : show ? 'About the show' : 'About the movie';
   final all = [...l.where((x) => !(x.$1 == 'Filmed at' && f.places.length > 3)), if (f.places.length > 3) ('Filmed at', together(f.places)), ...rest];
@@ -221,7 +221,7 @@ Strand? about(BuildContext context, Item item, TitleFacts f, {required DateTime 
   ]));
   final some = l.isEmpty ? rest.take(4).toList() : l;
   return Strand.block(title, id: 'about', block: (c) => Align(alignment: Alignment.centerLeft, child: Press(
-    label: [if (title.isNotEmpty) title, for (final (a, b) in some) '$a: $b', if (from.isNotEmpty) from].join('. '), radius: 12, lift: true, node: c(0).node, lit: c(0).lit, onTap: open,
+    label: [if (title.isNotEmpty) title, for (final (a, b) in some) '$a: $b', if (from.isNotEmpty) from].join('. '), radius: 12, space: 10, lift: true, node: c(0).node, lit: c(0).lit, onTap: open,
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 18, children: [if (some.isNotEmpty) FactGrid(some, phone: phone, k: k), if (from.isNotEmpty) Text(from, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(14, 500, Hue.dim))]))));
 }
 
@@ -368,7 +368,7 @@ class Beheld extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = phone ? 150.0 : 300 * k, m = markOf(e.marks, from), size = phone ? 17.0 : 20 * k;
     return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-      ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: wide, height: wide * 9 / 16, child: Pic(e.still, width: wide, other: Container(color: Hue.field, alignment: Alignment.center, child: Text('${e.number}', style: type(wide * .2, 700, const Color(0x40FFFFFF))))))),
+      ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: wide, height: wide * 9 / 16, child: Pic(e.still, width: wide, trim: true, other: Container(color: Hue.field, alignment: Alignment.center, child: Text('${e.number}', style: type(wide * .2, 700, const Color(0x40FFFFFF))))))),
       SizedBox(width: 20 * k),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         if (best) Text('The best so far', style: type(size * .76, 600, Hue.lilac)),

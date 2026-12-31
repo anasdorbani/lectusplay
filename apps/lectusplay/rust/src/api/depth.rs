@@ -1,9 +1,12 @@
 //! Pages in depth: seasons, episodes, people, awards and marks. What the service says itself is in library.rs (`details`).
 use super::discover::{MarkOut, Outside, ReviewOut, mark, review};
-use super::library::{Core, DetailsOut, TitleOut, plain, words};
+use super::library::{Core, DetailsOut, PlayOut, Service, TitleOut, plain, words};
 use super::sources;
 use lectusplay_core as core;
+use lectusplay_core::jellyfin::Collection;
 use lectusplay_core::{Cancel, Kind};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Somebody in a title. `id` is their number at the service, or "".
 pub struct RoleOut {
@@ -13,6 +16,29 @@ pub struct RoleOut {
     /// "actor", "director", "writer", "producer", "composer", "creator".
     pub kind: String,
     pub picture: String,
+}
+
+/// Something that comes with a title: [`Core::play_extra`] plays it by its number. A trailer that is only a page somewhere has a `url` and no number.
+pub struct ExtraOut {
+    pub id: String,
+    pub name: String,
+    /// "trailer", "behind", "scene", "deleted", "interview", "short" or "extra".
+    pub kind: String,
+    pub seconds: i32,
+    pub picture: String,
+    pub url: String,
+}
+
+/// Films that belong together, in the order of the story; only those that are here and may be seen.
+pub struct SetOut {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub picture: String,
+    pub wide: String,
+    pub titles: Vec<TitleOut>,
+    /// All of them together.
+    pub seconds: i32,
 }
 
 pub struct AwardOut {
@@ -180,6 +206,7 @@ pub(crate) fn details(d: core::MovieDetails) -> DetailsOut {
         marks: marks(m.marks),
         awards: awards(m.awards),
         from: m.from,
+        extras: m.extras.into_iter().map(|e| ExtraOut { id: e.id, name: e.name, kind: e.kind, seconds: e.seconds, picture: sources::picture(&e.picture), url: e.url }).collect(),
     }
 }
 
@@ -265,6 +292,56 @@ impl Core {
         let (s, t) = self.place(&key)?;
         let m = s.server(&t, &self.who()).ok_or("Nothing more is known about it.")?.map_err(words)?;
         m.details(&episode, &Cancel::new()).map(details).map_err(words)
+    }
+    /// Plays something that comes with this title, and nothing else: who may see the title may see that.
+    pub fn play_extra(&self, key: String, id: String) -> Result<PlayOut, String> {
+        let (s, t) = self.place(&key)?;
+        let m = s.server(&t, &self.who()).ok_or("This title has no extras.")?.map_err(words)?;
+        if !m.extras(&t.id, &Cancel::new()).iter().any(|e| e.id == id) {
+            return Err("This is no longer there.".into());
+        }
+        self.other(t.service).ok_or("This service is gone.")?.play(t.service, &id, "", "", false, &self.who()).map_err(words)
+    }
+    /// What this title belongs to, with at least one other that is here.
+    pub fn sets(&self, key: String) -> Vec<SetOut> {
+        let c = self.all();
+        let Some(head) = c.find_key(sources::low(&key).0).and_then(|t| c.head(t.number)) else { return vec![] };
+        let (mut l, mut asked) = (Vec::<SetOut>::new(), vec![]);
+        for v in c.versions(head.number, 0) {
+            if asked.contains(&v.title.service) {
+                continue;
+            }
+            asked.push(v.title.service);
+            let Ok((s, t)) = self.place(&v.title.key) else { continue };
+            for o in self.sets_of(&s, &t).iter() {
+                let (mut titles, mut seconds) = (Vec::<core::Title>::new(), 0);
+                for (x, secs) in &o.items {
+                    let Some(h) = c.find_key(&format!("{}:{x}", t.service)).and_then(|t| c.head(t.number)) else { continue };
+                    if !titles.iter().any(|t| t.number == h.number) {
+                        titles.push(h);
+                        seconds += secs;
+                    }
+                }
+                if titles.len() > 1 && titles.iter().any(|t| t.number == head.number) && !l.iter().any(|x| x.name == o.name) {
+                    let titles = titles.into_iter().map(plain).collect();
+                    l.push(SetOut { id: o.id.clone(), name: o.name.clone(), about: o.about.clone(), picture: sources::picture(&o.picture), wide: sources::picture(&o.wide), titles, seconds });
+                }
+            }
+        }
+        l
+    }
+    /// Asked at most once an hour, and again when the library has changed.
+    fn sets_of(&self, s: &Service, t: &core::Title) -> Arc<Vec<Collection>> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        let who = self.who();
+        if let Some(had) = s.kept.sets.lock().unwrap().get(&who).filter(|x| (0..3600).contains(&(now - x.0))) {
+            return had.1.clone();
+        }
+        let Some(Ok(m)) = s.server(t, &who) else { return Arc::default() };
+        let Ok(l) = m.collections(&Cancel::new()) else { return Arc::default() };
+        let l = Arc::new(l);
+        s.kept.sets.lock().unwrap().insert(who, (now, l.clone()));
+        l
     }
     /// Asks the service of this title about somebody in it.
     pub fn someone(&self, key: String, id: String) -> Result<SomeoneOut, String> {

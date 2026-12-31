@@ -6,7 +6,10 @@ mod around;
 mod beside;
 mod books;
 mod build;
+mod casts;
 mod edit;
+mod episodes;
+mod feed;
 mod hand;
 mod index;
 mod item;
@@ -22,6 +25,8 @@ mod nfo;
 mod pages;
 mod photos;
 mod pictures;
+mod podcasts;
+mod reach;
 mod reads;
 mod sets;
 mod settings;
@@ -36,6 +41,7 @@ mod work;
 mod write;
 mod xml;
 mod zip;
+pub use casts::{Fetch, PodcastState};
 pub use item::*;
 pub use lectusplay_convert as convert;
 pub use lectusplay_know as know;
@@ -78,6 +84,7 @@ pub struct Library {
     /// Folders where no NFO files can be written.
     no_nfo: Mutex<HashSet<String>>,
     probe: Probe,
+    pods: podcasts::Pods,
     /// New songs and books nobody was told of yet, by their files.
     fresh: Mutex<HashSet<String>>,
     set: Mutex<Set>,
@@ -166,11 +173,16 @@ impl Library {
             ids.iter().for_each(|i| drop(known.trees.remove(i)));
             known.build(now());
         }
+        known.podcasts = set.podcasts.iter().map(|s| casts::Cast::open(&o.dir, s)).collect();
+        if !known.podcasts.is_empty() {
+            known.build(now());
+        }
         known.new_shape = true;
         let shelf = known.shelf(&Shelf::default());
         Ok(Arc::new(Library {
             images: Pictures::open(o.dir.join("pictures"), probe.still.clone(), Duration::from_millis(if o.outside.is_empty() { 60_000 } else { 600 }))?,
             quick: !o.outside.is_empty(),
+            pods: podcasts::Pods::new(&o.outside),
             no_nfo: Mutex::default(),
             dir: o.dir,
             told: o.told,
@@ -219,6 +231,8 @@ impl Library {
             ("slow pictures", |l| l.fetcher(true)),
             ("ahead", |l| l.ahead(false)),
             ("slow ahead", |l| l.ahead(true)),
+            ("podcasts", Library::podcaster),
+            ("episodes", Library::episoder),
         ] {
             let me = self.clone();
             match std::thread::Builder::new().name(format!("library {name}")).spawn(move || run(me)) {
@@ -231,6 +245,7 @@ impl Library {
     pub fn stop(&self) {
         self.over.store(true, SeqCst);
         self.know.stop();
+        self.pods.stop();
         self.bell.notify_all();
         drop(lock(&self.work_lock));
         self.work.notify_all();
@@ -322,7 +337,7 @@ impl Library {
     pub fn folder_states(&self) -> Vec<FolderState> {
         let s = self.shelf();
         let mut n: HashMap<&str, usize> = HashMap::new();
-        for i in s.items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Video | Sort::Song | Sort::Photo | Sort::Book | Sort::AudioBook)) {
+        for i in s.items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Video | Sort::Song | Sort::Photo | Sort::Book | Sort::AudioBook | Sort::Podcast)) {
             *n.entry(&i.folder).or_default() += 1;
         }
         let away = lock(&self.known).away.clone();
@@ -344,6 +359,7 @@ impl Library {
                 Sort::Photo => c.photos += 1,
                 Sort::Book => c.books += 1,
                 Sort::AudioBook => c.audiobooks += 1,
+                Sort::Podcast => c.podcasts += 1,
                 _ => {}
             }
         }
@@ -391,6 +407,9 @@ impl Library {
             if f.fixed && path.as_ref().is_some_and(|p| *p != f.path) {
                 return Err("This folder is given when Home starts, and can only be changed there.".into());
             }
+            if kind.is_some_and(|k| k != f.kind && (k == FolderKind::Podcasts || f.kind == FolderKind::Podcasts)) {
+                return Err("Podcasts have a folder of their own. Add another folder instead.".into());
+            }
             let old = f.clone();
             if let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) {
                 f.name = n.into();
@@ -427,6 +446,7 @@ impl Library {
             if new.open.before == id {
                 new.open.before.clear();
             }
+            new.podcasts.retain(|p| p.folder != id);
             new.save(&self.dir)?;
             *s = new;
         }
@@ -436,6 +456,9 @@ impl Library {
             k.put(id, tree::Tree::new(), now());
             k.trees.remove(id);
             k.away.remove(id);
+            let (gone, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut k.podcasts).into_iter().partition(|c| c.sub.folder == id);
+            k.podcasts = stay;
+            gone.iter().for_each(|c| c.forget(&self.dir));
             k.build(now());
         }
         self.publish();

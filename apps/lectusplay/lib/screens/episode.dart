@@ -91,22 +91,22 @@ class _EpisodeScreenState extends State<EpisodeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final lib = LibraryOf.of(context), p = Frame(context), f = facts, story = e.plot.isNotEmpty ? e.plot : f?.about ?? '', date = e.date ?? f?.date, minutes = e.minutes ?? f?.minutes ?? 0, going = e.part > 0 && !seen;
+    final lib = LibraryOf.of(context), p = Frame(context), f = facts, story = e.plot.isNotEmpty && e.plot.trim() != show.plot.trim() ? e.plot : f?.about ?? '', date = e.date ?? f?.date, minutes = e.minutes ?? f?.minutes ?? 0, going = e.part > 0 && !seen;
     final marks = f?.marks.isNotEmpty ?? false ? f!.marks : e.marks, name = RegExp(r'^Episode \d+$').hasMatch(e.name) && (f?.name ?? '').isNotEmpty ? f!.name : e.name, words = p.words, all = [...?f?.reviews], open = seen || reviews, coming = !here && date != null && date.isAfter(lib.now);
     void every() => allReviews(context, name: name, item: show, marks: marks, reviews: open ? all : const [], from: f?.from ?? const []);
     final by = [if (f != null && f.writers.isNotEmpty) ('Written by', together(f.writers.take(4).toList())), if (f != null && f.directors.isNotEmpty) ('Directed by', together(f.directors.take(3).toList()))];
     final stills = f?.stills ?? const <String>[], w = p.phone ? 216.0 : (268 * p.k).roundToDouble();
     final rows = [
-      if (f != null && f.guests.isNotEmpty) people(context, 'In this episode', f.guests, item: show, phone: p.phone, k: p.k, gap: p.gap, parts: seen, id: 'guests'),
+      if (f != null && f.guests.isNotEmpty) people(context, 'In this episode', f.guests, item: show, phone: p.phone, k: p.k, gap: p.gap, parts: seen || !here, id: 'guests'),
       if (by.isNotEmpty) Strand.block('', id: 'by', count: 0, block: (_) => FactGrid(by, phone: p.phone, k: p.k)),
       if (all.isNotEmpty && open) wrote(context, all, phone: p.phone, k: p.k, room: p.inner, gap: p.gap, all: every),
       if (all.isNotEmpty && !open) Strand.block('Reviews wait until you have seen it', id: 'wait', block: (c) => Align(alignment: Alignment.centerLeft, heightFactor: 1, child: Quiet('eye', 'Show them now', () => setState(() => reviews = true), node: c(0).node, lit: c(0).lit))),
       if (seen && stills.length > 1) Strand('Pictures', count: stills.length, width: w, height: w * 9 / 16, cell: (i, c) => Press(label: 'Picture ${i + 1} of ${stills.length}', radius: 12, lift: true, node: c.node, lit: c.lit, onTap: () => _picture(stills, i),
-        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: w, height: w * 9 / 16, child: Pic(stills[i], width: w, wait: const Pulse(radius: 0)))))),
+        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: w, height: w * 9 / 16, child: Pic(stills[i], width: w, trim: true, wait: const Pulse(radius: 0)))))),
       if (p.tall && (before != null || after != null)) Strand.block('', id: 'beside', count: before != null && after != null ? 2 : 1, between: 16, block: (c) => Row(spacing: 10, children: [
         Expanded(child: before == null ? const SizedBox() : _pill(before!, false, lib.now, c: c(0))), Expanded(child: after == null ? const SizedBox() : _pill(after!, true, lib.now, c: c(before == null ? 0 : 1))),
       ])),
-      if (f != null && f.from.isNotEmpty) Strand.block('', id: 'from', count: 0, block: (_) => Text('From ${together(f.from)}', style: type(14, 500, Hue.dim))),
+      if (f != null && f.from.isNotEmpty) Strand.block('', id: 'from', count: 0, block: (_) => Text('From ${together(once(f.from))}', style: type(14, 500, Hue.dim))),
     ];
     final (_, rest) = opening(story);
     final more = Round('more', 'More', here ? _more : null, size: p.tall ? 44 : p.button, inner: p.tall ? 22 : p.button * .44, color: p.tall ? const Color(0x80000000) : Hue.glass);
@@ -120,7 +120,7 @@ class _EpisodeScreenState extends State<EpisodeScreen> {
           if (coming) Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [const Ic('calendar', size: 19, color: Hue.lilac), Text('Comes ${soon(date, lib.now)}', style: type(words, 600, Hue.lilac))]),
           if (switch (f?.finale) { 'series' => 'The last episode', 'season' => 'The end of the season', 'middle' => 'Before a longer break', _ => '' } case final s when s.isNotEmpty) Text(s, style: type(words, 600, Hue.soft)),
         ]),
-        if (marks.isNotEmpty) Align(alignment: Alignment.centerLeft, heightFactor: 1, child: Press(label: [for (final m in marks) '${m.from} ${m.value}', if (all.isNotEmpty && open) 'Reviews'].join(', '), radius: 10, onTap: marks.length > 1 || all.isNotEmpty && open ? every : null,
+        if (marks.isNotEmpty) Align(alignment: Alignment.centerLeft, heightFactor: 1, child: Press(label: [for (final m in marks) '${m.from} ${m.value}', if (all.isNotEmpty && open) 'Reviews'].join(', '), radius: 10, space: 6, onTap: marks.length > 1 || all.isNotEmpty && open ? every : null,
           child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 40), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: OneLine(marks, more: marks.length > 1 || all.isNotEmpty && open))))),
       ],
       story: story.isEmpty ? null : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -5,8 +5,9 @@
 Needs ffmpeg, a JDK 17 and Gradle 8 (GRADLE, or `gradle`), and the first time the internet, for the SDK (tests/jellyfin_sdk). OUT is where Gradle builds. All names are invented."""
 import os, pathlib, shutil, subprocess, sys, tempfile, threading
 from http.server import ThreadingHTTPServer
-from library_api_test import Home, Nobody, folder, wait
+from library_api_test import Home, Nobody, ff, folder, wait
 from library_change_test import login, ok
+from library_music_test import add, folder as music
 
 here = pathlib.Path(__file__).resolve().parent
 
@@ -19,12 +20,17 @@ def main(program):
     h = None
     try:
         (at / 'films').mkdir(); folder(at / 'films')
+        music(at / 'files')
+        # Long enough for a place in it.
+        names = at / 'chapters.txt'; names.write_text(';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=60\ntitle=The road\n')
+        ff('-f', 'lavfi', '-i', 'testsrc=s=320x180:r=10:d=60', '-f', 'lavfi', '-i', 'sine=d=60', '-i', str(names), '-map', '0', '-map', '1', '-map_chapters', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(at / 'films/The Copper Gate (1994)/The Copper Gate (1994).mkv'))
         h = Home(os.path.abspath(program), at, f'http://127.0.0.1:{s.server_port}')
         t = h.json('/v1/setup', body={**login('Mia', 'secret-1'), 'device': dict(id='00112233aabbccdd', name='TV', kind='tv')})['token']
-        ok(h, 'PUT', '/v1/library/settings', t, dict(others=True))
+        ok(h, 'PUT', '/v1/library/settings', t, dict(others=True)); add(h, t, at / 'files')
         def ready():
             l = h.json('/media/Items?recursive=true&includeItemTypes=Movie,Episode&fields=Genres', t)['Items']
-            return len(l) == 4 and all(i.get('RunTimeTicks') for i in l) and any(i.get('Genres') for i in l)
+            songs = h.json('/media/Items?recursive=true&includeItemTypes=Audio,Photo,AudioBook', t)['Items']
+            return len(songs) == 5 and all(i.get('AlbumId') or i.get('LectusParts') for i in songs) and len(l) == 4 and all(i.get('RunTimeTicks') for i in l) and any(i.get('Genres') for i in l)
         wait(ready, 'the library does not fill')
         end = subprocess.run([f'{out}/build/install/jellyfin-sdk/bin/jellyfin-sdk', h.url + '/media', 'Mia', 'secret-1'])
     finally:

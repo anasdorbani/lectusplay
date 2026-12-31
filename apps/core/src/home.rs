@@ -1113,7 +1113,18 @@ mod tests {
 
     #[test]
     fn what_a_kind_belongs_to() {
-        for (k, is) in [("hide|5|aa|x", "list"), ("group|5|x", "list"), ("order|5", "list"), ("episodes|5|aa:2:7", "list"), ("bell|5|x", "list"), ("chan|aa|x", "service"), ("chan|aa", "service"), ("last|5|x", "seen"), ("limit|5", "limit"), ("", "")] {
+        for (k, is) in [
+            ("hide|5|aa|x", "list"),
+            ("group|5|x", "list"),
+            ("order|5", "list"),
+            ("episodes|5|aa:2:7", "list"),
+            ("bell|5|x", "list"),
+            ("chan|aa|x", "service"),
+            ("chan|aa", "service"),
+            ("last|5|x", "seen"),
+            ("limit|5", "limit"),
+            ("", ""),
+        ] {
             assert_eq!(kind(k), is, "{k}");
         }
     }

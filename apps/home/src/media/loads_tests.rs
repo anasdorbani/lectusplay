@@ -15,7 +15,10 @@ fn a_smaller_one() {
     let h = At::with("loads", |d| {
         std::fs::create_dir_all(d.join("films")).unwrap();
         let film = d.join("films/gate.mkv");
-        let made = std::process::Command::new(&tools.ffmpeg).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=12:d=6", "-f", "lavfi", "-i", "sine=d=6", "-c:v", "mpeg4", "-c:a", "ac3"]).arg(&film).status();
+        let made = std::process::Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=12:d=6", "-f", "lavfi", "-i", "sine=d=6", "-c:v", "mpeg4", "-c:a", "ac3"])
+            .arg(&film)
+            .status();
         assert!(made.unwrap().success());
         let mut l = items();
         let f = &mut l.iter_mut().find(|i| i.id == id("gate.mkv")).unwrap().files[0];

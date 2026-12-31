@@ -268,6 +268,11 @@ class StillEngine extends Engine {
   Fit _fit = Fit.whole;
 
   @override
+  List<Chapter> chapters = const [];
+  @override
+  void beside(Extras? more, Map<String, String> headers) => chapters = [for (final (ms, name) in more?.chapters ?? const <(int, String)>[]) Chapter(Duration(milliseconds: ms), name)];
+
+  @override
   Future<void> open(String url, Duration from, {bool live = false, String poster = '', Duration about = Duration.zero, Map<String, String> headers = const {}}) async {
     _live = live; _poster = poster; _ended = false; _at = from;
     _length = live ? Duration.zero : about > Duration.zero ? about : const Duration(minutes: 90);

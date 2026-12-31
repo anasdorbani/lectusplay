@@ -267,8 +267,7 @@ fn it_waits_sleeps_and_ends() {
     s.touch();
     assert!((20..=23).contains(&count()), "{}", count());
     assert_eq!((running(&d), c.all().len()), (1, 1));
-    // A second film is too much here, the same one again is not.
-    assert!(c.session("b", &f, &i, &plan, &Want::default()).err().unwrap().contains("already converting"));
+    // The same one again is no second film.
     assert!(Arc::ptr_eq(&s, &c.session("a", &f, &i, &plan, &Want::default()).unwrap()));
     // What was seen goes.
     s.piece(40).unwrap();
@@ -286,6 +285,49 @@ fn it_waits_sleeps_and_ends() {
     drop(s);
     drop(c);
     until("end", || running(&d) == 0);
+}
+
+/// Hung up without a word: the next film does not wait for long, and never takes the place of one that is watched.
+#[test]
+fn whoever_is_gone_gives_way() {
+    let d = dir("gone");
+    let f = film(&d, "a.mkv", 200, "-g 100");
+    let i = probe(&tools(), &f).unwrap();
+    let can = Can { video: vec![Video { codec: "h264".into(), high: 120, ..Video::default() }], ..Can::browser(false) };
+    let plan = decide(&i, &can, &Want::default(), &off());
+    let c = converter(&d, Settings { most_at_once: 1, ..off() });
+    let begin = |k: &str| c.session(k, &f, &i, &plan, &Want::default());
+    let going = || c.all().into_iter().map(|g| g.key).collect::<Vec<_>>();
+    // The same device with another film.
+    let a = begin("tv/a").unwrap();
+    a.piece(0).unwrap();
+    let at = Instant::now();
+    let b = begin("tv/b").unwrap();
+    assert!(at.elapsed() < Duration::from_secs(1));
+    b.piece(0).unwrap();
+    assert_eq!(going(), ["tv/b"]);
+    // The first one does not push it away, as it was asked just now.
+    assert!(a.piece(1).unwrap_err().contains("already converting"));
+    // Another device: refused as soon as it is clear that somebody watches.
+    let on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (go, watched) = (on.clone(), b.clone());
+    let t = std::thread::spawn(move || {
+        while go.load(std::sync::atomic::Ordering::SeqCst) {
+            watched.touch();
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+    let at = Instant::now();
+    assert!(begin("phone/c").err().unwrap().contains("already converting"));
+    assert!(at.elapsed() < Duration::from_secs(5));
+    on.store(false, std::sync::atomic::Ordering::SeqCst);
+    t.join().unwrap();
+    // The reader hung up: a few seconds, and the next one begins.
+    b.left();
+    let at = Instant::now();
+    begin("phone/c").unwrap().piece(0).unwrap();
+    assert!(at.elapsed() < Duration::from_secs(12), "{:?}", at.elapsed());
+    assert_eq!(going(), ["phone/c"]);
 }
 
 #[test]
@@ -621,4 +663,54 @@ fn how_it_plays() {
         let _ = go(&i, &web, Want { high: Some(high), most: Some(high as u64), subtitle: Some(Sub::Inside(1)), sound: Some(9), ..Want::default() });
     }
     assert!(p.why.iter().all(|w| plainly(w).ends_with('.')));
+}
+
+/// How many samples ffmpeg hears in it, as a player would.
+fn samples(p: &Path) -> i64 {
+    let o = Command::new("ffmpeg").args(["-nostdin", "-v", "error", "-i"]).arg(p).args(["-map", "0:a", "-ac", "1", "-f", "s16le", "-"]).output().unwrap();
+    o.stdout.len() as i64 / 2
+}
+
+#[test]
+fn songs() {
+    let d = dir("songs");
+    let f = d.0.join("a.flac");
+    ff(&format!("-f lavfi -i sine=f=440:r=44100:d=20.0371 -af volume=-20dB {}", f.display()));
+    let i = probe(&tools(), &f).unwrap();
+    let c = converter(&d, off());
+    let can = Can { hls: vec![Hls { kind: Kind::Fmp4, video: vec![], sound: vec!["aac".into()] }], picks: true, ..Can::default() };
+    let plan = decide(&i, &can, &Want::default(), &off());
+    let to = d.0.join("a.m4a");
+    c.whole(&f, &i, &plan, &to, &|_| (), &|| false).unwrap();
+    let o = probe(&tools(), &to).unwrap();
+    // It says where the song ends: another block of AAC would be a gap before the next one.
+    assert_eq!((o.ms.abs_diff(i.ms) <= 1, o.streams[0].codec.as_str(), o.streams[0].rate), (true, "aac", 44_100));
+    assert!((samples(&to) - samples(&f)).abs() <= 1024, "{} {}", samples(&to), samples(&f));
+    // From the middle, while it is made.
+    let part = d.0.join("part.mp4");
+    let mut b = vec![];
+    std::io::Read::read_to_end(&mut c.flow(&f, &i, &plan, 15_000).unwrap(), &mut b).unwrap();
+    fs::write(&part, &b).unwrap();
+    assert!((samples(&part) - 44_100 * 5).abs() < 5000, "{}", samples(&part));
+    // Whoever leaves takes ffmpeg along.
+    let long = d.0.join("long.flac");
+    ff(&format!("-f lavfi -i sine=f=440:r=44100:d=3000 {}", long.display()));
+    let mut flow = c.flow(&long, &probe(&tools(), &long).unwrap(), &plan, 1000).unwrap();
+    std::io::Read::read_exact(&mut flow, &mut [0; 1000]).unwrap();
+    assert_eq!(running(&d), 1);
+    drop(flow);
+    assert_eq!(running(&d), 0);
+
+    // 10 dB softer is 10 dB more, and silence says nothing.
+    let quiet = d.0.join("b.flac");
+    ff(&format!("-i {} -af volume=-10dB {}", f.display(), quiet.display()));
+    let loud = |p: &Path| loudness(&tools(), p, &probe(&tools(), p).unwrap(), &|| false).unwrap();
+    let (a, b) = (loud(&f).unwrap(), loud(&quiet).unwrap());
+    assert!((b - a - 10.).abs() < 0.3 && (0. ..40.).contains(&a), "{a} {b}");
+    let none = d.0.join("none.wav");
+    ff(&format!("-f lavfi -i anullsrc=r=44100:d=3 {}", none.display()));
+    assert_eq!(loud(&none), None);
+    let l = song::together(&[(1000, a), (1000, a)]).unwrap();
+    let mixed = song::together(&[(1000, a), (1000, b)]).unwrap();
+    assert!((l - a).abs() < 0.01 && mixed > a && mixed < b && song::together(&[]).is_none());
 }

@@ -152,7 +152,10 @@ pub fn items() -> Vec<Item> {
         pictures: vec![picture(Look::Poster, "file:a"), picture(Look::Backdrop, "file:b"), picture(Look::Backdrop, "file:c")],
         ids: [("tmdb".to_string(), "12".to_string())].into(),
         from: vec!["TMDB".into()],
-        marks: vec![lectusplay_library::know::Mark { from: "TMDB".into(), mark: 8.2, of: 10., votes: 2900 }, lectusplay_library::know::Mark { from: "Rotten Tomatoes".into(), mark: 97., of: 100., votes: 0 }],
+        marks: vec![
+            lectusplay_library::know::Mark { from: "TMDB".into(), mark: 8.2, of: 10., votes: 2900 },
+            lectusplay_library::know::Mark { from: "Rotten Tomatoes".into(), mark: 97., of: 100., votes: 0 },
+        ],
         awards: vec![lectusplay_library::know::Award { name: "Golden Lantern".into(), year: 1995, won: true }],
         ..gate.facts
     };

@@ -74,6 +74,7 @@ pub struct Known {
     pub rev: u64,
     /// What people said.
     pub hand: Hand,
+    pub podcasts: Vec<crate::casts::Cast>,
     /// The numbers of files that are not those of their ways, "<folder>/<way>": for when the index has to be made again.
     pub moved: BTreeMap<String, Id>,
     pub dirty_moved: bool,
@@ -212,7 +213,8 @@ impl Known {
                 all.push((n, l.clone()));
             }
         }
-        let mut items = crate::build::build(&self.folders, &self.trees, &all, &self.items, &self.attic, &self.hand);
+        let mut items = crate::build::build(&self.folders, &self.trees, &all, &self.items, &self.attic, &self.hand, &self.podcasts);
+        self.podcasts.iter_mut().for_each(|c| c.new = false);
         self.dirty_sets = true;
         self.attic.retain(|id, (since, _)| !items.contains_key(id) && now - *since < 86_400);
         let old = std::mem::take(&mut self.items);
@@ -397,7 +399,7 @@ impl Known {
         for (n, i) in items.iter().enumerate().filter(|(_, i)| !i.parent.is_empty()) {
             inside.entry(i.parent.clone()).or_default().push(n);
         }
-        // Seasons by number with the specials last, then episodes by number, photos by their time behind the albums, and extras by name as they are.
+        // Seasons by number with the specials last, then episodes by number, photos by their time behind the albums, podcasts the newest first, and extras by name as they are.
         let place = |n: &usize| {
             let i = &items[*n];
             let s = i.facts.season.unwrap_or(0);
@@ -409,7 +411,7 @@ impl Known {
                 }
                 _ => "",
             };
-            (i.sort == Sort::Extra, i.sort != Sort::PhotoAlbum, if s == 0 { i32::MAX } else { s }, i.facts.number.unwrap_or(0), taken, *n)
+            (i.sort == Sort::Extra, i.sort != Sort::PhotoAlbum, if i.sort == Sort::PodcastEpisode { -i.added } else { 0 }, if s == 0 || i.sort == Sort::PodcastEpisode { i32::MAX } else { s }, i.facts.number.unwrap_or(0), taken, *n)
         };
         inside.values_mut().for_each(|l| l.sort_by(|a, b| place(a).cmp(&place(b))));
         Shelf { rev: self.rev, folders: self.folders.clone(), items, by_id: Arc::new(by_id), inside: Arc::new(inside) }

@@ -30,6 +30,16 @@ struct Asked {
     want: Want,
     when: i64,
 }
+impl Asked {
+    /// Each file of an item has a key of its own, which begins with that of the item.
+    fn is(&self, device: &str, key: &str) -> bool {
+        self.device == device && (self.key == key || key.len() >= 32 && self.key.starts_with(key))
+    }
+    /// The converter sees by the first part which films are of one device.
+    fn name(&self) -> String {
+        format!("{}/{}", self.device, self.key)
+    }
+}
 
 pub struct Convert {
     pub all: Arc<Converter>,
@@ -41,6 +51,8 @@ pub struct Convert {
     pub sounds: PathBuf,
     pub making: Mutex<Vec<String>>,
     pub bell: Condvar,
+    /// Those that are made while a device fetches them: which device, and a number.
+    pub flows: Mutex<Vec<(String, u64)>>,
     asked: Mutex<Vec<Asked>>,
     one: Mutex<()>,
     testing: AtomicBool,
@@ -70,6 +82,7 @@ impl Convert {
             sounds: work.join("sounds"),
             making: Mutex::default(),
             bell: Condvar::new(),
+            flows: Mutex::default(),
             asked: Mutex::default(),
             one: Mutex::default(),
             testing: AtomicBool::new(false),
@@ -94,21 +107,23 @@ impl Convert {
     }
     /// Over: nobody watches it any more. Only the device that asked for it may say so.
     pub fn stop(&self, device: &str, key: &str) {
-        let mut l = held(&self.asked);
-        // Each file of an item has a key of its own, which begins with that of the item.
-        let over = l.extract_if(.., |a| a.device == device && (a.key == key || key.len() >= 32 && a.key.starts_with(key))).map(|a| a.key).collect::<Vec<_>>();
-        drop(l);
+        let over: Vec<_> = held(&self.asked).extract_if(.., |a| a.is(device, key)).map(|a| a.name()).collect();
         over.iter().for_each(|k| self.all.stop(k));
     }
+    /// It is watched, also while the player lives on what it fetched before.
+    pub fn touch(&self, device: &str, key: &str) {
+        let l: Vec<_> = held(&self.asked).iter().filter(|a| a.is(device, key)).map(|a| a.name()).collect();
+        l.iter().filter_map(|k| self.all.get(k)).for_each(|s| s.touch());
+    }
     pub(super) fn session(&self, c: &Call, i: &Item, key: &str) -> Result<Arc<Session>, No> {
-        let (file, plan, want) = {
+        let (name, file, plan, want) = {
             let l = held(&self.asked);
             let a = l.iter().find(|a| a.key == key && a.device == c.me.device).ok_or((404, "session"))?;
-            (a.file.clone(), a.plan.clone(), a.want.clone())
+            (a.name(), a.file.clone(), a.plan.clone(), a.want.clone())
         };
         let f = i.files.iter().find(|f| f.id == file).ok_or((404, "file"))?;
         let path = c.x.shelf.path(i, f).ok_or((404, "file"))?;
-        self.all.session(key, &path, &f.inside, &plan, &want).map_err(|w| No::Said(503, w))
+        self.all.session(&name, &path, &f.inside, &plan, &want).map_err(|w| No::Said(503, w))
     }
 
     // ---- for the admin

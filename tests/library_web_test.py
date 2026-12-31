@@ -28,7 +28,16 @@ def folder(at):
     """A film with a story and pictures beside it, one no browser plays, and a show."""
     gate, street = at / 'The Copper Gate (1994)', at / 'Lantern Street'
     film(gate / 'The Copper Gate (1994).mp4')
-    (gate / 'movie.nfo').write_text('<movie><title>The Copper Gate</title><year>1994</year><plot>A gate nobody opens, until somebody does.</plot><rating>7.4</rating><mpaa>R</mpaa><genre>Drama</genre><director>Bo Lind</director><actor><name>Ann Ode</name><role>The keeper</role></actor></movie>')
+    # It has chapters, a trailer beside it, and a second part, so there is a collection.
+    marks = at.parent / 'marks.txt'
+    marks.write_text(';FFMETADATA1\n' + ''.join(f'[CHAPTER]\nTIMEBASE=1/1\nSTART={a}\nEND={b}\ntitle={n}\n' for a, b, n in ((0, 10, 'The road'), (10, 20, 'The gate'), (20, 30, 'Behind it'))))
+    plain = gate / 'The Copper Gate (1994).mp4'
+    ff('-i', str(plain), '-i', str(marks), '-map_metadata', '1', '-c', 'copy', '-movflags', '+faststart', str(at.parent / 'with.mp4'))
+    (at.parent / 'with.mp4').replace(plain)
+    film(gate / 'The Copper Gate (1994)-trailer.mp4', seconds=9)
+    film(at / 'The Silver Gate (1996)/The Silver Gate (1996).mp4', seconds=13)
+    (at / 'The Silver Gate (1996)/movie.nfo').write_text('<movie><title>The Silver Gate</title><year>1996</year><set><name>The Gates</name></set></movie>')
+    (gate / 'movie.nfo').write_text('<movie><title>The Copper Gate</title><year>1994</year><plot>A gate nobody opens, until somebody does.</plot><rating>7.4</rating><mpaa>R</mpaa><genre>Drama</genre><director>Bo Lind</director><set><name>The Gates</name></set><actor><name>Ann Ode</name><role>The keeper</role></actor></movie>')
     colour(gate / 'poster.jpg', POSTER, '400x600'); colour(gate / 'fanart.jpg', WIDE, '1280x720')
     film(at / 'A Quiet River (2003).mkv', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=none')
     film(street / 'Season 1/Lantern Street S01E01.mp4', seconds=11)
@@ -92,6 +101,40 @@ async def main(home, token):
         await m.plays(wide=640)
         await m.leave()
         step('it plays')
+
+        # What comes with it, and the films it belongs to.
+        await m.tap(re.compile('^Trailer, '))
+        await m.plays(wide=640)
+        await m.leave()
+        await m.sees(re.compile('^The Silver Gate'))
+        await m.tap('The Gates')
+        await m.says('2 movies')
+        await m.snap('collection')
+        await m.tap('The Copper Gate')
+        step('a trailer and a collection')
+
+        # The chapters, and a smaller picture that Home makes. It goes on where it was.
+        await m.tap('Play', exact=True)
+        await m.plays(wide=640)
+        pictures = []
+        m.g.on('response', lambda r: pictures.append((r.url, r.status)) if '/web/p/' in r.url else None)
+        for x in range(500, 520): await m.g.mouse.move(x, 806)
+        await m.g.wait_for_timeout(2500)
+        await m.snap('moment')
+        print('        pictures', [s for _, s in pictures], flush=True)
+        await m.tap('More', last=True)
+        await m.tap(re.compile('^Chapters'))
+        await m.sees(re.compile('^The gate'), re.compile('^Behind it'))
+        await m.snap('chapters')
+        await m.tap(re.compile('^The gate'))
+        await m.plays(after=9.5, wide=640)
+        await m.g.keyboard.press('Escape')
+        await m.tap('More', last=True)
+        await m.tap(re.compile('^Picture'))
+        await m.sees(re.compile('^Automatic'), re.compile('^As it is'))
+        await m.snap('picture')
+        await m.leave()
+        step('chapters and the size of the picture')
 
         # A film that comes while the page is open.
         await m.open()
@@ -215,7 +258,7 @@ with tempfile.TemporaryDirectory() as t:
         assert home.ask('/v1/sync', dict(since=0, set=[dict(k='limit|7', t=int(time.time() * 1000), v=limit)]), token)[0] == 200
         for _ in range(300):
             state = json.loads(home.ask('/v1/library', headers=token)[1])
-            if state.get('counts', {}).get('movies', 0) >= 2 and state['counts'].get('episodes') == 2 and not state['scan']['on']: break
+            if state.get('counts', {}).get('movies', 0) >= 3 and state['counts'].get('episodes') == 2 and not state['scan']['on']: break
             time.sleep(.1)
         else: raise SystemExit(f'Home does not find the films in its folder: {state}')
         asyncio.run(main(home, token))

@@ -147,13 +147,19 @@ class SidePanelState extends State<SidePanel> {
 
 /// One line of the side panel: a choice with a tick, or something with an icon and what it is now.
 class SideRow extends StatefulWidget {
-  const SideRow(this.text, this.onTap, {super.key, this.icon, this.value = '', this.on, this.end});
+  const SideRow(this.text, this.onTap, {super.key, this.icon, this.value = '', this.tone, this.on, this.lead, this.end});
   final String text, value;
   final String? icon;
 
   /// Null when it is no choice.
   final bool? on;
+
+  /// A small picture before the words.
+  final Widget? lead;
   final Widget? end;
+
+  /// Of the value.
+  final Color? tone;
   final VoidCallback? onTap;
   @override
   State<SideRow> createState() => _SideRowState();
@@ -170,8 +176,9 @@ class _SideRowState extends State<SideRow> {
         duration: const Duration(milliseconds: 100), constraints: const BoxConstraints(minHeight: 52), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), decoration: BoxDecoration(color: over && w.onTap != null ? const Color(0x24FFFFFF) : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(14)),
         child: Row(children: [
           if (w.on != null || w.icon != null) ...[SizedBox(width: 22, child: w.on == false ? null : Ic(w.on == true ? 'check' : w.icon!, size: 22, color: w.on == true ? Hue.lilac : const Color(0xFFFFFFFF))), const SizedBox(width: 16)],
+          if (w.lead != null) ...[ExcludeSemantics(child: w.lead!), const SizedBox(width: 14)],
           Expanded(child: Text(w.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(17, 600))),
-          if (w.value.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 14), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: Text(w.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(15, 500, Hue.soft)))),
+          if (w.value.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 14), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: Text(w.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(15, 500, w.tone ?? Hue.soft)))),
           ?w.end,
         ]))));
   }

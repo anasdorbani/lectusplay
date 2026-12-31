@@ -8,7 +8,14 @@ use lectusplay_library::{File, Item, More, Named, Part, Shot};
 
 fn sound(way: &str, container: &str, codec: &str, ms: u64) -> File {
     let s = Stream { what: What::Audio, codec: codec.into(), channels: 2, rate: 44_100, default: true, ..Stream::default() };
-    File { id: id(way), way: way.into(), size: 9, changed: 1_700_000_000, inside: Inside { container: container.into(), ms, bitrate: 900_000, streams: vec![s], ..Inside::default() }, ..File::default() }
+    File {
+        id: id(way),
+        way: way.into(),
+        size: 9,
+        changed: 1_700_000_000,
+        inside: Inside { container: container.into(), ms, bitrate: 900_000, streams: vec![s], ..Inside::default() },
+        ..File::default()
+    }
 }
 fn who(l: &[&str]) -> Vec<Named> {
     l.iter().map(|n| Named { name: n.to_string(), id: id(n) }).collect()
@@ -86,13 +93,19 @@ fn albums_and_songs() {
     assert_eq!(h.names(&format!("/Items?albumArtistIds={ida}&{albums}"), &t), "Low Tide");
 
     // Artists; those that only play along have no album of their own.
-    assert_eq!((h.names("/Artists", &t), h.names("/Artists/AlbumArtists", &t), h.names("/Artists?searchTerm=eve", &t)), ("Eve Lund,Ida Marsh,Tom Reed".into(), "Ida Marsh,Tom Reed".into(), "Eve Lund".into()));
+    assert_eq!(
+        (h.names("/Artists", &t), h.names("/Artists/AlbumArtists", &t), h.names("/Artists?searchTerm=eve", &t)),
+        ("Eve Lund,Ida Marsh,Tom Reed".into(), "Ida Marsh,Tom Reed".into(), "Eve Lund".into())
+    );
     assert_eq!((h.names("/Artists", &ada), h.names("/Artists/AlbumArtists", &ada)), ("Eve Lund,Ida Marsh,Tom Reed".into(), "Ida Marsh".into()), "whose album is hidden is no artist of albums");
     let one = h.get("/Artists/tom%20REED", &t);
     assert_eq!((one["Id"].as_str(), one["AlbumCount"].as_i64(), one["SongCount"].as_i64()), (Some(tom.as_str()), Some(1), Some(3)));
     assert_eq!((h.get("/Artists/Tom%20Reed", &ada)["SongCount"].as_i64(), h.raw("/Artists/nobody", &t).0), (Some(1), 404));
     // Genres of music apart from those of films.
-    assert_eq!((h.names("/MusicGenres", &t), h.names("/Genres", &t), h.names("/MusicGenres", &ada), h.names("/Genres?includeItemTypes=MusicAlbum", &t)), ("Folk,Jazz".into(), "Drama".into(), "Folk".into(), "Folk,Jazz".into()));
+    assert_eq!(
+        (h.names("/MusicGenres", &t), h.names("/Genres", &t), h.names("/MusicGenres", &ada), h.names("/Genres?includeItemTypes=MusicAlbum", &t)),
+        ("Folk,Jazz".into(), "Drama".into(), "Folk".into(), "Folk,Jazz".into())
+    );
     assert_eq!(h.get("/MusicGenres/Folk", &t)["Type"], "MusicGenre");
 
     // Mixes: the song first, then what goes with it, and nothing from a hidden folder.
@@ -102,7 +115,12 @@ fn albums_and_songs() {
     l.sort();
     assert_eq!(l, ["Low Tide 1", "Night Bus 1", "Night Bus 2"]);
     assert_eq!(mix(&format!("/Songs/{}/InstantMix", id("Low Tide 2")), &ada), ["Low Tide 2", "Low Tide 1"]);
-    for q in [format!("/Albums/{}/InstantMix", id("Night Bus")), format!("/Artists/{tom}/InstantMix?limit=2"), "/MusicGenres/jazz/InstantMix".into(), format!("/MusicGenres/InstantMix?id={}", named("genre", "Jazz"))] {
+    for q in [
+        format!("/Albums/{}/InstantMix", id("Night Bus")),
+        format!("/Artists/{tom}/InstantMix?limit=2"),
+        "/MusicGenres/jazz/InstantMix".into(),
+        format!("/MusicGenres/InstantMix?id={}", named("genre", "Jazz")),
+    ] {
         assert!(mix(&q, &t).len() >= 2, "{q}");
     }
     assert_eq!((h.raw(&format!("/Items/{}/InstantMix", id("Night Bus 1")), &ada).0, h.raw("/MusicGenres/jazz/InstantMix", &ada).0, h.raw("/Items/x/InstantMix", &t).0), (404, 404, 404));
@@ -114,7 +132,21 @@ fn albums_and_songs() {
     let app = |q: &str, b: Value| h.send("POST", q, b, &t).0;
     assert_eq!(app(&format!("/UserPlayedItems/{}", id("Alone")), Value::Null), 200);
     assert!(h.get("/UserItems/Resume", &t)["Items"].as_array().unwrap().is_empty());
-    assert_eq!(h.record(&format!("seen|0|{}:1:{}", crate::web::watch::sid(&k.id), &id("Alone")[..16])), Value::Null);
+    let sid = crate::web::watch::sid(&k.id);
+    assert_eq!(h.record(&format!("seen|0|{sid}:1:{}", &id("Alone")[..16])), Value::Null);
+
+    // What somebody likes: not on the list of films, and of each kind by itself.
+    for n in [id("Low Tide 2"), id("Night Bus"), tom.clone()] {
+        assert_eq!(app(&format!("/UserFavoriteItems/{n}"), Value::Null), 200);
+        assert_eq!(h.record(&format!("list|0|{sid}:1:{}", &n[..16])), Value::Null);
+    }
+    let had = h.record(&format!("love|0|{sid}:1:{}", &id("Low Tide 2")[..16]));
+    assert_eq!((had["kind"].as_str(), had["name"].as_str(), had["by"].as_str()), (Some("song"), Some("Low Tide 2"), Some("Ida Marsh")), "{had}");
+    let loved = |kind: &str, t: &str| h.names(&format!("/Items?recursive=true&isFavorite=true&includeItemTypes={kind}"), t);
+    assert_eq!((loved("Audio", &t), loved("MusicAlbum", &t), h.names("/Artists?isFavorite=true", &t)), ("Low Tide 2".into(), "Night Bus".into(), "Tom Reed".into()));
+    assert_eq!((h.get(&format!("/Items/{}", id("Night Bus")), &t)["UserData"]["IsFavorite"].as_bool(), loved("Audio", &ada)), (Some(true), "".into()));
+    assert_eq!(h.send("DELETE", &format!("/UserFavoriteItems/{}", id("Night Bus")), Value::Null, &t).0, 200);
+    assert_eq!(loved("MusicAlbum", &t), "");
 }
 
 #[test]
@@ -143,9 +175,20 @@ fn as_it_is_or_made() {
     let web = "container=opus,webm|opus,ts|mp3,mp3,aac,m4a|aac,flac,wav&audioCodec=aac&maxStreamingBitrate=140000000";
     assert_eq!((kind(&format!("/Audio/{flac}/universal?{web}")), kind(&format!("/Audio/{mp3}/universal?{web}"))), ("audio/flac".into(), "audio/mpeg".into()));
     // What the player does not take, or what is too much for the line, is made once.
-    for q in [format!("/Audio/{flac}/universal?container=mp3,aac&audioCodec=aac"), format!("/Audio/{flac}/stream.mp3?audioCodec=mp3"), format!("/Audio/{flac}/universal?{web}&maxStreamingBitrate=100000").replace("&maxStreamingBitrate=140000000", "")] {
+    for q in [
+        format!("/Audio/{flac}/universal?container=mp3,aac&audioCodec=aac"),
+        format!("/Audio/{flac}/stream.mp3?audioCodec=mp3"),
+        format!("/Audio/{flac}/universal?{web}&maxStreamingBitrate=100000").replace("&maxStreamingBitrate=140000000", ""),
+    ] {
         assert_eq!(kind(&q), "audio/mp4", "{q}");
     }
+    // From the middle it is made while it is fetched.
+    let part = crate::web::tests::ask_bytes(h.port, &format!("GET /media/Audio/{flac}/universal?container=mp3&audioCodec=aac&startTimeTicks=100000000 HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {t}\r\n\r\n"));
+    let at = part.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let (said, to) = (String::from_utf8_lossy(&part[..at]).into_owned(), h.dir.join("part.mp4"));
+    std::fs::write(&to, &part[at + 4..]).unwrap();
+    assert!(said.starts_with("HTTP/1.1 200") && !said.contains("Content-Length") && probe(&tools, &to).unwrap().ms.abs_diff(5000) < 200, "{said}");
+    assert!(head(&format!("/Audio/{flac}/universal?container=mp3&startTimeTicks=100000000")).contains("accept-ranges: none"));
     assert_eq!((kind(&format!("/Audio/{flac}/stream?static=true&container=mp3")), kind(&format!("/Audio/{flac}/stream"))), ("audio/flac".into(), "audio/flac".into()));
     let made: Vec<_> = std::fs::read_dir(h.dir.join("data/library/work/sounds")).unwrap().flatten().map(|e| e.path()).collect();
     let i = probe(&tools, &made[0]).unwrap();
@@ -202,13 +245,19 @@ fn photos_and_books() {
     let p = h.get(&format!("/Items/{}", id("Boat")), &t);
     assert_eq!((p["Width"].as_u64(), p["Height"].as_u64(), p["ImageOrientation"].as_str(), p["IsoSpeedRating"].as_u64()), (Some(4000), Some(3000), Some("RightTop"), Some(100)));
     assert_eq!((p["Album"].as_str(), p["AlbumId"].as_str(), p["CameraMake"].as_str(), p.get("Aperture"), p.get("MediaSources")), (Some("Lake"), Some(id("Lake").as_str()), Some("Maker"), None, None));
-    assert_eq!((h.names(&format!("/Items?parentId={}", id("Summer")), &t), h.names(&format!("/Items?parentId={}&recursive=true&includeItemTypes=Photo", id("Summer")), &t)), ("Lake".into(), "Boat".into()));
+    assert_eq!(
+        (h.names(&format!("/Items?parentId={}", id("Summer")), &t), h.names(&format!("/Items?parentId={}&recursive=true&includeItemTypes=Photo", id("Summer")), &t)),
+        ("Lake".into(), "Boat".into())
+    );
     assert!(h.raw(&format!("/Items/{}/Download", id("Boat")), &t).1.ends_with("picture") || h.raw(&format!("/Items/{}/Download", id("Boat")), &t).0 == 200);
 
     // A book in two files: each plays by its number, and the place is that in the whole book.
     let b = h.get(&format!("/Items/{}", id("The Long Road")), &t);
     assert_eq!((b["RunTimeTicks"].as_i64(), b["SeriesName"].as_str(), b["IndexNumber"].as_i64(), b["People"][0]["Type"].as_str()), (Some(1_800_000_000), Some("Roads"), Some(2), Some("Author")));
-    assert_eq!((b["Chapters"][1]["StartPositionTicks"].as_i64(), b["LectusParts"][1]["Id"].as_str(), b["MediaSources"].as_array().unwrap().len()), (Some(600_000_000), Some(id("sub/gate cut.mkv").as_str()), 2));
+    assert_eq!(
+        (b["Chapters"][1]["StartPositionTicks"].as_i64(), b["LectusParts"][1]["Id"].as_str(), b["MediaSources"].as_array().unwrap().len()),
+        (Some(600_000_000), Some(id("sub/gate cut.mkv").as_str()), 2)
+    );
     let file = |part: &str| h.raw(&format!("/Audio/{}/stream?static=true&mediaSourceId={}", id("The Long Road"), id(part)), &t).1;
     assert_eq!((file("gate.mkv"), file("sub/gate cut.mkv")), ("0123456789".into(), "the other".into()));
     let app = k.all().let_app_in("eeeeeeeeeeeeeeee", "Kodi", "tv", "0", "Kodi 21").unwrap();

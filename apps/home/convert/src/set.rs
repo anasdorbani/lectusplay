@@ -62,6 +62,8 @@ pub struct Settings {
     pub timelines: bool,
     pub chapters: bool,
     pub marks: bool,
+    /// How loud the songs are that do not say so themselves.
+    pub loudness: bool,
     /// How much of the disk these pictures may take, in GB. A film of two hours needs some MB.
     pub later_gb: u32,
     /// How much of the disk smaller files for downloads may take, in GB.
@@ -84,6 +86,7 @@ impl Default for Settings {
             timelines: true,
             chapters: true,
             marks: true,
+            loudness: true,
             later_gb: 10,
             loads_gb: 50,
         }

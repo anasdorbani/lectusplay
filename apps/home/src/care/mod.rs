@@ -4,11 +4,15 @@ mod back;
 mod copies;
 mod diary;
 mod disks;
+pub mod guests;
+#[cfg(test)]
+mod guests_tests;
 mod help;
 mod hooks;
 pub mod keys;
 mod lock;
 mod pack;
+mod page;
 mod tend;
 #[cfg(test)]
 mod tests;
@@ -67,6 +71,7 @@ pub struct Care {
     hooks: Hooks,
     disks: Mutex<disks::Said>,
     pub keys: keys::Keys,
+    pub guests: guests::Guests,
     /// New titles that nobody was told of yet, and when the first and the last of them came.
     fresh: Mutex<(Vec<String>, Instant, Instant)>,
     /// Who is who, for messages.
@@ -146,6 +151,7 @@ impl Care {
             hooks: Hooks::open(data),
             disks: Mutex::default(),
             keys: keys::Keys::open(data),
+            guests: guests::Guests::open(data),
             fresh: Mutex::new((vec![], Instant::now(), Instant::now())),
             names: Mutex::default(),
             began: Instant::now(),
@@ -401,10 +407,42 @@ pub(super) fn told(home: &Home, device: &str, signed: &str, b: &Value) -> Result
     Ok(())
 }
 
-/// Whoever comes with a key is asked here once, before anything else, whether it may do that. Nothing when it is no key, or one that may.
+/// Whoever comes with a key or as a guest is asked here once, before anything else, whether it may do that. Nothing when it may, or is somebody else.
 fn refused(home: &Home, a: &Ask) -> Option<No> {
-    let k = home.care.keys.of(&super::media::token(a))?;
-    (!k.may(&a.method, &a.path)).then_some(no(403, "right"))
+    let t = super::media::token(a);
+    let may = match home.care.keys.of(&t) {
+        Some(k) => k.may(&a.method, &a.path),
+        None => home.care.guests.with(&t).is_none() || guests::may(&a.method, &a.path),
+    };
+    (!may).then_some(no(403, "right"))
+}
+/// The page behind a link, and what it asks.
+fn guest(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result<()>> {
+    let (get, with) = (matches!(a.method.as_str(), "GET" | "HEAD"), a.method != "HEAD");
+    if a.path == "/g" && get {
+        let nonce = hex(&random::<16>());
+        return Some(say(s, 200, "text/html; charset=utf-8", &page::policy(&nonce), &page::guest(&nonce), with));
+    }
+    let rest = a.path.strip_prefix("/v1/guest").filter(|r| r.is_empty() || r.starts_with('/'))?.trim_start_matches('/');
+    let told = (|| {
+        let body = || if a.body.is_empty() { Ok(Value::Null) } else { serde_json::from_slice(&a.body).map_err(|_| no(400, "bad")) };
+        if (a.method.as_str(), rest) == ("POST", "") {
+            return guests::enter(home, &body()?).map(Ok);
+        }
+        let g = home.care.guests.with(&super::media::token(a)).ok_or(no(401, "token"))?;
+        if let (Some((item, look)), true) = (rest.strip_prefix("picture/").and_then(|r| r.split_once('/')), get) {
+            return super::media::guest::picture(home, &g.who, item, look).map(Err);
+        }
+        guests::ask(home, &g, a.to, if get { "GET" } else { &a.method }, rest, &a.query, &body()?).map(Ok)
+    })();
+    let json = "application/json; charset=utf-8";
+    Some(match told {
+        Ok(Ok(j)) => say(s, 200, json, "", &j.to_string(), with),
+        Ok(Err(p)) => super::file(s, home, &p.path, p.kind, "Cache-Control: private, max-age=86400\r\n", &a.range, with),
+        Err(No::Why(code, w)) => say(s, code, json, "", &why(w), with),
+        Err(No::Said(code, w)) => say(s, code, json, "", &why(&w), with),
+        Err(_) => say(s, 400, json, "", &why("bad"), with),
+    })
 }
 /// The description of all calls (docs/api.yaml).
 const API: &str = include_str!("../../../../docs/api.yaml");
@@ -418,6 +456,9 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
     }
     if a.path == "/v1/openapi" && matches!(a.method.as_str(), "GET" | "HEAD") {
         return Some(say(s, 200, "application/yaml; charset=utf-8", "", API, a.method != "HEAD"));
+    }
+    if let Some(r) = guest(s, home, a) {
+        return Some(r);
     }
     if let (Some(key), "GET") = (a.path.strip_prefix("/v1/care/file/"), a.method.as_str()) {
         let mut l = held(&c.tickets);
@@ -459,11 +500,11 @@ impl Home {
     /// Whether this device is in the household, or a key that stands in the place of one.
     pub(super) fn is_in(&self, device: &str) -> bool {
         let there = self.keep.all().devices.contains_key(device);
-        there || self.care.keys.name(device).is_some()
+        there || self.care.keys.name(device).or_else(|| self.care.guests.name(device)).is_some()
     }
     pub(super) fn name_of(&self, device: &str) -> String {
         let l = self.keep.devices();
-        l.into_iter().find(|d| d.0 == device).map(|d| d.1.name).or_else(|| self.care.keys.name(device)).unwrap_or_default()
+        l.into_iter().find(|d| d.0 == device).map(|d| d.1.name).or_else(|| self.care.keys.name(device)).or_else(|| self.care.guests.name(device)).unwrap_or_default()
     }
 }
 

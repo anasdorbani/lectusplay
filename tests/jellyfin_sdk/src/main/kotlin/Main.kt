@@ -1,8 +1,8 @@
 // The official Kotlin SDK of Jellyfin against LectusPlay Home. It is strict: an answer without a field that Jellyfin always sends, or of another type, is an exception.
 // Arguments: the address, a name and its password. Each call is one line; the end is the number of those that did not work.
-import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.jellyfin.sdk.api.client.Response
@@ -12,6 +12,7 @@ import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.api.*
+import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 
 var bad = 0
 
@@ -25,6 +26,9 @@ suspend fun <T> ask(what: String, call: suspend () -> T, good: (T) -> Boolean = 
     println("! $what: ${generateSequence<Throwable>(e) { it.cause }.joinToString(" / ") { "${it::class.simpleName}: ${it.message?.take(400)}" }}")
     null
 }
+
+/** What the SDK gives only an address for. (It has a call for subtitles, but reads the answer as JSON, which it never is.) */
+fun get(address: String, token: String?): ByteArray = java.net.URI(address).toURL().openConnection().apply { setRequestProperty("Authorization", "MediaBrowser Token=\"$token\"") }.getInputStream().use { it.readAllBytes() }
 
 fun main(args: Array<String>) = runBlocking {
     val (address, name, password) = args
@@ -99,8 +103,20 @@ fun main(args: Array<String>) = runBlocking {
     ask("studios", { api.studioApi.getStudios(userId = who).content })
     ask("years", { api.yearApi.getYears(userId = who).content }) { it.items.isNotEmpty() }
     ask("a year", { api.yearApi.getYear(1994, who).content })
-    ask("artists", { api.artistApi.getArtists(userId = who).content })
-    ask("album artists", { api.artistApi.getAlbumArtists(userId = who).content })
+
+    // Music, photos and books.
+    val artists = ask("artists", { api.artistApi.getArtists(userId = who, fields = every).content }) { it.items.size == 2 }?.items.orEmpty()
+    ask("album artists", { api.artistApi.getAlbumArtists(userId = who).content }) { it.items.size == 2 }
+    ask("an artist", { api.artistApi.getArtistByName("Ida Marsh", who).content }) { it.id == artists[0].id && it.type == BaseItemKind.MUSIC_ARTIST }
+    val album = ask("albums of an artist", { api.libraryApi.getItems(userId = who, recursive = true, includeItemTypes = listOf(BaseItemKind.MUSIC_ALBUM), albumArtistIds = listOf(artists[0].id), fields = every).content }) { it.items.size == 1 }!!.items[0]
+    val song = ask("songs of an album", { api.libraryApi.getItems(userId = who, parentId = album.id, sortBy = listOf(ItemSortBy.PARENT_INDEX_NUMBER, ItemSortBy.INDEX_NUMBER), fields = every).content }) { it.items.map { it.indexNumber } == listOf(1, 2) && it.items.all { it.albumId == album.id } }!!.items[0]
+    ask("words of a song", { api.lyricApi.getLyrics(song.id).content }) { it.metadata.isSynced == true && it.lyrics.size == 2 }
+    ask("a mix", { api.instantMixApi.getInstantMixFromSong(song.id, userId = who, limit = 10).content }) { it.items.size == 2 && it.items[0].id == song.id }
+    ask("a genre of music", { api.musicGenreApi.getMusicGenre("Folk", who).content }) { it.type == BaseItemKind.MUSIC_GENRE }
+    ask("how a song plays", { api.mediaInfoApi.getPlaybackInfo(song.id, who).content }) { it.mediaSources.size == 1 }
+    ask("a song", { get(api.audioApi.getUniversalAudioStreamUrl(song.id, container = listOf("mp3", "flac")), me.accessToken).decodeToString(0, 4) }) { it == "fLaC" }
+    ask("a song made into another", { get(api.audioApi.getUniversalAudioStreamUrl(song.id, container = listOf("mp3"), audioCodec = "aac"), me.accessToken).size }) { it > 50_000 }
+    ask("a photo", { api.libraryApi.getItem(all.first { it.type == BaseItemKind.PHOTO }.id, who).content }) { it.cameraModel == "Box 1" && it.latitude != null }
     ask("search", { api.searchApi.getSearchHints(searchTerm = "copper", userId = who).content }) { it.searchHints.isNotEmpty() }
     ask("search in the lists", { api.libraryApi.getItems(userId = who, recursive = true, searchTerm = "lantern").content }) { it.items.isNotEmpty() }
     ask("suggestions", { api.suggestionApi.getSuggestions(userId = who).content })
@@ -139,16 +155,16 @@ fun main(args: Array<String>) = runBlocking {
     val info = ask("how it plays", { api.mediaInfoApi.getPostedPlaybackInfo(gate.id, PlaybackInfoDto(userId = who, deviceProfile = can)).content }) { it.mediaSources.single().supportsDirectPlay && it.playSessionId != null }
     ask("how it plays, asked plainly", { api.mediaInfoApi.getPlaybackInfo(gate.id, who).content }) { it.mediaSources.size == 1 }
     ask("how it plays, converted", { api.mediaInfoApi.getPostedPlaybackInfo(gate.id, PlaybackInfoDto(userId = who, deviceProfile = can.copy(directPlayProfiles = listOf()), enableDirectPlay = false, enableDirectStream = false)).content }) { it.mediaSources.single().transcodingUrl != null }
-    ask("the film", { java.net.URI(api.videoApi.getVideoStreamUrl(gate.id, static = true, mediaSourceId = info?.mediaSources?.first()?.id)).toURL().openConnection().apply { setRequestProperty("Authorization", "MediaBrowser Token=\"${me.accessToken}\"") }.getInputStream().use { it.readAllBytes().size } }) { it > 10_000 }
+    ask("the film", { get(api.videoApi.getVideoStreamUrl(gate.id, static = true, mediaSourceId = info?.mediaSources?.first()?.id), me.accessToken).size }) { it > 10_000 }
     val source = info!!.mediaSources.first()
     source.mediaStreams!!.firstOrNull { it.type == MediaStreamType.SUBTITLE }?.let { s ->
-        ask("subtitles", { api.subtitleApi.getSubtitle(gate.id, source.id!!, s.index, "vtt").content }) { it.toString().contains("Hello") || it.toString().isNotEmpty() }
+        ask("subtitles", { get(api.subtitleApi.getSubtitleUrl(gate.id, source.id!!, s.index, "vtt"), me.accessToken).decodeToString() }) { "Hello" in it }
     }
     ask("begun", { api.sessionApi.reportPlaybackStart(PlaybackStartInfo(canSeek = true, itemId = gate.id, isPaused = false, isMuted = false, playMethod = PlayMethod.DIRECT_PLAY, repeatMode = RepeatMode.REPEAT_NONE, playbackOrder = PlaybackOrder.DEFAULT, playSessionId = info.playSessionId, mediaSourceId = source.id)).status }) { it == 204 }
     ask("sessions", { api.sessionApi.getSessions().content }) { l -> l.any { it.nowPlayingItem?.id == gate.id } }
-    ask("on its way", { api.sessionApi.reportPlaybackProgress(PlaybackProgressInfo(canSeek = true, itemId = gate.id, isPaused = false, isMuted = false, positionTicks = 20_000_000, playMethod = PlayMethod.DIRECT_PLAY, repeatMode = RepeatMode.REPEAT_NONE, playbackOrder = PlaybackOrder.DEFAULT, playSessionId = info.playSessionId, mediaSourceId = source.id)).status }) { it == 204 }
-    ask("ended", { api.sessionApi.reportPlaybackStopped(PlaybackStopInfo(itemId = gate.id, positionTicks = 20_000_000, failed = false, playSessionId = info.playSessionId, mediaSourceId = source.id)).status }) { it == 204 }
-    ask("resume", { api.libraryApi.getResumeItems(userId = who, fields = every, mediaTypes = listOf(MediaType.VIDEO)).content }) { it.items.firstOrNull()?.userData?.playbackPositionTicks == 20_000_000L }
+    ask("on its way", { api.sessionApi.reportPlaybackProgress(PlaybackProgressInfo(canSeek = true, itemId = gate.id, isPaused = false, isMuted = false, positionTicks = 250_000_000, playMethod = PlayMethod.DIRECT_PLAY, repeatMode = RepeatMode.REPEAT_NONE, playbackOrder = PlaybackOrder.DEFAULT, playSessionId = info.playSessionId, mediaSourceId = source.id)).status }) { it == 204 }
+    ask("ended", { api.sessionApi.reportPlaybackStopped(PlaybackStopInfo(itemId = gate.id, positionTicks = 250_000_000, failed = false, playSessionId = info.playSessionId, mediaSourceId = source.id)).status }) { it == 204 }
+    ask("resume", { api.libraryApi.getResumeItems(userId = who, fields = every, mediaTypes = listOf(MediaType.VIDEO)).content }) { it.items.firstOrNull()?.userData?.playbackPositionTicks == 250_000_000L }
     ask("seen", { api.userDataApi.markPlayedItem(parts[0].id, who).content }) { it.played }
     ask("next up", { api.showApi.getNextUp(userId = who, fields = every).content }) { it.items.map { it.id } == listOf(parts[1].id) }
     ask("not seen", { api.userDataApi.markUnplayedItem(parts[0].id, who).content }) { !it.played }
@@ -157,7 +173,7 @@ fun main(args: Array<String>) = runBlocking {
     ask("no heart", { api.userDataApi.unmarkFavoriteItem(gate.id, who).content }) { !it.isFavorite }
 
     // Playlists.
-    val list = ask("a new playlist", { api.playlistApi.createPlaylist(CreatePlaylistDto("Rainy days", listOf(gate.id), who, MediaType.VIDEO, listOf(), false)).content })?.id?.let(UUID::fromString)
+    val list = ask("a new playlist", { api.playlistApi.createPlaylist(CreatePlaylistDto("Rainy days", listOf(gate.id), who, MediaType.VIDEO, listOf(), false)).content })?.id?.toUUIDOrNull()
     if (list != null) {
         ask("more in it", { api.playlistApi.addItemToPlaylist(list, listOf(parts[0].id), userId = who).status }) { it == 204 }
         val l = ask("what is in it", { api.playlistApi.getPlaylistItems(list, userId = who, fields = every).content }) { it.items.size == 2 }?.items.orEmpty()
@@ -169,8 +185,10 @@ fun main(args: Array<String>) = runBlocking {
         ask("playlists", { api.libraryApi.getItems(userId = who, recursive = true, includeItemTypes = listOf(BaseItemKind.PLAYLIST)).content }) { it.items.size == 1 }
     }
 
-    ask("the socket", { withTimeout(8000) { api.webSocket.subscribe(OutboundKeepAliveMessage::class).first() } })
-    ask("the socket stands", { api.webSocket.state.value }) { it is SocketApiState.Connected }
+    // It is only open while somebody listens, and stands when the first message came.
+    val listens = launch { api.webSocket.subscribe(LibraryChangedMessage::class).collect {} }
+    ask("the socket", { withTimeout(8000) { api.webSocket.state.first { it is SocketApiState.Connected } } })
+    listens.cancel()
     ask("the end of a session", { api.sessionApi.reportSessionEnded().status }) { it == 204 }
     delay(100)
     ask("then the token is gone", { try { api.userApi.getCurrentUser(); "in" } catch (e: Exception) { "out" } }) { it == "out" }

@@ -2,6 +2,7 @@
 
 mod ask;
 mod convert;
+pub(super) mod guest;
 mod item;
 pub(super) mod later;
 pub(super) mod loads;
@@ -17,8 +18,8 @@ mod profile;
 mod query;
 mod sessions;
 mod shelf;
-mod shows;
 mod shots;
+mod shows;
 mod small;
 mod sound;
 mod source;
@@ -38,18 +39,18 @@ use lectusplay_library::{FolderKind, Shown};
 pub(super) use near::found;
 use places::{Pen, Places};
 pub(super) use places::{icon, sid_of as home_service};
-pub(super) use small::from_old;
 use serde_json::{Value, json};
 pub use shelf::Stock;
 use shelf::{Index, named};
+pub(super) use small::from_old;
 use std::borrow::Cow;
 use std::io::{self};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 pub(super) use users::quick;
-pub(super) use who::Me;
 use who::May;
+pub(super) use who::{Me, name_of};
 
 const JSON: &str = "application/json; charset=utf-8";
 /// The one whose questions these are. Apps look at it to know what they may ask.
@@ -70,6 +71,8 @@ pub enum Reply {
         /// The mark of what a browser may have already.
         tag: Option<String>,
     },
+    /// Made while it is fetched, so nobody knows how long it is. None when only the head was asked for.
+    Flow(Option<sound::Flowing>),
 }
 
 /// The number of this Home as a server.
@@ -94,10 +97,17 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
         }
         return Some(near::socket(s, home, a, &|| Me::of(home, a, &q).is_some()));
     }
-    let r = match if ticket { tickets::answer(home, a) } else if load.is_some() { loads::answer(home, a, path) } else { answer(home, a, path) } {
+    let r = match if ticket {
+        tickets::answer(home, a)
+    } else if load.is_some() {
+        loads::answer(home, a, path)
+    } else {
+        answer(home, a, path)
+    } {
         Ok(Reply::Done) => say(s, 204, JSON, "", "", with),
         Ok(Reply::Text { sort, text }) => say(s, 200, sort, "Cache-Control: no-store\r\n", &text, with),
         Ok(Reply::Json(j)) => say(s, 200, JSON, "", &j.to_string(), with),
+        Ok(Reply::Flow(f)) => sound::pour(s, home, f),
         Ok(Reply::File { path, sort, more, tag }) => {
             let tag = tag.map(|t| format!("\"{}\"", crate::keep::hash(&t)));
             if tag.as_ref().is_some_and(|t| a.had.contains(t.as_str())) {
@@ -253,6 +263,7 @@ fn public(home: &Home, stock: &Stock, a: &Ask) -> Value {
 pub(super) fn gone(home: &Home, device: &str) {
     loads::gone(home, device);
     tickets::gone(home, device);
+    home.care.plays(home, device, None);
 }
 
 /// An item that they may see, with only those files that they may see.
@@ -324,9 +335,29 @@ impl Call<'_> {
             return Ok(p);
         }
         // The top of everything is the folders.
-        let bare = ["parentid", "ids", "includeitemtypes", "searchterm", "personids", "person", "genres", "genreids", "studios", "studioids", "filters", "mediatypes", "years", "artistids", "albumartistids", "contributingartistids", "albumids", "artists", "albums"]
-            .iter()
-            .all(|k| q.get(k).is_none());
+        let bare = [
+            "parentid",
+            "ids",
+            "includeitemtypes",
+            "searchterm",
+            "personids",
+            "person",
+            "genres",
+            "genreids",
+            "studios",
+            "studioids",
+            "filters",
+            "mediatypes",
+            "years",
+            "artistids",
+            "albumartistids",
+            "contributingartistids",
+            "albumids",
+            "artists",
+            "albums",
+        ]
+        .iter()
+        .all(|k| q.get(k).is_none());
         if bare && !q.yes("recursive").unwrap_or(false) {
             return Ok(self.views());
         }

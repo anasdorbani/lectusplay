@@ -275,7 +275,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     return Stack(clipBehavior: Clip.none, children: [
       if (cinema) Positioned(right: 0, top: 0, width: size.width * .82, height: high + (flat ? 40 : 60), child: Cinema(wide, clock: tick))
       else if (picture.isNotEmpty) Positioned(right: pr, top: pad.top + (flat ? 16.0 : z.picture * (Room.touch ? .8 : 1.0)), child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260), child: ClipRRect(key: ValueKey(picture), borderRadius: BorderRadius.circular(14), child: SizedBox(width: pw, height: pw * 1.5, child: Pic(picture, width: pw, wait: const Pulse(radius: 0)))))),
+        duration: const Duration(milliseconds: 260), child: _large(li ?? l?.tonight?.film, picture, pw))),
       Positioned(
         left: left, top: flat ? 14 + pad.top : z.top - (widget.wide ? 4 : 12) * z.k + (Room.touch ? pad.top * .5 : 0.0), width: room.toDouble(),
         child: s == null ? (widget.loading ? const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Pulse(width: 340, height: 56), SizedBox(height: 18), Pulse(width: 240, height: 20), SizedBox(height: 16), Pulse(width: 420, height: 20)]) : const SizedBox.shrink())
@@ -291,6 +291,12 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
               ]))),
       if (widget.actions.isNotEmpty) Positioned(right: right - 16, top: pad.top + (flat ? 14 : 26), child: Row(spacing: 10, children: widget.actions)),
     ]);
+  }
+
+  /// The large poster opens what it shows.
+  Widget _large(Item? i, String picture, double w) {
+    final p = ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: w, height: w * 1.5, child: Pic(picture, width: w, wait: const Pulse(radius: 0))));
+    return i == null ? KeyedSubtree(key: ValueKey(picture), child: p) : Press(key: ValueKey(picture), label: i.name, radius: 14, lift: true, onTap: () => Go.title(context, i), hold: () => options(context, i), child: p);
   }
 
   Widget _buttons(Slot s, Item? item, double height) {
@@ -444,7 +450,7 @@ class Cinema extends StatelessWidget {
       blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xCC000000), Color(0xB3000000), Color(0x00000000)], stops: [0, .5, 1]).createShader(r),
       child: AnimatedSwitcher(duration: const Duration(milliseconds: 700), layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, ?now]), child: Padding(
         // The picture ends a little inside of what melts it: between two dots its edge would be a bright line.
-        key: ValueKey(url), padding: const EdgeInsets.fromLTRB(2, 0, 0, 2), child: _Slow(clock: clock, child: Pic(url, align: const Alignment(0, -.4), other: const SizedBox.expand())))))));
+        key: ValueKey(url), padding: const EdgeInsets.fromLTRB(2, 0, 0, 2), child: _Slow(clock: clock, child: Pic(url, trim: true, align: const Alignment(0, -.4), other: const SizedBox.expand())))))));
 }
 
 class _Slow extends StatelessWidget {

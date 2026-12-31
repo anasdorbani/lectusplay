@@ -51,8 +51,10 @@ pub struct Converter {
     count: AtomicU64,
 }
 
-/// Nobody asked for so long: it ends. After hours nobody comes back.
-const IDLE: Duration = Duration::from_secs(90);
+/// Nobody asked for so long: it ends, and begins again where somebody asks. After hours nobody comes back.
+const IDLE: Duration = Duration::from_secs(45);
+/// What nobody asked for this long gives way to the next film: whoever watches takes a piece every few seconds.
+pub(crate) const NOBODY: Duration = Duration::from_secs(20);
 const FORGET: Duration = Duration::from_secs(6 * 3600);
 /// Another size of the same film is watched meanwhile.
 const LEFT: Duration = Duration::from_secs(15);
@@ -226,23 +228,38 @@ impl Converter {
             n => n as usize,
         }
     }
-    /// Whether one more may begin. Those that only pack anew are little work and do not count.
-    pub(crate) fn room(&self, s: &Session) -> Result<(), String> {
+    /// Whether one more may begin. Those that only pack anew are little work and do not count. What nobody watches any more gives way: whoever hung up did not always say so.
+    /// `new`: a film that begins, not one that goes on. The device that begins it watches no other one, and it waits until it is clear whether the others are watched.
+    pub(crate) fn room(&self, s: &Session, new: bool) -> Result<(), String> {
         if s.plan.how != How::Converted {
             return Ok(());
         }
-        let own = |k: &str| k.split('/').next().unwrap_or(k).to_string();
-        let others: Vec<Arc<Session>> = lock(&self.sessions).values().filter(|o| o.plan.how == How::Converted && own(&o.key) != own(&s.key)).cloned().collect();
-        let n = others.iter().filter(|o| o.family().iter().any(|f| f.awake())).count();
-        let most = self.most();
-        if n >= most {
-            return Err(if most == 1 {
-                "This computer is already converting a film, and more than one is too much for it.".into()
-            } else {
-                format!("This computer is already converting {n} films, and more are too much for it.")
-            });
+        let device = |k: &str| k.split('/').next().unwrap_or(k).to_string();
+        let mine = device(&s.key);
+        let began = Instant::now();
+        loop {
+            let others: Vec<Arc<Session>> = lock(&self.sessions).values().filter(|o| o.plan.how == How::Converted && !format!("{}/", s.key).starts_with(&format!("{}/", o.key))).cloned().collect();
+            let at_work = others.into_iter().filter(|o| o.family().iter().any(|f| f.works()));
+            let mut l: Vec<(Duration, Arc<Session>)> = at_work.map(|o| (o.family().iter().map(|f| f.idle()).min().unwrap_or_default(), o)).collect();
+            let most = self.most();
+            let Some(over) = (l.len() + 1).checked_sub(most).filter(|n| *n > 0) else { return Ok(()) };
+            l.sort_by_key(|x| std::cmp::Reverse(x.0));
+            let left = |x: &&(Duration, Arc<Session>)| x.0 >= NOBODY || device(&x.1.key) == mine && (new || x.0 >= NOBODY / 2);
+            let gone: Vec<_> = l.iter().filter(left).take(over).collect();
+            if gone.len() == over {
+                gone.iter().flat_map(|x| x.1.family()).for_each(|f| f.sleep());
+                return Ok(());
+            }
+            // Those that nobody asked since this began may still turn out to be left.
+            if !new || l.iter().filter(|x| x.0 >= began.elapsed()).count() < over {
+                return Err(if most == 1 {
+                    "This computer is already converting a film, and more than one is too much for it.".into()
+                } else {
+                    format!("This computer is already converting {} films, and more are too much for it.", l.len())
+                });
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
-        Ok(())
     }
 
     /// The same key with the same plan is the same session; with another plan the old one ends.
@@ -286,7 +303,7 @@ impl Converter {
         let mut s = Session::new(self, key.into(), source.into(), i.clone(), now, folder, bounds, step, want.from);
         s.asked_for = plan.clone();
         let s = Arc::new(s);
-        self.room(&s)?;
+        self.room(&s, true)?;
         // Two that ask at the same moment get the same one.
         let mut l = lock(&self.sessions);
         if let Some(o) = l.get(key).filter(|o| o.source == source && o.asked_for == *plan) {
@@ -348,6 +365,11 @@ impl Converter {
         };
         files::whole_by(&t, &has, &ways, &self.settings(), self.threads(), source, i, plan, to, on, cancel)
     }
+    /// A song or a book from `ms` on, made while it is read. [`Converter::whole`] makes a file of it.
+    pub fn flow(&self, source: &Path, i: &Inside, plan: &Plan, ms: u64) -> Result<Flow, String> {
+        let (t, _) = self.program().ok_or(NO_FFMPEG)?;
+        song::flow(&t, source, i, plan, ms)
+    }
 }
 
 impl Drop for Converter {
@@ -365,11 +387,10 @@ fn watch(c: Weak<Converter>, idle: Duration) {
     loop {
         std::thread::sleep((idle / 10).clamp(Duration::from_millis(100), Duration::from_secs(5)));
         let Some(c) = c.upgrade() else { return };
-        let now = Instant::now();
         let l: Vec<_> = lock(&c.sessions).values().cloned().collect();
         for s in l {
             let all = s.family();
-            let old = |s: &Arc<Session>| s.touched().map_or(idle, |t| now.saturating_duration_since(t));
+            let old = |s: &Arc<Session>| s.idle();
             let newest = all.iter().map(old).min().unwrap_or(idle);
             for x in all.iter().filter(|x| x.awake()) {
                 if old(x) >= idle || (old(x) > newest && old(x) >= LEFT.min(idle)) {

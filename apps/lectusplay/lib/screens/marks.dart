@@ -134,7 +134,7 @@ class _MarksState extends State<Marks> {
     return AnimatedSize(duration: const Duration(milliseconds: 200), curve: Curves.easeOut, alignment: Alignment.topLeft, child: l.isEmpty && !any ? const SizedBox.shrink() : Padding(
       padding: EdgeInsets.only(bottom: widget.below),
       child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: Press(
-        label: [for (final m in l) '${m.from} ${m.value}', if (any) 'Reviews'].join(', '), radius: 10, onTap: any ? () => reviews(context, widget.item, Told(marks: l, reviews: told.reviews, critics: told.critics, from: told.from)) : null,
+        label: [for (final m in l) '${m.from} ${m.value}', if (any) 'Reviews'].join(', '), radius: 10, space: 6, onTap: any ? () => reviews(context, widget.item, Told(marks: l, reviews: told.reviews, critics: told.critics, from: told.from)) : null,
         child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: row))))));
   }
 }

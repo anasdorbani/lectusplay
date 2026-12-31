@@ -34,6 +34,8 @@ jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bun
 # The screens that are none (apps/cast/tests/stand) have a certificate of their own.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# The queue of a device that takes films along, against this program.
+lectusplay_core = { path = "../core" }
 
 [profile.release]
 lto = true

@@ -148,11 +148,11 @@ fn own_films(home: &Home) {
 #[path = "admin/mod.rs"]
 mod admin;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-#[path = "media/mod.rs"]
-mod media;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "care/mod.rs"]
 pub(crate) mod care;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "media/mod.rs"]
+mod media;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "rooms.rs"]
 pub(crate) mod rooms;
@@ -557,7 +557,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if home.library.get().is_some() {
-            l.push(("library", Json::Bool(true)));
+            l.extend([("library", Json::Bool(true)), ("guests", Json::Bool(true))]);
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if home.rooms.get().is_some() {
@@ -634,6 +634,9 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let key = None;
     let keyed = key.is_some();
+    // So does a guest, who gets here only to watch together.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let key = key.or_else(|| home.care.guests.with(&media::token(a)).map(|g| g.device).filter(|_| !itself));
     let device = if itself { String::new() } else { key.or_else(|| k.who(&a.token)).ok_or((401, "token"))? };
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if ["/v1/away", "/v1/care", "/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
@@ -655,6 +658,12 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     if screens::is_it(&a.path) {
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
         return screens::answer(home, a, &b).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if care::guests::is_it(&a.path) {
+        let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
+        let (_, who) = media::title::person(home, a)?;
+        return care::guests::answer(home, &who, &a.base(), if get { "GET" } else { &a.method }, &a.path, &b).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if a.path == "/v1/playing" && a.method == "POST" && !itself {
@@ -855,7 +864,13 @@ fn file(s: &mut TcpStream, home: &Home, path: &std::path::Path, sort: &str, more
 fn send(s: &mut TcpStream, path: &std::path::Path, sort: &str, more: &str, asked: &str, with: bool, goes: &mut dyn FnMut() -> bool) -> io::Result<()> {
     let json = "application/json";
     let Ok(mut file) = File::open(path) else { return say(s, 404, json, "", &why("file"), with) };
-    let size = file.metadata()?.len();
+    let about = file.metadata()?;
+    let size = about.len();
+    // Whoever goes on with a film after a break sees by it whether it is still the same file.
+    let tag = match about.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
+        Some(t) if !more.contains("ETag:") => format!("ETag: \"{:x}-{size:x}\"\r\n", t.as_micros()),
+        _ => String::new(),
+    };
     let (code, from, to) = match range(asked, size) {
         Ok(None) => (200, 0, size),
         Ok(Some((a, b))) => (206, a, b),
@@ -863,7 +878,7 @@ fn send(s: &mut TcpStream, path: &std::path::Path, sort: &str, more: &str, asked
     };
     let part = if code == 206 { format!("Content-Range: bytes {from}-{}/{size}\r\n", to - 1) } else { String::new() };
     let head = format!(
-        "HTTP/1.1 {code} {}\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n{more}{part}\r\n",
+        "HTTP/1.1 {code} {}\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n{more}{tag}{part}\r\n",
         word(code),
         to - from
     );
