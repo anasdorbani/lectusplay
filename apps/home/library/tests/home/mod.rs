@@ -85,7 +85,7 @@ pub fn open_after(d: &Dir, outside: &str, settle: i64) -> Lib {
         }),
     };
     let outside = if outside.is_empty() { "http://127.0.0.1:9" } else { outside };
-    let o = Open { dir: d.0.join("data/library"), films: Some(d.films()), outside: outside.into(), told: Box::new(move |e| t.lock().unwrap().push(e)) };
+    let o = Open { dir: d.0.join("data/library"), films: vec![d.films()], outside: outside.into(), told: Box::new(move |e| t.lock().unwrap().push(e)) };
     Lib { l: Library::open_with(o, probe, settle).unwrap(), told, read }
 }
 pub fn until(what: &str, f: impl Fn() -> bool) {

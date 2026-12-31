@@ -158,9 +158,8 @@ fn from_outside_without_a_key() {
     // The picture is fetched once and then a file.
     let p = l.picture(&m.id, Look::Poster, 0, 200, 0).unwrap();
     assert_eq!(size(&p), (200, 300));
-    let asked = s.count("/pictures/");
     l.picture(&m.id, Look::Poster, 0, 100, 0).unwrap();
-    assert_eq!(s.count("/pictures/"), asked);
+    assert_eq!(s.count(poster.at.strip_prefix(&s.at).unwrap()), 1);
     assert_eq!(size(&l.person_picture("Brigitte Helm", 100).unwrap()), (100, 150));
     assert!(l.person_picture("Nobody", 100).is_none());
 
@@ -173,6 +172,17 @@ fn from_outside_without_a_key() {
     assert!(s.log.lock().unwrap().iter().all(|q| !q.0.contains(".mkv") && !q.0.contains("S01E01")));
 
     // The next start knows it all, and asks nobody.
+    let first = |l: &Lib| -> Vec<String> {
+        l.shelf()
+            .items
+            .iter()
+            .filter(|i| i.sort != Sort::Episode)
+            .flat_map(|i| [Look::Poster, Look::Backdrop].map(|k| i.facts.pictures.iter().find(|p| p.look == k).map(|p| p.at.clone())))
+            .flatten()
+            .collect()
+    };
+    until("all pictures ahead", || first(&l).iter().all(|at| s.count(at.strip_prefix(&s.at).unwrap()) > 0));
+    std::thread::sleep(Duration::from_millis(100));
     drop(l);
     let n = s.len();
     let l = open(&d, &s.at);
@@ -339,4 +349,38 @@ fn killed_while_it_wrote() {
         let l = begun(&d, "");
         assert_eq!(l.counts().movies, 3, "{bad:?}");
     }
+}
+
+/// A page never waits long for a picture, and what somebody waits for comes before all others.
+#[test]
+fn slow_pictures() {
+    let d = Dir::new();
+    d.all(&["Metropolis (1927).mkv", "Nosferatu (1922).mkv"]);
+    let slow = Arc::new(AtomicUsize::new(1));
+    let on = slow.clone();
+    let s = stand::stand(Box::new(move |p| {
+        p.contains("/pictures/").then(|| {
+            if on.load(SeqCst) == 1 {
+                std::thread::sleep(Duration::from_millis(1500));
+            }
+            (200, "", jpeg(500, 750))
+        })
+    }));
+    let l = begun(&d, &s.at);
+    until("the titles", || l.shelf().items.iter().filter(|i| i.sure >= 0.75).count() == 2);
+    let m = named(&l, Sort::Movie, "Metropolis");
+    let at = m.facts.pictures.iter().find(|p| p.look == Look::Poster).unwrap().at.strip_prefix(&s.at).unwrap().to_string();
+    // With tests one second is the longest.
+    let t = Instant::now();
+    let none = l.picture(&m.id, Look::Poster, 0, 200, 0);
+    assert!(none.is_none() && t.elapsed() < Duration::from_millis(1400), "{none:?} {:?}", t.elapsed());
+    // It went on, and is fetched only once.
+    until("the picture", || l.picture(&m.id, Look::Poster, 0, 200, 0).is_some());
+    slow.store(0, SeqCst);
+    assert_eq!(s.count(&at), 1);
+    // Nobody asked for this one.
+    let n = named(&l, Sort::Movie, "Nosferatu");
+    let ahead: Vec<_> = [Look::Poster, Look::Backdrop].iter().filter_map(|k| n.facts.pictures.iter().find(|p| p.look == *k)).map(|p| p.at.strip_prefix(&s.at).unwrap().to_string()).collect();
+    assert!(!ahead.is_empty());
+    until("those ahead", || ahead.iter().all(|at| s.count(at) == 1));
 }

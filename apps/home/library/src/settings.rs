@@ -17,17 +17,34 @@ pub struct Set {
     pub key: String,
 }
 
-pub fn load(dir: &Path, films: Option<&Path>) -> Set {
+pub fn load(dir: &Path, films: &[PathBuf]) -> Set {
     let mut s: Set = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     s.open.tmdb = !s.key.is_empty();
-    // The folder of the start is always the one that was given now.
-    s.folders.retain(|f| f.id != "films");
-    if let Some(p) = films {
-        let old = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice::<Set>(&b).ok()).and_then(|s| s.folders.into_iter().find(|f| f.id == "films"));
+    // The folders of the start are always those that were given now; what the admin calls them stays.
+    let (old, mut l): (Vec<Folder>, Vec<Folder>) = s.folders.drain(..).partition(|f| f.fixed || f.id == "films");
+    for (n, p) in films.iter().enumerate() {
         let path = p.to_string_lossy().into_owned();
-        s.folders.insert(0, Folder { path, fixed: true, ..old.unwrap_or(Folder { id: "films".into(), name: "Films".into(), ..Folder::default() }) });
+        if n > 0 {
+            // One that is in the library already comes to the same, and nothing is in it twice.
+            if let Some(f) = l.iter().find(|f| within(p, Path::new(&f.path)) || within(Path::new(&f.path), p)) {
+                if f.path != path {
+                    eprintln!("{path} is left out: it goes together with {}, which is in the library already.", f.path);
+                }
+                continue;
+            }
+        }
+        let id = if n == 0 { "films".into() } else { crate::known::sum(path.as_bytes())[..8].to_string() };
+        let name = if n == 0 { "Films".into() } else { p.file_name().map_or(path.clone(), |n| n.to_string_lossy().into_owned()) };
+        let f = old.iter().find(|f| f.id == id).cloned().unwrap_or(Folder { id, name, ..Folder::default() });
+        l.insert(n.min(l.len()), Folder { path, fixed: true, ..f });
     }
+    s.folders = l;
     s
+}
+/// Whether `a` is `b` or lies in it.
+fn within(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    real(a).starts_with(real(b))
 }
 
 /// Written beside and renamed, so there is always a whole one.
@@ -97,11 +114,8 @@ impl Set {
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err("LectusPlay may not look into this folder.".into()),
             Err(_) => return Err("This folder is not there.".into()),
         }
-        let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        let new = real(p);
         for f in self.folders.iter().filter(|f| f.id != but) {
-            let old = real(Path::new(&f.path));
-            if new.starts_with(&old) || old.starts_with(&new) {
+            if within(p, Path::new(&f.path)) || within(Path::new(&f.path), p) {
                 return Err(format!("This folder already belongs to \"{}\".", f.name));
             }
         }
@@ -131,4 +145,29 @@ pub fn places(path: &str) -> Result<Places, String> {
         .collect();
     folders.sort_by_key(|f| crate::names::order(&f.name));
     Ok(Places { path: p.to_string_lossy().into_owned(), up: p.parent().map(|u| u.to_string_lossy().into_owned()).unwrap_or_default(), folders })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_of_the_start() {
+        let d = std::env::temp_dir().join(format!("lp-start-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let p: Vec<PathBuf> = ["one", "two", "three", "two/in it"].iter().map(|n| d.join(n)).collect();
+        p.iter().for_each(|p| fs::create_dir_all(p).unwrap());
+        let short = |s: &Set| s.folders.iter().map(|f| format!("{} {} {}", f.id == "films", f.name, f.fixed)).collect::<Vec<_>>().join(", ");
+        let mut s = load(&d, &p[..2]);
+        assert_eq!(short(&s), "true Films true, false two true");
+        s.folders[1].name = "Shows".into();
+        let id = s.add("Mine", &p[2].to_string_lossy(), FolderKind::Films).unwrap().id;
+        s.save(&d).unwrap();
+        // The same number and name at every start. One that was added in the app stays the app's, and what lies in another is not taken twice.
+        let again = load(&d, &p);
+        assert_eq!((short(&again), &again.folders[1].id, &again.folders[2].id), ("true Films true, false Shows true, false Mine false".into(), &s.folders[1].id, &id));
+        // Not given any more.
+        assert_eq!((short(&load(&d, &[])), short(&load(&d, &p[1..2]))), ("false Mine false".into(), "true Films true, false Mine false".into()));
+        fs::remove_dir_all(&d).unwrap();
+    }
 }

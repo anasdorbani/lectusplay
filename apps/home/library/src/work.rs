@@ -2,7 +2,7 @@
 
 use crate::build::label;
 use crate::known::{Kept, Known};
-use crate::{FolderKind, Item, Layer, Library, Mark, State, lock, nfo, now};
+use crate::{FolderKind, Item, Layer, Library, Mark, State, lock, names, nfo, now, write};
 use lectusplay_convert::Inside;
 use lectusplay_know::{Facts, Look, Sort};
 use std::collections::BTreeMap;
@@ -15,6 +15,9 @@ const WEEK: i64 = 7 * 86_400;
 const MONTH: i64 = 30 * 86_400;
 /// From here on nobody has to be asked.
 pub const SURE: f32 = 0.75;
+
+/// See `Kept::place`.
+type Place = (i32, i32, i32);
 
 impl Library {
     fn rest(&self, d: Duration) {
@@ -30,8 +33,15 @@ impl Library {
         while !self.over.load(SeqCst) {
             let nfos = self.read_nfos();
             let files = self.read_files();
-            if nfos + files == 0 {
-                self.rest(Duration::from_secs(30));
+            let wrote = self.write_nfos();
+            if nfos + files + wrote == 0 {
+                self.rest(Duration::from_millis(if self.quick {
+                    50
+                } else if self.settings().nfo {
+                    5000
+                } else {
+                    30_000
+                }));
             }
         }
     }
@@ -44,9 +54,26 @@ impl Library {
                 break;
             }
             let read = at.split_once('/').and_then(|(f, way)| self.place(f, way)).filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() <= nfo::LARGEST)).and_then(|p| std::fs::read(p).ok());
-            let l = read.map(|b| nfo::read(&b, *sort)).unwrap_or_default();
-            let mut f = if *sort == Sort::Episode { nfo::together(l) } else { l.into_iter().next() }.unwrap_or_default();
+            let own = read.as_deref().filter(|b| write::is_ours(b)).map(|b| write::ours(b, *sort));
+            let ours = own.is_some();
+            let mut f = own.unwrap_or_else(|| {
+                let l = read.map(|b| nfo::read(&b, *sort)).unwrap_or_default();
+                if *sort == Sort::Episode { nfo::together(l) } else { l.into_iter().next() }.unwrap_or_default()
+            });
             let mut known = lock(&self.known);
+            if ours {
+                // What this library wrote itself says nothing new to it. For one that begins again it does, but not what it was told already.
+                let Some(k) = known.items.get_mut(id) else { continue };
+                if k.nfo > 0 {
+                    (k.nfo, k.todo) = (*stamp, None);
+                    known.dirty_items.insert(id.clone());
+                    continue;
+                }
+                if let (Ok(serde_json::Value::Object(mut o)), told) = (serde_json::to_value(&f), write::fields(&k.item.layers.hand)) {
+                    o.retain(|k, _| !told.contains(k));
+                    f = serde_json::from_value(o.into()).unwrap_or_default();
+                }
+            }
             // Somebody said that it is another title than the one the file speaks of.
             if known.hand.is_other(id, &f) {
                 f = Facts::default();
@@ -258,7 +285,54 @@ impl Library {
         if kept && sort == Sort::Show { self.ask_seasons(id, &from, &key) } else { Ok(()) }
     }
 
+    /// Finds the season and number of files that count from the first of all seasons.
+    fn place_absolute(&self, show: &str, from: &str, key: &str) -> Result<(), String> {
+        let all: Vec<(String, i32, Option<Place>)> = {
+            let k = lock(&self.known);
+            let kind = |id: &str| k.folders.iter().find(|f| f.id == id).map(|f| f.kind).unwrap_or_default();
+            let number = |x: &Item| {
+                let f = x.files.first()?;
+                let (dir, name) = crate::tree::split(&f.way);
+                let above: Vec<String> = dir.split('/').filter(|a| !a.is_empty()).map(Into::into).collect();
+                names::episode(&above, lectusplay_core::folder::split_name(name).0, kind(x.folder_of(f)) == FolderKind::Shows).filter(|e| e.absolute).map(|e| e.number)
+            };
+            k.items.values().filter(|x| x.item.sort == Sort::Episode && x.item.show == show).filter_map(|x| Some((x.item.id.clone(), number(&x.item)?, x.place))).collect()
+        };
+        let Some(most) = all.iter().map(|x| x.1).max() else { return Ok(()) };
+        // All episodes there are, in their order.
+        let mut l: Vec<(i32, i32)> = vec![];
+        for season in 1..200 {
+            if self.over.load(SeqCst) {
+                return Ok(());
+            }
+            if l.len() >= most as usize {
+                break;
+            }
+            let mut n: Vec<i32> = self.know.season(from, key, season)?.1.iter().filter_map(|e| e.number).collect();
+            n.sort();
+            n.dedup();
+            if n.is_empty() {
+                break;
+            }
+            l.extend(n.into_iter().map(|e| (season, e)));
+        }
+        let mut k = lock(&self.known);
+        let mut other = false;
+        for (id, n, was) in all {
+            let place = l.get(n.max(1) as usize - 1).filter(|p| p.0 > 1).map(|p| (n, p.0, p.1));
+            if place != was {
+                other = true;
+                k.change(&id, |k, _| k.place = place);
+            }
+        }
+        if other {
+            k.build(now());
+        }
+        Ok(())
+    }
+
     fn ask_seasons(&self, show: &str, from: &str, key: &str) -> Result<(), String> {
+        self.place_absolute(show, from, key)?;
         let seasons: Vec<(String, i32)> =
             lock(&self.known).items.values().filter(|k| k.item.sort == Sort::Season && k.item.parent == show).filter_map(|k| Some((k.item.id.clone(), k.item.layers.name.season?))).collect();
         for (id, n) in seasons {

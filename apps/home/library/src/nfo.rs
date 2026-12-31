@@ -55,6 +55,12 @@ pub fn read(b: &[u8], sort: Sort) -> Vec<Facts> {
     l
 }
 
+/// What one of LectusPlay's own says a person typed.
+pub fn said(b: &[u8]) -> Vec<String> {
+    let l = xml::read(&text_of(b));
+    l.iter().flat_map(|n| n.all("lectusplay")).flat_map(|n| n.all("hand")).flat_map(|h| h.text.split_whitespace()).map(String::from).collect()
+}
+
 fn day(s: &str) -> Option<String> {
     let d = s.get(..10)?;
     let b = d.as_bytes();

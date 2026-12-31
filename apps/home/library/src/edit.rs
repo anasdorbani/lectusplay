@@ -185,7 +185,8 @@ impl Library {
             k.source = if facts.is_some() { (from.clone(), key.clone()) } else { Default::default() };
             // An NFO of another title does not count any more; with a new look it is read again.
             if from.is_empty() {
-                k.nfo = 0;
+                k.nfo = k.nfo.min(1);
+                i.layers.nfo = Facts { pictures: std::mem::take(&mut i.layers.nfo.pictures), ..Facts::default() }.into();
             } else if facts.is_some() && i.layers.nfo.ids.get(&from).is_some_and(|x| *x != key) {
                 i.layers.nfo = Layer::from(Facts { pictures: std::mem::take(&mut i.layers.nfo.pictures), ..Facts::default() });
             }

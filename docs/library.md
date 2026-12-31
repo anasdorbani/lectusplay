@@ -16,9 +16,10 @@ None of it is in the small Home of a phone or a TV. A device that is the home wi
 
 ## Numbers
 
-- A folder has an id: `films` for the one given with `--films`, otherwise 8 hex, made once.
+- A folder has an id: `films` for the first one given with `--films`, otherwise 8 hex, made once. Further folders given at the start have the first 8 hex of SHA-256 of their path, so it is the same at every start.
 - A file is the first 32 hex of SHA-256 of its way inside its folder, with `<folder id>/` in front unless the folder is `films`. The first 16 are the number 0.3.0 gave it, so every place in a film is found again. A film is called by the number of its first file; each of its files leads to it.
-- A file that was moved or renamed keeps its number: it is known again by size and time (and by its place on the disk where the system says it).
+- A file that was moved or renamed keeps its number: it is known again by size and time (and by its place on the disk where the system says it). These numbers are also in `moved.json`, for when the index has to be made again.
+- A better copy in the place of a film keeps the number, too, but another film must never get it. So both must lie in the same folder (not directly at the top), both names must say the same title and year or the same episode, and no other number in brackets. Without a year it only counts when both happen within one look. A file that is written over in the same place with the same name is always the same film.
 - A show is 32 hex of its folder and name, and also has the name 0.3.0 gave it (`LectusId`: its tidy name, `names::same`, with `-<year>` when two have the same). An app uses `LectusId` as the `xid` of a show when it is there, and the first 16 hex for everything else.
 - Every call takes any of these: 32 hex, 16 hex, 32 hex with hyphens, or the `LectusId`.
 - The service is still `folder` with the `sid` of `folder\n<home id>`.
@@ -29,9 +30,26 @@ Four layers, the first that knows something wins: `hand` (what somebody typed), 
 
 Nothing is sent outside but a name and a year, or the number a title has at IMDb and the like. A folder of the kind `home` never asks outside. The owner can switch it off for all.
 
+- **How sure.** Below 0.75 nothing of what was found is used, and the title is in `unsure`. Nobody knows it: asked again after a week, everything else after a month.
+- **By hand.** What a person says is written down before it is shown: names, stories and pictures, editions, intros, which title it is, what is joined or parted, collections. It is found again by the files when an item gets another number.
+- **Collections.** Films of one set become a collection by themselves when at least two are there (`sets` in the settings). One that a person changed or took away stays so. Without a picture of its own it shows the one of its first film.
+- **Episodes counted from the first** ("Night Boat - 137") get their season when somebody outside knows how many episodes each has.
+- **NFO files** are written only when the owner wants it (`nfo`), and only for what is known from outside or by hand: `<film>.nfo`, `tvshow.nfo`, `season.nfo`, `<episode>.nfo`. The first lines have a sum of the rest. One without it, or changed since, is somebody's own: it is read and never written over, and where such a one speaks for a title no other is written. Of its own ones Home reads only the numbers elsewhere and what a person had typed, and only when it does not know the title yet.
+
+## Looking through the folders
+
+- All at the start; then at once where the system tells what changes (Linux, disks of this computer), after five quiet seconds, so that a copied season is one look. Elsewhere, and when there are more folders than the system lets a program watch, every quarter of an hour at the folders whose time changed. Once in the night at everything.
+- A file that is still being written waits until it lay still for five seconds.
+- When a disk is off its titles stay. A folder that is suddenly empty counts as a disk that is off for a day.
+- `.nomedia` or an empty `.ignore` leaves a folder out; an `.ignore` with lines leaves out what they name (`*.ts`, `!kept.ts`).
+
+## Pictures
+
+Fetched once and then files. Posters and wide pictures come ahead of time in the background, the newest titles first, until 4 GB are full; stills of episodes when they are asked for. What somebody waits for goes first. After five seconds the answer is 404 and the download goes on: an app asks again a little later.
+
 ## On the disk
 
-`library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again except the layer `hand`, which is also in `hand.jsonl`), `pictures/` (fetched, and made smaller), `timeline/`, `work/` (pieces of streams, emptied at the start).
+`library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again), `hand.jsonl` (what people said, a line for each change; the only thing here that cannot be made again), `moved.json` (numbers of files that were moved), `know/` (answers from outside, so that nobody is asked twice), `pictures/` (`own/` brought by people, `from/` fetched, `small/` made smaller), `timeline/`, `work/` (pieces of streams, emptied at the start). Beside `library/` is `tools/`, where Home puts an ffmpeg it fetched itself; the library uses the ffprobe there when the system has none.
 
 ## `/media`: what apps ask
 
@@ -39,7 +57,7 @@ The questions and answers are those of Jellyfin 12, as far as they are needed, s
 
 - **Who.** The token of the device (home.md), as `Authorization: Bearer <token>`, `Authorization: MediaBrowser ..., Token="<token>"`, `X-Emby-Token`, or `?ApiKey=`, `?api_key=`, `?token=`. A user id is the `who` of a person; where an app wants 32 hex it is `1ec7a50000004000` and the `who` as 16 hex, and both are understood everywhere. Without a user id it is the person of the device, and for one that joined with a code nobody, so without limits. A device that signed in as somebody may only name that person; the admin's and those that joined with a code may name all. Home looks at the limits of who is named (ages, folders), whatever the app does itself.
 - **Added to an item:** `LectusId`, `LectusFolder` (the id of its folder), `LectusEdition`.
-- **Added to a media source:** its `Id` is the number of the file; `LectusEdition`.
+- **Added to a media source:** its `Id` is the number of the file; `LectusEdition`; `LectusFolder`, as a version may lie in another folder than the first one.
 - **Views** (`/UserViews`) are the folders. Their `Id` is 32 hex made of the folder's own id, which is in `LectusFolder`; `parentId` takes both.
 - **Pictures** (`/Items/<id>/Images/...`) need no token when their `tag` is right, as the `<img>` of a page and the pictures of an app are fetched without headers: only Home can make it, and it belongs to that one picture. Without a right tag the token counts as everywhere. They come in fixed sizes, the next larger than what was asked for.
 - **Limits of a folder** (`<sid>:1`) hide its films and shows; `<sid>:2` hides only its shows.
@@ -58,7 +76,7 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 
 | Call | What |
 |---|---|
-| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,unsure}, settings:{language,country,outside,nfo,tmdb,others}}` (`tmdb` only says whether there is a key) |
+| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key) |
 | `GET /v1/library/places?path=` | `{path, up, folders:[{name,path}]}`: folders of the computer, to choose from |
 | `POST /v1/library/folders` `{name,path,kind}` | adds one. `kind`: `films`, `shows`, `mixed`, `home`, `music`, `photos`, `books`, `audiobooks` |
 | `PUT`, `DELETE /v1/library/folders/<id>` | changes or takes away; no file is ever touched |

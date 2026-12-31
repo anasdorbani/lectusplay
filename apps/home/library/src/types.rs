@@ -7,8 +7,8 @@ use std::path::PathBuf;
 pub struct Open {
     /// Where the library keeps its things: `<data>/library`.
     pub dir: PathBuf,
-    /// The folder of `--films`: it is always there, with the id "films".
-    pub films: Option<PathBuf>,
+    /// The folders of `--films`: always there while they are given, the first with the id "films".
+    pub films: Vec<PathBuf>,
     /// Tests: a server that stands in for all outside. "" for the real ones.
     pub outside: String,
     /// Called from threads of the library, never while it holds a lock.

@@ -1,6 +1,7 @@
 //! The library of LectusPlay Home (docs/library.md): folders of this computer, what lies in them, and what is known about it.
 #![forbid(unsafe_code)]
 
+mod ahead;
 mod beside;
 mod build;
 mod edit;
@@ -22,6 +23,7 @@ mod tree;
 mod types;
 mod watch;
 mod work;
+mod write;
 mod xml;
 pub use item::*;
 pub use lectusplay_convert as convert;
@@ -59,6 +61,8 @@ pub struct Library {
     told: Box<dyn Fn(Event) + Send + Sync>,
     know: Know,
     images: Pictures,
+    /// Folders where no NFO files can be written.
+    no_nfo: Mutex<HashSet<String>>,
     probe: Probe,
     set: Mutex<Set>,
     known: Mutex<Known>,
@@ -120,7 +124,7 @@ impl Library {
     #[doc(hidden)]
     pub fn open_with(o: Open, probe: Probe, settle: i64) -> io::Result<Arc<Library>> {
         std::fs::create_dir_all(&o.dir)?;
-        let set = settings::load(&o.dir, o.films.as_deref());
+        let set = settings::load(&o.dir, &o.films);
         let know = Know::open(o.dir.join("know"), &o.outside);
         know.set_language(&set.open.language, &set.open.country);
         know.use_tmdb(&set.key);
@@ -130,6 +134,7 @@ impl Library {
         known.moved = moved.into_iter().filter_map(|(k, v)| Some((k, tree::unhex(&v)?))).collect();
         known.hand = hand::Hand::open(&o.dir)?;
         known.sets = set.open.sets;
+        known.write = set.open.nfo;
         // What was said just before a kill may not be in the index yet.
         known.hand_again(now());
         // A folder that was taken away while Home did not run.
@@ -143,6 +148,7 @@ impl Library {
         Ok(Arc::new(Library {
             images: Pictures::open(o.dir.join("pictures"))?,
             quick: !o.outside.is_empty(),
+            no_nfo: Mutex::default(),
             dir: o.dir,
             told: o.told,
             know,
@@ -175,7 +181,16 @@ impl Library {
         for f in self.folders() {
             self.want(&f.id, if self.trusted { Want::Quick } else { Want::Full });
         }
-        for (name, run) in [("looker", Library::looker as fn(Arc<Library>)), ("reader", Library::reader), ("asker", Library::asker), ("keeper", Library::keeper), ("watcher", Library::watcher)] {
+        for (name, run) in [
+            ("looker", Library::looker as fn(Arc<Library>)),
+            ("reader", Library::reader),
+            ("asker", Library::asker),
+            ("keeper", Library::keeper),
+            ("watcher", Library::watcher),
+            ("pictures", Library::fetcher),
+            ("pictures", Library::fetcher),
+            ("ahead", Library::ahead),
+        ] {
             let me = self.clone();
             match std::thread::Builder::new().name(format!("library {name}")).spawn(move || run(me)) {
                 Ok(h) => l.push(h),
@@ -428,8 +443,12 @@ impl Library {
         }
         {
             let mut k = lock(&self.known);
-            let sets = self.settings().sets;
-            k.dirty_sets |= std::mem::replace(&mut k.sets, sets) != sets;
+            let s = self.settings();
+            k.dirty_sets |= std::mem::replace(&mut k.sets, s.sets) != s.sets;
+            if std::mem::replace(&mut k.write, s.nfo) != s.nfo {
+                lock(&self.no_nfo).clear();
+                k.to_write = if s.nfo { k.items.keys().cloned().collect() } else { Default::default() };
+            }
         }
         self.publish();
         self.work.notify_all();
@@ -445,13 +464,15 @@ impl Library {
     // ---- pictures
 
     /// The picture of an item, at most so wide and high (0 for any), as a file on this computer.
+    /// One from outside that is not here yet is waited for a few seconds. After that there is none, and it is there when somebody asks again.
     pub fn picture(&self, id: &str, look: Look, index: usize, wide: u32, high: u32) -> Option<Shown> {
         let s = self.shelf();
         let i = s.find(id)?;
         let mut l = i.facts.pictures.iter().filter(|p| p.look == look).skip(index);
         // One that is gone gives way to the next, but only for the first place.
         let first = l.next()?;
-        self.shown(&first.at, wide, high).or_else(|| if index == 0 { l.find_map(|p| self.shown(&p.at, wide, high)) } else { None })
+        let until = self.patience();
+        self.images.shown(&first.at, wide, high, until).or_else(|| if index == 0 { l.find_map(|p| self.images.shown(&p.at, wide, high, until)) } else { None })
     }
     pub fn person_picture(&self, name: &str, wide: u32) -> Option<Shown> {
         let s = self.shelf();
@@ -467,10 +488,11 @@ impl Library {
             }
             l.1.get(&plain)?.clone()
         };
-        self.shown(&at, wide, 0)
+        self.images.shown(&at, wide, 0, self.patience())
     }
-    fn shown(&self, at: &str, wide: u32, high: u32) -> Option<Shown> {
-        let know = self.settings().outside.then_some(&self.know);
-        self.images.shown(at, wide, high, know)
+    /// Until when somebody waits for a picture from outside.
+    fn patience(&self) -> Option<Instant> {
+        let going = self.settings().outside && !lock(&self.threads).is_empty();
+        going.then(|| Instant::now() + Duration::from_secs(if self.quick { 1 } else { 5 }))
     }
 }

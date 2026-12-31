@@ -23,10 +23,15 @@ struct Line {
     item: Option<Arc<Item>>,
     #[serde(skip_serializing_if = "is_zero")]
     nfo: u64,
+    /// An NFO that was not read yet: the folder is not looked into again after a start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    todo: Option<(u64, String)>,
     #[serde(skip_serializing_if = "is_zero_i")]
     asked: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<(String, String)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    place: Option<(i32, i32, i32)>,
     /// An item that went.
     #[serde(skip_serializing_if = "Option::is_none")]
     off: Option<String>,
@@ -90,7 +95,7 @@ impl Piece {
         };
         for (id, k) in &self.items {
             put(match k {
-                Some(k) => Line { item: Some(k.item.clone()), nfo: k.nfo, asked: k.asked, source: Some(k.source.clone()).filter(|s| !s.0.is_empty()), ..Line::default() },
+                Some(k) => Line { item: Some(k.item.clone()), nfo: k.nfo, todo: k.todo.clone(), asked: k.asked, place: k.place, source: Some(k.source.clone()).filter(|s| !s.0.is_empty()), ..Line::default() },
                 None => Line { off: Some(id.clone()), ..Line::default() },
             })?;
         }
@@ -243,7 +248,7 @@ fn ready(mut l: Line) -> Line {
 }
 fn put(k: &mut Known, l: Line) {
     if let Some(item) = l.item {
-        k.items.insert(item.id.clone(), Kept { order: l.off.unwrap_or_default(), nfo: l.nfo, asked: l.asked, source: l.source.unwrap_or_default(), todo: None, item });
+        k.items.insert(item.id.clone(), Kept { order: l.off.unwrap_or_default(), nfo: l.nfo, asked: l.asked, place: l.place, source: l.source.unwrap_or_default(), todo: l.todo, item });
     } else if let Some(id) = l.off {
         k.items.remove(&id);
     } else if let Some((folder, way)) = l.at {
@@ -254,5 +259,24 @@ fn put(k: &mut Known, l: Line) {
         };
     } else if let Some((folder, way, entry, since)) = l.gone {
         k.gone.push(Gone { folder, way, entry, since });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_still_to_read() {
+        let d = std::env::temp_dir().join(format!("lp-index-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let _ = fs::remove_file(d.join("index"));
+        let (mut k, mut back) = (Known::default(), Known::default());
+        let (mut x, _) = Index::open(&d, &mut k);
+        let todo = Some((5, "films/a/movie.nfo".to_string()));
+        k.items.insert("a".into(), Kept { todo: todo.clone(), item: Arc::new(Item { id: "a".into(), ..Item::default() }), ..Kept::default() });
+        x.write_all(Piece::of(&mut k, true).unwrap()).unwrap();
+        assert!(Index::open(&d, &mut back).1 && back.items["a"].todo == todo);
+        fs::remove_dir_all(&d).unwrap();
     }
 }

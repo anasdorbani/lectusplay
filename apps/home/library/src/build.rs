@@ -376,11 +376,28 @@ impl<'a> Builder<'a> {
         for a in s.parts {
             let Says::Episode(e) = &a.one.what else { continue };
             // An NFO that was read knows the place better than the name.
-            let nfo = self.had.get(a.id.as_str()).and_then(|i| self.was(i)).filter(|k| k.item.sort == Sort::Episode).map(|k| &k.item.layers.nfo);
+            let was = self.had.get(a.id.as_str()).and_then(|i| self.was(i)).filter(|k| k.item.sort == Sort::Episode);
+            let nfo = was.map(|k| &k.item.layers.nfo);
+            // "137" of all seasons is the 12th of the fifth, when somebody outside knows that.
+            let place = was.and_then(|k| k.place).filter(|p| e.absolute && p.0 == e.number);
             let hand = self.had.get(a.id.as_str()).and_then(|i| self.hand.facts.get(*i)).map(|h| &h.1).or_else(|| placed.get(a.id.as_str()).copied());
-            let season = hand.and_then(|h| h.season).or_else(|| nfo.and_then(|n| n.season)).unwrap_or(e.season);
-            let number = hand.and_then(|h| h.number).or_else(|| nfo.and_then(|n| n.number)).unwrap_or(e.number);
-            seasons.entry(season).or_default().entry((number, if number == e.number { e.last } else { 0 })).or_default().push(a);
+            let season = hand.and_then(|h| h.season).or_else(|| nfo.and_then(|n| n.season)).or(place.map(|p| p.1)).unwrap_or(e.season);
+            let number = hand.and_then(|h| h.number).or_else(|| nfo.and_then(|n| n.number)).or(place.map(|p| p.2)).unwrap_or(e.number);
+            seasons
+                .entry(season)
+                .or_default()
+                .entry((
+                    number,
+                    if number == e.number {
+                        e.last
+                    } else if place.is_some_and(|p| p.2 == number) && e.last > 0 {
+                        e.last - e.number + number
+                    } else {
+                        0
+                    },
+                ))
+                .or_default()
+                .push(a);
         }
         let first = seasons.values().flat_map(|x| x.values()).flatten().map(|a| a.entry.added).min().unwrap_or(0);
         let folder = seasons.values().flat_map(|x| x.values()).flatten().map(|a| a.folder).min().unwrap_or(0);
@@ -484,10 +501,7 @@ impl<'a> Builder<'a> {
         let d = self.tree(folder).get(dir)?;
         let e = names.iter().find_map(|n| d.files.iter().find(|e| e.name.eq_ignore_ascii_case(n)))?;
         let way = join(dir, &e.name);
-        let n = number(&format!("{}/{way}\n{}\n{}", self.folders[folder].path, e.size, e.changed));
-        let mut b = [0; 8];
-        b.copy_from_slice(&n[..8]);
-        Some((u64::from_be_bytes(b) | 1, crate::tree::join(&self.folders[folder].id, &way)))
+        Some((stamp(&self.folders[folder].path, &way, e.size, e.changed), join(&self.folders[folder].id, &way)))
     }
 
     /// With what was known about it before.
@@ -495,7 +509,7 @@ impl<'a> Builder<'a> {
         let was = self.was(&i.id).filter(|k| k.item.sort == i.sort);
         let mut k = Kept::default();
         if let Some(w) = was {
-            (k.nfo, k.asked, k.source) = (w.nfo, w.asked, w.source.clone());
+            (k.nfo, k.asked, k.source, k.place) = (w.nfo, w.asked, w.source.clone(), w.place);
             i.layers.nfo = w.item.layers.nfo.clone();
             // Another name is another question.
             let o = &w.item.layers.name;
@@ -570,6 +584,12 @@ impl<'a> Builder<'a> {
 /// "thekeeperslog/2019": what a show is known by.
 pub fn show_key(name: &str, year: i32) -> String {
     format!("{}/{year}", same(name))
+}
+
+/// How an NFO file is now, in one number. 0 stands for none, and 1 for one that has to be read again.
+pub fn stamp(root: &str, way: &str, size: u64, changed: i64) -> u64 {
+    let n = number(&format!("{root}/{way}\n{size}\n{changed}"));
+    n[..8].iter().fold(0, |a, b| a << 8 | *b as u64) | 3
 }
 
 /// What a person said counts before what the file says, and that before what was found.

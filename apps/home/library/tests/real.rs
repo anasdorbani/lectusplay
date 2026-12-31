@@ -57,7 +57,7 @@ fn real_files() {
     );
     make(&d.films().join("Log/Season 1/Log S01E01.mp4"), &["-f", "lavfi", "-i", "testsrc2=s=1280x720:r=10:d=2", "-c:v", "mpeg4"]);
     d.put("Tide (1950).mkv", "this is no film");
-    let o = Open { dir: d.0.join("data/library"), films: Some(d.films()), outside: "http://127.0.0.1:9".into(), told: Box::new(|_| ()) };
+    let o = Open { dir: d.0.join("data/library"), films: vec![d.films()], outside: "http://127.0.0.1:9".into(), told: Box::new(|_| ()) };
     let l = Library::open(o).unwrap();
     l.begin();
     until("the files", || l.shelf().items.iter().flat_map(|i| &i.files).filter(|f| f.inside.ms > 0 || !f.broken.is_empty()).count() == 3);

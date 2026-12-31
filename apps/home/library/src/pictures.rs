@@ -6,7 +6,7 @@ use crate::settings::write_whole;
 use crate::tree::hex;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use lectusplay_know::Know;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -29,6 +29,9 @@ pub struct Pictures {
     made: Condvar,
     /// What could not be had, and when.
     failed: Mutex<HashMap<String, Instant>>,
+    /// Those somebody waits for; `come` tells of new ones and of those that are here.
+    wanted: Mutex<VecDeque<String>>,
+    come: Condvar,
 }
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -98,7 +101,7 @@ impl Pictures {
         for d in ["own", "from", "small"] {
             fs::create_dir_all(dir.join(d))?;
         }
-        Ok(Pictures { dir, busy: Mutex::new(0), free: Condvar::new(), making: Mutex::default(), made: Condvar::new(), failed: Mutex::default() })
+        Ok(Pictures { dir, busy: Mutex::new(0), free: Condvar::new(), making: Mutex::default(), made: Condvar::new(), failed: Mutex::default(), wanted: Mutex::default(), come: Condvar::new() })
     }
 
     fn turn(&self) -> Turn<'_> {
@@ -122,8 +125,8 @@ impl Pictures {
         Mine(self, key.into())
     }
 
-    /// Where the original is on this computer; it is fetched when nobody has done that yet.
-    pub fn original(&self, at: &str, know: Option<&Know>) -> Option<PathBuf> {
+    /// Where a picture is on this computer, or None when it has to be fetched or is not there.
+    fn here(&self, at: &str) -> Option<PathBuf> {
         if let Some(p) = at.strip_prefix("file:") {
             return Some(PathBuf::from(p)).filter(|p| p.is_file());
         }
@@ -131,32 +134,96 @@ impl Pictures {
             // Only names this program gave.
             return Some(self.dir.join("own").join(n)).filter(|p| n.bytes().all(|b| b.is_ascii_alphanumeric()) && p.is_file());
         }
-        let p = self.dir.join("from").join(hex(&number(at)));
-        if p.is_file() {
-            return Some(p);
-        }
-        let know = know?;
+        Some(self.from(at)).filter(|p| p.is_file())
+    }
+    fn from(&self, at: &str) -> PathBuf {
+        self.dir.join("from").join(hex(&number(at)))
+    }
+    fn failed(&self, at: &str) -> bool {
+        lock(&self.failed).get(at).is_some_and(|t| t.elapsed() < AGAIN)
+    }
+
+    /// Fetches one that is not here yet, and says how large it is: 0 when it was here. None when it cannot be had now.
+    fn fetch(&self, at: &str, know: &Know) -> Option<u64> {
         let _mine = self.mine(at);
-        if p.is_file() {
-            return Some(p);
+        if self.here(at).is_some() {
+            return Some(0);
         }
-        if lock(&self.failed).get(at).is_some_and(|t| t.elapsed() < AGAIN) {
+        if self.failed(at) {
             return None;
         }
         let got = know.picture(at, LARGEST).ok().filter(|b| look_at(b).is_some() || is_drawing(b));
-        let Some(b) = got.filter(|b| write_whole(&p, b, false).is_ok()) else {
-            let mut f = lock(&self.failed);
-            f.retain(|_, t| t.elapsed() < AGAIN);
-            f.insert(at.into(), Instant::now());
-            return None;
-        };
-        drop(b);
-        Some(p)
+        if let Some(b) = got.filter(|b| write_whole(&self.from(at), b, false).is_ok()) {
+            return Some(b.len() as u64);
+        }
+        let mut f = lock(&self.failed);
+        f.retain(|_, t| t.elapsed() < AGAIN);
+        f.insert(at.into(), Instant::now());
+        None
     }
 
-    /// At most so wide and high, 0 for any. Never larger than it is, and in its own shape.
-    pub fn shown(&self, at: &str, wide: u32, high: u32, know: Option<&Know>) -> Option<Shown> {
-        let path = self.original(at, know)?;
+    /// As `here`, but somebody waits for it: it is fetched before all others. After `until` they get nothing, and the picture still comes for the next who asks.
+    fn soon(&self, at: &str, until: Instant) -> Option<PathBuf> {
+        if let Some(p) = self.here(at) {
+            return Some(p);
+        }
+        if !at.starts_with("http") || self.failed(at) {
+            return None;
+        }
+        let mut l = lock(&self.wanted);
+        if !l.contains(&at.to_string()) {
+            l.push_back(at.into());
+            self.come.notify_all();
+        }
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            l = self.come.wait_timeout(l, left).unwrap_or_else(|e| e.into_inner()).0;
+            if self.failed(at) {
+                return None;
+            }
+            if let Some(p) = self.here(at) {
+                return Some(p);
+            }
+        }
+    }
+    /// The next one somebody waits for is fetched. False when there was none for a while.
+    pub fn next(&self, know: &Know) -> bool {
+        let at = {
+            let mut l = lock(&self.wanted);
+            if l.is_empty() {
+                l = self.come.wait_timeout(l, Duration::from_millis(500)).unwrap_or_else(|e| e.into_inner()).0;
+            }
+            // The last that was asked for is what is on the screen now.
+            let Some(at) = l.pop_back() else { return false };
+            at
+        };
+        self.fetch(&at, know);
+        // With the lock, so that nobody misses it between looking and waiting.
+        drop(lock(&self.wanted));
+        self.come.notify_all();
+        true
+    }
+    pub fn is_wanted(&self) -> bool {
+        !lock(&self.wanted).is_empty()
+    }
+    /// Fetches one nobody waits for yet.
+    pub fn ahead(&self, at: &str, know: &Know) -> Option<u64> {
+        self.fetch(at, know)
+    }
+    /// How much was fetched so far, in bytes.
+    pub fn held(&self) -> u64 {
+        fs::read_dir(self.dir.join("from")).map_or(0, |l| l.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum())
+    }
+
+    /// At most so wide and high, 0 for any. Never larger than it is, and in its own shape. `until`: how long to wait for one from outside, None when nobody may be asked.
+    pub fn shown(&self, at: &str, wide: u32, high: u32, until: Option<Instant>) -> Option<Shown> {
+        let path = match until {
+            Some(t) => self.soon(at, t)?,
+            None => self.here(at)?,
+        };
         let m = fs::metadata(&path).ok().filter(|m| m.len() <= LARGEST)?;
         let when = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
         let whole = hex(&number(&format!("{at}\n{}\n{when}", m.len())))[..20].to_string();

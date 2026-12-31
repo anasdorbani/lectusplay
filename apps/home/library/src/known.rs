@@ -30,6 +30,8 @@ pub struct Kept {
     pub nfo: u64,
     /// The one that should be read, when that is another.
     pub todo: Option<(u64, String)>,
+    /// For a file that counts from the first of all seasons, "Night Boat - 137": that number, and the season and number it is.
+    pub place: Option<(i32, i32, i32)>,
     /// When somebody outside was asked about it, in seconds; 0 for never.
     pub asked: i64,
     /// Who knows it, and under which number.
@@ -73,6 +75,9 @@ pub struct Known {
     /// Whether films of one set become a collection, and whether that has to be looked at again.
     pub sets: bool,
     pub dirty_sets: bool,
+    /// Whether NFO files are written, and for which items that has to be looked at again.
+    pub write: bool,
+    pub to_write: BTreeSet<String>,
 }
 
 impl Known {
@@ -207,7 +212,7 @@ impl Known {
         self.attic.retain(|id, (since, _)| !items.contains_key(id) && now - *since < 86_400);
         let old = std::mem::take(&mut self.items);
         for id in items.keys().filter(|id| !old.contains_key(*id)) {
-            self.dirty_items.insert(id.clone());
+            self.touched(id);
             self.new_shape = true;
         }
         for (id, k) in old {
@@ -217,13 +222,13 @@ impl Known {
                 continue;
             }
             match items.get(&id) {
-                Some(n) if Arc::ptr_eq(&n.item, &k.item) && n.asked == k.asked && n.nfo == k.nfo => continue,
+                Some(n) if Arc::ptr_eq(&n.item, &k.item) && (n.asked, n.nfo, n.place, &n.todo) == (k.asked, k.nfo, k.place, &k.todo) => continue,
                 Some(_) => {}
                 None => {
                     self.attic.insert(id.clone(), (now, k));
                 }
             }
-            self.dirty_items.insert(id);
+            self.touched(&id);
             self.new_shape = true;
         }
         self.items = items;
@@ -292,6 +297,30 @@ impl Known {
         }
     }
 
+    fn touched(&mut self, id: &str) {
+        self.dirty_items.insert(id.into());
+        if self.write {
+            self.to_write.insert(id.into());
+        }
+    }
+    /// An NFO of our own is there now: it is known, so that nobody reads it again.
+    pub fn wrote(&mut self, id: &str, folder: &str, way: &str, size: u64, changed: i64, now: i64) {
+        let Some(root) = self.folders.iter().find(|f| f.id == folder).map(|f| f.path.clone()) else { return };
+        let (dir, name) = split(way);
+        if let Some(d) = self.trees.get_mut(folder).and_then(|t| t.get_mut(dir)).map(Arc::make_mut) {
+            let e = Entry { name: name.into(), size, changed, added: now, ..Entry::default() };
+            match d.files.binary_search_by(|x| x.name.as_str().cmp(name)) {
+                Ok(n) => d.files[n] = Entry { added: d.files[n].added, ..e },
+                Err(n) => d.files.insert(n, e),
+            }
+            self.dirty_dirs.insert((folder.into(), dir.into()));
+        }
+        if let Some(k) = self.items.get_mut(id) {
+            k.nfo = crate::build::stamp(&root, way, size, changed);
+            self.dirty_items.insert(id.into());
+        }
+    }
+
     /// Changes one item. Nothing happens when it is gone.
     pub fn change(&mut self, id: &str, f: impl FnOnce(&mut Kept, &mut Item)) {
         let Some(k) = self.items.get_mut(id) else { return };
@@ -305,7 +334,7 @@ impl Known {
             k.item = Arc::new(item);
             self.new_facts.insert(id.into());
         }
-        self.dirty_items.insert(id.into());
+        self.touched(id);
     }
 
     pub fn is_new(&self) -> bool {

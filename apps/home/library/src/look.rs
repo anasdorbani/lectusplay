@@ -192,7 +192,7 @@ impl Library {
                                 f.inside = Default::default();
                                 f.broken.clear();
                             });
-                            k.nfo = 0;
+                            k.nfo = k.nfo.min(1);
                         });
                     }
                 }
