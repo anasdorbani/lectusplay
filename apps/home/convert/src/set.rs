@@ -26,6 +26,18 @@ pub enum Quality {
     Best,
 }
 
+/// When [`Later`](crate::Later) may work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    /// Whenever nothing is converted for somebody.
+    #[default]
+    Quiet,
+    /// The same, but only from one to six in the morning.
+    Night,
+    Never,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -45,10 +57,32 @@ pub struct Settings {
     /// Styled subtitles (ASS) are drawn into the picture for devices that only know plain text. Otherwise those get the plain text.
     pub draw_styled: bool,
     pub quality: Quality,
+    /// What is made ahead of time, and when: small pictures for the timeline, one for each chapter, and where intro and credits are.
+    pub later: When,
+    pub timelines: bool,
+    pub chapters: bool,
+    pub marks: bool,
+    /// How much of the disk these pictures may take, in GB. A film of two hours needs some MB.
+    pub later_gb: u32,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { hardware: Hardware::Auto, device: String::new(), most_at_once: 0, most_away: 0, software_threads: 0, tone_map: true, hevc: false, draw_styled: true, quality: Quality::Good }
+        Settings {
+            hardware: Hardware::Auto,
+            device: String::new(),
+            most_at_once: 0,
+            most_away: 0,
+            software_threads: 0,
+            tone_map: true,
+            hevc: false,
+            draw_styled: true,
+            quality: Quality::Good,
+            later: When::Quiet,
+            timelines: true,
+            chapters: true,
+            marks: true,
+            later_gb: 10,
+        }
     }
 }

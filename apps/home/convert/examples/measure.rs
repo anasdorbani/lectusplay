@@ -1,4 +1,4 @@
-//! What this computer can do with a film: `measure test [HARDWARE]`, `measure FILM [HARDWARE] [HEIGHT]`, `measure fetch FOLDER`, `measure marks FILM...`, `measure timeline FILM FOLDER`, `measure whole FILM TO [HARDWARE] [HEIGHT]`.
+//! What this computer can do with a film: `measure test [HARDWARE]`, `measure FILM [HARDWARE] [HEIGHT]`, `measure fetch FOLDER`, `measure marks FILM...`, `measure later FOLDER FILM...`, `measure timeline FILM FOLDER`, `measure whole FILM TO [HARDWARE] [HEIGHT]`.
 
 use lectusplay_convert::*;
 use std::path::Path;
@@ -40,9 +40,29 @@ fn main() {
             let began = Instant::now();
             for (m, (f, _)) in find_marks(&t, &l, &|| false).iter().zip(&l) {
                 println!("{}", Path::new(f).file_name().unwrap_or_default().display());
-                m.iter().for_each(|m| println!("  {} {:.1} to {:.1}, sure {:.2}", m.kind, m.from as f32 / 1000., m.to as f32 / 1000., m.sure));
+                m.iter().flatten().for_each(|m| println!("  {} {:.1} to {:.1}, sure {:.2}", m.kind, m.from as f32 / 1000., m.to as f32 / 1000., m.sure));
             }
             println!("{:.1} s for each", began.elapsed().as_secs_f32() / l.len().max(1) as f32);
+        }
+        // After a minute of rest, as in Home.
+        "later" => {
+            let c = open("");
+            let t = c.tools().expect("no ffmpeg");
+            let film = |(n, f): (usize, &String)| Film { key: format!("{n:032x}"), path: f.into(), inside: probe(&t, Path::new(f)).unwrap(), size: 1, ..Film::default() };
+            let l = Later::open(c, Path::new(get(1)).into(), Box::new(|| false), Box::new(|t| println!("{t:?}")));
+            l.want(a[2..].iter().enumerate().map(|x| vec![film(x)]).collect());
+            let (mut now, mut began) = (Doing::default(), Instant::now());
+            loop {
+                let d = l.doing();
+                if d.key != now.key || d.what != now.what {
+                    println!("{} {}: {:.1} s", now.key, now.what, began.elapsed().as_secs_f32());
+                    (now, began) = (d.clone(), Instant::now());
+                }
+                if (d.left == 0 && began.elapsed().as_secs() > 1) || d.waits == "ffmpeg" {
+                    break println!("{d:?}");
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
         }
         film => {
             let (c, f) = (open(get(1)), Path::new(film));

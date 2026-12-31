@@ -322,6 +322,7 @@ dependencies = [
 name = "lectusplay-convert"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "lectusplay_core",
  "lzma-rust2",
  "serde",

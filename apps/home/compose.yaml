@@ -25,5 +25,7 @@ services:
       HOME_NAME: LectusPlay Home
       # HOME_FILMS: /films
       # HOME_PORT: "18333"
+      # The clock, for what is done at night:
+      # TZ: Europe/Berlin
 volumes:
   data:

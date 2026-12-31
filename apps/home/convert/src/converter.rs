@@ -314,6 +314,11 @@ impl Converter {
     pub fn get(&self, key: &str) -> Option<Arc<Session>> {
         lock(&self.sessions).get(key).cloned()
     }
+    /// Whether anything is made for somebody now.
+    pub fn busy(&self) -> bool {
+        let l: Vec<_> = lock(&self.sessions).values().cloned().collect();
+        l.iter().any(|s| s.family().iter().any(|s| s.awake()))
+    }
     pub fn stop(&self, key: &str) {
         let s = lock(&self.sessions).remove(key);
         if let Some(s) = s {

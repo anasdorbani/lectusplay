@@ -25,7 +25,7 @@ fn tune(seed: u64, seconds: u32, loud: f32, o: &mut Vec<i16>) {
 }
 
 /// An episode of tunes: which, how many seconds, how loud. Each is packed in another way.
-fn episode(d: &Dir, n: usize, l: &[(u64, u32, f32)], more: &str) -> (PathBuf, Inside) {
+pub(crate) fn episode(d: &Dir, n: usize, l: &[(u64, u32, f32)], more: &str) -> (PathBuf, Inside) {
     let mut s = Vec::new();
     l.iter().for_each(|(seed, seconds, loud)| tune(*seed, *seconds, *loud, &mut s));
     let raw = d.0.join(format!("{n}.raw"));
@@ -36,6 +36,9 @@ fn episode(d: &Dir, n: usize, l: &[(u64, u32, f32)], more: &str) -> (PathBuf, In
     fs::remove_file(raw).unwrap();
     let i = probe(&tools(), &to).unwrap();
     (to, i)
+}
+fn marks(l: &[(PathBuf, Inside)]) -> Vec<Vec<Found>> {
+    find_marks(&tools(), l, &|| false).into_iter().map(Result::unwrap).collect()
 }
 fn about(m: &[Found], kind: &str, from: u64, to: u64) {
     let l: Vec<&Found> = m.iter().filter(|m| m.kind == kind).collect();
@@ -54,7 +57,7 @@ fn the_same_intro_at_other_places() {
         episode(&d, 3, &[(8, 320, 1.), (200, 60, 0.7)], ""),
         episode(&d, 4, &[(100, 40, 0.5), (9, 260, 1.), (200, 60, 0.7)], ""),
     ];
-    let o = find_marks(&tools(), &l, &|| false);
+    let o = marks(&l);
     println!("{o:#?}");
     about(&o[0], "intro", 30, 70);
     about(&o[1], "intro", 12, 52);
@@ -71,7 +74,7 @@ fn the_same_intro_at_other_places() {
 fn two_intros_in_a_season() {
     let d = dir("two");
     let l: Vec<_> = (0..7).map(|n| episode(&d, n, &[(n as u64 + 1, 10 + 9 * n as u32, 1.), (if n < 3 { 100 } else { 101 }, if n < 3 { 30 } else { 45 }, 0.7), (n as u64 + 50, 250, 1.)], "")).collect();
-    let o = find_marks(&tools(), &l, &|| false);
+    let o = marks(&l);
     for (n, m) in o.iter().enumerate() {
         let from = 10 + 9 * n as u64;
         about(m, "intro", from, from + if n < 3 { 30 } else { 45 });
@@ -90,35 +93,35 @@ fn rather_none() {
             episode(&d, n, &[(99, 8, 1.), (0, 20, 0.), (n as u64 + 1, 40, 1.), (song, 30, 1.), (n as u64 + 20, 200, 1.), (0, 25, 0.)], "")
         })
         .collect();
-    assert!(find_marks(&t, &l, &|| false).iter().all(Vec::is_empty));
+    assert!(marks(&l).iter().all(Vec::is_empty));
     // One alone, and the same one twice.
-    assert_eq!(find_marks(&t, &l[..1], &|| false), [vec![]]);
-    assert_eq!(find_marks(&t, &[l[0].clone(), (l[0].0.clone(), l[0].1.clone())], &|| false), [vec![], vec![]]);
+    assert_eq!(marks(&l[..1]), [vec![]]);
+    assert_eq!(marks(&[l[0].clone(), l[0].clone()]), [vec![], vec![]]);
     assert!(find_marks(&t, &[], &|| false).is_empty());
     // Files that are gone or broken, and a time that is not theirs.
     fs::write(d.0.join("no.mkv"), "no film").unwrap();
     let odd = [(d.0.join("gone.mkv"), l[0].1.clone()), (d.0.join("no.mkv"), Inside::default()), (l[1].0.clone(), Inside { ms: u64::MAX, ..l[1].1.clone() }), l[2].clone()];
-    assert_eq!(find_marks(&t, &odd, &|| false).len(), 4);
-    assert_eq!(find_marks(&t, &l, &|| true).len(), 4);
+    let o = find_marks(&t, &odd, &|| false);
+    assert!(o[0].is_err() && o[1] == Ok(vec![]) && o[3] == Ok(vec![]), "{o:?}");
+    assert!(find_marks(&t, &l, &|| true).iter().all(|m| m == &Err(STOPPED.into())));
 }
 
 #[test]
 fn two_episodes_and_chapters() {
     let d = dir("chapters");
-    let t = tools();
     let note = d.0.join("c.txt");
     fs::write(&note, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=20900\ntitle=Chapter 1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=20900\nEND=300000\ntitle=Chapter 2\n").unwrap();
     let more = format!("-i {} -map_metadata 1 -map 0", note.display());
     let mut l = vec![episode(&d, 0, &[(1, 21, 1.), (100, 35, 1.), (2, 250, 1.)], &more), episode(&d, 1, &[(3, 5, 1.), (100, 35, 1.), (4, 260, 1.)], "")];
-    let o = find_marks(&t, &l, &|| false);
+    let o = marks(&l);
     // The chapter says it better.
-    assert_eq!(o[0].iter().map(|m| (m.kind, m.from)).collect::<Vec<_>>(), [("intro", 20_900)]);
+    assert_eq!(o[0].iter().map(|m| (m.kind.as_str(), m.from)).collect::<Vec<_>>(), [("intro", 20_900)]);
     about(&o[1], "intro", 5, 40);
     // A name counts before all.
     l[1].1.chapters =
         vec![Chapter { ms: 0, name: "Recap".into() }, Chapter { ms: 7000, name: " Opening 1".into() }, Chapter { ms: 41_000, name: "Part A".into() }, Chapter { ms: 280_000, name: "Credits".into() }];
-    let o = find_marks(&t, &l, &|| false);
-    assert_eq!(o[1].iter().map(|m| (m.kind, m.from, m.to, m.sure)).collect::<Vec<_>>(), [("recap", 0, 7000, 1.), ("intro", 7000, 41_000, 1.), ("credits", 280_000, l[1].1.ms, 1.)]);
+    let o = marks(&l);
+    assert_eq!(o[1].iter().map(|m| (m.kind.as_str(), m.from, m.to, m.sure)).collect::<Vec<_>>(), [("recap", 0, 7000, 1.), ("intro", 7000, 41_000, 1.), ("credits", 280_000, l[1].1.ms, 1.)]);
 }
 
 #[test]
@@ -138,8 +141,8 @@ fn words_on_black() {
         to.display()
     ));
     let i = probe(&t, &to).unwrap();
-    let o = find_marks(&t, &[(to, i)], &|| false);
+    let o = marks(&[(to, i)]);
     println!("{o:?}");
-    let o: Vec<_> = o[0].iter().map(|m| (m.kind, m.from.div_ceil(1000), m.to.div_ceil(1000))).collect();
+    let o: Vec<_> = o[0].iter().map(|m| (m.kind.as_str(), m.from.div_ceil(1000), m.to.div_ceil(1000))).collect();
     assert!(o.len() == 2 && o[0].0 == "credits" && o[0].1.abs_diff(200) <= 1 && o[0].2.abs_diff(270) <= 1 && o[1].1.abs_diff(300) <= 1 && o[1].2 == 330, "{o:?}");
 }

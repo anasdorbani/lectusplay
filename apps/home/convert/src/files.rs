@@ -1,6 +1,7 @@
 //! Files out of a film: a smaller one to take along, a still, pictures for the timeline, subtitles.
 
 use crate::job::Job;
+use crate::marks::STOPPED;
 use crate::tools::{Has, ffmpeg, input, pour, run};
 use crate::way::{NOTHING, Way, soft_tone};
 use crate::*;
@@ -11,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
-const STOPPED: &str = "Stopped.";
 
 /// Written beside its place first, so that nobody ever finds half of it.
 struct Half(PathBuf);
@@ -166,37 +166,51 @@ impl Seen {
 
 /// One picture of the film as a JPEG.
 pub fn still(t: &Tools, path: &Path, ms: u64, wide: u32, to: &Path) -> Result<(), String> {
-    let has = Has::of(t);
     let hdr = probe(t, path).ok().and_then(|i| i.picture().map(|p| p.range != Range::Sdr)).unwrap_or(false);
-    let tone = if hdr { format!(",{}", soft_tone(&has)) } else { String::new() };
-    let one = |at: u64| {
-        let mut c = ffmpeg(t, true);
-        c.args(["-ss", &format!("{:.3}", at as f64 / 1000.)]).args(input(path));
-        c.args([
-            "-map",
-            "0:V:0",
-            "-frames:v",
-            "1",
-            "-an",
-            "-sn",
-            "-vf",
-            &format!("scale=w='trunc(min({wide},iw*sar)/2)*2':h=-2,setsar=1{tone},format=yuvj420p"),
-            "-c:v",
-            "mjpeg",
-            "-q:v",
-            "3",
-            "-f",
-            "image2pipe",
-            "pipe:1",
-        ]);
-        run(&mut c, Duration::from_secs(40), 64 << 20, &|| false).map(|o| o.out).and_then(|b| if b.len() > 100 { Ok(b) } else { Err("There is no picture at this place.".into()) })
-    };
+    let one = |at: u64| shot(t, &Has::of(t), hdr, path, at, wide, &|| false);
     // Beyond the end, or in a broken part, the begin will do.
     let b = one(ms).or_else(|e| if ms > 0 { one(0) } else { Err(e) })?;
     write(to, &b)
 }
 
-fn write(to: &Path, b: &[u8]) -> Result<(), String> {
+fn shot(t: &Tools, has: &Has, hdr: bool, path: &Path, ms: u64, wide: u32, cancel: &dyn Fn() -> bool) -> Result<Vec<u8>, String> {
+    let tone = if hdr { format!(",{}", soft_tone(has)) } else { String::new() };
+    let mut c = ffmpeg(t, true);
+    c.args(["-threads", "2", "-ss", &format!("{:.3}", ms as f64 / 1000.)]).args(input(path));
+    let how = format!("scale=w='trunc(min({wide},iw*sar)/2)*2':h=-2,setsar=1{tone},format=yuvj420p");
+    c.args(["-map", "0:V:0", "-frames:v", "1", "-an", "-sn", "-vf", &how, "-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1"]);
+    let b = run(&mut c, Duration::from_secs(40), 64 << 20, cancel)?.out;
+    if b.len() > 100 { Ok(b) } else { Err("There is no picture at this place.".into()) }
+}
+
+/// A black picture of this size is smaller.
+const BLACK: usize = 4000;
+
+/// A picture for each chapter, `c0.jpg`, `c1.jpg`, ..., a little behind its beginning, which is often still black. Says which there are.
+pub(crate) fn chapters(t: &Tools, path: &Path, i: &Inside, wide: u32, dir: &Path, cancel: &dyn Fn() -> bool) -> Result<Vec<u32>, String> {
+    let p = i.picture().ok_or("There is no picture in it.")?;
+    let (has, hdr) = (Has::of(t), p.range != Range::Sdr);
+    fs::create_dir_all(dir).map_err(|e| no_room(&e))?;
+    let mut o = Vec::new();
+    for (n, c) in i.chapters.iter().enumerate().take(200) {
+        let long = i.chapters.get(n + 1).map_or(i.ms, |c| c.ms).saturating_sub(c.ms);
+        let one = |after: u64| shot(t, &has, hdr, path, c.ms + after, wide, cancel);
+        let mut b = one((long / 4).min(1500));
+        if b.as_ref().is_ok_and(|b| b.len() < BLACK) && long > 4000 {
+            b = one((long / 2).min(8000)).ok().filter(|x| b.as_ref().is_ok_and(|b| x.len() > b.len())).map_or(b, Ok);
+        }
+        if cancel() {
+            return Err(STOPPED.into());
+        }
+        if let Ok(b) = b {
+            write(&dir.join(format!("c{n}.jpg")), &b)?;
+            o.push(n as u32);
+        }
+    }
+    Ok(o)
+}
+
+pub(crate) fn write(to: &Path, b: &[u8]) -> Result<(), String> {
     let half = Half::of(to);
     fs::write(&half.0, b).map_err(|e| no_room(&e))?;
     half.done(to)

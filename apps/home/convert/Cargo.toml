@@ -7,6 +7,7 @@ publish = false
 description = "How something plays on a device, and ffmpeg, for LectusPlay Home."
 
 [dependencies]
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 lectusplay_core = { path = "../../core", optional = true }
 lzma-rust2 = { optional = true, version = "0.27", default-features = false, features = ["std", "xz"] }
 serde = { version = "1", features = ["derive"] }

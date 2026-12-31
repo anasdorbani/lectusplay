@@ -3,16 +3,18 @@
 use crate::sound::{Print, STEP_MS, listen, same, secs};
 use crate::tools::{ffmpeg, input, pour};
 use crate::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub(crate) const STOPPED: &str = "Stopped.";
+
 /// A place in a film, in ms.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Found {
     /// "intro", "recap", "credits", "preview", "advert".
-    pub kind: &'static str,
+    pub kind: String,
     pub from: u64,
     pub to: u64,
     /// 1: the file says so itself.
@@ -40,40 +42,97 @@ pub fn named_marks(i: &Inside) -> Vec<Found> {
         })
     };
     let end = |n: usize| i.chapters.get(n + 1).map_or(i.ms, |c| c.ms);
-    i.chapters.iter().enumerate().filter_map(|(n, c)| Some(Found { kind: what(&c.name)?, from: c.ms, to: end(n), sure: 1. })).filter(|m| m.to > m.from + 1000).collect()
+    i.chapters.iter().enumerate().filter_map(|(n, c)| Some(Found { kind: what(&c.name)?.into(), from: c.ms, to: end(n), sure: 1. })).filter(|m| m.to > m.from + 1000).collect()
 }
 
-/// The episodes of one season in their order, or a single film. One after the other, and only with what others leave over. An episode that cannot be read has none; when `cancel` said so, what comes back is not whole.
-pub fn find_marks(t: &Tools, l: &[(PathBuf, Inside)], cancel: &dyn Fn() -> bool) -> Vec<Vec<Found>> {
-    let mut o: Vec<Vec<Found>> = l.iter().map(|(_, i)| named_marks(i)).collect();
-    let need = |o: &[Vec<Found>], kind: &str| o.iter().any(|m| !m.iter().any(|m| m.kind == kind));
+/// What was read out of one file. Kept, it saves hearing a whole season again for one new episode.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Heard {
+    /// Which of its sounds.
+    pub sound: u32,
+    pub first: Option<Print>,
+    pub last: Option<Print>,
+    pub written: Option<Vec<Found>>,
+}
+
+/// The episodes of one season in their order, or a single film. One after the other, and only with what others leave over. An error means that this file could not be read (or that `cancel` said so), an empty list that there is nothing to find.
+pub fn find_marks(t: &Tools, l: &[(PathBuf, Inside)], cancel: &dyn Fn() -> bool) -> Vec<Result<Vec<Found>, String>> {
+    find_more(t, l, &mut vec![Heard::default(); l.len()], &mut |_, _| {}, cancel)
+}
+
+/// The same with what is known of each already; `keep` gets what is new at once, so nothing is lost when it is stopped.
+pub(crate) fn find_more(t: &Tools, l: &[(PathBuf, Inside)], had: &mut [Heard], keep: &mut dyn FnMut(usize, &Heard), cancel: &dyn Fn() -> bool) -> Vec<Result<Vec<Found>, String>> {
+    let mut o: Vec<Result<Vec<Found>, String>> = l.iter().map(|(_, i)| Ok(named_marks(i))).collect();
+    let has = |m: &Result<Vec<Found>, String>, kind: &str| m.as_ref().map_or(true, |m| m.iter().any(|m| m.kind == kind));
     if l.len() > 1 {
         let language = spoken(l);
         for (kind, bounds) in [("intro", INTRO), ("credits", CREDITS)] {
-            if !need(&o, kind) {
+            if o.iter().all(|m| has(m, kind)) {
                 continue;
             }
             let places: Vec<(u64, u64)> = l.iter().map(|(_, i)| if kind == "intro" { first(i.ms) } else { last(i.ms) }).collect();
-            let prints: Vec<Print> = l.iter().zip(&places).map(|((p, i), at)| hear(t, p, i, &language, *at, cancel).unwrap_or_default()).collect();
-            if cancel() {
-                return o;
+            let mut prints: Vec<Print> = Vec::new();
+            for (n, (p, i)) in l.iter().enumerate() {
+                let Some(sound) = sound(i, &language) else {
+                    prints.push(Print::new());
+                    continue;
+                };
+                let h = &mut had[n];
+                if h.sound != sound {
+                    (h.sound, h.first, h.last) = (sound, None, None);
+                }
+                let place = if kind == "intro" { &mut h.first } else { &mut h.last };
+                if place.is_none() && o[n].is_ok() {
+                    match listen(t, p, sound, places[n].0, places[n].1, cancel) {
+                        Ok(x) => {
+                            *place = Some(x);
+                            keep(n, h);
+                        }
+                        Err(e) => o[n] = Err(e),
+                    }
+                }
+                let h = &had[n];
+                prints.push(if kind == "intro" { &h.first } else { &h.last }.clone().unwrap_or_default());
             }
-            for (n, m) in agreed(&prints, &places, bounds, cancel).into_iter().enumerate() {
-                let Some((from, to, sure)) = m.filter(|_| !o[n].iter().any(|m| m.kind == kind)) else { continue };
+            let found = agreed(&prints, &places, bounds, cancel);
+            if cancel() {
+                break;
+            }
+            for (n, m) in found.into_iter().enumerate() {
+                if has(&o[n], kind) {
+                    continue;
+                }
+                let (Some((from, to, sure)), Ok(o)) = (m, &mut o[n]) else { continue };
                 let i = &l[n].1;
                 let (from, mut to) = (near_chapter(i, from), near_chapter(i, to));
                 if kind == "credits" && i.ms.saturating_sub(to) < 20_000 {
                     to = i.ms;
                 }
-                o[n].push(Found { kind, from: if from < 1000 { 0 } else { from }, to, sure });
+                o.push(Found { kind: kind.into(), from: if from < 1000 { 0 } else { from }, to, sure });
             }
         }
     }
-    for (m, (p, i)) in o.iter_mut().zip(l) {
-        if !cancel() && !m.iter().any(|m| m.kind == "credits") {
-            m.extend(written(t, p, i, cancel).unwrap_or_default());
+    for (n, (p, i)) in l.iter().enumerate() {
+        if cancel() {
+            o[n] = Err(STOPPED.into());
         }
-        m.sort_by_key(|m| (m.from, m.to));
+        if !has(&o[n], "credits") {
+            if had[n].written.is_none() {
+                match written(t, p, i, cancel) {
+                    Ok(x) => {
+                        had[n].written = Some(x);
+                        keep(n, &had[n]);
+                    }
+                    Err(e) => o[n] = Err(e),
+                }
+            }
+            if let (Ok(o), Some(x)) = (&mut o[n], &had[n].written) {
+                o.extend(x.iter().cloned());
+            }
+        }
+        if let Ok(o) = &mut o[n] {
+            o.sort_by_key(|m| (m.from, m.to));
+        }
     }
     o
 }
@@ -99,13 +158,10 @@ fn spoken(l: &[(PathBuf, Inside)]) -> String {
     count.into_iter().max_by_key(|(s, n)| (*n, *s)).map_or("", |x| x.0).into()
 }
 
-fn hear(t: &Tools, p: &Path, i: &Inside, language: &str, (from, long): (u64, u64), cancel: &dyn Fn() -> bool) -> Result<Print, String> {
+fn sound(i: &Inside, language: &str) -> Option<u32> {
     let all = || i.of(What::Audio).filter(|s| !s.comment);
-    let s = all().find(|s| s.language == language).or(all().next()).ok_or("There is no sound in it.")?;
-    if i.ms < 2 * MIN {
-        return Err("It is too short.".into());
-    }
-    listen(t, p, s.index, from, long, cancel)
+    // One that is too short has nothing to skip.
+    all().find(|s| s.language == language).or(all().next()).filter(|_| i.ms >= 2 * MIN).map(|s| s.index)
 }
 
 /// For each the place that several others have too, whatever their own time for it is.
@@ -265,11 +321,11 @@ fn written(t: &Tools, p: &Path, i: &Inside, cancel: &dyn Fn() -> bool) -> Result
             let (at, l) = near(to.saturating_sub(12_000))?;
             l.iter().rposition(|s| *s == Seen::Words).map_or(to, |n| at + (n as u64 + 1) * 250)
         };
-        o.push(Found { kind: "credits", from: near_chapter(i, from), to: near_chapter(i, to), sure: 0.7 });
+        o.push(Found { kind: "credits".into(), from: near_chapter(i, from), to: near_chapter(i, to), sure: 0.7 });
     }
     Ok(o)
 }
 
 #[cfg(test)]
 #[path = "marks_tests.rs"]
-mod tests;
+pub(crate) mod tests;
