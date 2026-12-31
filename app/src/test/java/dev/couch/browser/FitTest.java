@@ -69,6 +69,14 @@ public class FitTest {
         assertEquals("the server made nothing smaller of it", 0, stands(f, 60, 100000));
     }
 
+    @Test public void slowOnlyWhenItIsKnown() {
+        Fit f = new Fit();
+        assertFalse("it loads in good time, so nothing is known", f.slow(false)); assertTrue("it waits", f.slow(true));
+        f.now = 720; assertTrue("made smaller since it waited", f.slow(false));
+        f.broken = true; assertFalse("made since this TV cannot open it", f.slow(false));
+        f.broken = false; f.auto = false; assertFalse("the viewer chose it", f.slow(false));
+    }
+
     @Test public void onlySizesThatHelp() {
         assertTrue(Fit.helps(1080, 2160, MOVIE)); assertTrue(Fit.helps(480, 2160, 0));
         assertTrue("the same height in fewer bits", Fit.helps(1080, 1080, 30000000)); assertFalse(Fit.helps(1080, 1080, 9000000)); assertFalse(Fit.helps(1080, 1080, 0));

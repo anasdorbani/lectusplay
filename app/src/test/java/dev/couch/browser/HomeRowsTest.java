@@ -199,6 +199,20 @@ public class HomeRowsTest {
 
     // ---------------------------------------------------------------- with suggestions
 
+    /** Woken without a key nothing has the highlight: the new titles are there all the same at the top. */
+    @Test public void newTitlesWithoutAHighlight() throws Exception {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
+        try {
+            open(true);
+            until("the suggestions", () -> app.discover.soon.turn > 0);
+            film("Metropolis").year = (short) java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+            app.discover.soon.turn++;
+            app.showHome();
+            until("new titles", () -> app.screen() instanceof HomeScreen && home().slides() > 0); idle(2000);
+            assertNull(focus()); assertEquals("Metropolis", large(home())); assertTrue(shows("Out now")); picture("home-touched");
+        } finally { InstrumentationRegistry.getInstrumentation().setInTouchMode(false); }
+    }
+
     @Test public void newTitlesAndRowsFromTheWorld() throws Exception {
         open(true);
         until("the suggestions", () -> app.discover.soon.turn > 0);

@@ -550,7 +550,7 @@ final class Jellyfin {
             if (r.get("Id") == null || "Virtual".equals(r.get("LocationType"))) return;       // known, but not there
             try {
                 int season = number(r.get("ParentIndexNumber"));
-                JSONObject f = new JSONObject().put("duration_secs", ticks(r.get("RunTimeTicks"))).put("plot", r.get("Overview")).put("movie_image", image(s, r)).put("air_date", r.get("PremiereDate") == null ? null : r.get("PremiereDate").substring(0, Math.min(10, r.get("PremiereDate").length())));
+                JSONObject f = new JSONObject().put("duration_secs", ticks(r.get("RunTimeTicks"))).put("rating", r.get("CommunityRating")).put("plot", r.get("Overview")).put("movie_image", image(s, r)).put("air_date", r.get("PremiereDate") == null ? null : r.get("PremiereDate").substring(0, Math.min(10, r.get("PremiereDate").length())));
                 JSONObject e = new JSONObject().put("id", brief(s, r.get("Id"))).put("title", r.get("Name")).put("season", season).put("episode_num", number(r.get("IndexNumber"))).put("container_extension", r.get("Container")).put("added", "" + when(r.get("DateCreated")) / 1000).put("info", f);
                 Place p = place(r);
                 if (!s.library() && (p.pos > 0 || p.done)) e.put("place", new JSONArray().put(p.pos).put(p.len).put(p.done).put(p.time));

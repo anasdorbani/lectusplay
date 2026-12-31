@@ -52,6 +52,8 @@ public class DeepTest {
         assertEquals("[Finn Lens] [Cora Ink] 0", e.director + " " + e.writer + " " + e.reviews.size());
         assertEquals("[Eve Guest, A Sailor]", e.guests.toString());
         assertEquals("https://p.test/eve.jpg", e.guests.get(0).picture);
+        e = d.episode("Fog Signal", 1931, 1, 3);
+        assertEquals("nothing of the show stands in its place", "Another Order|||0|0", e.name + "|" + e.about + "|" + e.still + "|" + e.stills.size() + "|" + e.guests.size());
         assertNull("another number", d.episode("Fog Signal", 1931, 1, 9));
         assertNull("another show", d.episode("Fog Signal", 1950, 1, 1));
         assertEquals("it goes on", "", d.season("Fog Signal", 1931, 2).episodes.get(0).finale);

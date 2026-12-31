@@ -2,7 +2,7 @@
 // The app: its pages, the keys, and what it does at the start.
 
 const App = {
-  pages: [], panel: null, menu: Menu, lit: null, pointer: false, faces: null, joining: false,
+  pages: [], panel: null, menu: Menu, lit: null, pointer: false, holding: 0, faces: null, joining: false,
   get page() { return App.pages[App.pages.length - 1]; },
   /** Inside the installed app of a TV: a frame of its own, which keeps what lets it in (apps/screens/shell). */
   framed: window.parent !== window,
@@ -125,9 +125,22 @@ const App = {
     App.pointer = false;
     e.preventDefault();
     App.repeat = e.repeat;
-    if (App.page) App.key(k);
+    if (!App.page) return;
+    // Where holding OK means something else, a short press counts when it is let go.
+    if (k === 'ok') {
+      if (App.holding) return;
+      const t = !App.panel && !Menu.on && !e.repeat && App.page.held && App.page.held();
+      if (t) { App.holding = setTimeout(() => { App.holding = -1; t.hold(); }, 600); return; }
+    }
+    App.key(k);
   };
   window.addEventListener('keydown', press);
+  window.addEventListener('keyup', e => {
+    if (Tv.key(e.keyCode) !== 'ok' || !App.holding) return;
+    const short = App.holding !== -1;
+    clearTimeout(App.holding); App.holding = 0;
+    if (short) App.key('ok');
+  });
   window.addEventListener('mousemove', e => { if (e.movementX || e.movementY) App.pointer = true; if (App.page && App.page.stir) App.page.stir(); });
   let last = 0;
   window.addEventListener('wheel', e => { if (Date.now() - last > 120 && e.deltaY && App.page) { last = Date.now(); App.key(e.deltaY > 0 ? 'down' : 'up'); } });

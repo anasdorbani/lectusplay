@@ -9,6 +9,7 @@ import '../version_pick.dart';
 import 'down.dart' show downMenu, takeAlong;
 import '../record.dart' show plans;
 import 'care_guests.dart' show sharedOf, shareTitle;
+import 'lib_edit.dart' show changeTitle, changedAt;
 import 'library.dart' show Choice, choose;
 
 Resume? resumeOf(Library lib, String id) => lib.resume.where((r) => r.item.id == id).firstOrNull;
@@ -33,7 +34,7 @@ String playWords(Library lib, Item item) {
 }
 
 /// All that can be done with a title: a right click, a long press or the menu key. [all] opens the row it is in.
-Future<void> options(BuildContext context, Item item, {VoidCallback? all, String allName = '', bool page = true, Version? version, ValueChanged<Version>? onVersion}) async {
+Future<void> options(BuildContext context, Item item, {VoidCallback? all, String allName = '', bool page = true, Version? version, ValueChanged<Version>? onVersion, VoidCallback? onChanged}) async {
   final lib = LibraryOf.read(context), pages = lib.pages, r = resumeOf(lib, item.id), saved = lib.saved(item.id), done = pages.watchedAll(item.id), show = item.kind == Kind.show;
   final been = pages.history.any((b) => b.item.id == item.id);
   Future<void> versions() async {
@@ -62,6 +63,7 @@ Future<void> options(BuildContext context, Item item, {VoidCallback? all, String
     if (item.versions.length > 1) (const Choice('Versions', icon: 'version'), () => versions()),
     (const Choice('Trailer', icon: 'trailer'), () => Outside.trailer(context, item: item)),
     if (sharedOf(lib, item) case final shared?) (const Choice('A link for a guest', icon: 'share'), () => shareTitle(context, item, shared)),
+    if (changedAt(lib, item) case final id?) (const Choice('Change', icon: 'pencil'), () async { if (await changeTitle(context, item, id)) onChanged?.call(); }),
     if (r != null) (const Choice('Remove from Continue', icon: 'trash'), () => lib.forget(r))
     else if (been) (const Choice('Remove from history', icon: 'trash'), () => pages.forgetTitle(item.id)),
     if (all != null) (Choice('All of $allName', icon: 'grid'), all),

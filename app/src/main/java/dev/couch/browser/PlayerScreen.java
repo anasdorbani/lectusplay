@@ -322,8 +322,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (e != null) {
             String when = e.note("");
             facts = e.place() + (when.isEmpty() ? "" : ", " + when);
-            text = plot();
-            rate = mark(e.rating > 0 ? e.rating : play.item == null ? 0 : play.item.rating);
+            text = e.plot == null ? "" : e.plot;            // its own or none: that of the show is about something else
+            rate = mark(e.rating);
         } else if (play.past != null) text = play.past.text == null ? "" : play.past.text;
         else if (play.kind == Item.MOVIE && play.file == null && play.item != null) {
             text = BrowseScreen.plotOf(tv.db.more(play.item.id)[3]);
@@ -348,6 +348,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         Ui.gone(star, rate.isEmpty());
     }
 
+    /** The mark beside the star; for the tests. */
+    String rated() { return rated.getText().toString(); }
     private static String mark(float r) { return !(r > 0) ? "" : r == (int) r ? "" + (int) r : "" + Math.round(r * 10) / 10f; }
 
     // ---- "continue or from the start"; without an answer it continues
@@ -403,12 +405,6 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     }
 
     /** What the episode is about, or else the show. */
-    private String plot() {
-        String p = play.episode().plot;
-        if (p != null && !p.isEmpty() || play.item == null) return p == null ? "" : p;
-        return BrowseScreen.plotOf(tv.db.more(play.item.id)[3]);
-    }
-
     @Override public void focusFirst() { if (shelf != null) shelf.focusFirst(); else if (open) focusControls(); else requestFocus(); }
 
     @Override public void again() { engine.host = this; app.full(); app.keepOn(!engine.paused()); if (shelf != null) shelf.focusFirst(); else requestFocus(); }
@@ -670,7 +666,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         about();
         Play.Episode e = play.episode();
         boolean channel = live || play.past != null;
-        art(channel ? play.item.name : null, e != null && e.pic != null && !e.pic.isEmpty() ? e.pic : play.icon);
+        art(channel ? play.item.name : null, e != null ? e.pic : play.icon);      // of an episode its own still or none
         if (zaps) { tool("Previous channel", R.drawable.ic_previous, () -> zap(-1)); tool("Next channel", R.drawable.ic_following, () -> zap(1)); }
         if (show) { dim(tool("Previous episode", R.drawable.ic_previous, () -> step(-1)), play.at < 1); dim(tool("Next episode", R.drawable.ic_following, () -> step(1)), play.next() == null); }
         if (live) { goLive = tool("Go live", R.drawable.ic_live, () -> { aim = 0; land(); refresh(); }); goLive.setVisibility(GONE); }
@@ -705,7 +701,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         mark.addView(i, new LayoutParams(-1, -1));
         app.pics.into(i, url, ui.px(channel != null ? w : 540), new Pics.Got() {      // the still of an episode is wide, and only its middle shows
             @Override public void on(android.graphics.Bitmap b) { if (l != null) l.setVisibility(INVISIBLE); }
-            @Override public void none() { if (channel == null && url != null && !url.equals(play.icon)) app.pics.into(i, play.icon, ui.px(w), null); }
+            @Override public void none() { if (channel == null) { Ui.gone(mark, true); ((LinearLayout.LayoutParams) ((View) title.getParent()).getLayoutParams()).leftMargin = 0; title.requestLayout(); } }
         });
     }
 
@@ -1261,13 +1257,13 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         final Fit f = play.fit;
         Playing g = engine.told();
         int high = g == null ? 0 : g.high;
-        long bits = g == null ? 0 : g.bits, line = engine.line();
+        long bits = g == null ? 0 : g.bits, line = engine.line(), slow = engine.slow();
         List<SidePanel.Item> l = new ArrayList<>();
         l.add(SidePanel.Item.check("Automatic", !f.auto ? null : f.now == 0 ? "As it is now" : Fit.name(f.now) + " now", f.auto, () -> size(line > bits * 1.3 && bits > 0 && !f.broken ? 0 : f.now, true)));
-        l.add(SidePanel.Item.check("As it is", bits > 0 ? Fit.speed(bits) : null, !f.auto && f.now == 0, () -> size(0, false)).warn(line > 0 && bits > line));
-        for (int h : Fit.HIGH) if (h == f.now || (g == null || g.makes) && Fit.helps(h, high, bits)) l.add(SidePanel.Item.check(Fit.name(h), Fit.speed(Fit.bits(h)), !f.auto && f.now == h, () -> size(h, false)).warn(line > 0 && Fit.bits(h) > line));
+        l.add(SidePanel.Item.check("As it is", bits > 0 ? Fit.speed(bits) : null, !f.auto && f.now == 0, () -> size(0, false)).warn(slow > 0 && bits > slow));
+        for (int h : Fit.HIGH) if (h == f.now || (g == null || g.makes) && Fit.helps(h, high, bits)) l.add(SidePanel.Item.check(Fit.name(h), Fit.speed(Fit.bits(h)), !f.auto && f.now == h, () -> size(h, false)).warn(slow > 0 && Fit.bits(h) > slow));
         panel("Picture", null, l);
-        String why = engine.why(), have = line > 0 ? "You have " + Fit.speed(line) + " now" : "";
+        String why = engine.why(), have = slow > 0 ? "You have " + Fit.speed(slow) + " now" : "";
         if (why == null && have.isEmpty() || app.panel == null) return;
         android.text.SpannableString s = new android.text.SpannableString(have + (have.isEmpty() || why == null ? "" : "\n") + (why == null ? "" : why));
         s.setSpan(new android.text.style.ForegroundColorSpan(Ui.TEXT), 0, have.length(), 0);
@@ -1360,7 +1356,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         l.add(shape);
         if (live) l.add(new SidePanel.Item("Multi view", R.drawable.ic_grid, null, () -> app.showMulti(play.item)));
         long left = sleepAt - System.currentTimeMillis();
-        l.add(new SidePanel.Item("Sleep timer", R.drawable.ic_moon, left > 0 ? Tv.minutes((int) (left / 1000)) : "Off", this::sleep));
+        l.add(new SidePanel.Item("Sleep timer", R.drawable.ic_moon, left > 0 ? Tv.minutes((int) (left / 1000) + 59) : "Off", this::sleep));
         if (play.versions.size() > 1 && !play.swaps() && !play.sizes()) l.add(new SidePanel.Item("Versions", R.drawable.ic_version, play.now().label(), this::versions));
         if (engine.tracks(C.TRACK_TYPE_VIDEO).size() > 1) l.add(new SidePanel.Item("Quality", R.drawable.ic_film, null, this::quality));
         if (play.episode() != null) { mark(l, "Intro", Parts.INTRO); mark(l, "Recap", Parts.RECAP); mark(l, "Credits", Parts.CREDITS); }

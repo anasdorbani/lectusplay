@@ -1,10 +1,10 @@
 //! A screen that has nothing but a ticket, over the network.
 
-use super::tests::{At, film, id, item, items, stock};
+use super::tests::{At, film, id, item, items, picture, stock};
 use super::*;
 use crate::web::tests::ask as raw;
 use lectusplay_library::convert::{find_tools, probe};
-use lectusplay_library::know::Sort;
+use lectusplay_library::know::{Look, Sort};
 
 const HOST: &str = "192.168.1.10:8787";
 
@@ -225,10 +225,11 @@ fn songs_and_photos() {
         let mut l = items();
         for (sort, name, f) in [
             (Sort::Song, "Tide", make("tide.flac", &["sine=d=6", "-ac", "2"])),
-            (Sort::Photo, "Pier", make("p.jpg", &["testsrc2=s=2600x1300:d=1", "-frames:v", "1"])),
+            (Sort::Photo, "Pier", make("p.jpg", &["testsrc2=s=260x130:d=1", "-frames:v", "1"])),
         ] {
             let mut i = item(sort, name, "films");
             i.files = vec![f];
+            i.facts.pictures = vec![picture(Look::Poster, "own:p")];
             l.push(i);
         }
         stock(d, l, false).converts(&d.join("data/library"))
@@ -267,10 +268,9 @@ fn songs_and_photos() {
     assert!(head.contains("accept-ranges: bytes") && i.streams[0].codec == "aac" && (5_900..6_200).contains(&i.ms), "{head}\n{i:?}");
     assert_eq!(bytes(&url, "Range: bytes=50-149\r\n").1, all[50..150]);
 
-    // A photo comes as a JPEG no larger than a screen shows.
-    let (head, b) = bytes(&path(&ask("Pier", "", "")["url"]), "");
-    // Its height and width stand behind the mark ff c0.
-    let at = b.windows(2).position(|w| w == [0xff, 0xc0]).unwrap() + 5;
-    let two = |n: usize| u16::from_be_bytes([b[at + n], b[at + n + 1]]);
-    assert!(head.contains("image/jpeg") && b.starts_with(b"\xff\xd8\xff") && (two(2), two(0)) == (1920, 960), "{head}");
+    // How a photo is made smaller is tested with the whole program (tests/library_music_test.py).
+    let one = ask("Pier", "", "");
+    let (head, b) = bytes(&path(&one["url"]), "");
+    assert!(head.starts_with("http/1.1 200") && head.contains("image/jpeg") && one["sort"] == "photo", "{head}\n{one}");
+    assert_eq!(b, std::fs::read(h.dir.join("films/p.jpg")).unwrap());
 }

@@ -36,6 +36,7 @@ final class SeasonScreen extends Page {
         this.number = number;
         here = of.of(number);
         backdrop(false);
+        back.plain = true;                                          // its poster stands at the left
         clock.setVisibility(GONE);                                  // the logo of the marks stands there
         String pic = tv.db.more(of.show.id)[0];
         poster = new ImageView(app);
@@ -114,11 +115,12 @@ final class SeasonScreen extends Page {
         ui.marks(l, m, 3, 34);
         if (!m.isEmpty()) left.addView(l, ui.lp(-1, 34, 0, 18));
         else if (mean != null) left.addView(ui.text(mean.mark + ", " + mean.from.toLowerCase(java.util.Locale.ROOT).replace("tvmaze", "TVmaze"), 24, 600, Ui.SOFT), ui.lp(-1, -2, 0, 14));
-        TextView about = ui.text(told.about, 28, 500, Ui.SOFT);
+        String own = Play.own(told.about, BrowseScreen.plotOf(tv.db.more(of.show.id)[3]));
+        TextView about = ui.text(own, 28, 500, Ui.SOFT);
         about.setMaxLines(5);
         about.setEllipsize(android.text.TextUtils.TruncateAt.END);
         about.setLineSpacing(0, 1.25f);
-        if (!told.about.isEmpty()) left.addView(about, ui.lp(-1, -2, 0, 18));
+        if (!own.isEmpty()) left.addView(about, ui.lp(-1, -2, 0, 18));
     }
 
     private int first() { for (int i = 0; i < here.size(); i++) { int k = of.turned() ? here.size() - 1 - i : i; if (!of.done(of.all.get(here.get(k)))) return k; } return 0; }
@@ -209,7 +211,7 @@ final class SeasonScreen extends Page {
             r.check.setVisibility(of.done(e) ? VISIBLE : INVISIBLE);
             r.part.part(of.resume(e) > 0 ? of.part(e) : 0);
             r.setContentDescription(name + (of.done(e) ? ", seen" : "") + (m == null ? "" : ", " + m.mark));
-            if (anew || !String.valueOf(pic).equals(r.still.getTag(R.id.picture))) app.pics.into(r.still, pic, ui.px(214), b -> { });
+            if (anew || !String.valueOf(pic).equals(r.still.getTag(R.id.picture))) app.pics.still(r.still, pic, ui.px(214), b -> { });
             r.setOnClickListener(v -> of.start(SeasonScreen.this, n, of.resume(e)));
             r.setOnLongClickListener(v -> { app.go(new EpisodeScreen(app, of, n)); return true; });
         }

@@ -684,9 +684,9 @@ impl Home {
         self.through(method, path, body, wait, cancel, &|code, b| read(path, code, b))
     }
 
-    /// Any call of docs/home.md, for the pages that look after Home: the code and the answer as they came. Only a removed device and a Home that is away are errors.
+    /// Any call of docs/home.md, for the pages that look after Home, and of `/media`, for music, photos and books: the code and the answer as they came. Only a removed device and a Home that is away are errors.
     pub fn plain(&self, method: &str, path: &str, body: &str) -> Result<(u16, String), HomeProblem> {
-        if !path.starts_with("/v1/") || path.bytes().any(|b| b <= b' ' || b == 127) || !matches!(method, "GET" | "POST" | "PUT" | "DELETE") {
+        if !["/v1/", "/media/"].iter().any(|p| path.starts_with(p)) || path.bytes().any(|b| b <= b' ' || b == 127) || !matches!(method, "GET" | "POST" | "PUT" | "DELETE") {
             return Err(HomeProblem::Other);
         }
         // A copy of everything, or a test message to a server that is slow, takes a while.

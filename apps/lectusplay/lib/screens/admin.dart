@@ -76,6 +76,9 @@ Future<void> _set(BuildContext context, String who, Limit Function(Limit) to) as
   lib.setLimit(who, to(lib.limitOf(who)));
 }
 
+/// The same for pages elsewhere.
+Future<void> changeLimit(BuildContext context, String who, Limit Function(Limit) to) => _set(context, who, to);
+
 /// Everybody, and Add: to stand inside Settings, or beside a person.
 class PeopleList extends StatelessWidget {
   const PeopleList({super.key, this.chosen, this.onTap});
@@ -424,15 +427,16 @@ class ServicesSeen extends StatelessWidget {
     return Padding(padding: EdgeInsets.symmetric(horizontal: phone ? 4 : 0), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
       for (final s in l.services) Row(children: [
         Expanded(child: _Row(Ic(s.icon, size: 28), s.name, under: facts(s).isEmpty ? s.what : facts(s), high: 78, said: '${s.name}, seen by ${[for (final p in l.people) if (l.limitOf(p.id).uses(l.sidOf(s.id))) p.name].join(', ')}',
-          end: _Faces([for (final p in l.people) if (l.limitOf(p.id).uses(l.sidOf(s.id))) p], phone ? 28 : 34), onTap: () => Go.to(context, _ServicePage(s.id)))),
+          end: FacesOf([for (final p in l.people) if (l.limitOf(p.id).uses(l.sidOf(s.id))) p], phone ? 28 : 34), onTap: () => Go.to(context, _ServicePage(s.id)))),
         Press(label: 'Use ${s.name}, ${s.on ? 'on' : 'off'}', radius: 18, onTap: () => l.use(s.id, !s.on), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: _Switch(s.on))),
       ]),
     ]));
   }
 }
 
-class _Faces extends StatelessWidget {
-  const _Faces(this.people, this.size);
+/// Some people in one row, each a little over the one before.
+class FacesOf extends StatelessWidget {
+  const FacesOf(this.people, this.size, {super.key});
   final List<Person> people;
   final double size;
   @override

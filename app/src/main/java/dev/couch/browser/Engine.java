@@ -1089,6 +1089,9 @@ final class Engine implements Player.Listener, Meter.Owner {
         return Math.max(line, meter.best());
     }
 
+    /** What the line gives when it is known to be too slow, else 0. */
+    long slow() { return play != null && play.fit.slow(waiting() || tight()) ? line() : 0; }
+
     /** Why the server converts what plays, or null when it does not. */
     String why() {
         if (told == null || !told.converted || play == null || play.live()) return null;

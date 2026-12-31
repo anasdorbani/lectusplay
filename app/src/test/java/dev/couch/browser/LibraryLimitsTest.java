@@ -74,7 +74,8 @@ public class LibraryLimitsTest {
         tell("person|0", new JSONObject().put("name", "Mia").put("admin", true));
         tell("person|7", new JSONObject().put("name", "Leo").put("kids", true));
         hide(more);
-        until("all is looked through", () -> { JSONObject o = ask("GET", "/v1/library", null), c = o.getJSONObject("counts"); return c.optInt("movies") == 3 && c.optInt("shows") == 2 && c.optInt("episodes") == 4 && !o.getJSONObject("scan").optBoolean("on"); });
+        String[] last = {""};
+        try { until("all is looked through", () -> { JSONObject o = ask("GET", "/v1/library", null), c = o.getJSONObject("counts"); last[0] = o.toString(); return c.optInt("movies") == 3 && c.optInt("shows") == 2 && c.optInt("episodes") == 4 && !o.getJSONObject("scan").optBoolean("on"); }); } catch (AssertionError e) { throw new AssertionError("Home is still at " + last[0], e); }
         JSONArray river = ask("GET", "/media/Items?recursive=true&includeItemTypes=Movie&searchTerm=quiet", null).getJSONArray("Items");
         assertEquals(2, river.length());
         ask("POST", "/v1/library/join", new JSONObject().put("ids", new JSONArray().put(river.getJSONObject(0).getString("Id")).put(river.getJSONObject(1).getString("Id"))).toString());

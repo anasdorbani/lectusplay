@@ -31,6 +31,9 @@ final class Fit {
         return bits <= 0 ? less : bits > bits(size) * (less ? 1.1 : 1.5);
     }
 
+    /** Whether the line is known to be slow. What comes in while a film loads in good time says nothing: it does not use the whole line. */
+    boolean slow(boolean tight) { return tight || auto && now > 0 && !broken; }
+
     /** What the viewer picks. */
     void pick(int high, boolean itself) { now = high; auto = itself; stuck = false; since = stop = -1; }
 

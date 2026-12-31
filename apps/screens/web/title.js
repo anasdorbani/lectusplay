@@ -1,5 +1,5 @@
 'use strict';
-// The page of a movie, a show or an episode.
+// The page of a movie or a show. For an episode and a person: depth.js.
 
 class TitlePage extends Page {
   constructor(i) {
@@ -12,7 +12,7 @@ class TitlePage extends Page {
   end() { this.over = true; }
   load() {
     const id = this.id, show = this.i.Type === 'Series', none = () => [];
-    Home.media('/Items/' + id, { fields: 'LectusMarks' }).then(i => {
+    Home.media('/Items/' + id, { fields: 'LectusMarks,LectusAwards' }).then(i => {
       if (this.over) return;
       this.i = i;
       const seasons = show ? Home.list('/Shows/' + id + '/Seasons').catch(none) : [], next = show ? nextOf(id).catch(() => null) : null;
@@ -45,7 +45,6 @@ class TitlePage extends Page {
     flow.push(round('check', u.Played ? 'Seen' : 'Not seen', () => this.change('/UserPlayedItems/', 'Played')));
     if (u.IsFavorite) flow[flow.length - 2].e.classList.add('picked');
     if (u.Played) flow[flow.length - 1].e.classList.add('picked');
-    if (i.Type === 'Episode' && i.SeriesId) flow.push(round('episodes', 'All episodes', () => Home.media('/Items/' + i.SeriesId).then(s => { const p = new TitlePage(s); p.season = i.SeasonId; App.open(p); })));
     const r = new Row({ high: 700, head: h, flow }), had = this.all.rows[0];
     r.at = had ? Math.min(had.at, flow.length - 1) : 0;
     this.top = r;
@@ -80,16 +79,16 @@ class TitlePage extends Page {
       if (had[r.name] != null) { r.at = Math.min(had[r.name], l.length - 1); }
       rows.push(r);
     }
-    const cast = (i.People || []).slice(0, 24);
-    if (cast.length) add('cast', new Row({ title: 'Cast', high: 320, step: 217, fit: 8, count: cast.length, card: n => {
-      const p = cast[n];
-      return { e: card({ face: true, wide: 169, high: 136, src: p.PrimaryImageTag ? Home.picture(p.Id, 'Primary', p.PrimaryImageTag, 200) : '', name: p.Name, below: true, under: p.Role || p.Type }), ok: () => App.open(new Grid({ title: p.Name, more: { personIds: p.Id, includeItemTypes: 'Movie,Video,Series', recursive: true } })) };
-    } }));
+    const cast = i.People || [];
+    if (cast.length) add('cast', people('Cast', cast));
     if (this.extras.length) add('extras', new Row({ title: 'Trailer and extras', high: 390, step: 398, fit: 4, count: this.extras.length, card: n => {
       const x = this.extras[n];
       return { e: card({ wide: 372, high: 209, src: Title.still(x, 400), name: x.Name, below: true, under: Title.long(x) ? long(Title.long(x)) : '' }), ok: () => App.open(new Player(x, 0)) };
     } }));
+    if ((i.LectusAwards || []).length) add('awards', awards(i.LectusAwards));
     if (this.like.length) add('like', new Row({ title: 'More like this', high: 400, step: 216, fit: 8, count: this.like.length, card: n => poster(this.like[n], 200) }));
+    const t = thanks(i);
+    if (t) add('thanks', t);
     this.head(i);
     this.all.set([this.top].concat(rows));
     const n = was ? this.all.rows.findIndex(r => r.name === was) : 0;
@@ -98,7 +97,7 @@ class TitlePage extends Page {
   }
   episode(e) {
     const s = Title.long(e), at = Title.reached(e);
-    return { e: card({ wide: 372, high: 209, src: Title.still(e, 400), name: (e.IndexNumber != null ? e.IndexNumber + '. ' : '') + e.Name, below: true, under: [day(e.PremiereDate), s ? long(s) : ''].filter(x => x).join(', '), part: at && s ? at / s : 0, seen: Title.seen(e) }), ok: () => App.open(new Player(e)) };
+    return { e: card({ wide: 372, high: 209, src: Title.still(e, 400), name: (e.IndexNumber != null ? e.IndexNumber + '. ' : '') + e.Name, below: true, under: [day(e.PremiereDate), s ? long(s) : ''].filter(x => x).join(', '), part: at && s ? at / s : 0, seen: Title.seen(e) }), ok: () => App.open(new Player(e)), hold: () => App.open(new EpisodePage(e)) };
   }
   again() { this.load(); }
   back() { if (this.all.at) { this.all.at = 0; this.mark(); } else super.back(); }

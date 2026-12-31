@@ -108,9 +108,9 @@ final class TitleScreen extends Page {
             f.addView(list, new android.widget.FrameLayout.LayoutParams(-1, -1));
             f.addView(wait, ui.at(LEFT, 24, 1200, -2));
             f.addView(tiles, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            page.addView(f, ui.lp(-1, 316, 0, 6));
+            page.addView(f, ui.lp(-1, 328, 0, 6));
             under.put(0, null, false, () -> page);
-            for (int i = 0; i < 5; i++) { int x = LEFT + i * 396; tiles.box(x, 12, 372, 208, 18).box(x, 238, 270, 20, 10).box(x, 272, 120, 20, 10); }
+            for (int i = 0; i < 5; i++) { int x = LEFT + i * 396; tiles.box(x, 12, 372, 208, 18).box(x, 250, 270, 20, 10).box(x, 284, 120, 20, 10); }
             tiles.start();
         }
         told = Told.of(new JSONObject());
@@ -241,14 +241,21 @@ final class TitleScreen extends Page {
         about();
         if (told.logo != null && logo == null) {
             logo = new android.widget.ImageView(app);
+            logo.setVisibility(INVISIBLE);
             logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
             logo.setAdjustViewBounds(true);
             logo.setMaxHeight(ui.px(item.kind == Item.SERIES ? 100 : 130));
             logo.setContentDescription(item.name);
             name.addView(logo, new android.widget.FrameLayout.LayoutParams(-2, ui.px(item.kind == Item.SERIES ? 100 : 130)));
-            app.pics.into(logo, told.logo, ui.px(760), b -> { title.setVisibility(GONE); under.name(item.name, told.logo); });
+            // One on a white square, or a black one, would be a box on the black page: the name is written then.
+            app.pics.into(logo, told.logo, ui.px(760), b -> tv.ask(() -> Pixels.stands(b), (can, why) -> {
+                if (closed || can == null || !can) return;
+                title.setVisibility(GONE);
+                logo.setVisibility(VISIBLE);
+                under.name(item.name, told.logo);
+            }));
         }
-        if (!told.roles.isEmpty()) under.put(PEOPLE, item.kind == Item.MOVIE ? "Cast" : "Cast and makers", false, () -> Rows.people(app, told.roles, r -> app.go(new LifeScreen(app, r, tv.service(from.service), item))));
+        if (!told.roles.isEmpty()) under.put(PEOPLE, item.kind == Item.MOVIE ? "Cast" : "Cast and makers", false, () -> Rows.people(app, Told.once(told.roles), r -> app.go(new LifeScreen(app, r, tv.service(from.service), item))));
         List<String[]> f = new ArrayList<>(told.facts);
         if (!f.isEmpty() || !told.tagline.isEmpty()) under.put(ABOUT, item.kind == Item.MOVIE ? "About the movie" : "About the show", true, () -> {
             LinearLayout l = ui.column();
@@ -535,7 +542,7 @@ final class TitleScreen extends Page {
             TextView a = ui.text("", 24, 600, Ui.TEXT), b = ui.text("", 24, 500, Ui.DIM);
             Ui.oneLine(a);
             Ui.oneLine(b);
-            l.addView(a, ui.lp(372, -2, Poster.GAP, 4));
+            l.addView(a, ui.lp(372, -2, Poster.GAP, Poster.below(208)));
             l.addView(b, ui.lp(372, -2, Poster.GAP, 3));
             l.setLayoutParams(new RecyclerView.LayoutParams(-2, -2));
             return new Lists.Cell(l);
@@ -546,7 +553,7 @@ final class TitleScreen extends Page {
             final Play.Episode e = episodes.get(n);
             String name = Episodes.name(e);
             Poster p = (Poster) l.getChildAt(0);
-            p.set(name, e.pic == null || e.pic.isEmpty() ? poster : e.pic, parts.part(e));
+            p.still(name, e.pic == null || e.pic.isEmpty() ? null : e.pic, parts.part(e));
             ((TextView) l.getChildAt(1)).setText(name);
             ((TextView) l.getChildAt(2)).setText(note(e));
             p.setNextFocusUpId(up);

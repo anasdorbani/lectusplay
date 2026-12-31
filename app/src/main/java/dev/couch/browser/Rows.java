@@ -126,7 +126,7 @@ final class Rows {
             TextView a = ui.text("", 24, 600, Ui.TEXT), b = ui.text("", 24, 500, Ui.SOFT);
             Ui.oneLine(a);
             Ui.oneLine(b);
-            l.addView(a, ui.lp(w, -2, Poster.GAP, 12));
+            l.addView(a, ui.lp(w, -2, Poster.GAP, Poster.below(h)));
             l.addView(b, ui.lp(w, -2, Poster.GAP, 3));
             l.setLayoutParams(new RecyclerView.LayoutParams(-2, -2));
             return new Lists.Cell(l);
@@ -150,8 +150,7 @@ final class Rows {
             }
             @Override public int getItemCount() { return l.size(); }
         });
-        r.setLayoutParams(new ViewGroup.LayoutParams(-1, app.ui.px(308)));
-        return box(app, r, 308);
+        return box(app, r, 312);
     }
 
     static View films(MainActivity app, List<Item> l, int w, int h, Line line) {
@@ -166,7 +165,7 @@ final class Rows {
             }
             @Override public int getItemCount() { return l.size(); }
         });
-        return box(app, r, h + 112);
+        return box(app, r, h + 100 + Poster.below(h));
     }
 
     /** A row knows its height before it has anything, so nothing below it moves. */
@@ -252,7 +251,7 @@ final class Rows {
             row.addView(ui.icon(R.drawable.ic_cup, a.won ? Loading.WARN : Ui.DIM), ui.lp(38, 38, row.getChildCount() == 0 ? 0 : 56, 0));
             LinearLayout c = ui.column();
             TextView name = ui.text(a.name, 27, 600, a.won ? Ui.TEXT : Ui.SOFT), of = ui.text(line(a), 24, 500, a.won ? Ui.SOFT : Ui.DIM);
-            for (TextView t : new TextView[]{name, of}) { Ui.oneLine(t); t.setMaxWidth(ui.px(330)); }
+            for (TextView t : new TextView[]{name, of}) { t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setMaxWidth(ui.px(330)); }
             c.addView(name, ui.lp(-2, -2, 0, 0));
             c.addView(of, ui.lp(-2, -2, 0, 4));
             row.addView(c, ui.lp(-2, -2, 20, 0));
@@ -274,7 +273,7 @@ final class Rows {
         RecyclerView r = across(app, Poster.GAP);
         r.setAdapter(new RecyclerView.Adapter<Lists.Cell>() {
             @NonNull @Override public Lists.Cell onCreateViewHolder(@NonNull ViewGroup p, int type) { Poster x = new Poster(app, 400, 225); x.setLayoutParams(new RecyclerView.LayoutParams(-2, -2)); return new Lists.Cell(x); }
-            @Override public void onBindViewHolder(@NonNull Lists.Cell c, int i) { ((Poster) c.itemView).set("", l.get(i), 0); c.itemView.setContentDescription("Picture " + (i + 1)); }
+            @Override public void onBindViewHolder(@NonNull Lists.Cell c, int i) { ((Poster) c.itemView).still("", l.get(i), 0); c.itemView.setContentDescription("Picture " + (i + 1)); }
             @Override public int getItemCount() { return l.size(); }
         });
         return box(app, r, 256);
@@ -329,7 +328,7 @@ final class Rows {
     /** One quiet line at the very end. A press tells who made the pictures. */
     static View from(MainActivity app, java.util.Collection<String> from, List<String> credits) {
         Ui ui = app.ui;
-        TextView t = ui.pill(from.isEmpty() ? "Who made the pictures" : "Known from " + String.join(", ", from), 52, 24, 0, Ui.DIM, () -> {
+        TextView t = ui.pill(from.isEmpty() ? "Who made the pictures" : "Known from " + String.join(", ", Told.places(from)), 52, 24, 0, Ui.DIM, () -> {
             List<SidePanel.Item> l = new java.util.ArrayList<>();
             for (String c : credits) l.add(new SidePanel.Item(c, R.drawable.ic_image, null, () -> { }));
             if (l.isEmpty()) return;

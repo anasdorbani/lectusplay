@@ -44,7 +44,10 @@ Finder field(String name) => find.descendant(of: find.byWidgetPredicate((w) => w
 Future<void> wait(WidgetTester t) async { for (var i = 0; i < 8; i++) { await t.runAsync(() => Future<void>.delayed(Duration.zero)); await t.pump(const Duration(milliseconds: 120)); } }
 Future<void> tap(WidgetTester t, Object what) async {
   final Finder f = what is String ? find.byWidgetPredicate((w) => w is Press && (w.label ?? '').startsWith(what) || w is Round && w.label == what || w is Text && w.data == what) : what as Finder;
-  await t.ensureVisible(f.last); await t.pump(const Duration(milliseconds: 400)); await t.tap(f.last); await wait(t);
+  // A field that was just typed into would move the page back to itself.
+  FocusManager.instance.primaryFocus?.unfocus(); await t.pump(const Duration(milliseconds: 200));
+  await t.ensureVisible(f.last); await t.pump(); await t.pump(const Duration(milliseconds: 400)); await t.pump();
+  await t.tap(f.last); await wait(t);
 }
 
 Future<void> show(WidgetTester t, Widget home, House lib, {Size size = phone, double text = 1}) async {
@@ -167,7 +170,7 @@ void main() {
     await tap(t, 'News to other programs'); await tap(t, 'Hallway light'); await tap(t, 'Send a test'); expect(find.text('It arrived.'), findsOneWidget);
     await tap(t, 'Something new is in the library'); expect(h.home.said.last, 'PUT /v1/care/hooks/h1 {"events":["plays","stops","new"]}');
     await tap(t, 'Done');
-    await tap(t, 'Add a program'); await tap(t, 'Another program'); await t.enterText(field('Address'), 'http://192.168.1.50/x'); await tap(t, press('Add')); expect(find.text('q8Zr5tLw'), findsOneWidget);
+    await tap(t, 'Add a program'); await tap(t, 'Another program'); await t.enterText(field('Address'), 'http://192.168.1.50/x'); await tap(t, find.text('Add')); expect(find.text('q8Zr5tLw'), findsOneWidget);
     await tap(t, 'Done'); await tap(t, press('Back').last);
     await tap(t, 'Links for guests'); await tap(t, 'Take back the link to Metropolis'); await tap(t, 'Take it back'); expect(h.home.said.last, 'DELETE /v1/guests/g1 {}');
     await shut(t);

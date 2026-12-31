@@ -71,7 +71,7 @@ class _TitleScreenState extends State<TitleScreen> {
   }
 
   @override
-  void dispose() { for (final h in heard) { h.cancel(); } play.dispose(); super.dispose(); }
+  void dispose() { _quiet(); for (final h in heard) { h.cancel(); } play.dispose(); super.dispose(); }
 
   Future<void> _load(int n) async {
     setState(() { if (n != season) episodes = null; season = n; failed = false; over = null; });
@@ -94,7 +94,25 @@ class _TitleScreenState extends State<TitleScreen> {
   }
 
   void _use(Version v) => setState(() => version = v);
-  void _more() => options(context, item, page: false, version: chosen, onVersion: _use);
+  void _more() => options(context, item, page: false, version: chosen, onVersion: _use, onChanged: _wait);
+
+  // Somebody changed it at Home: its list comes anew in a few seconds, and this page follows.
+  Library? _heardFrom;
+  Timer? _enough;
+  void _wait() {
+    _fresh();
+    _enough?.cancel(); _enough = Timer(const Duration(seconds: 40), _quiet);
+    if (_heardFrom != null) return;
+    (_heardFrom = LibraryOf.read(context)).addListener(_fresh);
+  }
+  void _quiet() { _heardFrom?.removeListener(_fresh); _heardFrom = null; _enough?.cancel(); }
+  Future<void> _fresh() async {
+    final lib = LibraryOf.read(context);
+    try { final i = await lib.item(item.id); if (mounted) setState(() => item = i); } catch (_) { return; }
+    if (!mounted) return;
+    unawaited(heard.removeAt(0).cancel());
+    heard.insert(0, lib.facts(item).listen((f) { if (mounted) setState(() => facts = f); }, onError: (_) {}));
+  }
 
   Future<void> _episode(Episode e) async { await episodeMenu(context, item, e, version: chosen); if (mounted) _load(season); }
 

@@ -13,9 +13,9 @@ import java.util.List;
 /** Everything that can be changed, by subject. */
 @SuppressLint("ViewConstructor")
 final class SettingsScreen extends Page {
-    private static final String[] PARTS = {"TV services", "Your devices", "Look", "Player", "Subtitles", "Channels and guide", "Remote", "People and PIN", "Connected accounts", "Backup", "About"};
-    private static final int[] ICONS = {R.drawable.ic_tv, R.drawable.ic_sync, R.drawable.ic_palette, R.drawable.ic_player, R.drawable.ic_subs, R.drawable.ic_calendar, R.drawable.ic_remote, R.drawable.ic_users, R.drawable.ic_key, R.drawable.ic_disk, R.drawable.ic_info};
-    private static String part = PARTS[0];
+    private static final String[] PARTS = {"Library", "TV services", "Your devices", "Look", "Player", "Subtitles", "Channels and guide", "Remote", "People and PIN", "Connected accounts", "Backup", "About"};
+    private static final int[] ICONS = {R.drawable.ic_film, R.drawable.ic_tv, R.drawable.ic_sync, R.drawable.ic_palette, R.drawable.ic_player, R.drawable.ic_subs, R.drawable.ic_calendar, R.drawable.ic_remote, R.drawable.ic_users, R.drawable.ic_key, R.drawable.ic_disk, R.drawable.ic_info};
+    private static String part = PARTS[1];
     private final LinearLayout parts;
     final LinearLayout out;
     private final Devices devices = new Devices(this);
@@ -37,9 +37,9 @@ final class SettingsScreen extends Page {
             t.setTag(s);
             ui.lead(t, ICONS[java.util.Arrays.asList(PARTS).indexOf(s)], 30, 18, Ui.SOFT);
             t.setOnFocusChangeListener((v, on) -> { paint(t, on); if (on) settle(180, () -> { if (t.isFocused()) open(s); }); });
-            t.setOnClickListener(v -> { open(s); focusRow(0); });
+            t.setOnClickListener(v -> { open(s); if (s.equals("Library")) app.go(new LibraryScreen(app)); else focusRow(0); });
             if (parts.getChildCount() == 0) menu(t);
-            parts.addView(t, ui.lp(-1, 74, 0, parts.getChildCount() == 0 ? 0 : 5));
+            parts.addView(t, ui.lp(-1, 69, 0, parts.getChildCount() == 0 ? 0 : 4));
         }
         addView(parts, ui.at(Ui.LEFT - 28, 160, 440, -2));
         scroll = ui.scroller(80);
@@ -53,8 +53,9 @@ final class SettingsScreen extends Page {
 
     /** What only the admin decides, others do not find here at all. Who may change nothing has the look and the subtitles. */
     private boolean shows(String part) {
+        if (part.equals("Library") && LibraryScreen.of(tv) == null) return false;
         if (tv.isAdmin()) return true;
-        return !java.util.Arrays.asList("TV services", "Your devices", "People and PIN", "Backup").contains(part) && (tv.limits().settings || part.equals("Look") || part.equals("Subtitles"));
+        return !java.util.Arrays.asList("Library", "TV services", "Your devices", "People and PIN", "Backup").contains(part) && (tv.limits().settings || part.equals("Look") || part.equals("Subtitles"));
     }
 
     @Override void changed() { if (part.equals("TV services")) fill(); }
@@ -120,6 +121,7 @@ final class SettingsScreen extends Page {
         for (int i = 0; i < out.getChildCount(); i++) if (out.getChildAt(i).hasFocus()) { had = i; side = side(i); }
         out.removeAllViews();
         switch (part) {
+            case "Library": library(); break;
             case "TV services": services(); break;
             case "Your devices": devices.fill(); break;
             case "Look": look(); break;
@@ -170,6 +172,14 @@ final class SettingsScreen extends Page {
     private void fact(LinearLayout l, int icon, String s) { l.addView(ui.icon(icon, Ui.SOFT), ui.lp(28, 28, 36, 0)); l.addView(ui.text(s, 26, 600, Ui.SOFT), ui.lp(-2, -2, 12, 0)); }
 
     // ---------------------------------------------------------------- the parts
+
+    /** The rest is a page of its own. */
+    private void library() {
+        TvDb.Service s = LibraryScreen.of(tv);
+        int[] n = s == null ? new int[3] : tv.counts(s);
+        row(R.drawable.ic_folder, "Your movies, shows and folders", "On " + tv.home.name(), "", () -> app.go(new LibraryScreen(app)));
+        words(Status.number(n[1]) + (n[1] == 1 ? " movie and " : " movies and ") + Status.number(n[2]) + (n[2] == 1 ? " show" : " shows") + " on this TV.");
+    }
 
     private void services() {
         if (tv.people().size() > 1 && !tv.services.isEmpty()) row(R.drawable.ic_users, "Who sees which", "For each service", "", () -> app.go(new ServicesScreen(app)));

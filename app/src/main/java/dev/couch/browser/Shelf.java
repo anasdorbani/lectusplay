@@ -322,7 +322,7 @@ final class Shelf extends FrameLayout {
                 TextView a = ui.text("", 26, 600, Ui.TEXT), b = ui.text("", 24, 500, Ui.DIM);
                 Ui.oneLine(a);
                 Ui.oneLine(b);
-                l.addView(a, ui.lp(384, -2, Poster.GAP, 10));
+                l.addView(a, ui.lp(384, -2, Poster.GAP, Poster.below(216)));
                 l.addView(b, ui.lp(384, -2, Poster.GAP, 2));
             }
             l.setLayoutParams(new RecyclerView.LayoutParams(-2, -2));
@@ -339,7 +339,7 @@ final class Shelf extends FrameLayout {
                 TvDb.Show s = on.isEmpty() ? null : on.get(0);
                 c.note = s == null ? "" : s.title;
                 p.mark(c.name, c.picture, s == null ? 0 : (n - s.start) / (float) Math.max(1, s.stop - s.start));
-            } else p.set(c.name, c.picture, c.part);
+            } else if (what == EPISODES) p.still(c.name, c.picture, c.part); else p.set(c.name, c.picture, c.part);
             if (what != LIKE) {
                 TextView a = (TextView) l.getChildAt(1);
                 a.setText(c.name);

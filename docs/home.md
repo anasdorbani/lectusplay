@@ -8,22 +8,30 @@ HTTP on port **18333**. A device asks `GET /v1/hello` at every address of its ow
 
 ## Joining
 `POST /v1/join {"code":"482913","device":{"id":"<16 hex, made once>","name":"MacBook","kind":"tv|computer|phone|tablet|browser"}}` gives `{"token":"<64 hex>"}`.
-- The very first device needs no code, as long as there is no login either. Every later one needs a code: a joined device asks `POST /v1/code`, gets `{"code":"482913"}` and shows the six digits, good for 5 minutes and one use. Five wrong codes end the code. A wrong or old code: 403 `{"why":"code"}`.
+- The very first device needs no code, as long as there is no login either. Every later one needs a code: a device that may let others in ([Whose device it is](#whose-device-it-is)) asks `POST /v1/code`, gets `{"code":"482913"}` and shows the six digits, good for 5 minutes and one use. Five wrong codes at home end the code. From outside they end it for nobody at home: after five from one address the digits no longer work for that address, after fifty in all for nobody outside, and only the key of the QR code does. A wrong or old code: 403 `{"why":"code"}`.
 - **Without typing, a new phone or tablet:** a joined device shows a QR code next to the digits. `POST /v1/code` also gives `"key":"<32 hex>"`, which joins like the code does (`{"key":...}` in `/v1/join`), one use, same 5 minutes; whichever of the two is used ends both. It gives `"at":"192.168.1.20:18333"` as well (and so does `/v1/ask`): where a phone finds Home, never localhost. The QR holds `http://<at>/j#<key>`. The phone's own camera opens that page, which opens the app at once through `lectusplay://join?at=<home>:18333&key=<key>` (and has a button for it, and one line for a phone without the app). The part after `#` never reaches Home or a log. The app joins and is done, no question.
 - **Without typing, a new TV or computer:** it cannot scan, so it shows the QR code itself. `POST /v1/ask {"device":{...}}` (no token) gives `{"ask":"<16 hex>","secret":"<32 hex>","match":"47"}`, good for 5 minutes; 409 `{"why":"new"}` while Home is `new` (then it simply joins), 429 when there are too many. The QR holds `http://<at>/a#<ask>`, which opens the app of a phone that has joined: `lectusplay://allow?at=...&ask=...`. The app gets the device's name and its two digits from `GET /v1/ask/<ask>` with its token (404 when it is over), and shows them, "Let it in" or "No": `POST /v1/ask/<ask> {"ok":true}` with its token. The new device waits with `GET /v1/ask/<ask>?secret=<secret>` (answers at once or after at most 25 s): `{"state":"wait|yes|no|old","token":"..."}`; the token is given once.
-- The same question also appears by itself on every joined device whose app is open: `GET /v1/wait` answers `"asks":[{"ask","name","kind","match"}]` as soon as there is one. A device adds the ones it knows, `&known=<ask>,<ask>`: Home answers at once when the open asks are not exactly those, so the question also goes away when somebody else answered it. So whoever has LectusPlay open anywhere just presses "Let it in". A device that said no is not asked again for that `ask`; at most 3 asks wait at a time, 10 an hour from one address.
+- The same question also appears by itself on every device that may let others in and whose app is open: `GET /v1/wait` answers `"asks":[{"ask","name","kind","match"}]` as soon as there is one. A device adds the ones it knows, `&known=<ask>,<ask>`: Home answers at once when the open asks are not exactly those, so the question also goes away when somebody else answered it. So whoever has LectusPlay open on such a device just presses "Let it in". All others get `"asks":[]`. A device that said no is not asked again for that `ask`; at most 3 asks wait at a time, 10 an hour from one address.
 - Who has joined is news for the others: `GET /v1/wait?...&came=` (empty: from now on; later `&came=<last>` of the answer before) also gives `"came":[{"id","kind","name"}],"last":<n>`, and answers at once when there is somebody. Only a device that was not there before counts, never the one that asks, and nobody older than two minutes. Without `came` in the question the answer has neither, so older apps see nothing new; an older Home ignores it, and then nobody is told.
 - The digits stay as the way for everything else, behind "Type a code".
 - All other calls carry `Authorization: Bearer <token>`. An unknown token: 401, the device is no longer joined and says so.
-- `GET /v1/devices` gives `[{id,name,kind,seen}]` (`seen` ms), `DELETE /v1/devices/<id>` lets one go.
+- `GET /v1/devices` gives `[{id,name,kind,seen}]` (`seen` ms), `DELETE /v1/devices/<id>` lets one go; every device may let itself go. What it plays, converts and takes along ends with it.
+
+### Whose device it is
+Home decides for every call what a device may, the same for an app and for the line of a browser (`rights.rs`):
+- A device that joined with a code, or was let in, belongs to **the whole home**. It may do everything, and the app on it looks after people, PINs and limits. A TV that everybody uses joins this way.
+- A device that somebody signed in on with a name and a password belongs to **that person**. An admin's may do everything, too. Anybody else's may do what is about that person: not let devices in or out or see them, not change people, limits or services, not look into what Home does (403 `{"why":"own"}`). `tests/rights.txt` has every call and who may ask it.
+- What such a device gets of the records, and may change, is under [Records](#who-gets-which-records).
+- When a person is removed, their devices are let go at that moment, browsers and apps made for Jellyfin as well: 401. What plays for them ends, they are out of every room, and the links for guests and the keys they made are over. A key is also over when who made it is an admin no more.
+- In a home where nobody has a password every device is of the whole home.
 
 ## Signing in with a name and a password
 A login belongs to one person. The password never leaves the device, not even inside the house.
 - `salted = PBKDF2-HMAC-SHA256(password, salt, rounds)`, `key = HMAC-SHA256(salted, "Client Key")`, `stored = SHA-256(key)`. Home keeps `{name, salt, rounds, stored}` for a person: from these nobody can sign in. 100,000 rounds, 16 bytes of salt, everything in hex. The password is taken as UTF-8 in NFC, at least 6 characters; names are compared without case and without spaces around them.
 - `POST /v1/login {"name":"Sam"}` gives `{"nonce":"<32 hex>","salt":"<32 hex>","rounds":100000}`, good for 60 s and one use. A name nobody has gets a made-up salt, always the same one, so an answer never tells who lives here.
 - `POST /v1/login/<nonce> {"proof":"<64 hex>","device":{"id","name","kind"}}` with `proof = key XOR HMAC-SHA256(stored, nonce + device.id)` (the two as text one after the other, `stored` as its 32 bytes) gives `{"token":"...","who":"<id of the person>"}`. Wrong: 403 `{"why":"login"}`. After 5 wrong ones for a name, or 20 from one address, within 5 minutes: 429 `{"wait":<seconds>}`, for both calls and also for names nobody has. A right one ends the count of its name. Every nonce is over after one try, right or wrong.
-- The device has joined then, exactly like with a code, and opens as that person without their PIN.
-- `PUT /v1/logins/<who> {"name","salt","rounds","stored"}` makes or changes a login (409 `{"why":"name"}` when somebody else has the name), `DELETE /v1/logins/<who>` takes it away, `GET /v1/logins` gives `[{"who","name"}]`. A device that signed in as somebody who is not an admin may only change that person's own; one that joined with a code may change all, after the app asked for the admin's PIN. Otherwise 403 `{"why":"own"}`. Who the admin is comes from the records `person|<who>`. When a person is removed (`v: null`), their login goes too.
+- The device has joined then, opens as that person without their PIN, and belongs to them ([Whose device it is](#whose-device-it-is)).
+- `PUT /v1/logins/<who> {"name","salt","rounds","stored"}` makes or changes a login (409 `{"why":"name"}` when somebody else has the name), `DELETE /v1/logins/<who>` takes it away, `GET /v1/logins` gives `[{"who","name"}]`, on the device of somebody who is not an admin only their own. A device that signed in as somebody who is not an admin may only change that person's own; one that joined with a code may change all, after the app asked for the admin's PIN. Otherwise 403 `{"why":"own"}`. Who the admin is comes from the records `person|<who>`. When a person is removed (`v: null`), their login and their devices go too.
 - `POST /v1/setup {"name","salt","rounds","stored","device":{...}}` makes the first account while Home is `new`, later 403 `{"why":"own"}`: the person with that name as the admin (`0`, or the `who`, `face` and `color` that an account made on a device brings along, all optional), the login, and `{"token","who"}` for the device that asked.
 - `PUT /v1/logins/<who> {"name"}` alone changes the name of a login and keeps its password.
 - Forgotten: `lectusplay-home password NAME` on the computer of Home asks for a new one and leaves `new-password` (the same four values, never the password) in the data folder; the running program takes it up at the next sign-in. Or a device that is in lets the browser in (`/v1/ask`).
@@ -127,6 +135,26 @@ A title is `<sid>:<kind>:<xid>`, kind 0 channel, 1 film, 2 show, exactly as `ser
 | `chan|<sid>|<entry>`, `chan|<sid>`, `hide|<who>|...`, `group|<who>|<id>`, `order|<who>` | what the home and a person made of the channels, see [Live TV](#live-tv) |
 | `episodes|<who>|<title>` | the newest episode of this show first: `{first: "new", name, year}`; none, or any other `first`, is the oldest first. With another number the show is found by its tidy name and year |
 
+### Who gets which records
+A device of the whole home and an admin's app get all records and may change them. Home takes `rule|` from nobody.
+An app on the device of anybody else gets and changes this:
+
+| Records | It gets | It may change |
+| --- | --- | --- |
+| `seen`, `list`, `love`, `play`, `last`, `bell`, `hide`, `group`, `order`, `episodes` | the person's own | the person's own |
+| `used` | the person's own | what this very device counted, and never to less |
+| `person` | all | the own `name`, `face`, `color`; `admin` and `kids` stay as they are |
+| `limit`, `rule` | all, so that the app knows who the admin is and who has limits | none |
+| `more` | the person's own | none |
+| `pin` | the own; of others only that there is one | the own |
+| `service`, `chan` | of the services the person may use, with the login, since the app fetches the lists itself | none |
+| `set` | all | all |
+
+- What it may not change is no error. Home leaves it out, and the answer has the record as it really is, `v: null` when there is none. About the lists of others and about services it does not have for this person Home says nothing; what such a device has of them stays there.
+- For the PIN of somebody else it gets `{"hash":"000…","salt":"000…"}`, a millisecond older than the real one. No digits lead to it. The app asks for the PIN when somebody wants to change to that person there, and never finds it right: without the record it would take them for a person without a PIN. So an admin changes limits on a device of their own or of the whole home. Home never keeps such a record.
+- When somebody may use more services or becomes an admin, Home gives the records that were not for them until then a new `rev`, so they come with the next call.
+- A browser gets less still: only the own `person` and `limit`, no `pin` and no `rule`, and never the login of a service.
+
 ### Admin
 The first person is the admin, and may make others admins, too. They may do everything the first one may, and no limits count for them. Home keeps who it is:
 - `GET /v1/admins` gives their numbers, the marked one first. `PUT /v1/admins/<who> {"admin": true|false}` makes somebody one or takes it away, for a device that may do everything, otherwise 403 `{"why":"own"}`. The last one stays: 409 `{"why":"last"}`. In the browser app these are the calls `home_admins` and `home_set_admin` of the line.
@@ -142,7 +170,7 @@ Only an admin adds, changes, switches or removes services, adds and removes peop
 - `minutes` a day and `until` (`"20:30"`, watching ends then and starts again at 06:00).
 - `record`, `settings`: `false` takes recording, or everything in Settings but the person's own look, subtitles and picture.
 - A person with `kids: true` starts with `{"age": 12, "record": false, "settings": false}`.
-The device keeps to the limits, in every list, search, suggestion, Home row, history, player (next channel, versions, episodes) and phone remote; Home only passes them on. This keeps children and guests on the right side, it is no protection against somebody who controls a device. Setting the first limit asks the admin for a PIN if there is none, because without one everybody can come in as the admin.
+The device keeps to the limits, in every list, search, suggestion, Home row, history, player (next channel, versions, episodes) and phone remote. For its own library, recordings, rooms and in a browser Home keeps to them itself; of TV services it only passes them on to an app. This keeps children and guests on the right side, it is no protection against somebody who controls a device. Setting the first limit asks the admin for a PIN if there is none, because without one everybody can come in as the admin.
 
 - `type` is `xtream`, `m3u`, `jellyfin`, `emby`, `folder` or `link`; `url` is the address of a playlist, `guide` of a guide of its own. `jellyfin` and `emby` have the token of the login as `pass`, and also `{server, userId, who}`: the numbers of the server and the user there, and the person who signed in. `link` has `{links: [{name, url, live}]}`, and its `sid` is that of the word `link`. `folder` is the films of Home itself; a folder or a file on one device stays there and has no record. Home writes this one itself as soon as its library has a folder: `{"addresses":[],"guide":"","name":"<name of Home>","on":true,"pass":"","type":"folder","url":"","user":""}`. It does so once (the file `own-films` in its data folder says so) and never over a record that is there, so films that somebody removed or switched off stay that way. A device that gets it makes the service from it, with the address of Home and its own token. `on` counts when a device gets the service for the first time; later each device decides for itself.
 - `icon` of a title of Home's own library is `home:/Items/<id>/Images/Primary?tag=...`: whoever shows it puts `http://<address of Home as this device knows it>/media` in the place of `home:`. An address with a host in it means nothing on another device or away from home. Records from before have `http://<host>/media/Items/...`; for a title with the `sid` of Home it is read the same way. All other services have a whole address there.
@@ -360,7 +388,7 @@ Home can send a message to an address when something happens, up to 20 of them.
 ### Keys for other programs
 A program at home gets a key of its own, and nobody's password. `docs/api.yaml` describes the calls (OpenAPI 3.1), and every Home gives it at `/v1/openapi` without a token.
 
-- `GET /v1/care/keys` gives `{"keys":[{"id","name","rights","made","used"}],"rights":[{"id","words"}]}`. `POST /v1/care/keys {"name","rights":["read"]}` makes one and gives it with `key`, which is shown only then: Home keeps its hash. `PUT /v1/care/keys/<id> {"name","rights"}` changes it, `DELETE` takes it back; what it plays ends at once. 50 at most.
+- `GET /v1/care/keys` gives `{"keys":[{"id","name","rights","made","used"}],"rights":[{"id","words"}]}`. `POST /v1/care/keys {"name","rights":["read"]}` makes one and gives it with `key`, which is shown only then: Home keeps its hash. `PUT /v1/care/keys/<id> {"name","rights"}` changes it, `DELETE` takes it back; what it plays ends at once. It is over, too, when the admin who made it is none any more. 50 at most.
 - Rights: `now` sees what plays, `read` sees the library, `play` plays, stops and changes what is seen and liked, and sees the library, `all` is everything an admin may.
 - The key is sent like any token: `Authorization: Bearer`, `X-Emby-Token`, or `?api_key=`. It belongs to no person: `userId` or `who` names one, else it is the admin.
 - With too little right: 403 `{"why":"right"}`. One that was taken back: 401. One place decides (`needs` in `care/keys.rs`), and a call nobody thought of there is for no key.
@@ -393,7 +421,7 @@ What the page at `/g` (`page/guest.html`, `page/guest.js`) asks:
 The token is for these calls and those of a room, and for nothing else (403 `right`). It is only in memory: after a new start of Home the page opens the link again by itself. Among what plays now a guest is "A guest", with the name it typed as its device.
 
 ## Films on the server
-Started with a folder, Home also gives its films: `GET /v1/films` lists them, `GET /v1/film/<id>` streams one (ranges, bearer token or `?token=`), `GET /v1/film/<id>/subs/<n>` gives a subtitle file beside it.
+Started with a folder, Home also gives its films: `GET /v1/films` lists them (for somebody with limits those that the library shows them, and the others are not there: 404), `GET /v1/film/<id>` streams one (ranges, bearer token or `?token=`), `GET /v1/film/<id>/subs/<n>` gives a subtitle file beside it.
 `{"films":[{"id":"<16 hex>","name":"<file name without its end>","folder":"<folders above it, or empty>","ext":"mkv","size":<bytes>,"added":<ms>,"subs":[{"n":0,"name":"en","ext":"srt"}]}]}`
 
 ## Safety

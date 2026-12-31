@@ -3,7 +3,7 @@
     python3 tests/library_music_test.py apps/home/target/release/lectusplay-home
 
 Needs ffmpeg."""
-import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, tempfile, threading, zipfile
+import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, tempfile, threading, urllib.request, zipfile
 from http.server import ThreadingHTTPServer
 from library_api_test import Home, Nobody, ff, names, wait
 from library_change_test import login, ok, signed_in
@@ -16,7 +16,7 @@ KINDS = [('flac', 'flac', 'audio/flac'), ('opus', 'libopus', 'audio/ogg'), ('ogg
 
 def shot(at, north, east):
     """A JPEG with the place where it was taken, as a phone writes it."""
-    ff('-f', 'lavfi', '-i', 'testsrc=s=400x300:d=1', '-frames:v', '1', str(at)); b = at.read_bytes()
+    ff('-f', 'lavfi', '-i', 'testsrc=s=2400x1800:d=1', '-frames:v', '1', str(at)); b = at.read_bytes()
     def three(x): d = int(x); m = int((x - d) * 60); return struct.pack('>6I', d, 1, m, 1, round(((x - d) * 60 - m) * 60 * 1000), 1000)
     model = b'Box 1\0'; first = 8 + 2 + 12 * 2 + 4; gps = first + len(model); data = gps + 2 + 12 * 4 + 4
     entry = lambda tag, kind, n, v: struct.pack('>HHI', tag, kind, n) + v
@@ -119,8 +119,13 @@ def test(h, at):
 
     photo, = of('Photo'); one = get('/Items/' + photo['Id'])
     assert 'Latitude' not in photo and abs(one['Latitude'] - 45.5) < .001 and abs(one['Longitude'] - 9.25) < .001 and one['CameraModel'] == 'Box 1', one
-    assert (one['Width'], one['Height'], one['Album']) == (400, 300, 'Summer')
+    assert (one['Width'], one['Height'], one['Album']) == (2400, 1800, 'Summer')
     code, b, _ = h.ask(f"/media/Items/{photo['Id']}/Images/Primary?tag={photo['ImageTags']['Primary']}&maxWidth=200"); assert code == 200 and b'Exif' not in b
+    # A screen gets it by a ticket, no larger than it shows, and without the place where it was taken.
+    code, b, _ = h.ask('/v1/tickets', t, dict(items=[dict(item=photo['Id']), dict(item=first['Id'])], profile=dict(DirectPlayProfiles=[dict(Type='Audio', Container='flac', AudioCodec='flac')])), method='POST'); assert code == 200, b
+    shown, song = (urllib.request.urlopen(x['url'], timeout=60).read() for x in json.loads(b)['items'])
+    (h.at / 'shown.jpg').write_bytes(shown); size = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', str(h.at / 'shown.jpg')], capture_output=True, text=True, check=True).stdout.strip()
+    assert size == '1920,1440' and b'Exif' not in shown and song == (at / 'files/music/Ida Marsh/Low Tide/01 First Water.flac').read_bytes(), (size, len(song))
     book, = of('Book', 'fields=People'); assert (book['Name'], book['People'][0]['Type']) == ('The Long Road', 'Author'), book
     code, b, head = h.ask(f"/media/Items/{book['Id']}/Download", t); assert code == 200 and b[:2] == b'PK' and head['Content-Type'] == 'application/epub+zip'
     lamp, = of('AudioBook', 'fields=Chapters,MediaSources'); parts = lamp['LectusParts']

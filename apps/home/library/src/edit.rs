@@ -300,7 +300,13 @@ impl Library {
         self.done()
     }
     /// One entry is several: each of its files stands alone, or each show that was joined.
-    pub fn part(&self, id: &str) -> Done {
+    /// Whether several shows were put together as this one.
+    pub fn is_joined(&self, i: &Item) -> bool {
+        let key = show_key(i.layers.name.name.as_deref().unwrap_or(""), i.layers.name.year.unwrap_or(0));
+        i.sort == Sort::Show && lock(&self.known).hand.shows.iter().any(|g| g.contains(&key))
+    }
+    /// With `files` only these leave it, and each stands alone.
+    pub fn part(&self, id: &str, files: &[String]) -> Done {
         let i = self.item(id)?;
         let mut k = lock(&self.known);
         if i.sort == Sort::Show {
@@ -314,10 +320,14 @@ impl Library {
             if i.sort != Sort::Movie || i.files.len() < 2 {
                 return Err("There is only one.".into());
             }
-            let of = |f: &String| i.files.iter().any(|x| x.id == *f);
+            let out: Vec<&String> = i.files.iter().map(|f| &f.id).filter(|f| files.is_empty() || files.contains(f)).collect();
+            if out.is_empty() {
+                return Err("This file does not belong to it.".into());
+            }
+            let of = |f: &String| out.contains(&f);
             let joined: Vec<Vec<String>> = k.hand.joined.iter().map(|g| g.iter().filter(|f| !of(f)).cloned().collect::<Vec<_>>()).filter(|g| g.len() > 1).collect();
             let mut parted = k.hand.parted.clone();
-            parted.extend(i.files.iter().map(|f| f.id.clone()));
+            parted.extend(out.into_iter().cloned());
             k.hand.say(Said::Joined(joined))?;
             k.hand.say(Said::Parted(parted))?;
         }

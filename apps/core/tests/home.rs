@@ -54,7 +54,10 @@ fn two_devices() {
     assert_eq!(a.plain("GET", "/v1/admins", "").unwrap().0, 200);
     let (code, words) = a.plain("PUT", "/v1/care/copies", r#"{"folder":"not a folder"}"#).unwrap();
     assert!(code == 400 && words.contains("\"words\""), "{code} {words}");
-    assert_eq!(a.plain("GET", "/v1/x y", ""), Err(HomeProblem::Other));
+    assert_eq!(a.plain("GET", "/media/System/Info", "").unwrap().0, 200);
+    for bad in ["/v1/x y", "/web/me", "/media", "http://127.0.0.1/v1/hello", ""] {
+        assert_eq!(a.plain("GET", bad, ""), Err(HomeProblem::Other), "{bad}");
+    }
 
     a.put(vec![change("seen|0|s:1:1", r#"{"pos":100,"len":5000}"#), change("list|0|s:1:2", "{}")]);
     assert_eq!(a.status().waiting, 2);

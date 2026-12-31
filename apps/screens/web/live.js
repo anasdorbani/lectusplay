@@ -110,7 +110,9 @@ class Live extends Page {
       this.channels.set(rows);
       this.say(l.count ? '' : id === 'hearts' ? 'No favourites yet. The heart beside a channel puts it here.' : 'Nothing here');
       if (this.said) this.said.style.left = '536px';
-      if (!l.count) { empty(this.told); this.guide.set([]); if (this.pane !== this.groups) this.pane = this.groups; }
+      if (!l.count) { empty(this.told); this.of = null; this.guide.set([]); this.pane = this.groups; }
+      // The highlight is still on the group: the right side already tells of its first channel.
+      else if (this.pane === this.groups && l.got[this.channels.at]) this.tell(l.got[this.channels.at]);
       this.mark();
     });
   }

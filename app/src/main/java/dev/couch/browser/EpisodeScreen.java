@@ -30,6 +30,8 @@ final class EpisodeScreen extends Page {
     /** Somebody wants the whole story, or what people wrote, before having seen it. */
     private boolean read, said;
     private boolean answered;
+    /** The story of the show, which is not that of the episode. */
+    private final String about;
 
     EpisodeScreen(MainActivity app, Episodes of, int n) {
         super(app, "Shows");
@@ -61,7 +63,8 @@ final class EpisodeScreen extends Page {
         for (int i = 0; i < 5; i++) bones.box(Ui.LEFT + i * 216, 820, 136, 136, 68);
         addView(bones, new LayoutParams(-1, -1));
         String pic = tv.db.more(of.show.id)[0];
-        behind(e.pic == null || e.pic.isEmpty() ? pic : e.pic, of.show.name);
+        if (e.pic != null && !e.pic.isEmpty()) behind(e.pic, of.show.name);
+        about = BrowseScreen.plotOf(tv.db.more(of.show.id)[3]);
         ground(ui.tone(of.show.name, pic));
         fill();
         TvDb.Service s = tv.service(of.from.service);
@@ -106,7 +109,8 @@ final class EpisodeScreen extends Page {
         Rows.marks(ui, marks, scores.marks, open && scores.any() ? () -> reviews(null) : null);
         Ui.gone(marks, scores.marks.isEmpty());
 
-        String all = e.plot != null && !e.plot.isEmpty() ? e.plot : server != null && !server.plot.isEmpty() ? server.plot : told != null ? told.about : "";
+        String all = "";
+        for (String x : new String[]{e.plot, server == null ? "" : server.plot, told == null ? "" : told.about}) if (all.isEmpty()) all = Play.own(x, about);
         String[] two = seen || read ? new String[]{all, ""} : sentence(all);
         story.setMaxLines(two[1].isEmpty() ? read ? 6 : 3 : 2);
         story.setText(two[0]);
@@ -174,7 +178,7 @@ final class EpisodeScreen extends Page {
             l.add(r);
         }
         if (!l.isEmpty() || answered) bones.stop();
-        if (!l.isEmpty()) under.put(WHO, "In this episode", false, () -> Rows.people(app, l, r -> app.go(new LifeScreen(app, r, tv.service(of.from.service), of.show))));
+        if (!l.isEmpty()) under.put(WHO, "In this episode", false, () -> Rows.people(app, Told.once(l), r -> app.go(new LifeScreen(app, r, tv.service(of.from.service), of.show))));
         List<String[]> made = new ArrayList<>();
         String wrote = told != null && !told.writer.isEmpty() ? names(told.writer) : jobs("Writer"), made1 = told != null && !told.director.isEmpty() ? names(told.director) : jobs("Director");
         if (!wrote.isEmpty()) made.add(new String[]{"Written by", wrote});

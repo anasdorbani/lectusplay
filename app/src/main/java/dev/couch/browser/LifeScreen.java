@@ -22,7 +22,7 @@ final class LifeScreen extends Page {
     private final Bones bones;
 
     /** What is known of them and their films here, each with their part in it. */
-    private static final class Here { String line = "", about = "", pic; final Map<Item, String> films = new LinkedHashMap<>(); final List<String> from = new ArrayList<>(), credits = new ArrayList<>(); }
+    private static final class Here { String line = "", about = "", pic; List<Deep.Award> awards = new ArrayList<>(); final Map<Item, String> films = new LinkedHashMap<>(); final List<String> from = new ArrayList<>(), credits = new ArrayList<>(); }
     private static final int HERE = 0, KNOWN = 1, FROM = 2;
     private final android.widget.LinearLayout cup;
     private Here here;
@@ -62,6 +62,7 @@ final class LifeScreen extends Page {
                 List<Item> films = new ArrayList<>(here.films.keySet());
                 under.put(HERE, "In your home", false, () -> Rows.films(app, films, 232, 348, t -> { String p = here.films.get(t); return p == null || p.isEmpty() ? t.year > 0 ? "" + t.year : "" : p; }));
             }
+            if (!here.awards.isEmpty() && cup.getChildCount() == 0) cup(here.awards, who.name);
             words(who);
             if (!hasFocus() || findFocus() == rested) post(this::focusFirst);
         });
@@ -69,22 +70,28 @@ final class LifeScreen extends Page {
             if (closed || p == null) return;
             told = p;
             if (who.pic == null && (here == null || here.pic == null) && !p.picture.isEmpty()) behind(p.picture, who.name);
-            if (!p.awards.isEmpty()) {
-                Deep.Award a = p.awards.get(0);
-                int more = p.awards.size() - 1;
-                android.widget.LinearLayout b = ui.button(a.name + (a.year > 0 ? " " + a.year : "") + (more > 0 ? ", and " + more + " more" : ""), R.drawable.ic_cup, 56, 0, () -> Rows.awards(app, p.awards, who.name));
-                cup.addView(b, ui.lp(-2, 56, 0, 0));
-                menu(b);
-                if (a.won) {
-                    android.widget.ImageView gold = (android.widget.ImageView) b.getChildAt(0);
-                    OnFocusChangeListener lit = b.getOnFocusChangeListener();
-                    b.setOnFocusChangeListener((v, on) -> { lit.onFocusChange(v, on); gold.setImageTintList(android.content.res.ColorStateList.valueOf(Loading.WARN)); });
-                    gold.setImageTintList(android.content.res.ColorStateList.valueOf(Loading.WARN));
-                }
-            }
+            if (!p.awards.isEmpty()) cup(p.awards, who.name);
             words(who);
             known(p);
         });
+    }
+
+    /** The best of the awards in one line; a press shows all. */
+    private void cup(List<Deep.Award> l, String who) {
+        Deep.Award a = l.get(0);
+        int more = l.size() - 1;
+        boolean had = cup.hasFocus();
+        cup.removeAllViews();
+        android.widget.LinearLayout b = ui.button(a.name + (a.year > 0 ? " " + a.year : "") + (more > 0 ? ", and " + more + " more" : ""), R.drawable.ic_cup, 56, 0, () -> Rows.awards(app, l, who));
+        cup.addView(b, ui.lp(-2, 56, 0, 0));
+        menu(b);
+        if (a.won) {
+            android.widget.ImageView gold = (android.widget.ImageView) b.getChildAt(0);
+            OnFocusChangeListener lit = b.getOnFocusChangeListener();
+            b.setOnFocusChangeListener((v, on) -> { lit.onFocusChange(v, on); gold.setImageTintList(android.content.res.ColorStateList.valueOf(Loading.WARN)); });
+            gold.setImageTintList(android.content.res.ColorStateList.valueOf(Loading.WARN));
+        }
+        if (had) b.requestFocus();
     }
 
     /** The line and the story, from the server first and then from the open places; and whom to thank for them. */
@@ -120,7 +127,8 @@ final class LifeScreen extends Page {
             l.about = Play.text(o, "Overview");
             for (String k : new String[]{"LectusFrom", "LectusCredits"}) { JSONArray a = o.optJSONArray(k); for (int i = 0; a != null && i < a.length(); i++) Deep.add(k.equals("LectusFrom") ? l.from : l.credits, a.optString(i)); }
             String born = Play.text(o, "PremiereDate"), died = Play.text(o, "EndDate");
-            if (born.length() >= 4 && !born.startsWith("0")) l.line = who.job + ", born " + born.substring(0, 4) + (died.length() >= 4 && !died.startsWith("0") ? ", died " + died.substring(0, 4) : "");
+            if (born.length() >= 4 && !born.startsWith("0")) l.line = (who.job.isEmpty() ? "Born " : who.job + ", born ") + born.substring(0, 4) + (o.optJSONArray("ProductionLocations") == null || o.optJSONArray("ProductionLocations").optString(0).isEmpty() ? "" : " in " + o.optJSONArray("ProductionLocations").optString(0)) + (died.length() >= 4 && !died.startsWith("0") ? ", died " + died.substring(0, 4) : "");
+            l.awards = Told.awards(o);
             JSONObject tags = o.optJSONObject("ImageTags");
             if (tags != null && !tags.optString("Primary").isEmpty()) l.pic = Told.picture(s, who.id, "Primary", tags.optString("Primary"), 720);
             JSONArray a = Jellyfin.json(s, "/Items?userId=" + Jellyfin.me(s) + "&PersonIds=" + Http.enc(who.id) + "&Recursive=true&IncludeItemTypes=Movie,Series&SortBy=ProductionYear&SortOrder=Descending&Fields=People&EnableUserData=false&Limit=60").optJSONArray("Items");

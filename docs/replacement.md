@@ -63,9 +63,9 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| Films and episodes on phone, tablet, computer | Files only | paid | No | In the app, smaller ones made by Home | Home and the shared part (apps/core/src/loads.rs): tested; no buttons in the apps yet |
-| New episodes by themselves | No | paid | No | The next few of a show; seen ones go | Shared part: tested; no buttons yet |
-| Places go home later | No | paid | Records already wait for Home | The same way | Shared part, with Home and media servers: tested |
+| Films and episodes on phone, tablet, computer | Files only | paid | No | In the app, smaller ones made by Home | In the app for phones and computers, also without Home: tested with the real Home on Linux. Android (goes on behind other apps) compiles, iPhone and Mac are written; none of the three was tried on a device |
+| New episodes by themselves | No | paid | No | The next few of a show; seen ones go | In the app: tested. They come while the app is open |
+| Places go home later | No | paid | Records already wait for Home | The same way | In the app with Home, in the shared part with media servers: tested |
 
 ## 5. Recording and the timeline
 

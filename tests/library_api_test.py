@@ -236,7 +236,7 @@ def in_parts(h, t):
     lines = lambda b: [l for l in b.decode().splitlines() if l and l[0] != '#']
     inner = lines(h.ask('/media' + s['TranscodingUrl'])[1])[0]; text = h.ask(base + inner)[1]; l = lines(text)
     assert text.count(b'#EXT-X-DISCONTINUITY\n') == 1 and 31 < sum(float(x[8:].split(',')[0]) for x in text.decode().splitlines() if x.startswith('#EXTINF:')) < 33, text
-    for n in (0, -1): assert probe(h, h.ask(base + inner.rsplit('/', 1)[0] * ('/' in inner) + '/' * ('/' in inner) + l[n])[1], 'part.ts') == ['h264', 'aac'], l
+    for n in (0, -1): assert set(probe(h, h.ask(base + l[n])[1], 'part.ts')) == {'h264', 'aac'}, l
     words = h.ask(f"/media/Videos/{i['Id']}/{s['Id']}/Subtitles/2/0/Stream.srt", t)[1].decode()
     assert '00:00:01,000' in words and '00:00:21,0' in words and words.index('All aboard') < words.index('We are there'), words
     # Each file by itself.

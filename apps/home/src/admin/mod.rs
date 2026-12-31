@@ -34,7 +34,7 @@ pub(super) fn answer(home: &Home, admin: bool, by: &str, method: &str, path: &st
     if path == "/v1/away" {
         return away(home, method, query, body);
     }
-    if let Some(rest) = path.strip_prefix("/v1/care/") {
+    if let Some(rest) = path.strip_prefix("/v1/care").filter(|r| r.is_empty() || r.starts_with('/')) {
         return super::care::answer(home, admin, by, method, rest, query, body);
     }
     let stock = home.library.get().ok_or((404, "path"))?;
@@ -76,7 +76,12 @@ pub(super) fn answer(home: &Home, admin: bool, by: &str, method: &str, path: &st
             Ok(json!({"found": found}))
         }
         ("POST", ["match", id]) => done(l.matched(id, some("from").ok_or((400, "bad"))?, word("key"))),
-        ("GET", ["item", id]) => item::whole(home, &*find(&l, id)?),
+        ("GET", ["item", id]) => {
+            let i = find(&l, id)?;
+            let mut o = item::whole(home, &i)?;
+            o["joined"] = l.is_joined(&i).into();
+            Ok(o)
+        }
         ("PUT", ["item", id]) if body.is_object() => done(l.hand(&find(&l, id)?.id, body.clone())),
         ("GET", ["pictures", id]) => {
             let (i, look) = (find(&l, id)?, look(q.get("kind").unwrap_or("poster"))?);
@@ -92,7 +97,7 @@ pub(super) fn answer(home: &Home, admin: bool, by: &str, method: &str, path: &st
             }
         }
         ("POST", ["join"]) => done(l.join(&words(&body["ids"]).filter(|l| l.len() > 1).ok_or((400, "bad"))?)),
-        ("POST", ["part"]) => done(l.part(&find(&l, word("id"))?.id)),
+        ("POST", ["part"]) => done(l.part(&find(&l, word("id"))?.id, &words(&body["files"]).unwrap_or_default())),
         ("GET", ["collections"]) => {
             let x = l.shelf();
             let sets = x.items.iter().filter(|i| i.sort == lectusplay_library::know::Sort::Collection);

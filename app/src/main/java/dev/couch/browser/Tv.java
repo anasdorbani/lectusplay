@@ -28,7 +28,7 @@ final class Tv {
     private static Tv one;
     static synchronized Tv get(Context c) { if (one == null) one = new Tv(c.getApplicationContext()); return one; }
     /** Tests start afresh each time. */
-    static synchronized void reset() { one = null; ChannelsScreen.forget(); }
+    static synchronized void reset() { one = null; ChannelsScreen.forget(); HomeFilms.forget(); }
 
     final Context c;
     final TvDb db;
@@ -764,8 +764,9 @@ final class Tv {
         return new java.text.SimpleDateFormat(year ? "d MMM" : "d MMM yyyy", java.util.Locale.US).format(c.getTime());
     }
 
+    /** Whole minutes, as on every other device: 1:30 is "1 min". */
     static String minutes(int seconds) {
-        int m = Math.max(1, Math.round(seconds / 60f));
+        int m = Math.max(1, seconds / 60);
         return m >= 60 ? m / 60 + " h" + (m % 60 == 0 ? "" : " " + m % 60 + " min") : m + " min";
     }
 

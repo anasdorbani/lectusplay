@@ -140,14 +140,16 @@ def test(h, port, at):
     # Its channels have numbers that only the app knows, made of their addresses.
     ids = channels(h, t, other)
     for name in ('Lamp', 'Tide', 'Reed'):
-        code, l = ask([dict(sid=other, kind=0, id=ids[name])], stream=True, profile=film('ts')); one = l['items'][0]
-        assert code == 200 and one['form'] == 'stream', (name, l)
-        code, head, b = get(one['url'], most=90000); assert code == 200, (name, code, b)
+        code, l = ask([dict(sid=other, kind=0, id=ids[name])], stream=True, profile=film('ts')); it = l['items'][0]
+        assert code == 200 and it['form'] == 'stream', (name, l)
+        code, head, b = get(it['url'], most=90000); assert code == 200, (name, code, b)
         assert inside(b, at)[0] == ['aac', 'h264'], (name, inside(b, at))
-        code, l = ask([dict(sid=other, kind=0, id=ids[name])], profile=film('ts')); one = l['items'][0]; base = one['url'].rsplit('/', 1)[0]
-        l = lines(get(one['url'])[2]); assert code == 200 and l, (name, one)
+        code, l = ask([dict(sid=other, kind=0, id=ids[name])], profile=film('ts')); it = l['items'][0]; there = it['url'].rsplit('/', 1)[0]
+        l = lines(get(it['url'])[2]); assert code == 200 and l, (name, it)
         if name == 'Reed': assert l[0].startswith('/s/') or '/u/' in l[0], l; continue
-        assert inside(get(f'{base}/{l[0]}')[2], at)[0] == ['aac', 'h264'], (name, l)
+        assert inside(get(f'{there}/{l[0]}')[2], at)[0] == ['aac', 'h264'], (name, l)
+        # The service is left at once when it is over.
+        assert h.ask('/v1/tickets/' + it['url'].split('/')[4], t, method='DELETE')[0] == 200; wait(lambda: name != 'Lamp' or More.live == 1, 'the service is still asked', 10)
     # A screen that knows HEVC gets it as it is.
     code, l = ask([dict(sid=other, kind=0, id=ids['Tide'])], stream=True, profile=film('ts', 'h264,hevc')); b = get(l['items'][0]['url'], most=60000)[2]
     assert inside(b, at)[0] == ['aac', 'hevc'], inside(b, at)

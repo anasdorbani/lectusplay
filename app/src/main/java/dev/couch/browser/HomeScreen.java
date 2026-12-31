@@ -194,7 +194,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         for (Rail r : rails) if (r.name.equals(HomeRows.NOW)) r.langs = ready == null ? java.util.Collections.emptyList() : Regions.of(tv);
     }
     private static int place(Rail r) { int i = HomeRows.ORDER.indexOf(r.name); return i < 0 ? HomeRows.ORDER.size() : i; }
-    private void stand() { int y = 0; for (Rail r : rails) { r.y = y; r.put(); y += r.high() + 18; } }
+    private void stand() { int y = 0; for (Rail r : rails) { r.y = y; r.put(); y += r.high() + 26; } }
 
     /** Some channels, for the moment until the rows are made. */
     private void some() {
@@ -231,6 +231,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (under) { at = null; ready(); return; }
         if (touched || !mine) shift(keep != null ? rails.indexOf(keep) : feature != null && here == null ? -1 : 0);
         else { if (wish != null) lastFocused = wish; focusFirst(); }
+        if (at == null) postDelayed(filled, 300);
         wish = null;
         arrived();
     }
@@ -733,7 +734,8 @@ final class HomeScreen extends Page implements MainActivity.Shows {
 
     private void go(int to) {
         if (closed || to >= rails.size()) return;
-        if (to < 0) { if (feature != null) play.requestFocus(); return; }
+        // A screen that was touched, or woken without a key, gives nothing the highlight: what is there is shown all the same.
+        if (to < 0) { if (feature != null && !play.requestFocus()) { shift(-1); turnTo(slide, false); } return; }
         Rail r = rails.get(to);
         r.fill();
         // Where it was left, as each row keeps its own place.
@@ -741,6 +743,13 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         int i = Math.min(r.place, r.all.size() - 1);
         View v = m == null ? null : m.findViewByPosition(i);
         if (v != null) v.requestFocus(); else Lists.focus(r.list, i);
+        if (at == null) postDelayed(filled, 300);
+    }
+    private final Runnable filled = this::filled;
+    /** The top is never empty while there is something on the page. */
+    private void filled() {
+        if (at != null || closed || empty()) return;
+        if (line < 0 && feature != null) turnTo(slide, false); else { Rail r = rails.get(Math.max(0, line)); present(r.all.get(Math.min(r.place, r.all.size() - 1))); }
     }
 
     /** How many cards are in a row; for the tests. */
@@ -916,7 +925,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         back.weak(now);
     }
 
-    @Override public void closed() { super.closed(); removeCallbacks(tvPreview); removeCallbacks(stop); removeCallbacks(turn); removeCallbacks(paint); removeCallbacks(near); removeCallbacks(look); removeCallbacks(take); at = null; }
+    @Override public void closed() { super.closed(); removeCallbacks(tvPreview); removeCallbacks(stop); removeCallbacks(turn); removeCallbacks(paint); removeCallbacks(near); removeCallbacks(look); removeCallbacks(take); removeCallbacks(filled); at = null; }
     @Override public void again() { app.redrawHome(this); }
     /** Further down, Back first returns to the top. */
     @Override public boolean back() {

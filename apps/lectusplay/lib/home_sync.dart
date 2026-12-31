@@ -100,11 +100,12 @@ abstract class Homes extends ChangeNotifier implements Logins {
   static const _refused = {
     'own': 'Only an admin may do this.', 'path': 'Your LectusPlay Home cannot do this. It needs the newest one, on a computer.', 'limit': 'Somebody with limits cannot do this.', 'last': 'Somebody has to stay admin.', 'many': 'That was too often. Wait a moment.',
     'kind': 'This cannot be shared.', 'busy': 'LectusPlay Home is busy. Try again in a minute.', 'copy': 'This copy is not there any more.', 'ticket': 'That took too long. Begin again.', 'address': 'This is no address with https.', 'proxy': 'This is no address of your network.',
+    'key': 'TMDB does not know this key.', 'item': 'This title is not there any more.',
     'disk': 'The disk of LectusPlay Home is full or cannot be written.', 'away': 'LectusPlay Home does not answer.',
   };
   static NoHome refusal(Object? answer) {
     final m = answer is Map ? answer : const {}, why = '${m['why'] ?? 'failed'}', words = '${m['words'] ?? ''}';
-    return NoHome(code: why, words: words.isNotEmpty ? words : _refused[why] ?? 'LectusPlay Home could not do that.');
+    return NoHome(code: why, words: words.isNotEmpty ? words : why.contains(' ') ? why : _refused[why] ?? 'LectusPlay Home could not do that.');
   }
   Future<void> leave();
 }

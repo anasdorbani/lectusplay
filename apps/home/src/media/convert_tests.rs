@@ -133,7 +133,7 @@ fn two_files_are_one_film() {
         (f.way, f.size, f.inside, f.beside) = ("cd1.mkv".into(), a.0, a.1, beside("cd1.srt"));
         f.parts = vec!["cd2.mkv".into()];
         f.rest = vec![lectusplay_library::Rest { id: id("cd2.mkv"), way: "cd2.mkv".into(), size: b.0, inside: b.1, beside: beside("cd2.srt"), ..Default::default() }];
-        stock(d, l, false).converts(&d.join("data/library"))
+        stock(d, l, true).converts(&d.join("data/library"))
     });
     let t = h.home.keep.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
     let (gate, second) = (id("gate.mkv"), id("cd2.mkv"));
@@ -182,7 +182,9 @@ fn two_files_are_one_film() {
     let p = &more["Items"][0];
     assert_eq!((more["TotalRecordCount"].as_i64(), p["Id"].as_str(), seconds(&p["RunTimeTicks"])), (Some(1), Some(&*second), 12), "{more}");
     // Where somebody is in the second file counts for the whole film.
-    let (code, _) = h.send("POST", "/Sessions/Playing/Stopped", json!({"ItemId": second, "MediaSourceId": second, "PositionTicks": 50_000_000}), &t);
+    h.put("person|0", r#"{"name":"Mia","admin":true}"#);
+    let app = h.home.keep.all().let_app_in("eeeeeeeeeeeeeeee", "Kodi", "tv", "0", "Kodi 21").unwrap();
+    let (code, _) = h.send("POST", "/Sessions/Playing/Stopped", json!({"ItemId": second, "MediaSourceId": second, "PositionTicks": 50_000_000}), &app);
     let at = h.get(&format!("/Items/{gate}?userId=0"), &t)["UserData"]["PlaybackPositionTicks"].clone();
     assert_eq!((code, seconds(&at)), (204, 25));
     assert_eq!(seconds(&h.get(&format!("/Videos/{gate}/AdditionalParts?userId=0"), &t)["Items"][0]["UserData"]["PlaybackPositionTicks"]), 5);

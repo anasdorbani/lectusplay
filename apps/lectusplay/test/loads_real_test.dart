@@ -73,11 +73,63 @@ void main() {
     await until(() async { try { (await Socket.connect('127.0.0.1', port)).destroy(); return true; } on SocketException { return false; } }, 'Home does not begin');
   }
   Future<void> stop() async { home?.kill(ProcessSignal.sigkill); await home?.exitCode; home = null; }
+  setUpAll(() async { if (program != null && await alone) await own.core(); });
   tearDownAll(() async { await stop(); });
+
+  test('a house without internet: Home answers, though the system sees no network', () async {
+    if (program == null || !await alone) return markTestSkipped('needs LECTUSPLAY_HOME, and no network');
+    dir = Directory.systemTemp.createTempSync('lectusplay-inside');
+    addTearDown(() => cleanUp(dir));
+    addTearDown(stop);
+    video('${dir.path}/films/The Copper Gate (1994)/The Copper Gate (1994).mp4');
+    final s = await ServerSocket.bind('127.0.0.1', 0);
+    port = s.port;
+    await s.close();
+    await start();
+    final data = Directory('${dir.path}/app');
+    // The real look at the network: there is only this computer's own.
+    var l = await Real.start(data);
+    await l.takeAlong(data, net: Net());
+    final seen = <bool>[];
+    void hear() => seen.add(l.downs.alone);
+    l.downs.addListener(hear);
+    await l.home.join('127.0.0.1:$port');
+    await until(() async => (await l.find('Copper')).movies.isNotEmpty, 'the films of Home do not come');
+    await (l.downs as RealDowns).reach();
+    expect((l.downs.alone, seen.contains(true)), (false, false));
+    // Taking along works too, for Home is all it needs.
+    final gate = await own.film(l, 'The Copper Gate');
+    await l.downs.take(gate, size: 0);
+    await until(() => l.downs.of(gate)?.here ?? false, 'it does not come: ${[for (final d in l.downs.list) '${d.state} ${d.waits} ${d.words}']}', 60);
+
+    // Opened anew while Home runs.
+    (l.downs as RealDowns).close();
+    await l.settled();
+    l = await Real.start(data);
+    await l.takeAlong(data, net: Net());
+    for (var i = 0; i < 30; i++) { expect(l.downs.alone, false); await Future<void>.delayed(const Duration(milliseconds: 100)); }
+
+    // Now nobody answers; the lists stay as they were, and everything comes back by itself.
+    await stop();
+    await (l.downs as RealDowns).reach();
+    expect(l.downs.alone, true);
+    expect((await l.find('Copper')).movies, isNotEmpty);
+    await start();
+    await until(() => !l.downs.alone, 'it does not come back by itself', 25);
+    (l.downs as RealDowns).close();
+    await l.settled();
+
+    // The other way round: the system sees a network, but nobody is there.
+    await stop();
+    l = await Real.start(data);
+    await l.takeAlong(data, net: StillNet());
+    await until(() => l.downs.alone, 'it does not see that nobody answers', 20);
+    (l.downs as RealDowns).close();
+    await l.settled();
+  });
 
   test('films along, without Home, and back', () async {
     if (program == null || !await alone) return markTestSkipped('needs LECTUSPLAY_HOME, and no network');
-    await own.core();
     dir = Directory.systemTemp.createTempSync('lectusplay-along');
     addTearDown(() => cleanUp(dir));
     final films = '${dir.path}/films', gateDir = '$films/The Copper Gate (1994)', lantern = '$films/Lantern Street';
@@ -153,7 +205,8 @@ void main() {
     final still = StillNet(0);
     l = await Real.start(data);
     await l.takeAlong(data, net: still);
-    expect((l.downs.alone, l.downs.list.where((d) => d.here).length), (true, 4));
+    await until(() => l.downs.alone, 'it does not see that nobody answers', 10);
+    expect(l.downs.list.where((d) => d.here).length, 4);
     final there = l.downs.of(gate)!, page = await l.item(there.item.id);
     expect([page.name, page.plot, page.cast, page.poster], ['The Copper Gate', 'Two sisters guard a gate.', ['Ada Bell'], startsWith('file:')]);
     final facts = await l.facts(page).first;
@@ -174,7 +227,7 @@ void main() {
     still.turn(1);
     await l.home.sync();
     expect(l.home.away, false);
-    expect(l.downs.alone, false);
+    await until(() => !l.downs.alone, 'it does not see that Home is back', 25);
     final c = HttpClient(), code = (await l.home.code()).digits;
     Future<Map> ask(String path, Object body, [String token = '']) async {
       final q = await c.postUrl(Uri.parse('http://127.0.0.1:$port$path'));

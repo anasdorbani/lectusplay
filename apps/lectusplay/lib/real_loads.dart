@@ -16,7 +16,7 @@ class RealDowns extends Downs {
     d.asked = await d._mark.exists();
     await n.begin('$dir/downloads', d._online);
     d._d.hear().listen((_) => d._soon());
-    await d._d.net(kind: n.kind);
+    await d._d.net(kind: d._kind);
     await d._tell();
     await d._look();
     if (n.alone) {
@@ -27,15 +27,80 @@ class RealDowns extends Downs {
     await d._d.begin();
     r.addListener(d._told);
     r._home.addListener(d._told);
+    d._ask = Timer.periodic(const Duration(seconds: 10), (_) => d._tick());
+    unawaited(d.reach());
     deck.addListener(d._plays);
     return d;
   }
 
-  void _online(int kind) { unawaited(_d.net(kind: kind)); _told(); notifyListeners(); }
+  void _online(int kind) { unawaited(_d.net(kind: _kind)); unawaited(reach()); _told(); notifyListeners(); }
 
   /// Ends the thread that fetches; for tests.
-  void close() { _over = true; _wait?.cancel(); _r.removeListener(_told); _r._home.removeListener(_told); deck.removeListener(_plays); _net.end(); _life?.dispose(); _d.close(); }
+  void close() { _over = true; _wait?.cancel(); _ask?.cancel(); _r.removeListener(_told); _r._home.removeListener(_told); deck.removeListener(_plays); _net.end(); _life?.dispose(); _d.close(); }
   bool _over = false;
+
+  // ---- who answers
+
+  /// Whether anybody here answers: Home, a media server, a TV service. The system's word about a network says nothing of that: a house without internet still has its Home, and a network can lead nowhere.
+  bool _answers = true;
+  Timer? _ask;
+  int _ticks = 0;
+  bool _asking = false, _askAgain = false;
+  String _asked = '';
+  final _born = DateTime.now();
+
+  /// What the core hears: something that answers is a connection, also where the system sees none.
+  int get _kind => _net.kind == 0 && _answers ? 1 : _net.kind;
+
+  /// Often while nobody answers, so that everything comes back by itself; else once a minute. Never out of sight.
+  void _tick() {
+    final seen = WidgetsBinding.instance.lifecycleState;
+    if (seen == AppLifecycleState.hidden || seen == AppLifecycleState.paused) return;
+    if (!_answers || ++_ticks % 6 == 0) unawaited(reach());
+  }
+
+  Future<void> reach() async {
+    if (_over) return;
+    if (_asking) { _askAgain = true; return; }
+    _asking = true;
+    try {
+      do {
+        _askAgain = false;
+        var yes = await _anybody();
+        // One look that fails may be bad luck.
+        if (!yes && _answers && _net.kind != 0) { await Future<void>.delayed(const Duration(seconds: 2)); yes = await _anybody(); }
+        if (_over || yes == _answers) continue;
+        _answers = yes;
+        unawaited(_d.net(kind: _kind));
+        if (yes) { unawaited(_d.again()); unawaited(_r.begin().catchError((_) {})); }
+        notifyListeners();
+      } while (_askAgain && !_over);
+    } finally { _asking = false; }
+  }
+
+  Future<bool> _anybody() async {
+    final h = _r._home, same = h.same, at = <String>{if (h.joined) h.address};
+    if (h.joined && !h.away && same != null && same.isAfter(_born)) return true;
+    for (final s in _r._services) {
+      if (s['on'] != true) continue;
+      final kind = _Sources._kindOf(s), playlist = s['playlist'] as String;
+      if (kind == 'folder') return true;
+      if (kind != 'home') at.addAll([if (playlist.isNotEmpty) playlist, ...(s['addresses'] as List).cast<String>()]);
+    }
+    // A playlist that is a file says nothing about who sends its channels: then the system's word has to do.
+    final places = {for (final a in at) ?_door(a)};
+    if (places.isEmpty) return _net.kind != 0;
+    final any = Completer<bool>();
+    var left = places.length;
+    for (final (host, port) in places) {
+      Socket.connect(host, port, timeout: const Duration(seconds: 4)).then((s) { s.destroy(); if (!any.isCompleted) any.complete(true); }, onError: (_) { if (--left == 0 && !any.isCompleted) any.complete(false); });
+    }
+    return any.future;
+  }
+  static (String, int)? _door(String address) {
+    final u = Uri.tryParse(address.contains('://') ? address : 'http://$address');
+    return u == null || u.host.isEmpty || !u.isScheme('http') && !u.isScheme('https') ? null : (u.host, u.port);
+  }
 
   // ---- while an iPhone sleeps
 
@@ -70,16 +135,14 @@ class RealDowns extends Downs {
 
   String _said = '';
   Timer? _wait;
-  bool _telling = false, _wasAlone = false;
+  bool _telling = false;
 
   /// The library changed: only what is another now goes to the core.
   void _told() {
     if (_over) return;
-    if (alone != _wasAlone) {
-      _wasAlone = alone;
-      if (!alone) unawaited(_d.again());
-      notifyListeners();
-    }
+    // Another service, or Home came or went.
+    final now = '${_r._home.joined} ${_r._home.away} ${_r._home.address} ${[for (final s in _r._services) if (s['on'] == true) s['addresses']]}';
+    if (now != _asked) { _asked = now; unawaited(reach()); }
     _wait ??= Timer(const Duration(milliseconds: 400), () { _wait = null; unawaited(_tell().then((_) => _look()).catchError((_) {})); });
   }
 
@@ -156,7 +219,7 @@ class RealDowns extends Downs {
         _rules = DownRules(wifiOnly: u.wifiOnly, most: u.most, size: u.size, seenGo: u.seenGo, days: u.days);
         _room = DownRoom(used: m.used.toInt(), free: m.free.toInt(), place: m.place, there: m.there, moving: m.moving);
         final moves = l.where((d) => d.moves).firstOrNull;
-        unawaited(_net.working(moves == null ? null : moves.item.name, moves?.part ?? 0));
+        unawaited(_net.working(moves?.item.name, moves?.part ?? 0));
         // The next of a show came into the list by itself: how far it is has to be known, too.
         if (l.any((d) => !had.containsKey(d.id))) _told();
         notifyListeners();
@@ -194,10 +257,7 @@ class RealDowns extends Downs {
   @override
   bool asked = false;
   @override
-  bool get alone {
-    final on = [for (final s in _r._services) if (s['on'] == true) _Sources._kindOf(s)];
-    return on.isNotEmpty && !on.contains('folder') && (_net.kind == 0 || _r._home.joined && _r._home.away && on.every((k) => k == 'home'));
-  }
+  bool get alone => !_answers && _r._services.any((s) => s['on'] == true);
 
   // Somebody else has taken the seat: theirs is on its way.
   @override

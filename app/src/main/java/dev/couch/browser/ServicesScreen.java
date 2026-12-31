@@ -44,16 +44,7 @@ final class ServicesScreen extends Page {
             l.addView(i, 0, Line.room(ui, 48));
             l.focus = on -> i.setImageTintList(ColorStateList.valueOf(on ? Ui.ON : Ui.TEXT));
             l.words(s.name, about(s), "");
-            LinearLayout f = ui.line();
-            for (Tv.Person p : people) if (tv.limits(p.id).sees(s)) {
-                FrameLayout ring = new FrameLayout(app);
-                ring.setBackground(ui.round(Ui.INK, 30));
-                int e = ui.px(3);
-                ring.setPadding(e, e, e, e);
-                ring.addView(new Faces.Face(app, p.face, p.color), new FrameLayout.LayoutParams(-1, -1));
-                f.addView(ring, ui.lp(60, 60, f.getChildCount() == 0 ? 0 : -18, 0));
-            }
-            l.addView(f, ui.lp(-2, 60, 0, 0));
+            l.addView(faces(app, people, p -> tv.limits(p.id).sees(s)), ui.lp(-2, 60, 0, 0));
             Ui.Switch w = l.flip(!s.off);
             w.setLayoutParams(ui.lp(74, 42, 60, 0));
             l.press(() -> open(s, null), null);
@@ -61,6 +52,20 @@ final class ServicesScreen extends Page {
             SettingsScreen.said(l, s.name, !s.off);
             out.addView(l, ui.lp(-1, 125, 0, out.getChildCount() == 0 ? 0 : 12));
         }
+    }
+
+    /** Those who see something, close together. */
+    static LinearLayout faces(MainActivity app, List<Tv.Person> people, java.util.function.Predicate<Tv.Person> sees) {
+        LinearLayout f = app.ui.line();
+        for (Tv.Person p : people) if (sees.test(p)) {
+            FrameLayout ring = new FrameLayout(app);
+            ring.setBackground(app.ui.round(Ui.INK, 30));
+            int e = app.ui.px(3);
+            ring.setPadding(e, e, e, e);
+            ring.addView(new Faces.Face(app, p.face, p.color), new FrameLayout.LayoutParams(-1, -1));
+            f.addView(ring, app.ui.lp(60, 60, f.getChildCount() == 0 ? 0 : -18, 0));
+        }
+        return f;
     }
 
     private String about(TvDb.Service s) {

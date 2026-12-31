@@ -86,19 +86,22 @@ final class Pics {
     }
 
     /** Puts a picture in a view, unless the view has moved on to something else by then. */
-    void into(ImageView v, String url, int width, Got also) {
+    void into(ImageView v, String url, int width, Got also) { into(v, url, width, false, also); }
+    /** The same without black bars at the sides, which old series have in their pictures. */
+    void still(ImageView v, String url, int width, Got also) { into(v, url, width, true, also); }
+    private void into(ImageView v, String url, int width, boolean trim, Got also) {
         v.setTag(R.id.picture, url);
         v.setImageBitmap(null);
         v.animate().cancel();
         v.setAlpha(1f);
-        if (url == null || !url.startsWith("http") || bad(url)) { if (also != null) also.none(); again(v, url, () -> into(v, url, width, also)); return; }
-        String key = url + "@" + (width > 400 ? 2 : 1);
+        if (url == null || !url.startsWith("http") || bad(url)) { if (also != null) also.none(); again(v, url, () -> into(v, url, width, trim, also)); return; }
+        String key = url + "@" + (width > 400 ? 2 : 1) + (trim ? "t" : "");
         Bitmap b = memory.get(key);
         if (b != null) { v.setImageBitmap(b); if (also != null) also.on(b); return; }
         line(url).execute(() -> {
             if (!url.equals(v.getTag(R.id.picture))) return;
-            Bitmap got = read(url, width);
-            if (got == null) { main.post(() -> { if (!url.equals(v.getTag(R.id.picture))) return; if (also != null) also.none(); again(v, url, () -> into(v, url, width, also)); }); return; }
+            Bitmap all = read(url, width), got = all == null || !trim ? all : Pixels.trim(all);
+            if (got == null) { main.post(() -> { if (!url.equals(v.getTag(R.id.picture))) return; if (also != null) also.none(); again(v, url, () -> into(v, url, width, trim, also)); }); return; }
             memory.put(key, got);
             got.prepareToDraw();                                    // to the graphics chip now, not in the frame that first shows it
             hand(() -> {
@@ -138,6 +141,7 @@ final class Pics {
             try {
                 if (b != null) {
                     boolean tall = b.getHeight() > b.getWidth() * 0.8f;
+                    if (!tall) { Bitmap n = Pixels.trim(b); if (n != b) b.recycle(); b = n; }
                     if (b.getWidth() > 1280) { Bitmap n = Bitmap.createScaledBitmap(b, 1280, 1280 * b.getHeight() / b.getWidth(), true); b.recycle(); b = n; }
                     int tone = Brands.colour(b, "");
                     Bitmap light = Backdrop.light(b, tall);

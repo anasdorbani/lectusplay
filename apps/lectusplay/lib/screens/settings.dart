@@ -13,6 +13,7 @@ import 'care_away.dart';
 import 'care_home.dart';
 import 'care_parts.dart' show Further, Over;
 import 'devices.dart' show DevicesPane, homeOf, signOut;
+import 'lib_folders.dart';
 import 'people.dart';
 import 'pin.dart';
 import 'services.dart';
@@ -20,7 +21,7 @@ import 'settings_pages.dart';
 
 /// The subjects: what they are called in code, their icon and their name.
 const _parts = [
-  ('services', 'server', 'TV services'), ('people', 'users', 'People'), ('devices', 'sync', 'Your devices'), ('away', 'globe', 'Away from home'), ('home', 'cpu', 'Home itself'),
+  ('library', 'film', 'Library'), ('services', 'server', 'TV services'), ('people', 'users', 'People'), ('devices', 'sync', 'Your devices'), ('away', 'globe', 'Away from home'), ('home', 'cpu', 'Home itself'),
   ('player', 'play', 'Player'), ('subtitles', 'subs', 'Subtitles'), ('channels', 'tv', 'Channels and guide'),
   ('look', 'palette', 'Look'), ('accounts', 'key', 'Connected accounts'),
   // Home keeps what a backup would, and a page cannot reach a TV.
@@ -31,7 +32,7 @@ const _parts = [
 const _admins = {'services', 'devices', 'people', ..._care};
 
 /// What looks after LectusPlay Home: only there once this device has joined one.
-const _care = {'away', 'home'};
+const _care = {'library', 'away', 'home'};
 
 /// What is left for somebody who may not change settings: what is their own.
 const _own = {'me', 'subtitles', 'look', 'about', 'out'};
@@ -48,11 +49,11 @@ List<(String, List<(String, String, String)>)> _halves(List<(String, String, Str
 }
 
 Widget _pane(String id) => switch (id) {
-  'devices' => const DevicesPane(), 'people' => const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: PeopleGrid()), 'away' => const AwayPane(), 'home' => const HomeItself(), 'player' => const PlayerPane(), 'subtitles' => const SubtitlesPane(), 'channels' => const ChannelsPane(),
+  'library' => const LibraryPane(), 'devices' => const DevicesPane(), 'people' => const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: PeopleGrid()), 'away' => const AwayPane(), 'home' => const HomeItself(), 'player' => const PlayerPane(), 'subtitles' => const SubtitlesPane(), 'channels' => const ChannelsPane(),
   'look' => const LookPane(), 'accounts' => const AccountsPane(), 'backup' => const BackupPane(), 'about' => const AboutPane(), _ => const ServicesSeen(),
 };
 
-Widget? _button(BuildContext context, String id) => id == 'services' ? Round('plus', 'Add a service', () => Go.add(context)) : null;
+Widget? _button(BuildContext context, String id) => id == 'library' ? libraryButtons(context) : id == 'services' ? Round('plus', 'Add a service', () => Go.add(context)) : null;
 
 /// The subjects at the left and the chosen one beside them; on phones and upright tablets the subjects alone, and each opens as a page of its own.
 /// [page] is the one to begin with. One that somebody else opened by a link or a code asks for the admin's PIN first, when it is the admin's.

@@ -65,10 +65,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final d = LibraryOf.of(context).downs;
-    return ListenableBuilder(listenable: d, builder: (context, _) => d.alone ? const DownHome() : _all(context));
+    return ListenableBuilder(listenable: d, builder: (context, _) => _all(context, d.alone));
   }
 
-  Widget _all(BuildContext context) {
+  /// While nobody answers, what is on this device stands in place of the preview, and the rows stay as they were last.
+  Widget _all(BuildContext context, bool alone) {
     final lib = LibraryOf.of(context), regions = lib.regions, been = lib.pages.history, phone = !Room.of(context).big;
     final said = {for (final s in lib.suggestions('home')) s.title: s};
     Shelf? shelf(Kind k, String name) => shelves[k]?.where((s) => s.name == name).firstOrNull;
@@ -81,8 +82,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final fresh = lib.latest, lead = [for (final l in fresh) Slot(item: l.item, badge: l.word, trailer: l.trailer)];
     final apps = {for (final k in Kind.values) for (final a in shelf(k, 'Streaming services')?.apps ?? const <App>[]) a.name: a}.values;
     return Stack(fit: StackFit.expand, children: [Front(
-      wide: true, lead: lead, loading: shelves.length < 2, actions: !Room.of(context).aside(MediaQuery.sizeOf(context)) ? const [_Busy(), _Search(), _Gear(), Who(size: 44)] : Room.of(context) == Room.phone ? const [_Busy(), _Search(), _Gear()] : const [],
-      empty: Text('Films, shows and channels appear here once your service has loaded.', style: type(17, 500, Hue.soft, 24)),
+      wide: true, lead: alone ? const [] : lead, above: alone ? const DownHome() : null, loading: !alone && shelves.length < 2, actions: !Room.of(context).aside(MediaQuery.sizeOf(context)) ? const [_Busy(), _Search(), _Gear(), Who(size: 44)] : Room.of(context) == Room.phone ? const [_Busy(), _Search(), _Gear()] : const [],
+      empty: alone ? null : Text('Films, shows and channels appear here once your service has loaded.', style: type(17, 500, Hue.soft, 24)),
       lanes: [
         Lane('continue', 'Continue', slots: [for (final r in lib.resume) Slot(item: r.item, resume: r, note: phone ? r.note.replaceFirst(RegExp(r' left$'), '') : null, said: r.note)]),
         Lane('channels', 'Channels you watch', cut: Cut.station, slots: [for (final c in mine) Slot(channel: c)]),

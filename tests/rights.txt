@@ -1,4 +1,4 @@
-# What somebody with limits, such as a child, may ask Home for with a device of their own. One line for each call that docs/api.yaml or docs/home.md names: tests/rights_test.py fails for one that has none here.
+# What somebody with limits, such as a child, may ask Home for with a device of their own. One line for each call that docs/api.yaml, home.md, library.md or screens.md names: tests/rights_test.py fails for one that has none here.
 #   open  needs no token, or has one of its own (a guest, a device that wants in)
 #   may   for everybody, and keeps to their age, folders and services: what is hidden from them is not there (404)
 #   own   for everybody, about themselves only: nothing of others in it, and about others 403
@@ -33,6 +33,7 @@ no DELETE /v1/logins/{who}
 own POST /v1/sync
 own GET /v1/wait
 own POST /v1/playing
+own POST /v1/quick
 no GET /v1/away
 no PUT /v1/away
 
@@ -74,6 +75,12 @@ may GET /v1/film/{id}
 may GET /v1/film/{id}/subs/{n}
 may POST /v1/tickets
 own DELETE /v1/tickets/{ticket}
+may POST /v1/downloads/sizes
+may POST /v1/downloads
+own GET /v1/downloads
+own GET /v1/downloads/{id}/file
+own POST /v1/downloads/{id}/had
+own DELETE /v1/downloads/{id}
 
 # Screens and watching together
 may GET /v1/screens
@@ -113,7 +120,25 @@ no GET /v1/library/podcasts
 no POST /v1/library/podcasts
 no PUT /v1/library/podcasts/{id}
 no DELETE /v1/library/podcasts/{id}
+no PUT /v1/library/settings
+no GET /v1/library/places
+no GET /v1/library/unsure
+no GET /v1/library/match/{id}
+no POST /v1/library/match/{id}
+no GET /v1/library/item/{id}
+no PUT /v1/library/item/{id}
+no GET /v1/library/pictures/{id}
+no POST /v1/library/join
+no POST /v1/library/part
+no POST /v1/library/collections
 no GET /v1/converter
+no PUT /v1/converter
+no POST /v1/converter/test
+no POST /v1/converter/get
+no GET /v1/moving
+no DELETE /v1/moving
+no POST /v1/moving/start
+no GET /v1/moving/picture/{id}
 no GET /v1/care
 no GET /v1/care/help
 no GET /v1/care/disks

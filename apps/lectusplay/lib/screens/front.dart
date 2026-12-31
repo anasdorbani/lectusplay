@@ -58,7 +58,7 @@ class Lane {
 /// A page that opens with a big preview and rows under it: Home, Movies, Shows and My list. On a computer the preview stays and says what is under the pointer or the highlight;
 /// with fingers all of it scrolls. Until somebody points or moves, it changes by itself.
 class Front extends StatefulWidget {
-  const Front({super.key, required this.lanes, this.lead = const [], this.name = '', this.wide = false, this.actions = const [], this.empty, this.loading = false, this.surprise});
+  const Front({super.key, required this.lanes, this.lead = const [], this.name = '', this.wide = false, this.actions = const [], this.empty, this.loading = false, this.surprise, this.above});
   final List<Lane> lanes;
 
   /// What the preview shows by itself.
@@ -77,6 +77,9 @@ class Front extends StatefulWidget {
 
   /// Picks something good.
   final VoidCallback? surprise;
+
+  /// In place of the preview: scrolls away with the rows.
+  final Widget? above;
   static const every = Duration(seconds: 8);
   @override
   State<Front> createState() => _FrontState();
@@ -238,13 +241,13 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
       rows = const SizedBox.shrink();
     }
     Widget strands(Widget? above) => Strands(lanes, key: this.strands, above: above, left: left, right: right, gap: gap, between: tall ? 24 : flat ? 20 : z.between, head: head, bottom: max(bar.bottom, 40), up: _up);
-    Widget page(Widget top) => fixed
+    Widget page(Widget top) => fixed && widget.above == null
       ? Stack(fit: StackFit.expand, children: [top, Positioned(left: 0, right: 0, bottom: 0, top: _rows(z) - Strands.air, child: lanes.isEmpty ? Align(alignment: Alignment.topLeft, child: rows) : strands(null))])
       : lanes.isEmpty ? ListView(primary: false, children: [top, rows]) : strands(top);
 
-    final Widget top = tall
+    final Widget top = widget.above ?? (tall
       ? widget.wide ? _poster(size, pad, left) : _slide(pad, left)
-      : SizedBox(height: fixed ? null : flat ? 236 : _rows(z), child: _beside(s, z, left: left, right: right, flat: flat));
+      : SizedBox(height: fixed ? null : flat ? 236 : _rows(z), child: _beside(s, z, left: left, right: right, flat: flat)));
     return Lit(i?.poster ?? l?.tonight?.film.poster ?? '', name: i?.name ?? l?.channel?.name ?? l?.app?.name ?? l?.soon?.name ?? '', strength: _big && i != null ? 0 : widget.wide && (i?.wide.isNotEmpty ?? false) ? .4 : .8, child: Focus(
       focusNode: root, autofocus: true, onKeyEvent: _key,
       child: NotificationListener<ScrollStartNotification>(

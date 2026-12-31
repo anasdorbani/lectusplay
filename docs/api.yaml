@@ -6,7 +6,8 @@ info:
   description: |
     The calls of LectusPlay Home for other programs. An admin makes a key under "Other apps and keys" (`POST /v1/care/keys`); a program sends it as `Authorization: Bearer <key>`, as `X-Emby-Token` or as `?api_key=`.
     `x-right` says what a key needs: `now` sees what plays, `read` sees the library, `play` plays, stops and changes (and sees the library), `all` is everything an admin may. What says `device` is for no key at all, `guest` is for the token of a guest, and `free` needs none. With too little: 403 `{"why":"right"}`; a key that was taken back: 401 `{"why":"token"}`.
-    A key belongs to no person: name one with `userId` or `who`, else it is the admin. Times are milliseconds since 1970 where nothing else is said. More fields may come.
+    Devices have a token in place of a key. One of the whole home and one of an admin may ask everything but what is for guests; one that anybody else signed in on only what is about that person, and gets 403 `{"why":"own"}` for the rest (`tests/rights.txt` has each call).
+    A key belongs to no person: name one with `userId` or `who`, else it is the admin. It is over when the admin who made it is none any more. Times are milliseconds since 1970 where nothing else is said. More fields may come.
     Everything below `/media` has the form of Jellyfin, and has more calls than stand here (docs/library.md). How devices join and what the records mean is in docs/home.md. An answer for a page of another address is never given: these calls are for programs, not for scripts in a browser.
 servers: [{url: 'http://{home}', variables: {home: {default: 'localhost:18333'}}}]
 security: [{key: []}]
@@ -591,13 +592,13 @@ paths:
     get:
       x-right: all
       tags: [Looking after Home]
-      summary: 'Who signs in with a name'
+      summary: 'Who signs in with a name; on the device of somebody who is no admin only that person'
       responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/sync:
     post:
       x-right: all
       tags: [Looking after Home]
-      summary: 'The records of the home (docs/home.md, "Records"), with the logins of services'
+      summary: 'The records of the home (docs/home.md, "Records"), with the logins of services; a device of one person gets and changes those that are for them'
       requestBody: {content: {application/json: {schema: {type: object, required: [since, set], properties: {since: {type: integer}, set: {type: array, items: {$ref: '#/components/schemas/Record'}}}}}}}
       responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {rev: {type: integer}, now: {type: integer}, set: {type: array, items: {$ref: '#/components/schemas/Record'}}, more: {type: boolean}}}}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/care/keys:
@@ -637,7 +638,7 @@ paths:
     post:
       x-right: device
       tags: [Devices]
-      summary: 'A code for a new device'
+      summary: 'A code for a new device, for devices of the whole home and of admins'
       responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {code: {type: string}, key: {type: string}, at: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/wait:
     get:

@@ -15,6 +15,7 @@ import 'package:lectusplay/data.dart';
 import 'package:lectusplay/demo.dart';
 import 'package:lectusplay/faces.dart';
 import 'package:lectusplay/pin_hash.dart';
+import 'package:lectusplay/people.dart' show People;
 import 'package:lectusplay/real.dart';
 import 'package:lectusplay/rust/frb_generated.dart';
 
@@ -102,13 +103,13 @@ void main() {
     l.become('0');
     expect([l.list.single.id, l.resume.single.item.id, l.searches.first], [a.id, a.id, 'Charade']);
     expect(l.savePerson(l.people[1].but(name: 'Anna'))!.id, ana.id);
-    for (var i = 0; i < 4; i++) { expect(l.savePerson(Person(name: 'P$i')), isNotNull); }
-    expect([l.people.length, l.savePerson(const Person(name: 'One more')), l.people[1].name], [6, null, 'Anna']);
-    expect({for (final p in l.people) p.id}, hasLength(6));
+    for (var i = 0; i < People.most - 2; i++) { expect(l.savePerson(Person(name: 'P$i')), isNotNull); }
+    expect([l.people.length, l.savePerson(const Person(name: 'One more')), l.people[1].name], [People.most, null, 'Anna']);
+    expect({for (final p in l.people) p.id}, hasLength(People.most));
 
     // The admin stays until somebody else is it; then the first one can go too, and what is left stays whole.
     l.removePerson('0');
-    expect([l.people.length, l.people.first.admin], [6, true]);
+    expect([l.people.length, l.people.first.admin], [People.most, true]);
     l.handOver(ana.id);
     expect([for (final p in l.people) if (p.admin) p.id], [ana.id]);
     l.removePerson('0');

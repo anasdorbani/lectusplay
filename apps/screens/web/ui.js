@@ -3,7 +3,7 @@
 
 /**
  * One line of things beside each other. Either `cards`: all as wide as `step`, `fit` of them on the screen, made when they come near by `card(n)`; or `flow`: a few things that are always there.
- * A thing is {e, ok, play, light}: its element, what OK and Play do, and what is shown when it is highlighted.
+ * A thing is {e, ok, play, light, hold}: its element, what OK and Play do, what is shown when it is highlighted, and what holding OK does.
  */
 class Row {
   constructor(o) {
@@ -138,6 +138,8 @@ class Page {
     this.mark();
   }
   side(n, by) { const p = this.panes[n + by]; return p && p.rows.some(r => r.count) ? p : null; }
+  /** What is highlighted, when holding OK does something there. */
+  held() { const r = this.pane && this.pane.row, t = r && r.count && r.thing(); return t && t.hold ? t : null; }
   back() { App.back(); }
   /** It is on top again: something may have been watched. */
   again() {}

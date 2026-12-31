@@ -259,7 +259,7 @@ impl LoadTitle {
         let mut p = low(&self.key).0.splitn(3, ':');
         let (service, kind, title) = (p.next()?.parse().ok()?, p.next()?, p.next()?.to_string());
         let kind = [Kind::Movie, Kind::Series].into_iter().find(|k| (*k as u8).to_string() == kind)?;
-        let episode = (!self.episode.is_empty()).then(|| LoadEpisode { season: self.season, number: self.number, id: self.episode, name: self.episode_name });
+        let episode = (!self.episode.is_empty()).then_some(LoadEpisode { season: self.season, number: self.number, id: self.episode, name: self.episode_name });
         Some(LoadOf { service, kind, title, episode, name: self.name, year: self.year })
     }
     fn of(o: LoadOf) -> LoadTitle {

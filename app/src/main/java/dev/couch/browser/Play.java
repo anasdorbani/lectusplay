@@ -347,9 +347,31 @@ final class Play {
             }
             return l;
         }
-        l = episodes(tv.sync.info(s, show), show.name);
+        JSONObject all = tv.sync.info(s, show);
+        l = episodes(all, show.name);
+        own(l, all.optJSONObject("info") == null ? "" : text(all.optJSONObject("info"), "plot"), show.rating);
+        own(l, BrowseScreen.plotOf(tv.db.more(show.id)[3]), show.rating);
+        String poster = tv.db.more(show.id)[0];
+        for (Episode e : l) if (e.pic != null && e.pic.equals(poster)) e.pic = "";
         dates(tv, show, l, false);
         return l;
+    }
+
+    /** Some services put the story and the mark of the show where those of the episode should be. They would stand there as if they were about it. */
+    static void own(List<Episode> l, String story, float rating) {
+        boolean marks = l.size() > 2 && rating > 0;
+        for (Episode e : l) {
+            e.plot = own(e.plot, story);
+            marks &= Math.abs(e.rating - rating) < 0.05f;
+        }
+        if (marks) for (Episode e : l) e.rating = 0;
+    }
+
+    /** A story of an episode or a season; "" when it is only that of the show. */
+    static String own(String p, String story) {
+        p = p == null ? "" : p.trim();
+        story = story == null ? "" : story.trim();
+        return p.equals(story) || story.length() > 60 && p.startsWith(story) ? "" : p;
     }
 
     /** Days and names the service leaves out, from TVmaze. True when it had any. */

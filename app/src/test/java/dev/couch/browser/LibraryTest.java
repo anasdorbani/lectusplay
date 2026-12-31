@@ -307,7 +307,7 @@ public class LibraryTest {
         assertEquals("Brigitte Helm, Maria", at());
         picture("title_people");
         press(KeyEvent.KEYCODE_DPAD_DOWN); rest();
-        assertEquals("Awards, 2", at());
+        assertEquals("Awards, 4", at());
         assertTrue(shows("Golden Lantern | 1928")); assertTrue(shows("Silver Reel | Nominated")); assertTrue(shows("97%"));
         picture("title_awards");
         focus().performClick(); idle(); picture("title_awards_all"); press(KeyEvent.KEYCODE_BACK);
@@ -337,7 +337,7 @@ public class LibraryTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         focus().performClick();
         until("her page", () -> app.screen() instanceof LifeScreen && shows("In your home")); rest();
-        assertTrue(shows("Actor, born 1906")); assertTrue(shows("never left it")); assertTrue(shows("Metropolis")); assertEquals("Metropolis", at());
+        assertTrue(shows("Actor, born 1906 in Gdansk")); assertTrue("without the internet, from Home", shows("Golden Lantern 1929")); assertTrue(shows("never left it")); assertTrue(shows("Metropolis")); assertEquals("Metropolis", at());
         picture("title_life");
         press(KeyEvent.KEYCODE_BACK);
         // The collection as a page.
@@ -360,6 +360,182 @@ public class LibraryTest {
         until("the episodes", () -> shows("Season 1") && shows("The Relief Boat")); rest();
         assertEquals("4. The Relief Boat", firstEpisode());
     }
+
+    /** What belongs to the show never stands as if it were the episode's: its mark, its story. Everybody is named once, every place too. */
+    @Test public void whatBelongsToTheEpisode() throws Exception {
+        open();
+        add();
+        app.openTitle(show("The Keeper's Log"));
+        until("the page", () -> shows("Odd Vik") && shows("Season 1")); rest();
+        assertTrue("a drawn name in a white box is not used", shows("The Keeper's Log | "));
+        assertEquals("one name, not a small one above it", 1, seen("The Keeper's Log"));
+        assertTrue(shows("Odd Vik | Creator, narrator")); assertFalse(shows("Odd Vik | Creator | "));
+        picture("mended_show");
+        List<Play.Episode> l = Play.episodes(app.tv, show("The Keeper's Log"));
+        assertEquals(8.0f, l.get(1).rating, 0.01f); assertFalse(l.get(1).plot.isEmpty()); assertEquals("", l.get(2).plot); assertEquals(0f, l.get(3).rating, 0f);
+        assertNull("without a number nobody is asked", Told.episode(service(), "")); assertNull(Told.episode(service(), null));
+        String story = BrowseScreen.plotOf(app.tv.db.more(show("The Keeper's Log").id)[3]);
+        assertFalse(story.isEmpty()); assertEquals("", Play.own(story, story)); assertEquals("Its own.", Play.own("Its own.", story)); assertEquals("", Play.own(null, ""));
+        for (int i = 0; i < 9; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
+        rest(); picture("mended_show_end");
+        assertEquals("Known from TVmaze (CC BY-SA), Wikidata", at());
+        for (int n : new int[]{1, 3}) {
+            app.watch(Play.episode(app.tv, show("The Keeper's Log"), show("The Keeper's Log"), l, n), 0); idle();
+            assertTrue(app.screen() instanceof PlayerScreen);
+            assertEquals(n == 1 ? "8" : "", ((PlayerScreen) app.screen()).rated());
+            press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
+        }
+    }
+    /** How often words are to be seen, not only there. */
+    private int seen(String words) { int[] n = {0}; find(app.getWindow().getDecorView(), v -> { if (v instanceof TextView && words.contentEquals(((TextView) v).getText())) { float a = 1; for (View x = v; x != null; x = x.getParent() instanceof View ? (View) x.getParent() : null) a *= x.getAlpha(); if (a > 0.05f) n[0]++; } return false; }); return n[0]; }
+
+    /** One picture of the season, at the left, however many episodes there are. */
+    @Test public void aSeasonWithOneAndWithThirty() throws Exception {
+        open();
+        add();
+        Item t = show("The Keeper's Log");
+        List<Play.Episode> all = Play.episodes(app.tv, t);
+        for (int n : new int[]{1, 30}) {
+            List<Play.Episode> l = new java.util.ArrayList<>();
+            for (int i = 0; i < n; i++) { Play.Episode e = new Play.Episode(); Play.Episode x = all.get(1 + i % 4); e.id = x.id; e.season = 1; e.num = i + 1; e.title = x.title; e.pic = x.pic; e.secs = 90; e.day = x.day; l.add(e); }
+            app.go(new SeasonScreen(app, new Episodes(app, t, t, l), 1)); rest();
+            assertTrue(((Page) app.screen()).back.plain); assertTrue(shows("1 min"));
+            picture("mended_season_" + n);
+            press(KeyEvent.KEYCODE_BACK);
+        }
+    }
+
+    /** Woken without a key nothing has the highlight, and the first page still fills itself. */
+    @Test public void homeFillsItselfWithoutAKey() throws Exception {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
+        try {
+            open();
+            add();
+            app.goHome();
+            until("the first title", () -> app.screen() instanceof HomeScreen && shows("In a city split between planners")); rest();
+            assertNull(at(), focus()); assertEquals("Metropolis", ((HomeScreen) app.screen()).large());
+            picture("mended_home");
+        } finally { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false); }
+    }
+
+    // ---------------------------------------------------------------- what the admin does with the library
+
+    private static JSONObject admin() throws Exception { return new JSONObject(Http.text(HOME + "/test/admin")); }
+    private static boolean told(String method, String path, String body) throws Exception {
+        JSONArray l = admin().getJSONArray("asks");
+        for (int i = 0; i < l.length(); i++) if (l.getJSONArray(i).getString(0).equals(method) && l.getJSONArray(i).getString(1).equals(path) && l.getJSONArray(i).get(2).toString().contains(body)) return true;
+        return false;
+    }
+
+    /** Settings, Library: the folders and who sees them, how far Home is, looking now, more, and converting. */
+    @Test public void theLibraryOfTheAdmin() throws Exception {
+        open();
+        TvDb.Service s = add();
+        Tv.Person noor = app.tv.add("Noor", "cat", false);
+        app.tv.pin("4711"); app.tv.unlocked = true;
+        app.showSettings("Library"); idle();
+        assertTrue(shows("Your movies, shows and folders")); picture("lib_settings");
+        click("Your movies, shows and folders");
+        until("the folders", () -> app.screen() instanceof LibraryScreen && shows("Our videos")); rest();
+        assertTrue(shows("Looking through Movies")); assertTrue(shows("412 of 1,240")); assertTrue(shows("3 titles need you")); assertTrue(shows("186 shows, 9,412 episodes")); assertTrue(shows("64 episodes")); assertTrue(shows("Not connected. Nothing is lost"));
+        assertEquals("3 titles need you. Which movie or show is it?", at());
+        picture("lib_folders");
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("Our videos. 312 videos", at());
+        press(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue(shows("Who sees it")); picture("lib_folder");
+        click("Noor"); idle();
+        Limits.Group g = app.tv.limits(noor.id).groups.get(Limits.sid(s) + ":1");
+        assertNotNull(g); assertFalse(g.sees("ours")); assertTrue(g.sees("films"));
+        click("Noor"); idle(); assertFalse("and back", app.tv.limits(noor.id).any());
+        click("Look through it now"); until("it looks", () -> told("POST", "/v1/library/scan", "ours"));
+        assertEquals("the highlight stays", "Our videos. 312 videos", at());
+        // More.
+        click("More"); idle(); assertTrue(shows("only the name and the year of a title are sent")); picture("lib_more");
+        click("Language"); idle(); click("German"); until("the language", () -> told("PUT", "/v1/library/settings", "\"de\"")); idle();
+        // Converting, in one sentence.
+        assertTrue(shows("Done by the graphics chip, when a device cannot play a movie as it is"));
+        find(app.getWindow().getDecorView(), v -> "converter".equals(v.getTag())).performClick(); idle(); picture("lib_converting");
+        assertTrue(shows("Pictures are still to come for 31 files."));
+        assertEquals("Ready. Not tried out yet what this computer can do", LibraryScreen.words(new JSONObject("{\"tools\":{},\"report\":null,\"going\":[]}")));
+        assertEquals("Not possible yet: ffmpeg is missing. Get it here", LibraryScreen.words(new JSONObject("{\"tools\":null,\"report\":null}")));
+        assertEquals("Getting ffmpeg, which it needs, 42%", LibraryScreen.words(new JSONObject("{\"tools\":null,\"getting\":{\"on\":true,\"part\":0.42}}")));
+        click("Never"); until("never", () -> told("PUT", "/v1/converter", "never"));
+        // Taking one out never touches files, and is asked twice. The one Home was started with stays.
+        find(app.getWindow().getDecorView(), v -> "folder:films".equals(v.getTag())).performClick(); idle(); assertFalse(shows("Take out of LectusPlay")); app.closePanel();
+        find(app.getWindow().getDecorView(), v -> "folder:ours".equals(v.getTag())).performClick(); idle(); click("Take out of LectusPlay"); idle(); assertTrue(shows("Your files stay where they are")); click("Take it out");
+        until("it is gone", () -> !shows("Our videos"));
+        // While nothing is looked through the page has no line for it.
+        Http.text(HOME + "/test/admin?still=1"); app.screen(); ((LibraryScreen) app.screen()).again(); until("it is still", () -> !shows("412 of 1,240"));
+        rest(); picture("lib_still");
+        Http.text(HOME + "/test/admin?own=1");
+        app.go(new LibraryScreen(app)); until("not here", () -> shows("Only a device of the admin may change this"));
+        press(KeyEvent.KEYCODE_BACK);
+        // Who is not the admin does not find it.
+        app.tv.pin("4711"); assertNotNull(LibraryScreen.of(app.tv));
+    }
+
+    @Test public void aNewFolder() throws Exception {
+        open();
+        add();
+        app.go(new LibraryScreen(app)); until("the folders", () -> shows("Our videos")); idle();
+        click("Add a folder"); rest();
+        assertTrue(shows("What is in the folder?")); assertEquals("Movies", at()); picture("lib_kind");
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("Movies and shows", at());
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        until("the top", () -> shows("Where are your movies and shows?") && shows("srv")); idle();
+        assertEquals("media", at());
+        press(KeyEvent.KEYCODE_DPAD_CENTER); until("inside", () -> shows("Use \u201cmedia\u201d")); idle();
+        press(KeyEvent.KEYCODE_DPAD_CENTER); until("deeper", () -> shows("Use \u201cmovies\u201d")); idle();
+        assertTrue(shows("media  \u203a  movies")); picture("lib_place");
+        press(KeyEvent.KEYCODE_BACK); until("up again", () -> shows("Use \u201cmedia\u201d") && at().equals("movies"));
+        // What Home says when it cannot, in its own words.
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("old", at()); press(KeyEvent.KEYCODE_DPAD_CENTER); until("the old one", () -> shows("Use \u201cold\u201d")); idle();
+        click("Use \u201cold\u201d"); until("no", () -> shows("already belongs to \"Old disk\""));
+        press(KeyEvent.KEYCODE_BACK); until("up again", () -> shows("Use \u201cmedia\u201d") && at().equals("old"));
+        press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER); until("movies", () -> shows("Use \u201cmovies\u201d")); idle();
+        click("Use \u201cmovies\u201d");
+        until("back at the folders", () -> app.screen() instanceof LibraryScreen && shows("Nothing in it yet"));
+        assertTrue(told("POST", "/v1/library/folders", "\"kind\":\"mixed\"")); assertEquals("/media/movies", admin().getJSONArray("folders").getJSONObject(7).getString("path"));
+    }
+
+    @Test public void titlesThatNeedSomebody() throws Exception {
+        open();
+        add();
+        app.go(new LibraryScreen(app)); until("the folders", () -> shows("3 titles need you")); idle();
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        until("what it could be", () -> app.screen() instanceof MatchScreen && shows("The General")); rest();
+        assertTrue(shows("1 of 3")); assertTrue(shows("the.genral.mkv")); assertTrue(at(), at().startsWith("The General") || at().startsWith("The 39 Steps"));
+        picture("lib_match");
+        click("Later"); until("the next", () -> shows("2 of 3") && at().startsWith("Metropolis")); idle();
+        press(KeyEvent.KEYCODE_DPAD_CENTER); until("chosen", () -> told("POST", "/v1/library/match/u1", "\"wikidata\"") && shows("holiday.mp4"));
+        until("nothing found", () -> shows("Nothing is called")); picture("lib_match_nothing");
+        click("Search another name"); until("typing", () -> app.screen() instanceof ConnectScreen); idle();
+        ((android.widget.EditText) find(app.getWindow().getDecorView(), v -> v instanceof android.widget.EditText)).setText("Nosferatu 1922"); click("Save"); 
+        until("found by name", () -> app.screen() instanceof MatchScreen && at().startsWith("Nosferatu")); idle();
+        click("None of these"); until("none", () -> told("POST", "/v1/library/match/u2", "\"none\"")); idle();
+        click("None of these"); until("done", () -> app.screen() instanceof LibraryScreen && !shows("need")); idle();
+        assertEquals("[the 39 steps, 1935] [1917, 0] [metropolis, 1927]", java.util.Arrays.toString(MatchScreen.parts("the 39 steps 1935")) + " " + java.util.Arrays.toString(MatchScreen.parts("1917")) + " " + java.util.Arrays.toString(MatchScreen.parts("metropolis (1927)")));
+    }
+
+    /** The same cases as in apps/lectusplay/test/mended_test.dart. */
+    @Test public void whatTheDotsSay() {
+        final int clear = 0, white = 0xFFFFFFFF, black = 0xFF000000, grey = 0xFF8A8A8A;
+        Dot letters = (x, y) -> x > 10 && x < 90 && y > 10 && y < 30 && x % 12 < 5 ? 1 : 0;
+        assertTrue("light letters on nothing", Pixels.stands(dots(100, 40, (x, y) -> letters.at(x, y) == 1 ? white : clear)));
+        assertFalse("black on a white square", Pixels.stands(dots(100, 40, (x, y) -> letters.at(x, y) == 1 ? black : white)));
+        assertFalse("white on a black square is a box too", Pixels.stands(dots(100, 40, (x, y) -> letters.at(x, y) == 1 ? white : black)));
+        assertFalse("black letters on a black page", Pixels.stands(dots(100, 40, (x, y) -> letters.at(x, y) == 1 ? black : clear)));
+        assertTrue("letters that touch the edge", Pixels.stands(dots(100, 40, (x, y) -> y < 6 || letters.at(x, y) == 1 ? 0xFFE0B040 : clear)));
+        assertFalse("only round corners are clear", Pixels.stands(dots(100, 40, (x, y) -> (x < 4 || x > 95) && (y < 4 || y > 35) ? clear : white)));
+        assertFalse("nothing at all", Pixels.stands(dots(100, 40, (x, y) -> clear))); assertFalse(Pixels.stands((Bitmap) null));
+        assertEquals("a 4:3 picture made wide", .125f, Pixels.bars(dots(160, 90, (x, y) -> x < 20 || x >= 140 ? black : grey)), .001f);
+        assertEquals("nearly black after it was packed", .125f, Pixels.bars(dots(160, 90, (x, y) -> x < 20 || x >= 140 ? 0xFF050505 : grey)), .001f);
+        for (Dot d : new Dot[]{(x, y) -> grey, (x, y) -> black, (x, y) -> x < 20 ? black : grey, (x, y) -> x < 60 || x > 100 ? black : grey, (x, y) -> x < 20 || x >= 140 ? y == 45 ? grey : black : grey}) assertEquals(0f, Pixels.bars(dots(160, 90, d)), 0f);
+        assertEquals(120, Pixels.trim(dots(160, 90, (x, y) -> x < 20 || x >= 140 ? black : grey)).getWidth());
+        assertEquals("[Wikipedia (CC BY-SA), TVmaze (CC BY-SA), Wikidata]", Told.places(java.util.Arrays.asList("Wikipedia (CC BY-SA)", "TVmaze", "TVmaze (CC BY-SA)", "Wikidata", "TVmaze")).toString());
+        assertEquals("[1 min, 1 min, 1 min, 2 min, 1 h, 1 h 1 min]", java.util.Arrays.asList(Tv.minutes(20), Tv.minutes(90), Tv.minutes(119), Tv.minutes(120), Tv.minutes(3600), Tv.minutes(3719)).toString());
+    }
+    private interface Dot { int at(int x, int y); }
+    private static Bitmap dots(int w, int h, Dot d) { Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) b.setPixel(x, y, d.at(x, y)); return b; }
 
     private void hold() { focus().performLongClick(); idle(); }
 

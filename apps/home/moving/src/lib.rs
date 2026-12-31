@@ -286,6 +286,12 @@ impl Moving {
             drop(held(&self.busy));
             s.leave();
         }
+        // The next one begins at the beginning.
+        self.tell(|t| {
+            if !t.on {
+                *t = State::default();
+            }
+        });
     }
 
     // ------------------------------------------------------------ before it begins

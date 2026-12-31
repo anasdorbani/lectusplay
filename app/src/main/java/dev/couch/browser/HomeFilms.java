@@ -114,6 +114,8 @@ final class HomeFilms {
     static long pause = 120000;
     private static long latest = -pause;
     private static boolean wanted;
+    /** For tests: what the app before was still waiting for. */
+    static void forget() { wanted = false; latest = -pause; }
 
     /** The app that read the list, and what the library was at then. */
     private static String mark(Tv tv, long shelf) { return Updates.mine(tv.c) + " " + shelf; }

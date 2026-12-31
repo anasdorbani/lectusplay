@@ -94,6 +94,11 @@ const Title = {
     if (t.Primary) return Home.picture(i.Id, 'Primary', t.Primary, wide);
     return t.Thumb ? Home.picture(i.Id, 'Thumb', t.Thumb, wide) : Title.wide(i, wide);
   },
+  /** Only a picture of itself: an episode's still, never the show's. */
+  own(i, wide) {
+    const t = i.ImageTags || {}, b = i.BackdropImageTags || [];
+    return b.length ? Home.picture(i.Id, 'Backdrop/0', b[0], wide) : t.Primary ? Home.picture(i.Id, 'Primary', t.Primary, wide) : t.Thumb ? Home.picture(i.Id, 'Thumb', t.Thumb, wide) : '';
+  },
   wide(i, wide) {
     if (i.BackdropImageTags && i.BackdropImageTags.length) return Home.picture(i.Id, 'Backdrop/0', i.BackdropImageTags[0], wide);
     return i.ParentBackdropImageTags && i.ParentBackdropImageTags.length ? Home.picture(i.ParentBackdropItemId, 'Backdrop/0', i.ParentBackdropImageTags[0], wide) : '';
@@ -113,7 +118,7 @@ const Title = {
     else if (Title.long(i)) l.push(long(Title.long(i)));
     if (l.length) put(e, el('span', '', l.join(', ')));
     const marks = i.LectusMarks || [];
-    if (marks.length) marks.slice(0, 4).forEach(m => put(e, put(el('span'), el('span', 'from', m.From), el('span', '', m.Of === 100 ? Math.round(m.Mark) + ' %' : m.Mark.toFixed(1)))));
+    if (marks.length) marks.slice(0, 4).forEach(m => put(e, markSign(m)));
     else if (i.CommunityRating) { const s = put(el('span', 'star'), icon('star_full', 28), el('span', '', i.CommunityRating.toFixed(1))); s.firstChild.style.color = '#FFC43D'; put(e, s); }
     if (i.OfficialRating) put(e, el('span', 'age', i.OfficialRating));
     return e;

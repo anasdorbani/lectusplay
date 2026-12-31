@@ -138,7 +138,7 @@ final class Lists {
             if (type == 0) r.setRecycledViewPool(pool);
             r.setPadding(ui.px(Ui.LEFT - Poster.GAP), 0, ui.px(96), 0);
             l.addView(r, ui.lp(-1, (type == 1 ? SERVICE : 317) + 24, 0, type == 1 ? 2 : 12));
-            l.setLayoutParams(new RecyclerView.LayoutParams(-1, ui.px(type == 1 ? SERVICE + 84 : 400)));
+            l.setLayoutParams(new RecyclerView.LayoutParams(-1, ui.px(type == 1 ? SERVICE + 84 : 408)));
             return new Cell(l);
         }
         @Override public void onBindViewHolder(@NonNull Cell c, int i) {

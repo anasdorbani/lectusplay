@@ -23,12 +23,20 @@ static FILES: &[(&str, &str, &[u8])] = files![
     "join.js" JS, "../../screens/web/join.js";
     "lists.js" JS, "../../screens/web/lists.js";
     "title.js" JS, "../../screens/web/title.js";
+    "depth.js" JS, "../../screens/web/depth.js";
     "search.js" JS, "../../screens/web/search.js";
     "words.js" JS, "../../screens/web/words.js";
     "player.js" JS, "../../screens/web/player.js";
     "live.js" JS, "../../screens/web/live.js";
     "channel.js" JS, "../../screens/web/channel.js";
     "main.js" JS, "../../screens/web/main.js";
+    "imdb.png" "image/png", "../../screens/web/imdb.png";
+    "metacritic.png" "image/png", "../../screens/web/metacritic.png";
+    "tmdb.png" "image/png", "../../screens/web/tmdb.png";
+    "trakt.png" "image/png", "../../screens/web/trakt.png";
+    "tvmaze.png" "image/png", "../../screens/web/tvmaze.png";
+    "fresh.png" "image/png", "../../screens/web/fresh.png";
+    "rotten.png" "image/png", "../../screens/web/rotten.png";
     "faces.json" "application/json; charset=utf-8", "../../../design/brand/faces.json";
     "500.woff2" "font/woff2", "page/500.woff2";
     "600.woff2" "font/woff2", "page/600.woff2";
@@ -83,7 +91,9 @@ mod tests {
         let named = |t: &str, before: &str, end: char| t.split(before).skip(1).map(|r| r.split(end).next().unwrap().to_string()).collect::<Vec<_>>();
         let (page, style) = (text("index.html"), text("style.css"));
         let l = [named(page, "src=\"", '"'), named(page, "href=\"", '"'), named(style, "url(", ')')].concat();
-        assert_eq!(l.len(), FILES.len() - 2, "all but the page itself and the faces");
+        let logos: Vec<_> = FILES.iter().filter_map(|f| f.0.strip_suffix(".png")).collect();
+        assert!(logos.iter().all(|n| text("depth.js").contains(&format!("'{n}'"))), "{logos:?}");
+        assert_eq!(l.len() + logos.len(), FILES.len() - 2, "all but the page itself and the faces");
         assert!(l.iter().all(|n| FILES.iter().any(|f| f.0 == n)), "{l:?}");
         assert!(MARKS.iter().all(|m| m.len() == 18));
     }

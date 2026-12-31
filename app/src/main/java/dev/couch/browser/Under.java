@@ -61,7 +61,7 @@ final class Under extends ScrollView {
             f.addView(i);
             name = f;
         }
-        name.setAlpha(at > 0 ? 1 : 0);
+        name.setAlpha(at > ui.px(130) ? 1 : 0);
         page.addView(name, ui.at(Ui.LEFT, 60, 1000, 50));
     }
 
@@ -78,7 +78,7 @@ final class Under extends ScrollView {
         r.removeAllViews();
         if (title != null) r.addView(ui.text(title, 30, 600, Ui.TEXT), ui.lp(-2, 40, Ui.LEFT, 0));
         r.setClipChildren(false);
-        r.addView(make.get(), ui.lp(-1, -2, 0, title == null ? 0 : 8));
+        r.addView(make.get(), ui.lp(-1, -2, 0, title == null ? 0 : 14));       // the ring of a picture grows, and the title stays free
         r.setPadding(0, 0, 0, ui.px(48));
         r.setVisibility(VISIBLE);
         if (had) r.requestFocus();
@@ -132,7 +132,7 @@ final class Under extends ScrollView {
         a.setInterpolator(Veil.EASE);
         a.setDuration(340).start();
         if (name != null) name.animate().alpha(down ? 1 : 0).setDuration(200).start();
-        if (page.back != null) page.back.animate().alpha(down ? 0.3f : 1).setDuration(340).start();
+        if (page.back != null) page.back.dim(down);
         // What is left of a row under the small name would only disturb it.
         for (int i = -1; i < rows.length; i++) { View v = i < 0 ? head : rows[i]; v.animate().alpha(down && v.getTop() - y < ui.px(TOP) - 1 ? 0 : 1).setDuration(200).start(); }
     }

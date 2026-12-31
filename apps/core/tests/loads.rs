@@ -478,7 +478,7 @@ fn a_phone_that_moves_its_folder() {
     let q = Loads::open(&d.at.join("list"), &old, w.clone()).unwrap();
     let id = q.ask(ask("mia", &of)).unwrap();
     q.work(&Cancel::new());
-    assert_eq!(q.titles(), [of.clone()]);
+    assert_eq!(q.titles(), std::slice::from_ref(&of));
     drop(q);
     // An update of the app: the same folder has another name.
     fs::rename(&old, &new).unwrap();

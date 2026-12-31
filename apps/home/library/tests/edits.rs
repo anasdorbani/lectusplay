@@ -103,15 +103,17 @@ fn joined_and_parted() {
     let (a, b, t) = (named(&l, Sort::Movie, "Lamps"), named(&l, Sort::Movie, "Lampen"), named(&l, Sort::Movie, "Tide"));
     let (x, y) = (named(&l, Sort::Show, "Log"), named(&l, Sort::Show, "Logbook"));
     assert_eq!(t.files.len(), 2);
+    assert!(!l.is_joined(&x));
     assert!(l.join(std::slice::from_ref(&a.id)).is_err() && l.join(&[a.id.clone(), x.id.clone()]).is_err() && l.join(&[a.id.clone(), a.id.clone()]).is_err());
     l.join(&[a.id.clone(), b.id.clone()]).unwrap();
     l.join(&[y.id.clone(), x.id.clone()]).unwrap();
-    l.part(&t.id).unwrap();
+    l.part(&t.id, &[]).unwrap();
     let check = |l: &Lib, when: &str| {
         let s = l.shelf();
         assert_eq!(kept(l, Sort::Movie), ["Lamps", "Tide", "Tide"], "{when}");
         assert_eq!((s.find(&b.id).unwrap().id.as_str(), s.find(&a.id).unwrap().files.len()), (a.id.as_str(), 2), "{when}");
         assert_eq!(kept(l, Sort::Show), ["Logbook"], "{when}");
+        assert!(l.is_joined(&named(l, Sort::Show, "Logbook")), "{when}");
         let e: Vec<_> = s.items.iter().filter(|i| i.sort == Sort::Episode).map(|e| e.show.as_str()).collect();
         assert_eq!(e, [y.id.as_str(); 2], "{when}");
     };
@@ -123,12 +125,27 @@ fn joined_and_parted() {
     let l = begun(&d, "");
     check(&l, "without the index");
     // And the other way round.
-    l.part(&a.id).unwrap();
-    l.part(&y.id).unwrap();
+    l.part(&a.id, &[]).unwrap();
+    l.part(&y.id, &[]).unwrap();
     let two: Vec<String> = l.shelf().items.iter().filter(|i| i.name() == "Tide").map(|i| i.id.clone()).collect();
     l.join(&two).unwrap();
     assert_eq!((kept(&l, Sort::Movie), kept(&l, Sort::Show)), (vec!["Lampen".into(), "Lamps".into(), "Tide".into()], vec!["Log".into(), "Logbook".into()]));
-    assert!(l.part(&a.id).is_err() && l.part(&y.id).is_err());
+    assert!(l.part(&a.id, &[]).is_err() && l.part(&y.id, &[]).is_err());
+}
+
+#[test]
+fn one_file_leaves() {
+    let d = Dir::new();
+    d.all(&["Tide (1950) 1080p.mkv", "Tide (1950) 720p.mkv", "Tide (1950) 480p.mkv"]);
+    let l = begun(&d, "");
+    let t = named(&l, Sort::Movie, "Tide");
+    let small = t.files.iter().find(|f| f.way.contains("480p")).unwrap().id.clone();
+    assert!(l.part(&t.id, &["no such file".into()]).is_err());
+    l.part(&t.id, &[small.clone()]).unwrap();
+    let mut n: Vec<usize> = l.shelf().items.iter().filter(|i| i.name() == "Tide").map(|i| i.files.len()).collect();
+    n.sort();
+    assert_eq!(n, [1, 2]);
+    assert!(l.shelf().items.iter().any(|i| i.files.len() == 1 && i.files[0].id == small));
 }
 
 #[test]

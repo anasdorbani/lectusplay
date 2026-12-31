@@ -51,8 +51,7 @@ final class Told {
         for (int i = 0; l != null && i < l.length() && roles.length() < 40; i++) {
             JSONObject p = l.optJSONObject(i);
             String name = Play.text(p, "Name").trim(), job = Play.text(p, "Type").equals("GuestStar") ? "Actor" : Play.text(p, "Type");
-            // Who wrote and directed is one person, but an actor who also directed is among both.
-            if (name.isEmpty() || !had.add(name + (job.equals("Actor") ? "\n" : ""))) continue;
+            if (name.isEmpty() || !had.add(name + "\n" + job)) continue;
             String tag = Play.text(p, "PrimaryImageTag");
             roles.put(new JSONObject().put("id", Play.text(p, "Id")).put("name", name).put("part", Play.text(p, "Role").trim()).put("job", job).put("pic", tag.isEmpty() ? "" : picture(s, Play.text(p, "Id"), "Primary", tag, 300)));
         }
@@ -87,6 +86,7 @@ final class Told {
 
     /** What the server says of one episode. Not on the screen's thread. */
     static Told episode(TvDb.Service s, String id) throws IOException, JSONException {
+        if (id == null || id.isEmpty()) return null;                 // without a number the answer would be that of something else
         JSONObject o = Jellyfin.item(s, Jellyfin.film(s, id)), to = new JSONObject();
         add(s, o.put("LocalTrailerCount", 0).put("SpecialFeatureCount", 0), to);
         return of(to.put("plot", Play.text(o, "Overview")));
@@ -104,6 +104,34 @@ final class Told {
             if (!n.trim().isEmpty()) l.add(n.trim());
         }
         return String.join(" and ", l);
+    }
+
+    /** Everybody once, with all they did: "Creator, narrator". */
+    static List<Role> once(List<Role> all) {
+        List<Role> l = new ArrayList<>();
+        for (Role r : all) {
+            Role had = null;
+            for (Role x : l) if (!x.id.isEmpty() && !r.id.isEmpty() ? x.id.equals(r.id) : Titles.same(x.name).equals(Titles.same(r.name))) { had = x; break; }
+            if (had == null) { Role o = new Role(); o.id = r.id; o.name = r.name; o.part = r.part; o.job = r.job; o.pic = r.pic; l.add(o); continue; }
+            String more = r.line(), line = had.line();
+            if (r.part.isEmpty() || WORK.matcher(more).matches()) more = more.toLowerCase(Locale.ROOT);
+            if (!more.isEmpty() && !(", " + line.toLowerCase(Locale.ROOT) + ",").contains(", " + more.toLowerCase(Locale.ROOT) + ",")) had.part = line.isEmpty() ? r.line() : line + ", " + more;
+            if (had.pic == null) had.pic = r.pic;
+            if (had.id.isEmpty()) had.id = r.id;
+        }
+        return l;
+    }
+    /** What somebody does in a film without being anybody in it. */
+    private static final java.util.regex.Pattern WORK = java.util.regex.Pattern.compile("(?i)narrator|host|presenter|announcer|voice|self|himself|herself|themselves");
+
+    /** Each place once, however many asked it: "TVmaze" and "TVmaze (CC BY-SA)" are the same, and the one with its licence stays. */
+    static List<String> places(java.util.Collection<String> from) {
+        java.util.Map<String, String> o = new java.util.LinkedHashMap<>();
+        for (String f : from) {
+            String s = f.trim(), k = s.split(" \\(")[0].trim(), had = o.get(k);
+            if (!k.isEmpty() && (had == null || had.length() < s.length())) o.put(k, s);
+        }
+        return new ArrayList<>(o.values());
     }
 
     // ---------------------------------------------------------------- as it is kept
@@ -133,11 +161,17 @@ final class Told {
         l = o.optJSONArray("credits");
         for (int i = 0; l != null && i < l.length(); i++) t.credits.add(l.optString(i));
         for (JSONObject x : Deep.list(o.opt("LectusMarks"))) { Mark m = Mark.told(x); if (m != null) t.marks.add(m); }
-        for (JSONObject x : Deep.list(o.opt("LectusAwards"))) { Deep.Award a = new Deep.Award(); a.name = Play.text(x, "Name"); a.year = x.optInt("Year"); a.won = x.optBoolean("Won"); if (!a.name.isEmpty()) t.awards.add(a); }
-        t.awards.sort((a, b) -> a.won != b.won ? a.won ? -1 : 1 : b.year - a.year);
+        t.awards = awards(o);
         t.plot = Play.text(o, "plot");
         t.tagline = o.optString("tagline"); t.logo = some(o.optString("logo")); t.age = o.optString("age");
         return t;
+    }
+    /** Those Home knows, of a title or of somebody; what was won comes first. */
+    static List<Deep.Award> awards(JSONObject o) {
+        List<Deep.Award> l = new ArrayList<>();
+        for (JSONObject x : Deep.list(o.opt("LectusAwards"))) { Deep.Award a = new Deep.Award(); a.name = Play.text(x, "Name"); a.of = Play.text(x, "Of"); a.year = x.optInt("Year"); a.won = x.optBoolean("Won"); if (!a.name.isEmpty()) l.add(a); }
+        l.sort((a, b) -> a.won != b.won ? a.won ? -1 : 1 : b.year - a.year);
+        return l;
     }
     private static String some(String s) { return s.isEmpty() ? null : s; }
 

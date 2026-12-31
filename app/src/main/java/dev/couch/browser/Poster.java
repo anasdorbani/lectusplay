@@ -15,6 +15,8 @@ import android.widget.TextView;
 final class Poster extends FrameLayout {
     static final int GAP = 12;
     interface Focus { void on(boolean on); }
+    /** How far words stand below one of this height, so that the ring does not touch them when it grows. */
+    static int below(int h) { return Math.round((h + 2 * GAP) * 0.035f) + 8; }
     private final MainActivity app;
     private final FrameLayout face;
     private final ImageView picture;
@@ -71,6 +73,10 @@ final class Poster extends FrameLayout {
         });
     }
 
+    /** The still of an episode: one with black bars at its sides fills the card without them. */
+    void still(String title, String url, float part) { trim = true; set(title, url, part); }
+    private boolean trim;
+
     void set(String title, String url, float part) {
         Ui ui = app.ui;
         setContentDescription(title);
@@ -80,10 +86,11 @@ final class Poster extends FrameLayout {
         // Grey while the picture is on its way; its colour and its name only when there is none.
         name.setVisibility(logo ? VISIBLE : INVISIBLE);
         face.setBackground(logo ? Logo.card(ui, tone, w, 18) : new Bones.Tile(ui));
-        app.pics.into(picture, url, ui.px(w), new Pics.Got() {
+        Pics.Got got = new Pics.Got() {
             @Override public void on(android.graphics.Bitmap b) { name.setVisibility(INVISIBLE); ui.learn(url, b); if (!logo) face.setBackground(ui.round(Ui.RAISED, 18)); else ui.logos.ask(app.tv, title, url, b, c -> { if (url.equals(picture.getTag(R.id.picture))) face.setBackground(Logo.card(ui, c, w, 18)); }); }
             @Override public void none() { name.setVisibility(VISIBLE); if (!logo) face.setBackground(ui.round(tone, 18)); }
-        });
+        };
+        if (trim) app.pics.still(picture, url, ui.px(w), got); else app.pics.into(picture, url, ui.px(w), got);
         Ui.gone(shade, part <= 0);
         note.setText("");
         done.part(part);

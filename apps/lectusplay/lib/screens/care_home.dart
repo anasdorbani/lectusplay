@@ -16,6 +16,7 @@ import 'care_news.dart';
 import 'care_parts.dart';
 import 'care_watched.dart';
 import 'devices.dart' show HomeFront, homeOf;
+import 'lib_smaller.dart';
 import 'join_note.dart' show deviceIcon;
 import 'services.dart' show Dot, Rule;
 
@@ -104,6 +105,7 @@ class _HomeItselfState extends State<HomeItself> {
         const Rule(30, 10),
         On('sync', 'Backup', () => _open('Backup', const CopiesPane()), value: last == null ? 'None yet' : whenWords(last, lib.now), health: last == null || a.copies.problem.isNotEmpty || !a.copies.there ? Health.wait : Health.good),
         if (room.isNotEmpty) On('disk', 'Disks', () => _open('Disks', const DisksPane()), value: '${bytesWords(room.first.free)} free', health: full == null ? Health.good : full.state == 'full' ? Health.bad : Health.wait),
+        On('film', 'Smaller movies', () => _open('Smaller movies', const SmallerPane())),
         On('link', 'Links for guests', () => _open('Links for guests', const GuestsPane()), value: a.guests.isEmpty ? 'None' : '${a.guests.length}'),
         On('key', 'Keys for programs', () => _open('Keys for programs', const KeysPane()), value: a.keys == 0 ? 'None' : '${a.keys}'),
         On('send', 'News to other programs', () => _open('News to other programs', const NewsPane()), value: news.isEmpty ? 'None' : '${news.length}', health: news.isEmpty ? null : news.any((h) => !h.good) ? Health.wait : Health.good),

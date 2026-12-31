@@ -40,7 +40,7 @@ final class Backdrop extends View {
     private Art now, old;
     /** No standing poster: the page has pictures there. */
     boolean plain;
-    private float mix = 1;
+    private float mix = 1, dim = 1;
     private ValueAnimator run;
 
     /** Strong: for pages with a list on top of the picture. */
@@ -202,6 +202,19 @@ final class Backdrop extends View {
         run.start();
     }
 
+    /** The page has gone down: the picture itself gets darker. Its fade stays whole, so it still ends without an edge. */
+    void dim(boolean on) {
+        float to = on ? 0.3f : 1;
+        if (dimming != null) dimming.cancel();
+        if (dim == to) return;
+        if (!isAttachedToWindow()) { dim = to; return; }
+        dimming = ValueAnimator.ofFloat(dim, to);
+        dimming.setDuration(340);
+        dimming.addUpdateListener(v -> { dim = (float) v.getAnimatedValue(); invalidate(); });
+        dimming.start();
+    }
+    private ValueAnimator dimming;
+
     @Override public boolean hasOverlappingRendering() { return false; }
 
     @Override protected void onDraw(Canvas c) {
@@ -210,15 +223,15 @@ final class Backdrop extends View {
         if (one || two) {
             c.save();
             c.clipRect(box);
-            if (two) wide(c, old, one ? 1 : 1 - mix);
-            if (one) wide(c, now, mix);
+            if (two) wide(c, old, (one ? 1 - (dim < 1 ? mix : 0) : 1 - mix) * dim);
+            if (one) wide(c, now, mix * dim);
             c.drawBitmap(fade, null, box, tint);
             c.restore();
         }
-        shine(c, lightWas, toneWas, (1 - turn) * (lightWas == null ? much : 1), 0);
-        shine(c, light, tone, turn * (light == null ? much : 1), cast != null && lightWas != null ? 0 : 1 - turn);
-        if (old != null) tall(c, old, 1 - mix);
-        if (now != null) tall(c, now, mix);
+        shine(c, lightWas, toneWas, (1 - turn) * (lightWas == null ? much : 1) * dim, 0);
+        shine(c, light, tone, turn * (light == null ? much : 1) * dim, cast != null && lightWas != null ? 0 : 1 - turn);
+        if (old != null) tall(c, old, (1 - mix) * dim);
+        if (now != null) tall(c, now, mix * dim);
     }
 
     private void wide(Canvas c, Art a, float alpha) {

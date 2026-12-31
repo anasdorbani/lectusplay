@@ -17,8 +17,10 @@ function poster(i, wide, on, more) {
   const at = Title.reached(i), o = { src: Title.poster(i, wide > 200 ? 300 : 200), wide, high: wide * 1.5, none: Title.name(i), name: Title.name(i), seen: Title.seen(i) };
   if (at || i.Type === 'Episode') { o.low = i.Type === 'Episode' ? Title.number(i) : long(Math.max(60, Title.long(i) - at)) + ' left'; o.part = Title.long(i) ? at / Title.long(i) : 0; }
   for (const k in more || {}) o[k] = more[k];
-  return { e: card(o), light: () => on && on(i), ok: () => App.open(new TitlePage(i)), play: () => play(i) };
+  return { e: card(o), light: () => on && on(i), ok: () => openTitle(i), play: () => play(i) };
 }
+/** The page of a title. */
+function openTitle(i) { App.open(i.Type === 'Episode' ? new EpisodePage(i) : new TitlePage(i)); }
 /** What Play does on a poster: a show goes on where it was. */
 function play(i, at) {
   if (i.Type !== 'Series') return App.open(new Player(i, at));

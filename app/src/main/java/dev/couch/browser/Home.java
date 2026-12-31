@@ -148,6 +148,23 @@ final class Home {
     }
     private JSONObject ask(String method, String path, JSONObject body) throws IOException { return ask(calls, at(), method, path, body, 15000); }
 
+    /** What the admin does with the library and the converter (docs/library.md). Not on the screen's thread; a question to the internet may take Home a while. */
+    JSONObject admin(String method, String path, JSONObject body) throws IOException {
+        return ask(calls, at(), method, path, body == null && !method.equals("GET") && !method.equals("DELETE") ? new JSONObject() : body, 40000);
+    }
+    /** Why Home did not do it, as a sentence. */
+    static String says(Exception e) {
+        if (!(e instanceof Http.Refused)) return "LectusPlay Home does not answer";
+        String w = why((Http.Refused) e);
+        if (w.contains(" ")) return w;                              // Home's own sentence
+        switch (w) {
+            case "own": return "Only a device of the admin may change this";
+            case "path": return "This LectusPlay Home has no library";
+            case "item": return "That title is not there any more";
+            default: return "That did not work";
+        }
+    }
+
     private static String why(Http.Refused e) { try { return new JSONObject(e.body).optString("why"); } catch (JSONException x) { return ""; } }
 
     private static boolean open(String at, int ms) {

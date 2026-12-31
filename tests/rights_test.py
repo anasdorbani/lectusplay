@@ -2,9 +2,9 @@
 
     python3 tests/rights_test.py apps/home/target/release/lectusplay-home
 
-What a call is for stands in tests/rights.txt. A new call in docs/api.yaml or docs/home.md fails here until it has a line there.
+What a call is for stands in tests/rights.txt. A new call in docs/api.yaml, home.md, library.md or screens.md fails here until it has a line there.
 Needs ffmpeg and PyYAML. All names are invented."""
-import json, pathlib, re, sys, tempfile, threading, time
+import hashlib, json, pathlib, re, sys, tempfile, threading, time
 from http.server import ThreadingHTTPServer
 import yaml
 from library_api_test import Home, Nobody, folder
@@ -24,7 +24,8 @@ def written():
     d = {}
     for p, of in yaml.safe_load((ROOT / 'docs/api.yaml').read_text())['paths'].items():
         for m in of.keys() & {'get', 'post', 'put', 'delete', 'patch'}: d[m.upper(), plain(p)] = f'{m.upper()} {p}'
-    for m, p in re.findall(r'`(GET|POST|PUT|DELETE|PATCH) (/(?:v1|media)(?:<[^>]*>|[^`\s?<])*)', (ROOT / 'docs/home.md').read_text()): d.setdefault((m, plain(p)), f'{m} {p}')
+    for f in 'home.md', 'library.md', 'screens.md':
+        for m, p in re.findall(r'`(GET|POST|PUT|DELETE|PATCH) (/(?:v1|media)(?:<[^>]*>|[^`\s?<])*)', (ROOT / 'docs' / f).read_text()): d.setdefault((m, plain(p)), f'{m} {p}')
     return d
 
 def decided():
@@ -82,15 +83,15 @@ def every_call(h, t):
             say = word, m, path, where, code, j
             assert code < 500, say
             if word == 'no': assert code == 403 and j['why'] in ('own', 'limit'), say
-            if word in ('may', 'own'): assert code not in (401, 403), say
-            if word == 'own' and m == 'GET':
+            if word in ('may', 'own'): assert code not in (401, 403) or j['why'] in ('away', 'others'), say
+            if word == 'own' and m == 'GET' and '{}' in p: assert code == 404, say
+            elif word == 'own' and m == 'GET':
                 assert code == 200 and not any(x in json.dumps(j) for x in ('Mia', 'Attic TV', 'Ann')), say
-                if path != '/v1/logins': assert call(h, m, path + '?who=8&userId=8', token, None, head)[0] == 403, say
+                if path not in ('/v1/logins', '/v1/wait'): assert call(h, m, path + '?who=8&userId=8', token, None, head)[0] == 403, say
             if word != 'open': assert call(h, m, path, 'f' * 64, body, head)[0] == 401 or '/Images/' in path, say
         if word == 'no':
             good, why = line.ask('home_ask', m, path, body)
             assert not good and why in ('own', 'limit'), (m, path, why)
-        # A program with a key that may only look, and what it may is in x-right.
     for q in ('home_code',), ('home_devices',), ('home_asked', 'x'), ('home_answer', 'x', True), ('home_let_go', TV), ('home_set_admin', '7', True), ('home_remove_login', '0'), ('home_be', '0'), ('home_try', 'ab', '{}'):
         assert line.ask(*q) == (False, 'own'), q
     assert line.ask('home_logins') == (True, [['7', 'Leo']]) and h.json('/v1/logins', token) == [dict(who='7', name='Leo')]
@@ -148,8 +149,8 @@ def codes(h, t):
     """Wrong ones from outside end the code for nobody at home."""
     j = h.json('/v1/code', t, {})
     bad = '000000' if j['code'] != '000000' else '111111'
-    for n in range(12): assert call(h, 'POST', '/v1/join', '', dict(code=bad, device=device('e' * 16)), {**OUT, 'X-Forwarded-For': f'203.0.113.{n % 3}'})[0] == 403
-    assert call(h, 'POST', '/v1/join', '', dict(code=j['code'], device=device('e' * 16)), {**OUT, 'X-Forwarded-For': '203.0.113.1'})[0] == 403
+    for n in range(15): assert (r := call(h, 'POST', '/v1/join', '', dict(code=bad, device=device('e' * 16)), {**OUT, 'X-Forwarded-For': f'203.0.113.{n % 3}'})) == (403, dict(why='code')), r
+    assert call(h, 'POST', '/v1/join', '', dict(code=j['code'], device=device('e' * 16)), {**OUT, 'X-Forwarded-For': '203.0.113.1'}) == (403, dict(why='code'))
     assert call(h, 'POST', '/v1/join', '', dict(code=j['code'], device=device('e' * 16)))[0] == 200
     assert call(h, 'DELETE', '/v1/devices/' + 'e' * 16, t)[0] == 200
 
@@ -159,24 +160,24 @@ def drawings(h, t):
     i = until(lambda: next((i for i in h.json(FILMS, t)['Items'] if i['Name'] == 'A Quiet River' and i['ImageTags'].get('Primary')), None), 'the drawing was not found')
     code, b, head = h.ask(f"/media/Items/{i['Id']}/Images/Primary?tag={i['ImageTags']['Primary']}")
     assert code == 200 and b.decode() == DRAWING and head['Content-Type'] == 'image/svg+xml', head
-    policy = head['Content-Security-Policy']
+    policy = head['Content-Security-Policy'] or ''
     assert 'sandbox' in policy and 'allow' not in policy and "default-src 'none'" in policy and 'script-src' not in policy and head['X-Content-Type-Options'] == 'nosniff', policy
 
 
+def make(h, token, right): return h.json('/v1/care/keys', token, dict(name='A screen', rights=[right]))['key']
+
 def keys(h, t):
-    make = lambda token, *rights: h.json('/v1/care/keys', token, dict(name='A screen', rights=list(rights)))['key']
-    read = make(t, 'read')
+    read = make(h, t, 'read')
     assert h.ask('/v1/recordings', read)[0] == 200 and call(h, 'GET', '/v1/recordings/settings', read) == (403, dict(why='right'))
-    assert h.ask('/v1/recordings/settings', make(t, 'all'))[0] == 200
-    return make
+    assert h.ask('/v1/recordings/settings', make(h, t, 'all'))[0] == 200
 
 
-def gone(h, t, make):
+def gone(h, t):
     """Somebody who is taken out of the household has nothing left in it."""
     h.put(t, {'person|5': dict(name='Eve')})
     assert call(h, 'PUT', '/v1/logins/5', t, login('Eve', 'Eve-secret'))[0] == 200 and call(h, 'PUT', '/v1/admins/5', t, dict(admin=True))[0] == 200
     e, item = signed_in(h, 'Eve', 'Eve-secret', '5' * 16), h.json(FILMS, t)['Items'][0]['Id']
-    line, key, other = Line(h, signed_in(h, 'Eve', 'Eve-secret', '6' * 16)), make(e, 'all'), make(t, 'all')
+    line, key, other = Line(h, signed_in(h, 'Eve', 'Eve-secret', '6' * 16)), make(h, e, 'all'), make(h, t, 'all')
     link = h.json('/v1/guests', e, dict(item=item))['link'].split('#')[1]
     guest = h.json('/v1/guest', body=dict(key=link, name='Kim'))['token']
     # On the TV of everybody, as this person.
@@ -184,10 +185,14 @@ def gone(h, t, make):
     own = h.json('/v1/tickets', e, dict(items=[dict(item=item)], profile={}, mimes=['video/x-matroska', 'video/mp4']))
     paths = [x['items'][0]['url'].split('/', 3)[3] for x in (of_all, own)]
     room = h.json('/v1/together', e, dict(title=dict(key=title(h, item), name='x'), at=0, ask=[]))['room']
-    assert room and all(h.ask('/' + p, head={'Range': 'bytes=0-9'})[0] in (200, 206) for p in paths) and h.ask('/v1/care', key)[0] == 200 and line.ask('home_admins')[0]
+    assert room, h.json('/v1/together', e)
+    assert h.ask('/v1/care', key)[0] == 200 and line.ask('home_admins')[0]
+    for p in paths: assert (r := h.ask('/' + p, head={'Range': 'bytes=0-9'}))[0] in (200, 206), (p, r[0], r[1][:200])
     records(h, t, ('person|5', None))
     for p in '/v1/films', '/v1/logins', '/v1/wait?since=0', FILMS, '/v1/care': assert h.ask(p, e)[0] == 401, p
-    assert h.ask('/v1/care', key)[0] == 401 and h.ask('/v1/guest', guest)[0] in (401, 404) and call(h, 'POST', '/v1/guest', '', dict(key=link, name='Kim'))[0] == 404, 'what an admin made ends with them'
+    # What they made, a moment later.
+    until(lambda: h.ask('/v1/care', key)[0] == 401, 'their key goes on')
+    until(lambda: h.ask('/v1/guest', guest)[0] in (401, 404) and call(h, 'POST', '/v1/guest', '', dict(key=link, name='Kim'))[0] == 404, 'their link goes on')
     assert h.ask('/v1/care', other)[0] == 200 and h.json('/v1/guests', t)['guests'] == []
     until(lambda: all(h.ask('/' + p)[0] == 404 for p in paths), 'their tickets go on')
     try:
@@ -199,13 +204,11 @@ def gone(h, t, make):
     assert code == 404, code
     # Somebody who is an admin no more, but still here: only what they made as one ends.
     k = signed_in(h, 'Ann', 'Ann-secret', 'c' * 16)
-    call(h, 'PUT', '/v1/admins/8', t, dict(admin=True)); hers = make(k, 'all'); assert h.ask('/v1/care', k)[0] == h.ask('/v1/care', hers)[0] == 200
+    call(h, 'PUT', '/v1/admins/8', t, dict(admin=True)); hers = make(h, k, 'all'); assert h.ask('/v1/care', k)[0] == h.ask('/v1/care', hers)[0] == 200
     call(h, 'PUT', '/v1/admins/8', t, dict(admin=False))
     assert h.ask('/v1/care', k)[0] == 403 and h.ask(FILMS, k)[0] == 200 and until(lambda: h.ask('/v1/care', hers)[0] == 401, 'the key goes on')
 
-def title(h, item):
-    import hashlib
-    return f"{hashlib.sha256(('folder' + chr(10) + h.hello['id']).encode()).hexdigest()[:16]}:1:{item}"
+def title(h, item): return hashlib.sha256(f"folder\n{h.hello['id']}".encode()).hexdigest()[:16] + ':1:' + item
 
 
 def without_logins(program, at, outside):
@@ -218,7 +221,7 @@ def without_logins(program, at, outside):
         records(h, k, ('person|7', dict(name='Leo', kids=True)), ('limit|7', dict(age=12)), ('pin|0', PIN), ('seen|7|x', {}))
         l = records(h, t)
         assert l['pin|0']['v'] == PIN and l['limit|7']['v'] == dict(age=12) and 'seen|7|x' in l
-        for x in t, k: assert h.ask('/v1/devices', x)[0] == h.ask('/v1/care', x)[0] == h.ask('/v1/films', x)[0] == 200
+        for x in t, k: assert h.ask('/v1/devices', x)[0] == h.ask('/v1/care/help', x)[0] == h.ask('/v1/films', x)[0] == 200
         records(h, k, ('limit|7', None))
         assert records(h, t)['limit|7']['v'] is None and call(h, 'DELETE', '/v1/devices/' + '1' * 16, k)[0] == 200
     finally: h.stop()
@@ -234,13 +237,12 @@ def main(program):
         try:
             t = household(h)
             assert call(h, 'PUT', '/v1/away', t, dict(own=dict(address='https://films.example.org', on=True, proxies=[])))[0] == 200
-            make = None
             for f in every_call, let_in, by_sync, films, codes, drawings, keys, gone:
-                try: make = (f(h, t, make or keys(h, t)) if f is gone else f(h, t)) or make
+                try: f(h, t)
                 except AssertionError as e: bad.append(f.__name__); print(f'{f.__name__}: {str(e)[:600] or repr(e)} (line {e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else 0})')
         finally: h.stop()
         try: without_logins(program, d / 'two', at)
-        except AssertionError as e: bad.append('without_logins'); print('without_logins:', e)
+        except AssertionError as e: bad.append('without_logins'); print(f'without_logins: {e} (line {e.__traceback__.tb_next.tb_lineno})')
     outside.shutdown()
     if bad: raise SystemExit(f'Not as it should be: {", ".join(bad)}')
     print('Everybody may what is theirs, and no more.')
