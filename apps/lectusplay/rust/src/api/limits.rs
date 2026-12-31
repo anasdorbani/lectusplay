@@ -38,24 +38,49 @@ pub(crate) struct Allowed {
 }
 
 fn taken(l: LimitsIn) -> Limits {
-    let groups = l.groups.into_iter().map(|g| GroupLimit { service: g.service, kind: [Kind::Live, Kind::Movie, Kind::Series][g.kind.min(2) as usize], only: g.only, ids: g.ids }).collect();
-    Limits { services: l.services, groups, age: l.age, known_only: l.known_only }
+    let groups = l
+        .groups
+        .into_iter()
+        .map(|g| GroupLimit {
+            service: g.service,
+            kind: [Kind::Live, Kind::Movie, Kind::Series][g.kind.min(2) as usize],
+            only: g.only,
+            ids: g.ids,
+        })
+        .collect();
+    Limits {
+        services: l.services,
+        groups,
+        age: l.age,
+        known_only: l.known_only,
+    }
 }
 
 impl Allowed {
     /// Limits for somebody else; what is known about ages is the same.
     #[frb(ignore)]
     pub(crate) fn beside(&self, limits: Option<LimitsIn>, who: &str) -> Allowed {
-        Allowed { limits: Mutex::new(limits.map(taken)), who: Mutex::new(who.into()), ages: Mutex::new(self.ages.lock().unwrap().clone()) }
+        Allowed {
+            limits: Mutex::new(limits.map(taken)),
+            who: Mutex::new(who.into()),
+            ages: Mutex::new(self.ages.lock().unwrap().clone()),
+        }
     }
     #[frb(ignore)]
     pub(crate) fn now(&self) -> Option<Limited> {
         let limits = self.limits.lock().unwrap().clone()?;
-        Some(Limited { limits, ages: self.ages.lock().unwrap().clone() })
+        Some(Limited {
+            limits,
+            ages: self.ages.lock().unwrap().clone(),
+        })
     }
     #[frb(ignore)]
     pub(crate) fn aged(&self) -> bool {
-        self.limits.lock().unwrap().as_ref().is_some_and(|l| l.age.is_some_and(|a| a < 18))
+        self.limits
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|l| l.age.is_some_and(|a| a < 18))
     }
     #[frb(ignore)]
     pub(crate) fn know(&self, a: Ages) -> bool {
@@ -64,7 +89,13 @@ impl Allowed {
         if other {
             *had = Arc::new(a);
         }
-        other && self.limits.lock().unwrap().as_ref().is_some_and(|l| l.age.is_some())
+        other
+            && self
+                .limits
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|l| l.age.is_some())
     }
 }
 
@@ -95,7 +126,9 @@ impl Core {
             return vec![];
         }
         let c = self.all();
-        keys.into_iter().filter(|k| c.find_key(super::sources::low(k).0).is_none()).collect()
+        keys.into_iter()
+            .filter(|k| c.find_key(super::sources::low(k).0).is_none())
+            .collect()
     }
 
     /// Of everything there is, whoever watches.
@@ -108,6 +141,10 @@ impl Core {
     /// Everything as the admin has it, for what is worked out for all: the rows of Home.
     #[frb(ignore)]
     pub(crate) fn whole(&self) -> Arc<Catalog> {
-        if self.limits.now().is_none() { self.all() } else { Arc::new(self.made(None)) }
+        if self.limits.now().is_none() {
+            self.all()
+        } else {
+            Arc::new(self.made(None))
+        }
     }
 }

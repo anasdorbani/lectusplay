@@ -401,7 +401,7 @@ impl Ask {
         self.way == door::Way::Home
     }
     /// Over the internet: by the address the admin allowed, or through Tailscale. A container only sees by the name or the number that was asked for that it was the latter.
-    fn from_far(&self) -> bool {
+    fn is_far(&self) -> bool {
         let host = self.host.to_ascii_lowercase();
         let ip = host.parse::<SocketAddr>().map(|a| a.ip()).or_else(|_| host.parse::<IpAddr>());
         !self.at_home() || crate::away::own::is_tail(self.from) || ip.map_or_else(|_| host.split(':').next().is_some_and(|n| n.ends_with(".ts.net")), crate::away::own::is_tail)

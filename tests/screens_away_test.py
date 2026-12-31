@@ -121,7 +121,7 @@ def main(a):
 
         # In the holiday flat somebody else has the address that Home has at home.
         number = here.port; here.end(); stranger = Road(0, port=number)
-        b.open((app / 'index.html').as_uri()); inside(60); b.until("App.page.place==='home'", 'Home, from away', 40)
+        b.open((app / 'index.html').as_uri()); inside(60); b.until("App.page&&App.page.place==='home'", 'Home, from away', 40)
         assert frame('address') == own and b.js('Home.base') == UNDER, frame('address'); pic('away-1-home')
         assert stranger.heard and not any(token.encode() in x for x in stranger.heard), 'the stranger heard nothing'; print('  away from home it finds Home by its own address, past a stranger')
 

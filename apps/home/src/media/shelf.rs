@@ -41,7 +41,16 @@ enum From {
 }
 impl Stock {
     pub fn new(l: Arc<Library>) -> Stock {
-        Stock { from: From::Library(l), index: Mutex::default(), places: Known::default(), playing: Playing::default(), lines: Lines::default(), quick: Quick::default(), left: Left::default(), convert: OnceLock::new() }
+        Stock {
+            from: From::Library(l),
+            index: Mutex::default(),
+            places: Known::default(),
+            playing: Playing::default(),
+            lines: Lines::default(),
+            quick: Quick::default(),
+            left: Left::default(),
+            convert: OnceLock::new(),
+        }
     }
     #[cfg(test)]
     pub fn by_hand(shelf: Shelf, picture: Option<std::path::PathBuf>, others: bool) -> Stock {
@@ -49,7 +58,8 @@ impl Stock {
             from: From::Hand { shelf: Arc::new(shelf), picture, others },
             index: Mutex::default(),
             places: Known::default(),
-            playing: Playing::default(), lines: Lines::default(),
+            playing: Playing::default(),
+            lines: Lines::default(),
             quick: Quick::default(),
             left: Left::default(),
             convert: OnceLock::new(),

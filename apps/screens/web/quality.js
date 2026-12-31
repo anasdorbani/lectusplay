@@ -4,6 +4,7 @@
 const Quality = {
   /** Lines of the picture, the most bits a second, and the name. */
   ALL: [[2160, 25e6, '4K'], [1080, 10e6, 'Full HD'], [720, 4e6, 'HD'], [480, 1.5e6, 'Small']],
+  GENERAL: 'This TV cannot play this movie.',
   /** What was chosen on this TV, or null for what is best. */
   chosen() { const h = +Kept.get('quality'); return Quality.ALL.filter(q => q[0] === h)[0] || null; },
   /** The smaller of two; null is no limit. */
@@ -19,14 +20,15 @@ const Quality = {
     return Quality.below(source).filter(q => (!now || q[0] < now[0]) && q[1] <= bits * 0.7)[0];
   },
   panel(p) {
-    const chosen = Quality.chosen(), pick = q => () => { Kept.set('quality', q ? String(q[0]) : ''); p.room = null; p.again(); };
+    // By hand it begins with the best way again, whatever did not play before.
+    const chosen = Quality.chosen(), pick = q => () => { Kept.set('quality', q ? String(q[0]) : ''); p.room = null; p.step = 0; p.again(); };
     const l = Quality.below(p.src).map(q => ({ name: q[2], picked: q === chosen, ok: pick(q) }));
     App.show(new Panel('Quality', [{ name: 'Automatic' + (!chosen && p.room ? ', now ' + p.room[2] : ''), picked: !l.some(c => c.picked), ok: pick(null) }].concat(l)));
   },
 
   /** What Home says when the player gave up: the same is asked for once more, as only then the reason can be read. */
   why(p) {
-    const at = p.v.src, from = p.from || 0, general = 'This TV cannot play this movie.';
+    const at = p.v.src, from = p.from || 0, general = Quality.GENERAL;
     const get = (u, head) => fetch(u, { cache: 'no-store', headers: head || {} }).then(r => {
       if (r.ok) return r;
       return r.json().then(j => j, () => ({})).then(j => { throw { code: r.status, why: j.why }; });

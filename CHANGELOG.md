@@ -1,5 +1,48 @@
 # Changes
 
+## 0.4.0
+
+Your own movies, shows and music, from your own computer at home, on every screen you have.
+
+Please update LectusPlay Home first, then the apps. Before a new version starts for the first time, Home keeps a copy of its data, and version 0.3 can still read that copy.
+
+### Your library
+
+- **As many folders as you like**, for films, shows, music, photos, books and home videos. New files come by themselves.
+- Posters, stories, cast, ages and marks for your own films, also from NFO files and pictures beside them. A free TMDB key brings the most.
+- Change a name, a picture or a story yourself, and join or separate versions of a film.
+- A page for every season, episode and person, with marks and where each one comes from.
+- **Coming from Jellyfin?** Settings brings people, what was seen, places, favourites and playlists over.
+
+### Playing
+
+- **Files that a device cannot play are changed on the way**, picture and sound, with the graphics chip of your computer if it has one. You can choose the quality.
+- Small pictures while you look for a place, chapters, and "Skip intro" that Home finds by itself.
+- **Downloads** on phones, tablets and computers, also the next episodes of a show, and also in a smaller size.
+- To a Chromecast or a DLNA TV, and **watching together** on several phones, tablets, computers and browsers.
+
+### Live TV
+
+- **LectusPlay Home records**, also while all your devices are off: one programme, a time, or a whole series.
+- Hide, rename and group channels, choose the guide of a channel, and move it by some hours.
+
+### Music, photos and books
+
+- On phones, tablets, computers and in the browser: albums, artists, playlists and words of songs, photos by day, books and comics, audiobooks and podcasts. Everybody has their own places.
+
+### Away from home, and looking after it
+
+- Your devices find Home by themselves at home and away, through Tailscale or an address of your own with HTTPS. Home shows the next step.
+- **More than six people, and several admins.** A link lets a guest watch one film for some days.
+- Copies of all data each week, who watches now, a log in plain words, keys and webhooks for your own programs.
+- **For TVs of LG and Samsung:** open the address of Home with `/tv/` behind it in the browser of the TV.
+
+### Good to know
+
+- Music, photos, books and watching together are not on Fire TV and Android TV yet.
+- Casting, the app for LG and Samsung, moving over, and TMDB were tried with programs that stand in for the real ones. If something is odd with yours, please tell us.
+- The Docker image is much larger than before, because it brings all that is needed to change films on the way.
+
 ## 0.3.1
 
 Please update the device that is your LectusPlay Home. If Home is the app on a TV, a phone or a computer, update that app.

@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'package:web/web.dart' as web;
 
 import '../pin_hash.dart';
+import '../rust/api/channels.dart';
 import '../rust/api/discover.dart';
 import '../rust/api/home.dart';
 import '../rust/api/library.dart';
@@ -183,6 +184,11 @@ class FarApi extends FarCalls {
   Future<Outside> crateApiDiscoverOutsideOpen({required String dir, required String standIn}) async => FarOutside();
   @override
   Door crateApiSourcesDoorOpen({required DeviceIn d}) => FarDoor();
+  /// These two are asked for at the start, when perhaps nobody is signed in: then there are no rules, and nothing is hidden.
+  @override
+  Future<HiddenOut> crateApiChannelsLiveHidden({required Core core}) async => me.inside ? await super.crateApiChannelsLiveHidden(core: core) : const HiddenOut(channels: [], groups: []);
+  @override
+  Future<bool> crateApiChannelsLiveRules({required Core core, required String who, required bool byName, required List<SidIn> sids, required List<RuleIn> records}) async => me.inside && await super.crateApiChannelsLiveRules(core: core, who: who, byName: byName, sids: sids, records: records);
   @override
   void crateApiSourcesDoorStop({required Door that}) => unawaited(ask('door_stop', const []).catchError((_) => null));
   @override

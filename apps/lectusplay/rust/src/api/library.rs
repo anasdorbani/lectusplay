@@ -1,13 +1,16 @@
 //! What the screens can ask for. All services together are one catalog; it is put together again when one is switched on or off, or updated.
-use crate::frb_generated::StreamSink;
 use crate::api::depth::{AwardOut, ExtraOut, RoleOut};
 use crate::api::discover::{MarkOut, mark};
 use crate::api::limits::LimitsIn;
 use crate::api::sources::{self, MoreOut, Other, OtherIn};
 use crate::api::wants::Wants;
+use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
 use lectusplay_core as core;
-use lectusplay_core::{Cancel, Catalog, CatalogOptions, Client, Filter, Kind, Kinds, List, Login, Order, Problem, Progress, ServiceName};
+use lectusplay_core::{
+    Cancel, Catalog, CatalogOptions, Client, Filter, Kind, Kinds, List, Login, Order, Problem,
+    Progress, ServiceName,
+};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Write};
@@ -198,6 +201,7 @@ pub(crate) struct Kept {
     guides: Mutex<Option<(i64, Arc<Vec<core::GuideName>>)>>,
     episodes: Mutex<HashMap<String, Arc<Vec<core::Episode>>>>,
     /// What belongs together as each person sees it, and when the server was asked.
+    #[allow(clippy::type_complexity)]
     pub(crate) sets: Mutex<HashMap<String, (i64, Arc<Vec<core::jellyfin::Collection>>)>>,
     cancel: Mutex<Cancel>,
 }
@@ -226,17 +230,41 @@ fn kind(k: u8) -> Kind {
     [Kind::Live, Kind::Movie, Kind::Series][k.min(2) as usize]
 }
 fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 fn genre_words(bits: u32) -> String {
     // "Movies" and "General" say nothing about a movie.
-    core::GENRES.iter().enumerate().filter(|(i, g)| bits >> i & 1 == 1 && **g != "Movies" && **g != "General").take(2).map(|(_, g)| g.to_lowercase()).collect::<Vec<_>>().join(", ")
+    core::GENRES
+        .iter()
+        .enumerate()
+        .filter(|(i, g)| bits >> i & 1 == 1 && **g != "Movies" && **g != "General")
+        .take(2)
+        .map(|(_, g)| g.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 pub(crate) fn out(t: core::Title, label: String) -> TitleOut {
-    let group = || core::GENRES.iter().enumerate().find(|(i, _)| t.genres >> i & 1 == 1).map(|(_, g)| g.to_string()).unwrap_or_default();
+    let group = || {
+        core::GENRES
+            .iter()
+            .enumerate()
+            .find(|(i, _)| t.genres >> i & 1 == 1)
+            .map(|(_, g)| g.to_string())
+            .unwrap_or_default()
+    };
     TitleOut {
-        genre: if t.kind == Kind::Live { group() } else { genre_words(t.genres) },
-        region: if t.kind == Kind::Live { core::region_name(t.language).into() } else { String::new() },
+        genre: if t.kind == Kind::Live {
+            group()
+        } else {
+            genre_words(t.genres)
+        },
+        region: if t.kind == Kind::Live {
+            core::region_name(t.language).into()
+        } else {
+            String::new()
+        },
         key: t.key,
         kind: t.kind as u8,
         name: t.name,
@@ -271,7 +299,12 @@ pub(crate) fn episode_out(e: &core::Episode) -> EpisodeOut {
     }
 }
 fn programme(p: core::Programme) -> ProgrammeOut {
-    ProgrammeOut { name: p.title, plot: p.text.unwrap_or_default(), start: p.start, stop: p.stop }
+    ProgrammeOut {
+        name: p.title,
+        plot: p.text.unwrap_or_default(),
+        start: p.start,
+        stop: p.stop,
+    }
 }
 pub(crate) fn words(p: Problem) -> String {
     p.words
@@ -285,17 +318,33 @@ impl Service {
         self.info.id
     }
     /// Whom to ask about this title: a media server, or Home when it has a library. A list from before that names its files itself.
-    pub(crate) fn server(&self, t: &core::Title, who: &str) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
+    pub(crate) fn server(
+        &self,
+        t: &core::Title,
+        who: &str,
+    ) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
         let old = || t.url.is_some() || self.lists().iter().any(|l| !l.episodes(&t.id).is_empty());
-        self.other.as_ref().filter(|o| !matches!(***o, Other::Home(_)) || !old())?.server(self.info.id, who)
+        self.other
+            .as_ref()
+            .filter(|o| !matches!(***o, Other::Home(_)) || !old())?
+            .server(self.info.id, who)
     }
     fn lists(&self) -> Vec<Arc<List>> {
-        self.kept.lists.lock().unwrap().iter().map(|l| l.1.clone()).collect()
+        self.kept
+            .lists
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|l| l.1.clone())
+            .collect()
     }
 }
 
 /// Written beside and then renamed, so that a stop in the middle leaves the old one. There are logins in it, so nobody else may read it, not even for a moment.
-fn write(to: &Path, f: impl FnOnce(&mut BufWriter<File>) -> std::io::Result<()>) -> std::io::Result<()> {
+fn write(
+    to: &Path,
+    f: impl FnOnce(&mut BufWriter<File>) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let mut part = to.as_os_str().to_owned();
     part.push(".part");
     let _ = fs::remove_file(&part);
@@ -329,28 +378,61 @@ impl Core {
         let new: Vec<_> = all
             .into_iter()
             .map(|s| {
-                let same = old.iter().find(|o| o.info.id == s.id && o.info.addresses == s.addresses && o.info.user == s.user && o.info.password == s.password && o.info.playlist == s.playlist && o.info.besides == s.besides);
+                let same = old.iter().find(|o| {
+                    o.info.id == s.id
+                        && o.info.addresses == s.addresses
+                        && o.info.user == s.user
+                        && o.info.password == s.password
+                        && o.info.playlist == s.playlist
+                        && o.info.besides == s.besides
+                });
                 if let Some(o) = same {
-                    return Arc::new(Service { info: s, client: o.client.clone(), other: o.other.clone(), kept: o.kept.clone() });
+                    return Arc::new(Service {
+                        info: s,
+                        client: o.client.clone(),
+                        other: o.other.clone(),
+                        kept: o.kept.clone(),
+                    });
                 }
                 let other = Other::of(&s).map(Arc::new);
                 let client = (s.playlist.is_empty() && other.is_none()).then(|| {
-                    let c = Client::new(s.id, Login { addresses: s.addresses.clone(), user: s.user.clone(), password: s.password.clone() }, AGENT);
+                    let c = Client::new(
+                        s.id,
+                        Login {
+                            addresses: s.addresses.clone(),
+                            user: s.user.clone(),
+                            password: s.password.clone(),
+                        },
+                        AGENT,
+                    );
                     c.use_address(&s.address);
-                    c.restore(&core::Account { zone: s.zone.clone(), hls_only: s.hls_only, ..Default::default() });
+                    c.restore(&core::Account {
+                        zone: s.zone.clone(),
+                        hls_only: s.hls_only,
+                        ..Default::default()
+                    });
                     Arc::new(c)
                 });
-                let n = Service { info: s, client, other, kept: Arc::default() };
+                let n = Service {
+                    info: s,
+                    client,
+                    other,
+                    kept: Arc::default(),
+                };
                 if let Some(l) = n.other.as_ref().and_then(|o| o.at_once(n.info.id)) {
                     n.kept.lists.lock().unwrap().push((0, Arc::new(l)));
                     return Arc::new(n);
                 }
                 for k in 0..3u8 {
-                    if let Ok(x) = File::open(n.file(&self.dir, &k.to_string())).and_then(|f| List::load(n.info.id, BufReader::new(f))) {
+                    if let Ok(x) = File::open(n.file(&self.dir, &k.to_string()))
+                        .and_then(|f| List::load(n.info.id, BufReader::new(f)))
+                    {
                         n.kept.lists.lock().unwrap().push((k, Arc::new(x)));
                     }
                 }
-                if let Ok(g) = File::open(n.file(&self.dir, "guide")).and_then(|f| core::load_guide_file(BufReader::new(f))) {
+                if let Ok(g) = File::open(n.file(&self.dir, "guide"))
+                    .and_then(|f| core::load_guide_file(BufReader::new(f)))
+                {
                     *n.kept.guide.write().unwrap() = by_channel(g);
                 }
                 Arc::new(n)
@@ -378,17 +460,53 @@ impl Core {
     #[frb(ignore)]
     pub fn beside(&self, on: &[u16], limits: Option<LimitsIn>, wants: Wants, who: &str) -> Core {
         let one = |s: &Arc<Service>| {
-            let info = ServiceIn { on: on.contains(&s.info.id), ..s.info.clone() };
-            Arc::new(Service { info, client: s.client.clone(), other: s.other.clone(), kept: s.kept.clone() })
+            let info = ServiceIn {
+                on: on.contains(&s.info.id),
+                ..s.info.clone()
+            };
+            Arc::new(Service {
+                info,
+                client: s.client.clone(),
+                other: s.other.clone(),
+                kept: s.kept.clone(),
+            })
         };
-        let services = self.services.read().unwrap().iter().filter(|s| limits.as_ref().and_then(|l| l.services.as_ref()).is_none_or(|l| l.contains(&s.info.id))).map(one).collect();
-        let c = Core { services: RwLock::new(services), wants: Mutex::new(wants), limits: self.limits.beside(limits, who), ..Core::empty(self.dir.clone()) };
+        let services = self
+            .services
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|s| {
+                limits
+                    .as_ref()
+                    .and_then(|l| l.services.as_ref())
+                    .is_none_or(|l| l.contains(&s.info.id))
+            })
+            .map(one)
+            .collect();
+        let c = Core {
+            services: RwLock::new(services),
+            wants: Mutex::new(wants),
+            limits: self.limits.beside(limits, who),
+            ..Core::empty(self.dir.clone())
+        };
         c.join();
         c
     }
     #[frb(ignore)]
     fn empty(dir: PathBuf) -> Core {
-        Core { dir, services: RwLock::default(), catalog: RwLock::new(Arc::new(Catalog::new(vec![], &CatalogOptions::default()))), joining: Mutex::default(), wanted: Mutex::default(), line: RwLock::default(), files: Mutex::default(), looking: AtomicU64::new(0), wants: Mutex::default(), limits: Default::default() }
+        Core {
+            dir,
+            services: RwLock::default(),
+            catalog: RwLock::new(Arc::new(Catalog::new(vec![], &CatalogOptions::default()))),
+            joining: Mutex::default(),
+            wanted: Mutex::default(),
+            line: RwLock::default(),
+            files: Mutex::default(),
+            looking: AtomicU64::new(0),
+            wants: Mutex::default(),
+            limits: Default::default(),
+        }
     }
     #[frb(ignore)]
     pub fn again(&self) {
@@ -412,7 +530,14 @@ impl Core {
     }
     /// The lists with channels of all services that are on.
     pub(crate) fn live_lists(&self) -> Vec<Arc<List>> {
-        self.services.read().unwrap().iter().filter(|s| s.info.on).flat_map(|s| s.lists()).filter(|l| l.has(Kind::Live)).collect()
+        self.services
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|s| s.info.on)
+            .flat_map(|s| s.lists())
+            .filter(|l| l.has(Kind::Live))
+            .collect()
     }
     /// All channels, as they are shown.
     fn channels(&self) -> Vec<core::Title> {
@@ -424,8 +549,18 @@ impl Core {
         let s = self.services.read().unwrap().clone();
         let on: Vec<_> = s.iter().filter(|s| s.info.on).collect();
         let lists = on.iter().flat_map(|s| s.lists()).collect();
-        let names = on.iter().map(|s| ServiceName { service: s.info.id, name: s.info.name.clone() }).collect();
-        let options = CatalogOptions { service_names: names, limited, ..self.wants.lock().unwrap().catalog() };
+        let names = on
+            .iter()
+            .map(|s| ServiceName {
+                service: s.info.id,
+                name: s.info.name.clone(),
+            })
+            .collect();
+        let options = CatalogOptions {
+            service_names: names,
+            limited,
+            ..self.wants.lock().unwrap().catalog()
+        };
         Catalog::new(lists, &options)
     }
 
@@ -437,7 +572,10 @@ impl Core {
     /// Writes files of this service, unless it was stopped, removed or given another login meanwhile.
     fn keep(&self, s: &Service, cancel: &Cancel, f: impl FnOnce()) -> bool {
         let _one = self.files.lock().unwrap();
-        let there = !cancel.is_cancelled() && self.service(s.info.id).is_some_and(|n| Arc::ptr_eq(&n.kept, &s.kept));
+        let there = !cancel.is_cancelled()
+            && self
+                .service(s.info.id)
+                .is_some_and(|n| Arc::ptr_eq(&n.kept, &s.kept));
         if there {
             f();
         }
@@ -450,7 +588,12 @@ impl Core {
     }
     /// Puts a list that was read again in the place of the old one; false when nothing is new in it.
     pub(crate) fn swap(&self, service: u16, of: &Arc<Other>, l: List) -> bool {
-        let Some(s) = self.service(service).filter(|s| s.other.as_ref().is_some_and(|o| Arc::ptr_eq(o, of))) else { return false };
+        let Some(s) = self
+            .service(service)
+            .filter(|s| s.other.as_ref().is_some_and(|o| Arc::ptr_eq(o, of)))
+        else {
+            return false;
+        };
         if s.lists().first().is_some_and(|o| o.like(&l)) {
             return false;
         }
@@ -470,7 +613,17 @@ impl Core {
     /// What the guide that was fetched has under this name, without asking anybody.
     #[frb(ignore)]
     pub fn known_guide(&self, service: u16, name: &str) -> Vec<ProgrammeOut> {
-        let l = self.service(service).and_then(|s| s.kept.guide.read().unwrap().get(&name.to_lowercase()).cloned()).unwrap_or_default();
+        let l = self
+            .service(service)
+            .and_then(|s| {
+                s.kept
+                    .guide
+                    .read()
+                    .unwrap()
+                    .get(&name.to_lowercase())
+                    .cloned()
+            })
+            .unwrap_or_default();
         l.into_iter().map(programme).collect()
     }
 
@@ -478,7 +631,12 @@ impl Core {
         self.catalog.read().unwrap().clone()
     }
     fn service(&self, id: u16) -> Option<Arc<Service>> {
-        self.services.read().unwrap().iter().find(|s| s.info.id == id).cloned()
+        self.services
+            .read()
+            .unwrap()
+            .iter()
+            .find(|s| s.info.id == id)
+            .cloned()
     }
 
     /// Comes before each refresh, and ends one that still runs. At once, so that a stop that follows is meant for the new one, however late that begins.
@@ -494,9 +652,20 @@ impl Core {
     /// Signs in and fetches everything, telling how far it is. What is already there stays until the new list came whole.
     /// The first word about step 4 means that the lists are there; it does not come when there is none.
     pub fn refresh(&self, service: u16, sink: StreamSink<StepOut>) {
-        let Some(s) = self.service(service) else { return };
+        let Some(s) = self.service(service) else {
+            return;
+        };
         let cancel = s.kept.cancel.lock().unwrap().clone();
-        let tell = |step, count, done, failed, words: String, facts| drop(sink.add(StepOut { step, count, done, failed, words, facts }));
+        let tell = |step, count, done, failed, words: String, facts| {
+            drop(sink.add(StepOut {
+                step,
+                count,
+                done,
+                failed,
+                words,
+                facts,
+            }))
+        };
         let count = |step: u8| {
             let sink = &sink;
             move |p: Progress| {
@@ -505,7 +674,14 @@ impl Core {
                     Progress::Retry(n) => (0, format!("Cut off, try {n}")),
                     Progress::Moved(h) => (0, format!("Now at {h}")),
                 };
-                let _ = sink.add(StepOut { step, count, done: false, failed: false, words, facts: None });
+                let _ = sink.add(StepOut {
+                    step,
+                    count,
+                    done: false,
+                    failed: false,
+                    words,
+                    facts: None,
+                });
             }
         };
         tell(0, 0, false, false, String::new(), None);
@@ -513,12 +689,27 @@ impl Core {
         let mut came = false;
         if let Some(o) = &s.other {
             let had = s.kept.lists.lock().unwrap().clone();
-            let Some(l) = o.refresh(service, &had, &cancel, &|x| drop(sink.add(x))) else { return };
+            let Some(l) = o.refresh(service, &had, &cancel, &|x| drop(sink.add(x))) else {
+                return;
+            };
             (lists, came) = (l, true);
         } else if let Some(c) = &s.client {
             match c.sign_in(&cancel) {
                 Err(p) => return tell(0, 0, false, true, words(p), None),
-                Ok(a) => tell(0, 0, true, false, String::new(), Some(Facts { address: c.address(), zone: a.zone, hls_only: a.hls_only, ends: a.expires, screens: a.screens })),
+                Ok(a) => tell(
+                    0,
+                    0,
+                    true,
+                    false,
+                    String::new(),
+                    Some(Facts {
+                        address: c.address(),
+                        zone: a.zone,
+                        hls_only: a.hls_only,
+                        ends: a.expires,
+                        screens: a.screens,
+                    }),
+                ),
             }
             for k in 0..3u8 {
                 tell(k + 1, 0, false, false, String::new(), None);
@@ -530,7 +721,15 @@ impl Core {
                             return;
                         }
                         // A service without shows is still a service: keep what there was.
-                        lists.extend(s.kept.lists.lock().unwrap().iter().find(|l| l.0 == k).cloned());
+                        lists.extend(
+                            s.kept
+                                .lists
+                                .lock()
+                                .unwrap()
+                                .iter()
+                                .find(|l| l.0 == k)
+                                .cloned(),
+                        );
                     }
                     Ok(l) => {
                         came = true;
@@ -581,7 +780,12 @@ impl Core {
         self.fetch_guide(&s, &cancel, &|_| {}).map_err(words)
     }
 
-    fn fetch_guide(&self, s: &Service, cancel: &Cancel, on: &(dyn Fn(Progress) + Send + Sync)) -> Result<u32, Problem> {
+    fn fetch_guide(
+        &self,
+        s: &Service,
+        cancel: &Cancel,
+        on: &(dyn Fn(Progress) + Send + Sync),
+    ) -> Result<u32, Problem> {
         let lists = s.lists();
         let mut channels = core::guide_channels(&lists);
         channels.extend(self.chosen_guides(s.info.id));
@@ -590,7 +794,9 @@ impl Core {
         self.keep(s, cancel, || {
             // Beyond two days only the titles are looked at.
             let far = now() + 48 * HOUR;
-            g.iter_mut().filter(|p| p.start > far).for_each(|p| p.text = None);
+            g.iter_mut()
+                .filter(|p| p.start > far)
+                .for_each(|p| p.text = None);
             let _ = write(&s.file(&self.dir, "guide"), |w| core::save_guide(&g, w));
             *s.kept.guide.write().unwrap() = by_channel(g);
         });
@@ -598,51 +804,118 @@ impl Core {
     }
     /// A link of the viewer's own.
     fn own_guide(&self, s: &Service) -> Option<String> {
-        self.wants.lock().unwrap().guides.iter().find(|g| g.service == s.info.id).map(|g| g.link.clone()).filter(|l| !l.is_empty())
+        self.wants
+            .lock()
+            .unwrap()
+            .guides
+            .iter()
+            .find(|g| g.service == s.info.id)
+            .map(|g| g.link.clone())
+            .filter(|l| !l.is_empty())
     }
-    fn read_guide(&self, s: &Service, lists: &[Arc<List>], channels: &HashSet<String>, cancel: &Cancel, on: &(dyn Fn(Progress) + Send + Sync)) -> Result<Vec<core::Programme>, Problem> {
+    fn read_guide(
+        &self,
+        s: &Service,
+        lists: &[Arc<List>],
+        channels: &HashSet<String>,
+        cancel: &Cancel,
+        on: &(dyn Fn(Progress) + Send + Sync),
+    ) -> Result<Vec<core::Programme>, Problem> {
         // One after the other: both hold what is wanted.
         let back = self.wants.lock().unwrap().guide_days.max(1) as i64;
         let own = self.own_guide(s);
         let (from, to) = (now() - back * 24 * HOUR, now() + LATER);
         Ok(match &s.client {
-            Some(c) => c.guide(own, &channels, from, to, cancel, on)?,
-            None if s.other.as_ref().is_some_and(|o| o.media().is_some()) => s.other.as_ref().and_then(|o| o.media()).unwrap().guide(&channels, now() - 2 * HOUR, now() + 48 * HOUR, cancel, on)?,
+            Some(c) => c.guide(own, channels, from, to, cancel, on)?,
+            None if s.other.as_ref().is_some_and(|o| o.media().is_some()) => s
+                .other
+                .as_ref()
+                .and_then(|o| o.media())
+                .unwrap()
+                .guide(channels, now() - 2 * HOUR, now() + 48 * HOUR, cancel, on)?,
             None => {
-                let url = own.or_else(|| lists.first().map(|l| l.guide_url().to_string())).unwrap_or_default();
-                if url.is_empty() { vec![] } else { core::load_guide(&url, lists[0].headers_for(&url), AGENT, &channels, from, to, cancel, on)? }
+                let url = own
+                    .or_else(|| lists.first().map(|l| l.guide_url().to_string()))
+                    .unwrap_or_default();
+                if url.is_empty() {
+                    vec![]
+                } else {
+                    core::load_guide(
+                        &url,
+                        lists[0].headers_for(&url),
+                        AGENT,
+                        channels,
+                        from,
+                        to,
+                        cancel,
+                        on,
+                    )?
+                }
             }
         })
     }
 
     /// The channels of the guide of a service, to choose one by hand. Not `far`: only those that are here already, by the names of the channels that have them.
-    pub(crate) fn guide_names(&self, s: &Service, far: bool) -> Result<Arc<Vec<core::GuideName>>, Problem> {
+    pub(crate) fn guide_names(
+        &self,
+        s: &Service,
+        far: bool,
+    ) -> Result<Arc<Vec<core::GuideName>>, Problem> {
         let lists = s.lists();
-        if let Some((_, l)) = s.kept.guides.lock().unwrap().as_ref().filter(|x| now() - x.0 < 24 * HOUR) {
+        if let Some((_, l)) = s
+            .kept
+            .guides
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|x| now() - x.0 < 24 * HOUR)
+        {
             return Ok(l.clone());
         }
         let known = || {
             let guide = s.kept.guide.read().unwrap();
             let mut m: HashMap<&str, Vec<String>> = HashMap::new();
-            for c in lists.iter().flat_map(|l| core::channels_of("", l).0).filter(|c| guide.contains_key(c.guide)) {
+            for c in lists
+                .iter()
+                .flat_map(|l| core::channels_of("", l).0)
+                .filter(|c| guide.contains_key(c.guide))
+            {
                 m.entry(c.guide).or_default().push(c.name.into());
             }
-            let mut l: Vec<_> = m.into_iter().map(|(id, names)| core::GuideName { id: id.into(), names }).collect();
+            let mut l: Vec<_> = m
+                .into_iter()
+                .map(|(id, names)| core::GuideName {
+                    id: id.into(),
+                    names,
+                })
+                .collect();
             l.sort_by(|a, b| a.id.cmp(&b.id));
             Arc::new(l)
         };
         if !far || s.other.as_ref().is_some_and(|o| o.media().is_some()) {
             return Ok(known());
         }
-        let (cancel, own, on) = (s.kept.cancel.lock().unwrap().clone(), self.own_guide(s), |_: Progress| {});
+        let (cancel, own, on) = (
+            s.kept.cancel.lock().unwrap().clone(),
+            self.own_guide(s),
+            |_: Progress| {},
+        );
         let l = match (&s.client, own) {
             (Some(c), None) => c.guide_names(&cancel, &on)?,
             (_, own) => {
-                let url = own.or_else(|| lists.first().map(|l| l.guide_url().to_string())).unwrap_or_default();
+                let url = own
+                    .or_else(|| lists.first().map(|l| l.guide_url().to_string()))
+                    .unwrap_or_default();
                 if url.is_empty() {
                     return Ok(known());
                 }
-                core::load_guide_names(&url, lists.first().and_then(|l| l.headers_for(&url)), AGENT, &cancel, &on)?
+                core::load_guide_names(
+                    &url,
+                    lists.first().and_then(|l| l.headers_for(&url)),
+                    AGENT,
+                    &cancel,
+                    &on,
+                )?
             }
         };
         let l = Arc::new(l);
@@ -650,8 +923,16 @@ impl Core {
         Ok(l)
     }
     /// Reads what these channels of the guide say, beside what is there. Until the next update, unless one of them is chosen.
-    pub(crate) fn more_guides(&self, s: &Service, ids: HashSet<String>, cancel: &Cancel) -> Result<(), Problem> {
-        let new: HashSet<String> = { let g = s.kept.guide.read().unwrap(); ids.into_iter().filter(|i| !g.contains_key(i)).collect() };
+    pub(crate) fn more_guides(
+        &self,
+        s: &Service,
+        ids: HashSet<String>,
+        cancel: &Cancel,
+    ) -> Result<(), Problem> {
+        let new: HashSet<String> = {
+            let g = s.kept.guide.read().unwrap();
+            ids.into_iter().filter(|i| !g.contains_key(i)).collect()
+        };
         if new.is_empty() {
             return Ok(());
         }
@@ -668,8 +949,14 @@ impl Core {
     }
 
     pub fn counts(&self, service: u16) -> Counts {
-        let mut c = Counts { channels: 0, movies: 0, shows: 0 };
-        let Some(s) = self.service(service) else { return c };
+        let mut c = Counts {
+            channels: 0,
+            movies: 0,
+            shows: 0,
+        };
+        let Some(s) = self.service(service) else {
+            return c;
+        };
         for (k, l) in s.kept.lists.lock().unwrap().iter() {
             if s.client.is_some() {
                 // One kind in each list, and some services put titles in no category at all.
@@ -678,7 +965,11 @@ impl Core {
             }
             if s.other.is_some() {
                 // A folder has no categories.
-                for (n, k) in [(&mut c.channels, Kind::Live), (&mut c.movies, Kind::Movie), (&mut c.shows, Kind::Series)] {
+                for (n, k) in [
+                    (&mut c.channels, Kind::Live),
+                    (&mut c.movies, Kind::Movie),
+                    (&mut c.shows, Kind::Series),
+                ] {
                     *n += l.count(k) as u32;
                 }
                 continue;
@@ -695,12 +986,31 @@ impl Core {
     }
 
     pub fn check_addresses(&self, service: u16) -> Vec<AddressOut> {
-        let Some(s) = self.service(service) else { return vec![] };
+        let Some(s) = self.service(service) else {
+            return vec![];
+        };
         if let Some(m) = s.other.as_ref().and_then(|o| o.media()) {
-            return m.check_addresses(&Cancel::new()).into_iter().map(|(address, ms, words)| AddressOut { address, works: ms.is_some(), ms: ms.unwrap_or(0), words }).collect();
+            return m
+                .check_addresses(&Cancel::new())
+                .into_iter()
+                .map(|(address, ms, words)| AddressOut {
+                    address,
+                    works: ms.is_some(),
+                    ms: ms.unwrap_or(0),
+                    words,
+                })
+                .collect();
         }
         let Some(c) = &s.client else { return vec![] };
-        c.check_addresses(&Cancel::new()).into_iter().map(|a| AddressOut { address: a.address, works: a.works, ms: a.milliseconds, words: a.words }).collect()
+        c.check_addresses(&Cancel::new())
+            .into_iter()
+            .map(|a| AddressOut {
+                address: a.address,
+                works: a.works,
+                ms: a.milliseconds,
+                words: a.words,
+            })
+            .collect()
     }
 
     /// The kinds of title there are, then the streaming services; nothing with less than three.
@@ -716,14 +1026,32 @@ impl Core {
             }
             let n = match &live {
                 Some(l) => l.iter().filter(|t| t.genres >> i & 1 == 1).count(),
-                None => c.list_titles(&Filter { genre: Some(i as u8), ..base(k) }, 0, 0).1,
+                None => {
+                    c.list_titles(
+                        &Filter {
+                            genre: Some(i as u8),
+                            ..base(k)
+                        },
+                        0,
+                        0,
+                    )
+                    .1
+                }
             };
             if n >= 3 {
-                l.push(GroupOut { name: g.to_string(), code: format!("g{i}"), count: n as u32 });
+                l.push(GroupOut {
+                    name: g.to_string(),
+                    code: format!("g{i}"),
+                    count: n as u32,
+                });
             }
         }
         if k != Kind::Live {
-            l.extend(c.app_shelves(k).into_iter().map(|a| GroupOut { name: a.name, code: format!("a{}", a.app), count: a.count }));
+            l.extend(c.app_shelves(k).into_iter().map(|a| GroupOut {
+                name: a.name,
+                code: format!("a{}", a.app),
+                count: a.count,
+            }));
         }
         l
     }
@@ -748,9 +1076,18 @@ impl Core {
         if f.kind == Kind::Live && self.line().is_some() {
             // What is hidden goes before the pages are counted.
             let l = self.shown_channels(&c, c.list_titles(&f, 0, usize::MAX).0);
-            return l.into_iter().skip(from as usize).take(most as usize).map(plain).collect();
+            return l
+                .into_iter()
+                .skip(from as usize)
+                .take(most as usize)
+                .map(plain)
+                .collect();
         }
-        c.list_titles(&f, from as usize, most as usize).0.into_iter().map(plain).collect()
+        c.list_titles(&f, from as usize, most as usize)
+            .0
+            .into_iter()
+            .map(plain)
+            .collect()
     }
 
     pub fn title(&self, key: String) -> Option<TitleOut> {
@@ -759,22 +1096,49 @@ impl Core {
     /// The entry that stands for this title and its other versions.
     pub fn head(&self, key: String) -> Option<TitleOut> {
         let c = self.all();
-        c.find_key(&key).and_then(|t| c.head(t.number)).map(|t| plain(self.dressed(t)))
+        c.find_key(&key)
+            .and_then(|t| c.head(t.number))
+            .map(|t| plain(self.dressed(t)))
     }
     /// `language` is the one to put first, by its English name; anything else for none.
     pub fn versions(&self, key: String, language: String) -> Vec<TitleOut> {
         let c = self.all();
-        let l = core::LANGUAGES.iter().position(|x| x.eq_ignore_ascii_case(&language)).unwrap_or(0) as u8;
-        let Some(t) = c.find_key(sources::low(&key).0) else { return vec![] };
-        c.versions(t.number, l).into_iter().map(|v| TitleOut { region: v.edition, ..out(v.title, v.label) }).collect()
+        let l = core::LANGUAGES
+            .iter()
+            .position(|x| x.eq_ignore_ascii_case(&language))
+            .unwrap_or(0) as u8;
+        let Some(t) = c.find_key(sources::low(&key).0) else {
+            return vec![];
+        };
+        c.versions(t.number, l)
+            .into_iter()
+            .map(|v| TitleOut {
+                region: v.edition,
+                ..out(v.title, v.label)
+            })
+            .collect()
     }
 
     /// Of the same kind, and of about the same time when there are enough.
     pub fn similar(&self, key: String, most: u32) -> Vec<TitleOut> {
         let c = self.all();
-        let Some(t) = c.find_key(&key).and_then(|t| c.head(t.number)) else { return vec![] };
-        let g = (0..core::GENRES.len() as u8).rev().find(|g| t.genres >> g & 1 == 1 && !matches!(core::GENRES[*g as usize], "Movies" | "General"));
-        let mut l = c.list_titles(&Filter { genre: g, order: Order::Known, ..base(t.kind) }, 0, 400).0;
+        let Some(t) = c.find_key(&key).and_then(|t| c.head(t.number)) else {
+            return vec![];
+        };
+        let g = (0..core::GENRES.len() as u8).rev().find(|g| {
+            t.genres >> g & 1 == 1 && !matches!(core::GENRES[*g as usize], "Movies" | "General")
+        });
+        let mut l = c
+            .list_titles(
+                &Filter {
+                    genre: g,
+                    order: Order::Known,
+                    ..base(t.kind)
+                },
+                0,
+                400,
+            )
+            .0;
         l.retain(|x| x.number != t.number && x.icon.is_some());
         l.sort_by_key(|x| (x.year - t.year).abs() / 8);
         l.truncate(most as usize);
@@ -783,13 +1147,39 @@ impl Core {
 
     pub fn find(&self, text: String, live: bool, movies: bool, shows: bool, most: u32) -> FoundOut {
         let c = self.all();
-        let mut f = c.search(&text, Kinds { live, movies, series: shows }, most as usize);
+        let mut f = c.search(
+            &text,
+            Kinds {
+                live,
+                movies,
+                series: shows,
+            },
+            most as usize,
+        );
         core::order_channels(&mut f.hits);
         // A channel is also found by the name that somebody here gave it.
         let mut had = HashSet::new();
         let renamed = if live { self.renamed(&text) } else { vec![] };
-        let titles = renamed.into_iter().chain(f.hits.into_iter().filter_map(|h| self.shown_one(&c, h.title))).filter(|t| had.insert(t.key.clone())).map(plain).collect();
-        FoundOut { titles, others: f.others.into_iter().filter_map(|h| self.shown_one(&c, h.title)).map(plain).collect(), instead: f.instead }
+        let titles = renamed
+            .into_iter()
+            .chain(
+                f.hits
+                    .into_iter()
+                    .filter_map(|h| self.shown_one(&c, h.title)),
+            )
+            .filter(|t| had.insert(t.key.clone()))
+            .map(plain)
+            .collect();
+        FoundOut {
+            titles,
+            others: f
+                .others
+                .into_iter()
+                .filter_map(|h| self.shown_one(&c, h.title))
+                .map(plain)
+                .collect(),
+            instead: f.instead,
+        }
     }
 
     /// What channels show with these words in the title, from now to five days ahead, the soonest first. A new search ends the one before; so does an empty one.
@@ -801,16 +1191,28 @@ impl Core {
             return vec![];
         }
         let channels = self.channels();
-        let services: Vec<_> = self.services.read().unwrap().iter().filter(|s| s.info.on).cloned().collect();
+        let services: Vec<_> = self
+            .services
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|s| s.info.on)
+            .cloned()
+            .collect();
         for s in services {
             let guide = s.kept.guide.read().unwrap();
             let mut seen = HashSet::new();
-            let shown = channels.iter().enumerate().filter(|(_, t)| t.service == s.info.id).filter_map(|(i, t)| {
-                let e = t.epg.as_deref()?.to_lowercase();
-                let (e, g) = guide.get_key_value(&e)?;
-                seen.insert(e).then_some((i, &g[..]))
-            });
-            let found = core::find_airings(shown, &text, now(), now() + LATER, most as usize, &over);
+            let shown = channels
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.service == s.info.id)
+                .filter_map(|(i, t)| {
+                    let e = t.epg.as_deref()?.to_lowercase();
+                    let (e, g) = guide.get_key_value(&e)?;
+                    seen.insert(e).then_some((i, &g[..]))
+                });
+            let found =
+                core::find_airings(shown, &text, now(), now() + LATER, most as usize, &over);
             l.extend(found.into_iter().map(|(i, p)| (i, programme(p.clone()))));
             if over() {
                 return vec![];
@@ -822,21 +1224,58 @@ impl Core {
         }
         l.sort_by_key(|x| x.1.start);
         l.truncate(most as usize);
-        l.into_iter().map(|(i, p)| AiringOut { channel: plain(channels[i].clone()), programme: p }).collect()
+        l.into_iter()
+            .map(|(i, p)| AiringOut {
+                channel: plain(channels[i].clone()),
+                programme: p,
+            })
+            .collect()
     }
 
     /// All programmes that begin between these times, each with the place of its channel in the list. For api/discover.rs.
-    pub(crate) fn shown(&self, from: i64, to: i64) -> (Vec<core::Title>, Vec<(usize, core::Programme)>) {
+    pub(crate) fn shown(
+        &self,
+        from: i64,
+        to: i64,
+    ) -> (Vec<core::Title>, Vec<(usize, core::Programme)>) {
         let channels = self.channels();
-        let services: Vec<_> = self.services.read().unwrap().iter().filter(|s| s.info.on).cloned().collect();
+        let services: Vec<_> = self
+            .services
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|s| s.info.on)
+            .cloned()
+            .collect();
         let mut l = vec![];
         for s in services {
             let guide = s.kept.guide.read().unwrap();
             let mut seen = HashSet::new();
-            for (i, t) in channels.iter().enumerate().filter(|(_, t)| t.service == s.info.id) {
-                let Some(g) = t.epg.as_deref().map(str::to_lowercase).filter(|e| seen.insert(e.clone())).and_then(|e| guide.get(&e)) else { continue };
+            for (i, t) in channels
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.service == s.info.id)
+            {
+                let Some(g) = t
+                    .epg
+                    .as_deref()
+                    .map(str::to_lowercase)
+                    .filter(|e| seen.insert(e.clone()))
+                    .and_then(|e| guide.get(&e))
+                else {
+                    continue;
+                };
                 let by = self.moved(&t.key).0;
-                l.extend(g.iter().map(|p| core::Programme { start: p.start + by, stop: p.stop + by, ..p.clone() }).filter(|p| (from..to).contains(&p.start)).map(|p| (i, p)));
+                l.extend(
+                    g.iter()
+                        .map(|p| core::Programme {
+                            start: p.start + by,
+                            stop: p.stop + by,
+                            ..p.clone()
+                        })
+                        .filter(|p| (from..to).contains(&p.start))
+                        .map(|p| (i, p)),
+                );
             }
         }
         (channels, l)
@@ -856,53 +1295,92 @@ impl Core {
     }
 
     pub fn episodes(&self, key: String) -> Result<Vec<EpisodeOut>, String> {
-        Ok(self
-            .episode_list(&key)?
-            .iter()
-            .map(episode_out)
-            .collect())
+        Ok(self.episode_list(&key)?.iter().map(episode_out).collect())
     }
 
     /// Asks the service of this title. For the player's "Close other connections".
     pub fn screens(&self, key: String) -> Result<ScreensOut, String> {
         let (s, _) = self.place(&key)?;
-        let Some(c) = &s.client else { return Err("This service does not count screens.".into()) };
-        c.sign_in(&Cancel::new()).map(|a| ScreensOut { used: a.used, of: a.screens }).map_err(words)
+        let Some(c) = &s.client else {
+            return Err("This service does not count screens.".into());
+        };
+        c.sign_in(&Cancel::new())
+            .map(|a| ScreensOut {
+                used: a.used,
+                of: a.screens,
+            })
+            .map_err(words)
     }
 
     pub(crate) fn episode_list(&self, key: &str) -> Result<Arc<Vec<core::Episode>>, String> {
         let (s, t) = self.place(key)?;
         // Home gives each person only what they may see, and that may change any time.
-        let keep = !s.other.as_ref().is_some_and(|o| matches!(**o, Other::Home(_)));
+        let keep = !s
+            .other
+            .as_ref()
+            .is_some_and(|o| matches!(**o, Other::Home(_)));
         if let Some(l) = s.kept.episodes.lock().unwrap().get(key).filter(|_| keep) {
             return Ok(l.clone());
         }
         let l = Arc::new(match &s.client {
             Some(c) => c.episodes(&t, &Cancel::new()).map_err(words)?,
-            None if let Some(m) = s.server(&t, &self.who()) => m.map_err(words)?.episodes(&t.id, &Cancel::new()).map_err(words)?,
-            None => s.lists().iter().flat_map(|l| l.episodes(&t.id)).map(|e| core::Episode { id: e.id, season: e.season, number: e.number, title: e.title, ..Default::default() }).collect(),
+            None if let Some(m) = s.server(&t, &self.who()) => m
+                .map_err(words)?
+                .episodes(&t.id, &Cancel::new())
+                .map_err(words)?,
+            None => s
+                .lists()
+                .iter()
+                .flat_map(|l| l.episodes(&t.id))
+                .map(|e| core::Episode {
+                    id: e.id,
+                    season: e.season,
+                    number: e.number,
+                    title: e.title,
+                    ..Default::default()
+                })
+                .collect(),
         });
         if keep {
-            s.kept.episodes.lock().unwrap().insert(key.into(), l.clone());
+            s.kept
+                .episodes
+                .lock()
+                .unwrap()
+                .insert(key.into(), l.clone());
         }
         Ok(l)
     }
 
     pub(crate) fn place(&self, key: &str) -> Result<(Arc<Service>, core::Title), String> {
-        let t = self.all().find_key(sources::low(key).0).ok_or("This title is no longer there.")?;
+        let t = self
+            .all()
+            .find_key(sources::low(key).0)
+            .ok_or("This title is no longer there.")?;
         Ok((self.service(t.service).ok_or("This service is gone.")?, t))
     }
 
     /// What a channel shows, from two days ago to five days ahead. Asks the service when its guide has nothing.
     pub fn guide(&self, key: String) -> Vec<ProgrammeOut> {
-        let Ok((s, t)) = self.place(&key) else { return vec![] };
+        let Ok((s, t)) = self.place(&key) else {
+            return vec![];
+        };
         let ((by, chosen), t) = (self.moved(&key), self.dressed(t));
-        let some = t.epg.as_deref().and_then(|e| s.kept.guide.read().unwrap().get(&e.to_lowercase()).cloned());
+        let some = t
+            .epg
+            .as_deref()
+            .and_then(|e| s.kept.guide.read().unwrap().get(&e.to_lowercase()).cloned());
         let l = match (some, &s.client) {
             (Some(l), _) => l,
             // One that was chosen by hand is never filled with what the service says of the channel.
             (None, Some(c)) if !chosen => {
-                let before = s.kept.asked.lock().unwrap().get(&key).filter(|x| now() - x.0 < HOUR).map(|x| x.1.clone());
+                let before = s
+                    .kept
+                    .asked
+                    .lock()
+                    .unwrap()
+                    .get(&key)
+                    .filter(|x| now() - x.0 < HOUR)
+                    .map(|x| x.1.clone());
                 before.unwrap_or_else(|| match c.channel_guide(&t, &Cancel::new()) {
                     Ok(l) => {
                         s.kept.asked.lock().unwrap().insert(key, (now(), l.clone()));
@@ -914,13 +1392,30 @@ impl Core {
             _ => vec![],
         };
         let far = now() + LATER;
-        l.into_iter().map(|p| core::Programme { start: p.start + by, stop: p.stop + by, ..p }).filter(|p| p.start < far).map(programme).collect()
+        l.into_iter()
+            .map(|p| core::Programme {
+                start: p.start + by,
+                stop: p.stop + by,
+                ..p
+            })
+            .filter(|p| p.start < far)
+            .map(programme)
+            .collect()
     }
 
     pub fn play(&self, key: String) -> Result<PlayOut, String> {
         let (s, t) = self.place(&key)?;
         if let Some(o) = s.other.as_ref().filter(|o| !matches!(***o, Other::File(_))) {
-            return o.play(s.info.id, &t.id, t.url.as_deref().unwrap_or(""), sources::low(&key).1, t.kind == Kind::Live, &self.who()).map_err(words);
+            return o
+                .play(
+                    s.info.id,
+                    &t.id,
+                    t.url.as_deref().unwrap_or(""),
+                    sources::low(&key).1,
+                    t.kind == Kind::Live,
+                    &self.who(),
+                )
+                .map_err(words);
         }
         let url = match &s.client {
             Some(c) => c.play_url(&t, false),
@@ -932,25 +1427,58 @@ impl Core {
     pub fn play_episode(&self, key: String, episode: String) -> Result<PlayOut, String> {
         let (s, t) = self.place(&key)?;
         if let Some(o) = s.other.as_ref().filter(|o| !matches!(***o, Other::File(_))) {
-            let url = s.lists().iter().flat_map(|l| l.episodes(&t.id)).find(|e| e.id == episode).map(|e| e.url).unwrap_or_default();
-            return o.play(s.info.id, &episode, &url, sources::low(&key).1, false, &self.who()).map_err(words);
+            let url = s
+                .lists()
+                .iter()
+                .flat_map(|l| l.episodes(&t.id))
+                .find(|e| e.id == episode)
+                .map(|e| e.url)
+                .unwrap_or_default();
+            return o
+                .play(
+                    s.info.id,
+                    &episode,
+                    &url,
+                    sources::low(&key).1,
+                    false,
+                    &self.who(),
+                )
+                .map_err(words);
         }
         let url = match &s.client {
             Some(c) => {
                 let l = self.episode_list(&key)?;
-                c.episode_url(l.iter().find(|e| e.id == episode).ok_or("This episode is no longer there.")?)
+                c.episode_url(
+                    l.iter()
+                        .find(|e| e.id == episode)
+                        .ok_or("This episode is no longer there.")?,
+                )
             }
-            None => s.lists().iter().flat_map(|l| l.episodes(&t.id)).find(|e| e.id == episode).ok_or("This episode is no longer there.")?.url,
+            None => {
+                s.lists()
+                    .iter()
+                    .flat_map(|l| l.episodes(&t.id))
+                    .find(|e| e.id == episode)
+                    .ok_or("This episode is no longer there.")?
+                    .url
+            }
         };
         self.with_headers(&s, url)
     }
 
     /// Something that was on before, from the service's own archive.
-    pub fn play_past(&self, key: String, start: i64, stop: i64, other: bool) -> Result<PlayOut, String> {
+    pub fn play_past(
+        &self,
+        key: String,
+        start: i64,
+        stop: i64,
+        other: bool,
+    ) -> Result<PlayOut, String> {
         let (s, t) = self.place(&key)?;
         let url = match &s.client {
             Some(c) => c.catch_up_url(&t, start, stop, other),
-            None => core::playlist_catch_up_url(&t, start, stop).ok_or("This channel keeps nothing from before.")?,
+            None => core::playlist_catch_up_url(&t, start, stop)
+                .ok_or("This channel keeps nothing from before.")?,
         };
         self.with_headers(&s, url)
     }
@@ -960,13 +1488,31 @@ impl Core {
             return Err("The service gives no address for it.".into());
         }
         let h = s.lists().iter().find_map(|l| l.headers_for(&url));
-        let (agent, referer) = h.map_or((String::new(), String::new()), |h| (h.user_agent, h.referer));
-        Ok(PlayOut { url, agent: if agent.is_empty() { AGENT.into() } else { agent }, referer, more: None })
+        let (agent, referer) = h.map_or((String::new(), String::new()), |h| {
+            (h.user_agent, h.referer)
+        });
+        Ok(PlayOut {
+            url,
+            agent: if agent.is_empty() {
+                AGENT.into()
+            } else {
+                agent
+            },
+            referer,
+            more: None,
+        })
     }
 }
 
 fn base(kind: Kind) -> Filter {
-    Filter { kind, category: None, genre: None, language: None, app: None, order: Order::Service }
+    Filter {
+        kind,
+        category: None,
+        genre: None,
+        language: None,
+        app: None,
+        order: Order::Service,
+    }
 }
 fn by_channel(g: Vec<core::Programme>) -> HashMap<String, Vec<core::Programme>> {
     let mut m: HashMap<String, Vec<core::Programme>> = HashMap::new();
@@ -988,7 +1534,11 @@ pub struct TypedLogin {
 #[frb(sync)]
 pub fn read_login(addresses: String, user: String, password: String) -> TypedLogin {
     let l = Login::from_typed(&addresses, &user, &password);
-    TypedLogin { addresses: l.addresses, user: l.user, password: l.password }
+    TypedLogin {
+        addresses: l.addresses,
+        user: l.user,
+        password: l.password,
+    }
 }
 
 #[frb(init)]

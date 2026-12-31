@@ -292,7 +292,7 @@ def line(h, t, child, ids):
     q = digits(); assert ask(leo, 'POST', '/v1/quick', dict(code=q['Code'], who='0')) == (False, 'own') and ask(leo, 'POST', '/v1/quick', dict(code='1')) == (False, 'code')
     assert ask(leo, 'POST', '/v1/quick', dict(code=q['Code']))[0] and h.json('/media/Users/AuthenticateWithQuickConnect', body=dict(Secret=q['Secret']))['User']['Name'] == 'Leo'
     # Nothing else of Home is reached this way.
-    for p in ('/v1/devices', '/v1/libraryx', '/media/Items', '/v1/library/../devices', ''): assert not ask(mia, 'GET', p)[0], p
+    for p in ('/v1/devices', '/v1/libraryx', '/media/Users', '/v1/library/../devices', ''): assert not ask(mia, 'GET', p)[0], p
     # A playlist made in the browser: their own, and of nobody else.
     now = int(time.time() * 1000)
     leo.ask('home_sync', 0, [['play|7|00000000000000bb', now, json.dumps(dict(name='Mine', items=[], t=now))], ['play|0|00000000000000cc', now, json.dumps(dict(name='Not mine', items=[], t=now))]])

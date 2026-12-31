@@ -105,11 +105,23 @@ class Player extends Page {
   smaller() {
     const now = Quality.least(Quality.chosen(), this.room), q = Quality.lower(this.src, this.step > 1 ? Quality.least(now, [1080, 12e6]) : now), n = this.opens;
     this.stalls = new Stalls(); this.stalls.rest(q ? 10000 : 60000);
-    if (!q) return;
+    // Nothing came yet, and there is nothing smaller: Home may be busy with others. It says so, and the movie begins once it can.
+    if (!q) { if (this.goTo != null) Quality.why(this).then(words => { if (words !== Quality.GENERAL && this.goTo != null && !this.over && !this.failed && n === this.opens) note('film', words); }); return; }
+    const same = () => !this.over && !this.failed && n === this.opens && !this.v.paused;
     Home.ask('GET', '/v1/hello', null, 8000).then(() => {
-      if (this.over || this.failed || n !== this.opens || this.v.paused) return;
-      this.room = q; this.again(); note('film', 'Smaller picture, the connection is slow');
+      // The line may only have been gone, and is back: then the movie comes faster than it plays, and goes on by itself.
+      const had = this.ahead();
+      setTimeout(() => {
+        if (!same() || this.ahead() - had > 4) return;
+        this.room = q; this.again(); note('film', 'Smaller picture, the connection is slow');
+      }, 4000);
     }, () => {});
+  }
+  /** How far the movie is there from where it plays, in its own time. */
+  ahead() {
+    const b = this.v.buffered, at = this.v.currentTime;
+    for (let i = 0; i < b.length; i++) if (b.start(i) <= at + 1 && b.end(i) >= at) return b.end(i);
+    return at;
   }
   /** What it got it cannot play: Home changes it, first a little, then into what every TV plays. */
   less() {

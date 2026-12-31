@@ -228,7 +228,7 @@ pub(super) fn ask(home: &Home, me: Me, who: &str, method: &str, path: &str, body
     }
     let mut q = Q::of(query);
     if q.get("userid").is_none() && !who.is_empty() {
-        q = q.with("userid", who.into());
+        q = q.with("userid", who);
     }
     let a = Ask::by_line(method, path, query, body, at);
     match act(home, stock, &a, &p, &own, q, me)? {

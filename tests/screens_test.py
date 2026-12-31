@@ -117,7 +117,8 @@ def tour(h, b, shots, converted, name):
     # Another sound: Home gives it as the only one.
     tool = lambda: b.js("(App.page.tools[App.page.at]||{}).name")
     while tool() != 'subs': b.key('down')
-    b.key('left'); assert tool() == 'sound'
+    while tool() not in ('sound', None): b.key('left')                 # the size of the movie may stand between
+    assert tool() == 'sound'
     b.key('ok'); time.sleep(.2); b.key('down')
     if converted:
         b.key('ok'); b.until("App.page.how.sound===2 && document.querySelector('video').readyState>2 && document.querySelector('video').currentTime>55", 'the other sound', 60)

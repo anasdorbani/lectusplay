@@ -1,32 +1,33 @@
 'use strict';
-// The daily minutes and the time of the evening. This page says whether something plays, Home counts and says how much is left (docs/home.md, "Channels ready made").
+// The daily minutes and the time of the evening. This page says whether something is watched, Home counts and says how much is left (docs/home.md, "Channels ready made").
+// Music uses up no minutes; only the evening ends it.
 
 const Time = {
-  left: null, told: false, was: false, asked: 0,
+  left: null, sound: null, told: false, was: false, asked: 0,
   /** For whoever has just come in. */
   start() {
     clearInterval(Time.beat);
-    Time.left = null; Time.told = false;
+    Time.left = Time.sound = null; Time.told = false;
     Time.ask(false); Time.beat = setInterval(Time.tick, 1000);
   },
   film() { const v = App.film.querySelector('video'); return !!v && !v.paused && v.readyState > 2; },
-  plays() { return Music.on || Time.film(); },
   /** Something is open that may not go on once the time is over. */
-  open() { return !!Music.now || App.page instanceof Player || App.page instanceof LivePlayer; },
+  open() { return App.page instanceof Player || App.page instanceof LivePlayer; },
   tick() {
-    const p = Home.token && Time.plays();
-    if (p !== Time.was && (p || Time.was) || p && Date.now() - Time.asked > 10000) Time.ask(p);
+    const p = !!Home.token && Time.film();
+    if (p !== Time.was || Home.token && (p || Music.on) && Date.now() - Time.asked > 10000) Time.ask(p);
   },
   ask(plays, more) {
     const who = Home.who, body = more ? { more } : { plays };
     if (!more) { Time.was = plays; Time.asked = Date.now(); }
-    return Home.ask('POST', '/v1/time?who=' + who, body).then(r => { if (who === Home.who && Home.token) { Time.left = r.left; Time.look(); } }, () => {});
+    return Home.ask('POST', '/v1/time?who=' + who, body).then(r => { if (who === Home.who && Home.token) { Time.left = r.left; Time.sound = r.sound; Time.look(); } }, () => {});
   },
   look() {
-    const l = Time.left;
+    const l = Time.left, s = Time.sound;
+    if (Music.now && typeof s === 'number' && s <= 0) return Time.over();
     if (l === null || l > 300) { Time.told = false; return; }
     if (l <= 0) { if (Time.open()) Time.over(); return; }
-    if (Time.told || !Time.plays()) return;
+    if (Time.told || !Time.film()) return;
     Time.told = true;
     note('timer', Math.ceil(l / 60) === 1 ? '1 minute left' : Math.ceil(l / 60) + ' minutes left');
   },

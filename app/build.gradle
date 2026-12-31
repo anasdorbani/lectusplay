@@ -6,8 +6,8 @@ android {
         applicationId 'dev.couch.browser'
         minSdk 25                                                 // Fire OS 6: no Fire TV has 23 or 24
         targetSdk 34
-        versionCode 16                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
-        versionName '0.3.1'
+        versionCode 17                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
+        versionName '0.4.0'
     }
     // On GitHub the key comes from there (apps/pack/apk.sh); here it is ~/.android/debug.keystore, the same one.
     def key = System.getenv('TV_KEYSTORE')

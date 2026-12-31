@@ -295,7 +295,7 @@ def guests(program, at):
     assert a[0] == 429 and b[0] in (403, 404), (a, b)
     # In pieces, for a browser that plays no such file; the place before is given up.
     # Home looks for ffmpeg first, just after it began.
-    code, q = until(lambda: (r := plays(sam, parts[1]['id'], **hls))[0] != 503 and r, 'ffmpeg')
+    code, q = until(lambda: (r := plays(sam, parts[1]['id'], **hls))[0] != 503 and (r[0] != 200 or r[1]['ms']) and r, 'ffmpeg, and what is in the file')
     assert code == 200 and q['url'].endswith('.m3u8'), q
     assert h.ask('/' + p['url'])[0] != 200
     def of(url):

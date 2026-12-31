@@ -46,7 +46,8 @@ pub use catalog::{AppShelf, Catalog, CatalogOptions, CategoryKey, ChannelGroup, 
 pub use channels::{Channel, ChannelEdit, ChannelRules, Group, GuideName, OwnGroup, Said, Seen, Spot, TooMany, channel_entry, channels_of, suggest_guides};
 pub use client::{Account, AddressState, Client, Episode, MovieDetails, Progress, load_guide, load_guide_names, load_playlist, playlist_catch_up_url, read_episodes};
 pub use discover::{
-    Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, PersonTold, Played, Review, SeasonTold, Shelf, Soon, Told, TraktCode, TraktPass, Work, arrived, films_on, in_lists, sorted_marks,
+    Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, PersonTold, Played, Review, SeasonTold, Shelf, Soon, Told, TraktCode, TraktPass, Work, arrived, films_on,
+    in_lists, sorted_marks,
 };
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};
 pub use home::{
@@ -56,7 +57,9 @@ pub use home::{
 pub use limits::{Ages, GroupLimit, Limited, Limits, age_of};
 pub use lists::{Category, Headers, List, PlaylistEpisode, read_lists, read_playlist};
 pub use loads::{Load, LoadAsk, LoadEpisode, LoadFollow, LoadFrom, LoadHanded, LoadNet, LoadOf, LoadPage, LoadPlace, LoadRules, LoadSize, LoadSong, LoadState, LoadUse, LoadWorld, Loads};
-pub use names::{GENRES, LANGUAGE_CODES, LANGUAGES, MANY, Name, category_language, category_name, genres, group_key, is_adult, language_of_code, mark, quality_name, read_episode, read_name, same as plain_name};
+pub use names::{
+    GENRES, LANGUAGE_CODES, LANGUAGES, MANY, Name, category_language, category_name, genres, group_key, is_adult, language_of_code, mark, quality_name, read_episode, read_name, same as plain_name,
+};
 pub use net::{Cancel, Guard, Passed, fetch, fetch_all, joined, pass, place_of};
 pub use news::{News, latest};
 pub use problem::{Problem, ProblemKind};

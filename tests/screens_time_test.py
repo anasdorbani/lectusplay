@@ -32,26 +32,28 @@ def tour(h, b, shots, phone):
     used(4); b.key('toggle'); b.until("(document.querySelector('.note')||{}).textContent==='5 minutes left'", 'five minutes', 20); time.sleep(.3); pic('time-1-note'); b.until("!document.querySelector('.note')", 'and goes away')
     used(9); b.until(over, 'it ends in the middle of the film', 20); time.sleep(.4); pic('time-2-over')
     body = dict(DeviceProfile={}); token = b.js('Home.token')
-    assert h.ask(f'/media/Items/{film}/PlaybackInfo?userId=7', token, body)[0] == h.ask(f'/media/Audio/{song}/universal?userId=7', token)[0] == 403
+    assert (h.ask(f'/media/Items/{film}/PlaybackInfo?userId=7', token, body)[0], h.ask(f'/media/Audio/{song}/universal?userId=7', token)[0]) == (403, 200)
     assert h.ask(f'/media/Items/{film}/PlaybackInfo?userId=0', token, body)[0] == h.ask(f'/media/Items/{film}/PlaybackInfo?userId=7', phone, body)[0] == 200
     print('  a minute is counted, five minutes left, and the end')
 
-    # Nothing else begins either: a film, a channel, a song.
+    # Nothing else begins either, a film or a channel. A song does: the minutes are about sitting in front of a screen.
     b.key('back'); b.until("App.page.place==='home'"); b.js(begin); b.until(over, 'no film', 20)
     b.key('back'); b.js("Channels.ask('/channels').then(function(){App.open(new Live())})"); b.until("App.page.channels && App.page.channels.rows.length>5", 'the channels', 40)
     b.key('ok'); b.until("App.page instanceof LivePlayer || " + over, 'a channel'); b.until(over, 'no channel', 20)
-    b.key('back'); b.js(f"Home.media('/Items/{song}').then(function(i){{Music.play([i])}})"); b.until(over, 'no song', 20)
-    print('  no film, no channel and no song begins')
+    b.key('back'); b.js(f"Home.media('/Items/{song}').then(function(i){{Music.play([i])}})"); b.until("Music.on && Music.a.currentTime>.5 && !(App.page instanceof TimeUp)", 'a song', 60)
+    time.sleep(12); assert b.js("Music.on && Time.left<=0 && !(App.page instanceof TimeUp)"), 'it plays on'
+    b.js(begin); b.until(over, 'and still no film', 20)
+    print('  no film and no channel begins, but a song')
 
     # Somebody else goes on, or the admin gives half an hour.
     assert b.on == 'Someone else', b.on; b.key('ok'); b.until("/Who is watching/.test(document.body.innerText)"); b.key('back'); b.until("App.page instanceof TimeUp && !!App.lit")
     b.key('right'); assert b.on == '30 minutes more', b.on; b.key('ok'); b.until("/It gives Leo 30 minutes more/.test(document.body.innerText)", 'the PIN'); pic('time-3-pin')
     b.key(*'1111'); b.until("!!document.querySelector('.digits.wrong')", 'a wrong one', 30); assert f'more|7|{day}' not in all_()
     b.key(*'2580'); b.until("App.page.place==='home' && Time.left===1800", 'more', 30); assert all_()[f'more|7|{day}'] == dict(min=30)
-    b.js(f"Home.media('/Items/{song}').then(function(i){{Music.play([i])}})"); b.until("Music.on && Music.a.currentTime>.5 && Time.was", 'a song, which counts too', 60)
+    b.js(f"Home.media('/Items/{song}').then(function(i){{Music.play([i])}})"); b.until("Music.on && Music.a.currentTime>.5 && !Time.was", 'a song, which counts for nothing', 60)
     # The time of the evening ends it as well.
     h.put(phone, {'limit|7': dict(until=(datetime.datetime.now() - datetime.timedelta(minutes=31)).strftime('%H:%M'))}); b.until(over, 'the evening', 20)
-    print('  30 minutes more by the PIN of the admin, a song counts, and the evening')
+    print('  30 minutes more by the PIN of the admin, and the evening, which ends a song as well')
 
 
 def main(a):

@@ -368,7 +368,21 @@ fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, dr
     let first = drawn.filter(|n| l.iter().any(|w| w.0 == *n));
     let words = l.iter().map(|w| (w.0, s.words)).collect();
     Ok((
-        Ticket { device: me.device.clone(), who: who.into(), item: i.id.clone(), file: f.id.clone(), what, mime, picture, words, first, base, port: to.port, own: to.own, used: Mutex::new(Instant::now()) },
+        Ticket {
+            device: me.device.clone(),
+            who: who.into(),
+            item: i.id.clone(),
+            file: f.id.clone(),
+            what,
+            mime,
+            picture,
+            words,
+            first,
+            base,
+            port: to.port,
+            own: to.own,
+            used: Mutex::new(Instant::now()),
+        },
         told,
     ))
 }

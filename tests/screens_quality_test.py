@@ -80,8 +80,11 @@ def test(h, b, road, films, shots, new):
         assert h.ask('/v1/converter', phone, dict(most_at_once=1), method='PUT')[0] == 200
         body = dict(DeviceProfile=dict(MaxStreamingBitrate=1000000, TranscodingProfiles=[dict(Type='Video', Container='ts', Protocol='hls', VideoCodec='h264', AudioCodec='aac', Context='Streaming')]))
         s = h.json(f"/media/Items/{l['Metropolis']['Id']}/PlaybackInfo", phone, body)['MediaSources'][0]; assert s['LectusWhy'] and all(w.endswith('.') for w in s['LectusWhy']), s.get('LectusWhy')
-        at = s['TranscodingUrl'].split('master.m3u8'); assert h.ask('/media' + at[0] + '0.ts' + at[1], phone)[0] == 200
-        b.js("Kept.set('quality','480')"); show('Metropolis'); b.until("!!document.querySelector('.oops')", 'a word', 90); words = b.js("document.querySelector('.oops').textContent"); pic('quality-4-busy')
+        at = s['TranscodingUrl'].split('master.m3u8'); piece = lambda n: h.ask('/media' + at[0] + f'{n}.ts' + at[1], phone)[0]; assert piece(0) == 200
+        def watches(n=0):
+            while watching: n = (n + 7) % 20; piece(n); time.sleep(1)
+        watching = [1]; threading.Thread(target=watches, daemon=True).start()
+        b.js("Kept.set('quality','480')"); show('Metropolis'); words = b.until("(document.querySelector('.oops')||[].filter.call(document.querySelectorAll('.note'),function(n){return /convert/.test(n.textContent)})[0]||{}).textContent", 'a word', 60); pic('quality-4-busy')
         assert 'already converting' in words, words; print('  Home says why:', words)
     assert not b.wrong, b.wrong
 

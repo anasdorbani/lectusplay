@@ -28,8 +28,8 @@ async def main(home, there, at):
         async def plays(name, after=0., most=30):
             """The one that is to be heard, once it goes on."""
             for _ in range(most * 10):
-                l = await m.g.evaluate(NOW)
-                if len(l) == 1 and l[0]['at'] > after and l[0]['bytes'] > 0 and await m.g.evaluate('navigator.mediaSession.metadata?.title') == name: return l[0]
+                l, title = await m.g.evaluate(f'[{NOW}, navigator.mediaSession.metadata?.title]')         # both of one moment
+                if len(l) == 1 and l[0]['at'] > after and l[0]['bytes'] > 0 and title == name: return l[0]
                 await m.g.wait_for_timeout(100)
             await m.snap('silent')
             raise AssertionError(f'{name} does not play: {await m.g.evaluate(NOW)}, {await m.g.evaluate("navigator.mediaSession.metadata?.title")}')
@@ -67,7 +67,8 @@ async def main(home, there, at):
         # Home goes: what is loaded plays on, and then the page says why nothing comes.
         home.stop()
         await m.tap('Next')
-        for _ in range(3): await m.tap('Next') if await m.at('Next').count() else None
+        await plays('Second Water', 1)
+        await m.tap('Previous')
         await m.says('LectusPlay Home does not answer.')
         await m.snap('music-away')
         step('without Home it says so')

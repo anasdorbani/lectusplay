@@ -77,22 +77,41 @@ fn kind(k: u8) -> Kind {
     [Kind::Live, Kind::Movie, Kind::Series][k.min(2) as usize]
 }
 fn marks(l: Vec<(String, String)>) -> Vec<MarkOut> {
-    l.into_iter().map(|(from, value)| mark(core::Mark::new(&from, value, 0))).collect()
+    l.into_iter()
+        .map(|(from, value)| mark(core::Mark::new(&from, value, 0)))
+        .collect()
 }
 pub(crate) fn mark(m: core::Mark) -> MarkOut {
-    MarkOut { ten: m.ten(), from: m.from, value: m.mark, votes: m.votes }
+    MarkOut {
+        ten: m.ten(),
+        from: m.from,
+        value: m.mark,
+        votes: m.votes,
+    }
 }
 pub(crate) fn review(r: core::Review) -> ReviewOut {
-    ReviewOut { who: r.who, from: r.from, day: r.day, text: r.text, mark: r.mark }
+    ReviewOut {
+        who: r.who,
+        from: r.from,
+        day: r.day,
+        text: r.text,
+        mark: r.mark,
+    }
 }
 fn pass(p: core::TraktPass) -> PassOut {
-    PassOut { token: p.token, refresh: p.refresh, lasts: p.lasts }
+    PassOut {
+        token: p.token,
+        refresh: p.refresh,
+        lasts: p.lasts,
+    }
 }
 
 impl Outside {
     /// `dir` is a folder only for this. `stand_in` is "" but for tests: the address of a server that answers for all places.
     pub fn open(dir: String, stand_in: String) -> Outside {
-        Outside { d: Discover::open(dir, &stand_in) }
+        Outside {
+            d: Discover::open(dir, &stand_in),
+        }
     }
     #[frb(sync)]
     pub fn set_keys(&self, tmdb: String, omdb: String, trakt: String) {
@@ -136,16 +155,44 @@ impl Outside {
         let c = core.all();
         let mut l = self.d.shelves("rows").unwrap_or_default();
         for k in 1..3u8 {
-            let mine = self.d.shelves(&format!("you/{who}/{k}")).unwrap_or_default();
+            let mine = self
+                .d
+                .shelves(&format!("you/{who}/{k}"))
+                .unwrap_or_default();
             // After what is popular and new, before the groups.
-            let at = l.iter().rposition(|s| s.page == k && s.genre.is_none()).map_or(0, |i| i + 1);
+            let at = l
+                .iter()
+                .rposition(|s| s.page == k && s.genre.is_none())
+                .map_or(0, |i| i + 1);
             l.splice(at..at, mine);
         }
         let one = |s: core::Shelf| {
-            let (titles, notes) = s.titles.iter().filter_map(|(k, n)| c.find_key(k).and_then(|t| c.head(t.number)).filter(|t| !t.adult).map(|t| (plain(t), n.clone()))).unzip();
-            ShelfOut { page: s.page, name: s.name, note: s.note, group: s.genre.and_then(|g| core::GENRES.get(g as usize)).map_or(String::new(), |g| g.to_string()), titles, notes }
+            let (titles, notes) = s
+                .titles
+                .iter()
+                .filter_map(|(k, n)| {
+                    c.find_key(k)
+                        .and_then(|t| c.head(t.number))
+                        .filter(|t| !t.adult)
+                        .map(|t| (plain(t), n.clone()))
+                })
+                .unzip();
+            ShelfOut {
+                page: s.page,
+                name: s.name,
+                note: s.note,
+                group: s
+                    .genre
+                    .and_then(|g| core::GENRES.get(g as usize))
+                    .map_or(String::new(), |g| g.to_string()),
+                titles,
+                notes,
+            }
         };
-        l.into_iter().map(one).filter(|s| !s.titles.is_empty()).collect()
+        l.into_iter()
+            .map(one)
+            .filter(|s| !s.titles.is_empty())
+            .collect()
     }
 
     pub fn marks(&self, kind_of: u8, name: String, year: i32) -> Vec<MarkOut> {
@@ -154,7 +201,17 @@ impl Outside {
     pub fn told(&self, kind_of: u8, name: String, year: i32) -> ToldOut {
         let t = self.d.told(kind(kind_of), &name, year);
         let reviews = t.reviews.into_iter().map(review).collect();
-        ToldOut { marks: marks(t.marks), reviews, critics: t.critics, plot: t.plot, wide: t.wide, trailer: t.trailer, cast: t.cast, director: t.director, from: t.from }
+        ToldOut {
+            marks: marks(t.marks),
+            reviews,
+            critics: t.critics,
+            plot: t.plot,
+            wide: t.wide,
+            trailer: t.trailer,
+            cast: t.cast,
+            director: t.director,
+            from: t.from,
+        }
     }
 
     /// What came last to these shows, as far as it is known; with `ask` their services are asked for the rest, one show at a time.
@@ -163,9 +220,23 @@ impl Outside {
         let one = |k: String| {
             let changed = c.find_key(&k)?.added * 1000;
             // The first of several versions carries the time of the latest change; the one it comes from has the episode.
-            let from = c.versions(c.find_key(&k)?.number, 0).into_iter().find(|v| v.title.added * 1000 == changed).map_or(k.clone(), |v| v.title.key);
-            let n = if ask { self.d.news(&k, changed, || core.episode_list(&from).ok().map(|l| l.to_vec())) } else { self.d.news_kept(&k, changed) }?;
-            Some(NewsOut { key: k, words: n.brief(), added: n.added })
+            let from = c
+                .versions(c.find_key(&k)?.number, 0)
+                .into_iter()
+                .find(|v| v.title.added * 1000 == changed)
+                .map_or(k.clone(), |v| v.title.key);
+            let n = if ask {
+                self.d.news(&k, changed, || {
+                    core.episode_list(&from).ok().map(|l| l.to_vec())
+                })
+            } else {
+                self.d.news_kept(&k, changed)
+            }?;
+            Some(NewsOut {
+                key: k,
+                words: n.brief(),
+                added: n.added,
+            })
         };
         keys.into_iter().filter_map(one).collect()
     }
@@ -177,19 +248,52 @@ impl Outside {
 
     // ---- Trakt
     pub fn trakt_code(&self, id: String) -> Result<CodeOut, String> {
-        self.d.trakt_code(&id).map(|c| CodeOut { device: c.device, code: c.code, address: c.address, every: c.every, lasts: c.lasts })
+        self.d.trakt_code(&id).map(|c| CodeOut {
+            device: c.device,
+            code: c.code,
+            address: c.address,
+            every: c.every,
+            lasts: c.lasts,
+        })
     }
     /// None while nobody has typed the code yet.
-    pub fn trakt_try(&self, id: String, secret: String, device: String) -> Result<Option<PassOut>, String> {
+    pub fn trakt_try(
+        &self,
+        id: String,
+        secret: String,
+        device: String,
+    ) -> Result<Option<PassOut>, String> {
         Ok(self.d.trakt_try(&id, &secret, &device)?.map(pass))
     }
-    pub fn trakt_renew(&self, id: String, secret: String, refresh: String) -> Result<PassOut, String> {
+    pub fn trakt_renew(
+        &self,
+        id: String,
+        secret: String,
+        refresh: String,
+    ) -> Result<PassOut, String> {
         self.d.trakt_renew(&id, &secret, &refresh).map(pass)
     }
     /// `what` is start, pause or stop. A movie has no season and number: both 0.
     #[allow(clippy::too_many_arguments)]
-    pub fn trakt_watch(&self, id: String, token: String, what: String, name: String, year: i32, season: i32, number: i32, percent: f32) -> bool {
-        self.d.trakt_watch((&id, &token), &what, &name, year, (number > 0).then_some((season, number)), percent)
+    pub fn trakt_watch(
+        &self,
+        id: String,
+        token: String,
+        what: String,
+        name: String,
+        year: i32,
+        season: i32,
+        number: i32,
+        percent: f32,
+    ) -> bool {
+        self.d.trakt_watch(
+            (&id, &token),
+            &what,
+            &name,
+            year,
+            (number > 0).then_some((season, number)),
+            percent,
+        )
     }
 }
 
@@ -259,22 +363,61 @@ impl Outside {
     }
     /// As it was made last. Asks nobody.
     pub fn first(&self, core: &Core) -> FirstOut {
-        let (c, Some(f)) = (core.all(), self.d.first()) else { return FirstOut::default() };
-        let there = |k: &String| c.find_key(k).and_then(|t| c.head(t.number)).filter(|t| !t.adult).map(plain);
+        let (c, Some(f)) = (core.all(), self.d.first()) else {
+            return FirstOut::default();
+        };
+        let there = |k: &String| {
+            c.find_key(k)
+                .and_then(|t| c.head(t.number))
+                .filter(|t| !t.adult)
+                .map(plain)
+        };
         let all = |l: &[String]| l.iter().filter_map(there).collect();
         // Nobody knows yet from which age they are.
         let aged = core.limits.aged();
         // What came into the lists since then is not "soon" any more.
-        let had = core::arrived(&core.whole(), &f.soon.iter().map(|s| (s.name.clone(), s.date.get(..4).and_then(|y| y.parse().ok()).unwrap_or(0))).collect::<Vec<_>>());
+        let had = core::arrived(
+            &core.whole(),
+            &f.soon
+                .iter()
+                .map(|s| {
+                    (
+                        s.name.clone(),
+                        s.date.get(..4).and_then(|y| y.parse().ok()).unwrap_or(0),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        );
         FirstOut {
-            latest: f.latest.iter().filter_map(|h| there(&h.key).map(|title| HeroOut { title, word: h.word.clone(), wide: h.wide.clone(), plot: h.plot.clone(), trailer: h.trailer.clone() })).collect(),
+            latest: f
+                .latest
+                .iter()
+                .filter_map(|h| {
+                    there(&h.key).map(|title| HeroOut {
+                        title,
+                        word: h.word.clone(),
+                        wide: h.wide.clone(),
+                        plot: h.plot.clone(),
+                        trailer: h.trailer.clone(),
+                    })
+                })
+                .collect(),
             top: all(&f.top),
             soon: f
                 .soon
                 .into_iter()
                 .zip(had)
                 .filter(|x| x.1.is_none() && !aged)
-                .map(|(s, _)| SoonOut { id: s.id, name: s.name, date: s.date, genre: s.genre, about: s.about, wide: s.wide, poster: s.poster, trailer: s.trailer })
+                .map(|(s, _)| SoonOut {
+                    id: s.id,
+                    name: s.name,
+                    date: s.date,
+                    genre: s.genre,
+                    about: s.about,
+                    wide: s.wide,
+                    poster: s.poster,
+                    trailer: s.trailer,
+                })
                 .collect(),
             awards: all(&f.awards),
             short: all(&f.short),
@@ -287,7 +430,10 @@ impl Core {
     pub fn arrived(&self, wanted: Vec<WantedOut>) -> Vec<Option<TitleOut>> {
         let c = self.all();
         let l: Vec<_> = wanted.into_iter().map(|w| (w.name, w.year)).collect();
-        core::arrived(&c, &l).into_iter().map(|k| k.and_then(|k| c.find_key(&k)).map(plain)).collect()
+        core::arrived(&c, &l)
+            .into_iter()
+            .map(|k| k.and_then(|k| c.find_key(&k)).map(plain))
+            .collect()
     }
 
     /// Films the viewer knows that begin on a channel between these times, in milliseconds; each once, the soonest first.
@@ -296,8 +442,19 @@ impl Core {
         let (channels, l) = self.shown(from, to);
         let one = |(i, k): (usize, String)| {
             let (at, p) = &l[i];
-            Some(TonightOut { channel: plain(channels[*at].clone()), film: c.find_key(&k).map(plain)?, name: p.title.clone(), start: p.start, stop: p.stop, plot: p.text.clone().unwrap_or_default() })
+            Some(TonightOut {
+                channel: plain(channels[*at].clone()),
+                film: c.find_key(&k).map(plain)?,
+                name: p.title.clone(),
+                start: p.start,
+                stop: p.stop,
+                plot: p.text.clone().unwrap_or_default(),
+            })
         };
-        core::films_on(&c, &l).into_iter().take(most as usize).filter_map(one).collect()
+        core::films_on(&c, &l)
+            .into_iter()
+            .take(most as usize)
+            .filter_map(one)
+            .collect()
     }
 }

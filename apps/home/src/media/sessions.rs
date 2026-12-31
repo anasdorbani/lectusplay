@@ -61,7 +61,7 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
         let mut film = None;
         for p in c.stock.playing.all().values_mut().filter(|p| p.session == id && !id.is_empty()) {
             p.said = now();
-            film = Some(p.film && !p.paused).filter(|_| p.who == c.who);
+            film = (p.who == c.who).then_some(p.film && !p.paused);
         }
         if let Some(plays) = film.filter(|_| others(c)) {
             super::time::of_others(c.home, &c.me.device, &c.who, plays);

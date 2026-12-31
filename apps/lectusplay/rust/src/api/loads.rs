@@ -9,7 +9,10 @@ use crate::frb_generated::{RustAutoOpaque, StreamSink};
 use flutter_rust_bridge::frb;
 use lectusplay_core as core;
 use lectusplay_core::jellyfin::MediaServer;
-use lectusplay_core::{Cancel, Episode, Kind, LoadAsk, LoadEpisode, LoadFollow, LoadFrom, LoadNet, LoadOf, LoadPage, LoadPlace, LoadRules, LoadSize, LoadSong, LoadUse, LoadWorld, Loads, MovieDetails, Problem};
+use lectusplay_core::{
+    Cancel, Episode, Kind, LoadAsk, LoadEpisode, LoadFollow, LoadFrom, LoadNet, LoadOf, LoadPage,
+    LoadPlace, LoadRules, LoadSize, LoadSong, LoadUse, LoadWorld, Loads, MovieDetails, Problem,
+};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -184,7 +187,11 @@ fn problem(words: String) -> Problem {
 
 impl World {
     /// The core with this title in its lists, also when who watches now may not see it, or its service is off.
-    fn with<T>(&self, of: &LoadOf, f: impl FnOnce(&Core, String) -> Result<T, String>) -> Result<T, Problem> {
+    fn with<T>(
+        &self,
+        of: &LoadOf,
+        f: impl FnOnce(&Core, String) -> Result<T, String>,
+    ) -> Result<T, Problem> {
         let c = self.core.blocking_read();
         let k = key(of);
         if c.all().find_key(&k).is_some() {
@@ -192,7 +199,10 @@ impl World {
         }
         let own = c.beside(&[of.service], None, Wants::default(), "");
         if own.all().find_key(&k).is_none() {
-            return Err(Problem::server("Your service does not have it any more.", "Error 404"));
+            return Err(Problem::server(
+                "Your service does not have it any more.",
+                "Error 404",
+            ));
         }
         f(&own, k).map_err(problem)
     }
@@ -200,7 +210,9 @@ impl World {
 
 impl LoadWorld for World {
     fn now(&self) -> i64 {
-        SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64)
     }
     fn net(&self) -> LoadNet {
         lock(&self.told).net
@@ -211,7 +223,10 @@ impl LoadWorld for World {
         u64::try_from(free_bytes(at.to_string_lossy().into_owned())).ok()
     }
     fn server(&self, service: u16, who: &str) -> Option<Result<Arc<MediaServer>, Problem>> {
-        self.core.blocking_read().other(service)?.server(service, who)
+        self.core
+            .blocking_read()
+            .other(service)?
+            .server(service, who)
     }
     fn film(&self, of: &LoadOf) -> Result<LoadFrom, Problem> {
         let p: PlayOut = self.with(of, |c, k| match &of.episode {
@@ -222,11 +237,18 @@ impl LoadWorld for World {
         if !p.referer.is_empty() {
             headers.push(("Referer".into(), p.referer));
         }
-        Ok(LoadFrom { url: p.url, agent: p.agent, headers })
+        Ok(LoadFrom {
+            url: p.url,
+            agent: p.agent,
+            headers,
+        })
     }
     fn page(&self, of: &LoadOf, _: &Cancel) -> Result<LoadPage, Problem> {
         self.with(of, |c, k| {
-            let t = c.all().find_key(&k).ok_or("This title is no longer there.")?;
+            let t = c
+                .all()
+                .find_key(&k)
+                .ok_or("This title is no longer there.")?;
             // What the lists say already; its service may know no more.
             let mut d = c.said(&k).unwrap_or_default();
             let own = |a: &mut String, b: Option<String>| {
@@ -241,30 +263,62 @@ impl LoadWorld for World {
                 d.rating = t.rating;
             }
             let Some(e) = &of.episode else {
-                return Ok(LoadPage { times: d.times.clone(), details: d, ..LoadPage::default() });
+                return Ok(LoadPage {
+                    times: d.times.clone(),
+                    details: d,
+                    ..LoadPage::default()
+                });
             };
-            let one = c.episode_list(&k)?.iter().find(|x| x.id == e.id).cloned().unwrap_or_else(|| Episode {
-                id: e.id.clone(),
-                season: e.season,
-                number: e.number,
-                title: e.name.clone(),
-                ..Episode::default()
-            });
-            let details = MovieDetails { plot: one.plot.clone(), seconds: one.seconds, rating: one.rating, ..MovieDetails::default() };
-            Ok(LoadPage { details, times: one.times.clone(), episode: Some(one), show: Some(d), ..LoadPage::default() })
+            let one = c
+                .episode_list(&k)?
+                .iter()
+                .find(|x| x.id == e.id)
+                .cloned()
+                .unwrap_or_else(|| Episode {
+                    id: e.id.clone(),
+                    season: e.season,
+                    number: e.number,
+                    title: e.name.clone(),
+                    ..Episode::default()
+                });
+            let details = MovieDetails {
+                plot: one.plot.clone(),
+                seconds: one.seconds,
+                rating: one.rating,
+                ..MovieDetails::default()
+            };
+            Ok(LoadPage {
+                details,
+                times: one.times.clone(),
+                episode: Some(one),
+                show: Some(d),
+                ..LoadPage::default()
+            })
         })
     }
     fn episodes(&self, service: u16, show: &str, _: &Cancel) -> Result<Vec<Episode>, Problem> {
-        let of = LoadOf { service, kind: Kind::Series, title: show.into(), ..LoadOf::default() };
+        let of = LoadOf {
+            service,
+            kind: Kind::Series,
+            title: show.into(),
+            ..LoadOf::default()
+        };
         self.with(&of, |c, k| c.episode_list(&k).map(|l| l.to_vec()))
     }
     fn may(&self, who: &str, of: &LoadOf) -> bool {
         // Home gives a song only to those who may hear it, and the app takes away what Home does not show them any more.
-        of.song.is_some() || lock(&self.told).may.get(who).is_none_or(|l| l.contains(&key(of)))
+        of.song.is_some()
+            || lock(&self.told)
+                .may
+                .get(who)
+                .is_none_or(|l| l.contains(&key(of)))
     }
     fn place(&self, who: &str, of: &LoadOf) -> Option<LoadPlace> {
         let (season, number) = of.episode.as_ref().map_or((0, 0), |e| (e.season, e.number));
-        lock(&self.told).places.get(&place_key(who, &key(of), season, number)).copied()
+        lock(&self.told)
+            .places
+            .get(&place_key(who, &key(of), season, number))
+            .copied()
     }
     fn busy(&self, service: u16) -> bool {
         lock(&self.told).busy.contains(&service)
@@ -280,14 +334,37 @@ impl LoadTitle {
     fn read(self) -> Option<LoadOf> {
         let mut p = low(&self.key).0.splitn(3, ':');
         let (service, kind, title) = (p.next()?.parse().ok()?, p.next()?, p.next()?.to_string());
-        let kind = [Kind::Movie, Kind::Series].into_iter().find(|k| (*k as u8).to_string() == kind)?;
-        let episode = (!self.episode.is_empty()).then_some(LoadEpisode { season: self.season, number: self.number, id: self.episode, name: self.episode_name });
-        Some(LoadOf { service, kind, title, episode, name: self.name, year: self.year, song: None })
+        let kind = [Kind::Movie, Kind::Series]
+            .into_iter()
+            .find(|k| (*k as u8).to_string() == kind)?;
+        let episode = (!self.episode.is_empty()).then_some(LoadEpisode {
+            season: self.season,
+            number: self.number,
+            id: self.episode,
+            name: self.episode_name,
+        });
+        Some(LoadOf {
+            service,
+            kind,
+            title,
+            episode,
+            name: self.name,
+            year: self.year,
+            song: None,
+        })
     }
     fn of(o: LoadOf) -> LoadTitle {
         let key = key(&o);
         let e = o.episode.unwrap_or_default();
-        LoadTitle { key, name: o.name, year: o.year, episode: e.id, season: e.season, number: e.number, episode_name: e.name }
+        LoadTitle {
+            key,
+            name: o.name,
+            year: o.year,
+            episode: e.id,
+            season: e.season,
+            number: e.number,
+            episode_name: e.name,
+        }
     }
 }
 fn out(l: core::Load) -> LoadOut {
@@ -313,17 +390,44 @@ fn page(mut p: LoadPage) -> LoadPageOut {
     let subtitles = std::mem::take(&mut p.subtitles);
     p.each(&mut |a| *a = file(std::mem::take(a)));
     let chapters = std::mem::take(&mut p.details.more.chapters);
-    let show_picture = p.show.as_ref().map(|s| s.picture.clone()).unwrap_or_default();
+    let show_picture = p
+        .show
+        .as_ref()
+        .map(|s| s.picture.clone())
+        .unwrap_or_default();
     LoadPageOut {
         picture: p.details.picture.clone(),
         details: super::depth::details(p.details),
         episode: p.episode.as_ref().map(episode_out),
         show: p.show.map(super::depth::details),
         show_picture,
-        subtitles: subtitles.into_iter().map(|b| BesideOut { url: b.url, language: core::LANGUAGE_CODES[core::language_of_code(&b.language) as usize].to_lowercase(), name: b.name }).collect(),
+        subtitles: subtitles
+            .into_iter()
+            .map(|b| BesideOut {
+                url: b.url,
+                language: core::LANGUAGE_CODES[core::language_of_code(&b.language) as usize]
+                    .to_lowercase(),
+                name: b.name,
+            })
+            .collect(),
         times: p.times,
-        chapters: chapters.into_iter().map(|c| ChapterOut { name: c.name, ms: c.ms, picture: c.picture }).collect(),
-        timeline: p.timeline.map(|t| TimelineOut { sheets: t.sheets, width: t.width, height: t.height, across: t.across, down: t.down, every: t.every, count: t.count }),
+        chapters: chapters
+            .into_iter()
+            .map(|c| ChapterOut {
+                name: c.name,
+                ms: c.ms,
+                picture: c.picture,
+            })
+            .collect(),
+        timeline: p.timeline.map(|t| TimelineOut {
+            sheets: t.sheets,
+            width: t.width,
+            height: t.height,
+            across: t.across,
+            down: t.down,
+            every: t.every,
+            count: t.count,
+        }),
     }
 }
 
@@ -344,15 +448,30 @@ impl Drop for Downloads {
 
 impl Downloads {
     /// `list` is a file in the app's own folder, `place` where films go until somebody chooses another.
-    pub fn open(core: RustAutoOpaque<Core>, list: String, place: String) -> Result<Downloads, String> {
-        let world = Arc::new(World { core, told: Mutex::default() });
-        let loads = Loads::open(Path::new(&list), Path::new(&place), world.clone()).map_err(|e| e.kind().to_string())?;
-        Ok(Downloads { loads: Arc::new(loads), world, cancel: Cancel::new(), plays: Mutex::default() })
+    pub fn open(
+        core: RustAutoOpaque<Core>,
+        list: String,
+        place: String,
+    ) -> Result<Downloads, String> {
+        let world = Arc::new(World {
+            core,
+            told: Mutex::default(),
+        });
+        let loads = Loads::open(Path::new(&list), Path::new(&place), world.clone())
+            .map_err(|e| e.kind().to_string())?;
+        Ok(Downloads {
+            loads: Arc::new(loads),
+            world,
+            cancel: Cancel::new(),
+            plays: Mutex::default(),
+        })
     }
     /// Begins to work, once the app has said all it knows.
     pub fn begin(&self) {
         let (l, c) = (self.loads.clone(), self.cancel.clone());
-        let _ = std::thread::Builder::new().name("loads".into()).spawn(move || l.run(&c));
+        let _ = std::thread::Builder::new()
+            .name("loads".into())
+            .spawn(move || l.run(&c));
     }
     #[frb(sync)]
     pub fn close(&self) {
@@ -386,7 +505,20 @@ impl Downloads {
     }
     /// How far everybody is in the titles of [`Downloads::titles`].
     pub fn places(&self, all: Vec<LoadPlaceIn>) {
-        let all = all.into_iter().map(|p| (place_key(&p.who, &p.key, p.season, p.number), LoadPlace { pos: p.at, len: p.length, done: p.done, at: p.when })).collect();
+        let all = all
+            .into_iter()
+            .map(|p| {
+                (
+                    place_key(&p.who, &p.key, p.season, p.number),
+                    LoadPlace {
+                        pos: p.at,
+                        len: p.length,
+                        done: p.done,
+                        at: p.when,
+                    },
+                )
+            })
+            .collect();
         lock(&self.world.told).places = all;
         self.loads.ring();
     }
@@ -402,12 +534,17 @@ impl Downloads {
                 HashSet::new()
             } else {
                 let c = core.made(core.limits.beside(Some(l), &p.who).now());
-                titles.iter().filter(|k| c.find_key(k).is_some()).cloned().collect()
+                titles
+                    .iter()
+                    .filter(|k| c.find_key(k).is_some())
+                    .cloned()
+                    .collect()
             };
             may.insert(p.who, seen);
         }
         lock(&self.world.told).may = may;
-        self.loads.people(&who.iter().map(String::as_str).collect::<Vec<_>>());
+        self.loads
+            .people(&who.iter().map(String::as_str).collect::<Vec<_>>());
         self.loads.ring();
     }
     /// The service was removed.
@@ -428,31 +565,88 @@ impl Downloads {
         let who = self.world.core.blocking_read().who();
         let item = o.episode.as_ref().map_or(&o.title, |e| &e.id);
         match self.world.server(o.service, &who) {
-            None => Ok(vec![LoadOfferOut { size: 0, bytes: 0, same: true }]),
-            Some(m) => {
-                m.and_then(|m| m.load_sizes(item, &Cancel::new())).map(|l| l.into_iter().map(|s| LoadOfferOut { size: s.size as u8, bytes: s.bytes as i64, same: s.same }).collect()).map_err(words)
-            }
+            None => Ok(vec![LoadOfferOut {
+                size: 0,
+                bytes: 0,
+                same: true,
+            }]),
+            Some(m) => m
+                .and_then(|m| m.load_sizes(item, &Cancel::new()))
+                .map(|l| {
+                    l.into_iter()
+                        .map(|s| LoadOfferOut {
+                            size: s.size as u8,
+                            bytes: s.bytes as i64,
+                            same: s.same,
+                        })
+                        .collect()
+                })
+                .map_err(words),
         }
     }
     /// `size` 0 to 2, anything else for the one of the rules.
     pub fn ask(&self, who: String, of: LoadTitle, size: i32) -> Option<String> {
         let of = of.read()?;
         self.seen_by(&who, &of);
-        self.loads.ask(LoadAsk { who, of, size: usize::try_from(size).ok().and_then(|n| SIZES.get(n)).copied(), sound: None, subtitle: None })
+        self.loads.ask(LoadAsk {
+            who,
+            of,
+            size: usize::try_from(size)
+                .ok()
+                .and_then(|n| SIZES.get(n))
+                .copied(),
+            sound: None,
+            subtitle: None,
+        })
     }
     /// Songs in this order. Gives how many are wanted now.
     pub fn ask_songs(&self, who: String, songs: Vec<LoadSongIn>) -> u32 {
         let of = |s: LoadSongIn| {
-            let of = LoadTitle { key: s.key, name: s.name, year: 0, episode: String::new(), season: 0, number: 0, episode_name: String::new() }.read()?;
-            Some(LoadOf { song: Some(LoadSong { more: s.more, picture: s.picture }), ..of })
+            let of = LoadTitle {
+                key: s.key,
+                name: s.name,
+                year: 0,
+                episode: String::new(),
+                season: 0,
+                number: 0,
+                episode_name: String::new(),
+            }
+            .read()?;
+            Some(LoadOf {
+                song: Some(LoadSong {
+                    more: s.more,
+                    picture: s.picture,
+                }),
+                ..of
+            })
         };
-        songs.into_iter().filter_map(of).filter_map(|of| self.loads.ask(LoadAsk { who: who.clone(), of, ..LoadAsk::default() })).count() as u32
+        songs
+            .into_iter()
+            .filter_map(of)
+            .filter_map(|of| {
+                self.loads.ask(LoadAsk {
+                    who: who.clone(),
+                    of,
+                    ..LoadAsk::default()
+                })
+            })
+            .count() as u32
     }
     pub fn songs(&self, who: String) -> Vec<LoadSongOut> {
         let one = |l: core::Load| {
             let key = key(&l.of);
             let more = l.of.song.map(|s| s.more).unwrap_or_default();
-            LoadSongOut { id: l.id, key, more, state: l.state as u8, far: l.part as f64, bytes: l.bytes as i64, waits: l.waits.into(), words: l.words, picture: file(l.picture) }
+            LoadSongOut {
+                id: l.id,
+                key,
+                more,
+                state: l.state as u8,
+                far: l.part as f64,
+                bytes: l.bytes as i64,
+                waits: l.waits.into(),
+                words: l.words,
+                picture: file(l.picture),
+            }
         };
         self.loads.songs(&who).into_iter().map(one).collect()
     }
@@ -469,7 +663,10 @@ impl Downloads {
         let k = key(of);
         let core = self.world.core.blocking_read();
         if core.who() == who && core.all().find_key(&k).is_some() {
-            lock(&self.world.told).may.entry(who.into()).and_modify(|l| _ = l.insert(k));
+            lock(&self.world.told)
+                .may
+                .entry(who.into())
+                .and_modify(|l| _ = l.insert(k));
         }
     }
     pub fn first(&self, id: String) {
@@ -483,11 +680,24 @@ impl Downloads {
     pub fn follow(&self, who: String, of: LoadTitle, next: u8, seen_go: bool) {
         if let Some(of) = of.read() {
             self.seen_by(&who, &of);
-            self.loads.follow(LoadFollow { who, of, next, seen_go });
+            self.loads.follow(LoadFollow {
+                who,
+                of,
+                next,
+                seen_go,
+            });
         }
     }
     pub fn follows(&self, who: String) -> Vec<LoadFollowOut> {
-        self.loads.follows(&who).into_iter().map(|f| LoadFollowOut { of: LoadTitle::of(f.of), next: f.next, seen_go: f.seen_go }).collect()
+        self.loads
+            .follows(&who)
+            .into_iter()
+            .map(|f| LoadFollowOut {
+                of: LoadTitle::of(f.of),
+                next: f.next,
+                seen_go: f.seen_go,
+            })
+            .collect()
     }
 
     // ---- what is here
@@ -513,7 +723,16 @@ impl Downloads {
     /// How far somebody came in a film from here, for a media server that keeps places itself.
     pub fn watched(&self, who: String, of: LoadTitle, at: i64, length: i64, done: bool, when: i64) {
         if let Some(of) = of.read() {
-            self.loads.watched(&who, &of, LoadPlace { pos: at, len: length, done, at: when });
+            self.loads.watched(
+                &who,
+                &of,
+                LoadPlace {
+                    pos: at,
+                    len: length,
+                    done,
+                    at: when,
+                },
+            );
         }
     }
 
@@ -521,11 +740,25 @@ impl Downloads {
 
     /// What the system can fetch without anybody's work. The queue leaves these alone from now on.
     pub fn hand_over(&self) -> Vec<LoadHandOut> {
-        self.loads.hand_over(&self.cancel).into_iter().map(|h| LoadHandOut { id: h.id, url: h.url, headers: h.headers, have: h.have as i64, tag: h.tag }).collect()
+        self.loads
+            .hand_over(&self.cancel)
+            .into_iter()
+            .map(|h| LoadHandOut {
+                id: h.id,
+                url: h.url,
+                headers: h.headers,
+                have: h.have as i64,
+                tag: h.tag,
+            })
+            .collect()
     }
     /// What it still has, and how much of each is here.
     pub fn handed(&self, all: Vec<(String, i64)>) {
-        self.loads.handed(&all.into_iter().map(|(id, n)| (id, n.max(0) as u64)).collect::<Vec<_>>());
+        self.loads.handed(
+            &all.into_iter()
+                .map(|(id, n)| (id, n.max(0) as u64))
+                .collect::<Vec<_>>(),
+        );
     }
     /// It brought a file. False when it is of no use.
     pub fn taken(&self, id: String, file: String, code: u16, range: String, tag: String) -> bool {
@@ -536,14 +769,32 @@ impl Downloads {
 
     pub fn rules(&self) -> LoadRulesOut {
         let r = self.loads.rules();
-        LoadRulesOut { wifi_only: r.wifi_only, most: r.most_gb, size: r.size as u8, seen_go: r.seen_go, days: r.days }
+        LoadRulesOut {
+            wifi_only: r.wifi_only,
+            most: r.most_gb,
+            size: r.size as u8,
+            seen_go: r.seen_go,
+            days: r.days,
+        }
     }
     pub fn set_rules(&self, r: LoadRulesOut) {
-        self.loads.set_rules(LoadRules { wifi_only: r.wifi_only, most_gb: r.most, size: SIZES[r.size.min(2) as usize], seen_go: r.seen_go, days: r.days });
+        self.loads.set_rules(LoadRules {
+            wifi_only: r.wifi_only,
+            most_gb: r.most,
+            size: SIZES[r.size.min(2) as usize],
+            seen_go: r.seen_go,
+            days: r.days,
+        });
     }
     pub fn room(&self) -> LoadRoomOut {
         let ((used, free), (place, there)) = (self.loads.room(), self.loads.place());
-        LoadRoomOut { used: used as i64, free: free.map_or(-1, |f| f as i64), place: place.to_string_lossy().into_owned(), there, moving: self.loads.is_moving() }
+        LoadRoomOut {
+            used: used as i64,
+            free: free.map_or(-1, |f| f as i64),
+            place: place.to_string_lossy().into_owned(),
+            there,
+            moving: self.loads.is_moving(),
+        }
     }
     /// Another folder, or a card. Everything goes there.
     pub fn choose(&self, place: String) -> Result<(), String> {

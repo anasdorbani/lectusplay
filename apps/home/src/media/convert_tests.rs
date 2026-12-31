@@ -57,7 +57,8 @@ fn from_the_middle() {
     let plays = json!({"DirectPlayProfiles": [{"Type": "Video", "Container": "mkv", "VideoCodec": "mpeg4", "AudioCodec": "ac3"}], "TranscodingProfiles": tv()["TranscodingProfiles"].clone()});
     let far = |host: &str| {
         let b = json!({"MediaSourceId": gate, "DeviceProfile": plays}).to_string();
-        let (code, all) = super::tests::ask(h.port, &format!("POST /media/Items/{gate}/PlaybackInfo HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {tv_token}\r\nContent-Length: {}\r\n\r\n{b}", b.len()));
+        let (code, all) =
+            super::tests::ask(h.port, &format!("POST /media/Items/{gate}/PlaybackInfo HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {tv_token}\r\nContent-Length: {}\r\n\r\n{b}", b.len()));
         assert_eq!(code, 200, "{all}");
         serde_json::from_str::<Value>(&all).unwrap()["MediaSources"][0]["SupportsDirectPlay"].as_bool().unwrap()
     };

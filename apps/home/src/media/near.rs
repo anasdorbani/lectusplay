@@ -4,10 +4,10 @@ use super::convert::held;
 use super::{Ask, Home, small};
 use crate::web::watch::line;
 use serde_json::json;
+use std::collections::HashMap;
 use std::io::{self, BufReader, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -60,7 +60,9 @@ impl Lines {
     pub fn time_up(&self, device: &str, plays: bool) {
         let l = held(&self.0).get(device).cloned().unwrap_or_default();
         let id = || crate::keep::hex(&crate::keep::random::<16>());
-        let mut words = vec![json!({"MessageType": "GeneralCommand", "MessageId": id(), "Data": {"Name": "DisplayMessage", "ControllingUserId": "0".repeat(32), "Arguments": {"Header": "LectusPlay", "Text": "That’s it for today", "TimeoutMs": "10000"}}})];
+        let mut words = vec![
+            json!({"MessageType": "GeneralCommand", "MessageId": id(), "Data": {"Name": "DisplayMessage", "ControllingUserId": "0".repeat(32), "Arguments": {"Header": "LectusPlay", "Text": "That’s it for today", "TimeoutMs": "10000"}}}),
+        ];
         if plays {
             words.insert(0, json!({"MessageType": "Playstate", "MessageId": id(), "Data": {"Command": "Stop", "ControllingUserId": "0".repeat(32)}}));
         }

@@ -7,5 +7,11 @@ use flutter_rust_bridge::for_generated::{SimpleThreadPool, lazy_static};
 const THREADS: usize = 24;
 
 lazy_static! {
-    pub static ref FLUTTER_RUST_BRIDGE_HANDLER: DefaultHandler<SimpleThreadPool> = DefaultHandler::new_simple(SimpleThreadPool(threadpool::Builder::new().num_threads(THREADS).thread_name("app".into()).build()));
+    pub static ref FLUTTER_RUST_BRIDGE_HANDLER: DefaultHandler<SimpleThreadPool> =
+        DefaultHandler::new_simple(SimpleThreadPool(
+            threadpool::Builder::new()
+                .num_threads(THREADS)
+                .thread_name("app".into())
+                .build()
+        ));
 }

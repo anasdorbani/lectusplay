@@ -386,7 +386,10 @@ fn songs_and_their_covers() {
     let d = Dir::new("songs");
     let q = d.open(&w);
     q.set_rules(LoadRules { days: 1, size: LoadSize::Small, ..LoadRules::default() });
-    let song = |xid: &str, more: &str| LoadOf { song: Some(LoadSong { more: more.into(), picture: format!("{}/Items/a1/Images/Primary?tag=t1", lectusplay_core::jellyfin::HOME_PICTURE) }), ..film(HOME, xid, "First Water") };
+    let song = |xid: &str, more: &str| LoadOf {
+        song: Some(LoadSong { more: more.into(), picture: format!("{}/Items/a1/Images/Primary?tag=t1", lectusplay_core::jellyfin::HOME_PICTURE) }),
+        ..film(HOME, xid, "First Water")
+    };
     let songs = [song("s1", "{\"n\":1}"), song("s2", "")];
     // An MP3 with its name in front, and one without.
     let bytes = |x: &str| [x.as_bytes(), &[3, 0, 0, 0], &[7; 90_000]].concat();

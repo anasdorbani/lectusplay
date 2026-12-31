@@ -44,7 +44,15 @@ pub struct CategoryOut {
 
 impl Default for Wants {
     fn default() -> Self {
-        Wants { merge: true, best_first: true, adult: false, hidden: vec![], guides: vec![], guide_days: 2, languages: vec![] }
+        Wants {
+            merge: true,
+            best_first: true,
+            adult: false,
+            hidden: vec![],
+            guides: vec![],
+            guide_days: 2,
+            languages: vec![],
+        }
     }
 }
 
@@ -53,11 +61,30 @@ impl Wants {
     pub(crate) fn catalog(&self) -> CatalogOptions {
         let hidden = self.hidden.iter().filter_map(|h| {
             let mut p = h.splitn(3, ':');
-            let (service, kind, id) = (p.next()?.parse().ok()?, p.next()?.parse::<usize>().ok()?, p.next()?.to_string());
-            Some(CategoryKey { service, kind: *[Kind::Live, Kind::Movie, Kind::Series].get(kind)?, id })
+            let (service, kind, id) = (
+                p.next()?.parse().ok()?,
+                p.next()?.parse::<usize>().ok()?,
+                p.next()?.to_string(),
+            );
+            Some(CategoryKey {
+                service,
+                kind: *[Kind::Live, Kind::Movie, Kind::Series].get(kind)?,
+                id,
+            })
         });
-        let languages = core::own_languages(&self.languages).into_iter().chain([1]).collect(); // English where there is none of them
-        CatalogOptions { merge: self.merge, best_first: self.best_first, adult: self.adult, hidden: hidden.collect(), service_names: vec![], limited: None, languages }
+        let languages = core::own_languages(&self.languages)
+            .into_iter()
+            .chain([1])
+            .collect(); // English where there is none of them
+        CatalogOptions {
+            merge: self.merge,
+            best_first: self.best_first,
+            adult: self.adult,
+            hidden: hidden.collect(),
+            service_names: vec![],
+            limited: None,
+            languages,
+        }
     }
 }
 
@@ -66,7 +93,14 @@ impl Core {
     pub fn set_wants(&self, wants: Wants) {
         let changed = {
             let mut w = self.wants.lock().unwrap();
-            let same = (w.merge, w.best_first, w.adult, &w.hidden, &w.languages) == (wants.merge, wants.best_first, wants.adult, &wants.hidden, &wants.languages);
+            let same = (w.merge, w.best_first, w.adult, &w.hidden, &w.languages)
+                == (
+                    wants.merge,
+                    wants.best_first,
+                    wants.adult,
+                    &wants.hidden,
+                    &wants.languages,
+                );
             *w = wants;
             !same
         };
@@ -83,18 +117,42 @@ impl Core {
             service: c.service,
             kind: c.kind as u8,
             name: core::category_name(&c.name),
-            language: if c.language == 0 { String::new() } else { core::LANGUAGES[c.language as usize].to_string() },
-            groups: core::GENRES.iter().enumerate().filter(|(i, _)| c.genres >> i & 1 == 1).map(|(_, g)| g.to_string()).collect(),
+            language: if c.language == 0 {
+                String::new()
+            } else {
+                core::LANGUAGES[c.language as usize].to_string()
+            },
+            groups: core::GENRES
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| c.genres >> i & 1 == 1)
+                .map(|(_, g)| g.to_string())
+                .collect(),
             count: c.count,
             adult: c.adult,
         };
-        l.iter().flat_map(|l| l.categories().iter().filter(|c| c.count > 0).map(one).collect::<Vec<_>>()).collect()
+        l.iter()
+            .flat_map(|l| {
+                l.categories()
+                    .iter()
+                    .filter(|c| c.count > 0)
+                    .map(one)
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 
     /// Which of these titles are for adults: they are not shown in a list or in the history while they are closed.
     pub fn adult_among(&self, keys: Vec<String>) -> Vec<String> {
         let of: HashSet<String> = keys.into_iter().collect();
-        let services: HashSet<u16> = of.iter().filter_map(|k| k.split(':').next()?.parse().ok()).collect();
-        services.into_iter().flat_map(|s| self.lists_of(s).unwrap_or_default()).flat_map(|l| l.adult_among(&of)).collect()
+        let services: HashSet<u16> = of
+            .iter()
+            .filter_map(|k| k.split(':').next()?.parse().ok())
+            .collect();
+        services
+            .into_iter()
+            .flat_map(|s| self.lists_of(s).unwrap_or_default())
+            .flat_map(|l| l.adult_among(&of))
+            .collect()
     }
 }

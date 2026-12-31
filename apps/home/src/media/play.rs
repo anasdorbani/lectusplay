@@ -64,7 +64,7 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
     let known = f.inside.ms > 0 && v.all.tools().is_some();
     // What the admin allows away from home, when Home can make it smaller. Without that it goes as it is, which is better than not at all.
     let away = v.all.settings().most_away;
-    let most = if known && away > 0 && c.a.from_far() && !not("EnableTranscoding") { Some(want.most.map_or(away, |m| m.min(away))) } else { want.most };
+    let most = if known && away > 0 && c.a.is_far() && !not("EnableTranscoding") { Some(want.most.map_or(away, |m| m.min(away))) } else { want.most };
     let want = Want { most, ..want };
     // A film in several files is only one in pieces; without them the first file is played, and the app asks for the others.
     let one;

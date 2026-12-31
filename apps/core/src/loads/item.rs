@@ -72,7 +72,15 @@ impl LoadOf {
     pub(super) fn json(&self) -> Json {
         let e = self.episode.as_ref().map_or(Json::Null, |e| map([("season", number(e.season)), ("number", number(e.number)), ("id", text(&e.id)), ("name", text(&e.name))]));
         let song = self.song.as_ref().map_or(Json::Null, |s| map([("more", text(&s.more)), ("picture", text(&s.picture))]));
-        map([("song", song), ("service", number(self.service)), ("kind", number(self.kind as u8)), ("title", text(&self.title)), ("episode", e), ("name", text(&self.name)), ("year", number(self.year))])
+        map([
+            ("song", song),
+            ("service", number(self.service)),
+            ("kind", number(self.kind as u8)),
+            ("title", text(&self.title)),
+            ("episode", e),
+            ("name", text(&self.name)),
+            ("year", number(self.year)),
+        ])
     }
     pub(super) fn read(j: &Json) -> Option<LoadOf> {
         let n = |j: &Json, k: &str| j.int(k).and_then(|n| i32::try_from(n).ok()).unwrap_or(0);

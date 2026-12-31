@@ -58,7 +58,11 @@ pub struct PageOut {
 }
 
 fn card(t: core::Title) -> CardOut {
-    CardOut { quality: t.quality_mark.clone(), languages: t.language_mark.clone(), title: plain(t) }
+    CardOut {
+        quality: t.quality_mark.clone(),
+        languages: t.language_mark.clone(),
+        title: plain(t),
+    }
 }
 fn cards(l: Vec<core::Title>) -> Vec<CardOut> {
     l.into_iter().map(card).collect()
@@ -72,14 +76,38 @@ pub fn front(core: &Core, of: u8, seen: Vec<String>) -> FrontOut {
     let c = core.all();
     let k = kind(of);
     let f = c.front(k, 40);
-    let seen: Vec<u32> = seen.iter().filter_map(|s| c.find_key(s)).map(|t| t.number).collect();
+    let seen: Vec<u32> = seen
+        .iter()
+        .filter_map(|s| c.find_key(s))
+        .map(|t| t.number)
+        .collect();
     FrontOut {
         for_you: cards(c.for_you(&seen, k, 40)),
         rated: cards(f.rated),
         newest: cards(f.newest),
-        known: cards(c.browse(&Filter { kind: k, order: Order::Known, ..Default::default() }, &Fits::default(), 0, 40).0),
+        known: cards(
+            c.browse(
+                &Filter {
+                    kind: k,
+                    order: Order::Known,
+                    ..Default::default()
+                },
+                &Fits::default(),
+                0,
+                40,
+            )
+            .0,
+        ),
         apps: apps(&c, k),
-        genres: f.genres.into_iter().map(|(g, _, l)| RowOut { name: core::GENRES[g as usize].into(), code: format!("g{g}"), cards: cards(l) }).collect(),
+        genres: f
+            .genres
+            .into_iter()
+            .map(|(g, _, l)| RowOut {
+                name: core::GENRES[g as usize].into(),
+                code: format!("g{g}"),
+                cards: cards(l),
+            })
+            .collect(),
     }
 }
 
@@ -87,7 +115,13 @@ fn apps(c: &core::Catalog, k: Kind) -> Vec<AppOut> {
     let all = core::streaming_apps();
     c.app_shelves(k)
         .into_iter()
-        .map(|a| AppOut { code: format!("a{}", a.app), colour: all[a.app as usize].colour, name: a.name, count: a.count, top: a.top.iter().filter_map(|&i| c.get(i)).map(card).collect() })
+        .map(|a| AppOut {
+            code: format!("a{}", a.app),
+            colour: all[a.app as usize].colour,
+            name: a.name,
+            count: a.count,
+            top: a.top.iter().filter_map(|&i| c.get(i)).map(card).collect(),
+        })
         .collect()
 }
 
@@ -97,15 +131,54 @@ pub fn choices(core: &Core, of: u8) -> ChoicesOut {
     let f = c.front(k, 0);
     let sizes = c.category_sizes(k);
     ChoicesOut {
-        genres: f.genres.into_iter().map(|(g, count, _)| GroupOut { name: core::GENRES[g as usize].into(), code: format!("g{g}"), count }).collect(),
-        apps: c.app_shelves(k).into_iter().map(|a| GroupOut { name: a.name, code: format!("a{}", a.app), count: a.count }).collect(),
-        categories: c.categories().iter().enumerate().filter(|(i, x)| x.kind == k && !x.adult && sizes[*i] > 0).take(400).map(|(i, x)| GroupOut { name: x.name.clone(), code: format!("c{i}"), count: sizes[i] }).collect(),
-        languages: f.languages.into_iter().take(12).map(|(l, count)| GroupOut { name: core::LANGUAGES[l as usize].into(), code: format!("l{l}"), count }).collect(),
+        genres: f
+            .genres
+            .into_iter()
+            .map(|(g, count, _)| GroupOut {
+                name: core::GENRES[g as usize].into(),
+                code: format!("g{g}"),
+                count,
+            })
+            .collect(),
+        apps: c
+            .app_shelves(k)
+            .into_iter()
+            .map(|a| GroupOut {
+                name: a.name,
+                code: format!("a{}", a.app),
+                count: a.count,
+            })
+            .collect(),
+        categories: c
+            .categories()
+            .iter()
+            .enumerate()
+            .filter(|(i, x)| x.kind == k && !x.adult && sizes[*i] > 0)
+            .take(400)
+            .map(|(i, x)| GroupOut {
+                name: x.name.clone(),
+                code: format!("c{i}"),
+                count: sizes[i],
+            })
+            .collect(),
+        languages: f
+            .languages
+            .into_iter()
+            .take(12)
+            .map(|(l, count)| GroupOut {
+                name: core::LANGUAGES[l as usize].into(),
+                code: format!("l{l}"),
+                count,
+            })
+            .collect(),
     }
 }
 
 pub fn browse(core: &Core, of: u8, ask: AskOut, from: u32, most: u32) -> PageOut {
-    let mut f = Filter { kind: kind(of), ..Default::default() };
+    let mut f = Filter {
+        kind: kind(of),
+        ..Default::default()
+    };
     f.order = match ask.order {
         1 => Order::Newest,
         2 => Order::Name,
@@ -124,6 +197,18 @@ pub fn browse(core: &Core, of: u8, ask: AskOut, from: u32, most: u32) -> PageOut
             _ => {}
         }
     }
-    let (l, count) = core.all().browse(&f, &Fits { quality: ask.quality, year: ask.year, rating: ask.rating }, from as usize, most as usize);
-    PageOut { cards: cards(l), count: count as u32 }
+    let (l, count) = core.all().browse(
+        &f,
+        &Fits {
+            quality: ask.quality,
+            year: ask.year,
+            rating: ask.rating,
+        },
+        from as usize,
+        most as usize,
+    );
+    PageOut {
+        cards: cards(l),
+        count: count as u32,
+    }
 }

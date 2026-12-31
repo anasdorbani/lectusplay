@@ -19,18 +19,34 @@ fn no(p: HomeProblem) -> NoHome {
     let (code, words) = match p {
         HomeProblem::Away => ("away", "LectusPlay Home does not answer.".into()),
         HomeProblem::Other => ("other", "This is not your LectusPlay Home.".into()),
-        HomeProblem::Gone => ("gone", "This device was removed from LectusPlay Home.".into()),
+        HomeProblem::Gone => (
+            "gone",
+            "This device was removed from LectusPlay Home.".into(),
+        ),
         HomeProblem::Code => ("code", "This code is wrong or too old.".into()),
         HomeProblem::New => ("new", "No device has joined yet.".into()),
         HomeProblem::Refused => ("refused", "Nobody let this device in.".into()),
         HomeProblem::Login => ("login", "The name or the password is not right.".into()),
-        HomeProblem::Many(s) => ("many", format!("Too many tries. Wait {}.", if s < 60 { format!("{s} seconds") } else { format!("{} minutes", s.div_ceil(60)) })),
+        HomeProblem::Many(s) => (
+            "many",
+            format!(
+                "Too many tries. Wait {}.",
+                if s < 60 {
+                    format!("{s} seconds")
+                } else {
+                    format!("{} minutes", s.div_ceil(60))
+                }
+            ),
+        ),
         HomeProblem::Name => ("name", "Somebody else signs in with this name.".into()),
         HomeProblem::Short => ("short", "At least 6 characters.".into()),
         HomeProblem::Own => ("own", "Only the admin may change this login.".into()),
         HomeProblem::Failed(w) => ("failed", w),
     };
-    NoHome { code: code.into(), words }
+    NoHome {
+        code: code.into(),
+        words,
+    }
 }
 
 #[frb]
@@ -47,7 +63,14 @@ pub struct FoundHome {
     pub web: bool,
 }
 fn found(f: core::HomeFound) -> FoundHome {
-    FoundHome { address: f.address, id: f.id, name: f.name, new: f.new, logins: f.logins, web: f.web }
+    FoundHome {
+        address: f.address,
+        id: f.id,
+        name: f.name,
+        new: f.new,
+        logins: f.logins,
+        web: f.web,
+    }
 }
 
 pub struct LoginOut {
@@ -94,7 +117,12 @@ pub struct GuestOut {
     pub digits: String,
 }
 fn asks(a: core::HomeAsk) -> GuestOut {
-    GuestOut { ask: a.ask, name: a.name, kind: a.kind, digits: a.digits }
+    GuestOut {
+        ask: a.ask,
+        name: a.name,
+        kind: a.kind,
+        digits: a.digits,
+    }
 }
 
 pub struct AskedOut {
@@ -133,7 +161,13 @@ pub struct RecordOut {
     pub sign: String,
 }
 fn record(r: core::HomeRecord) -> RecordOut {
-    RecordOut { key: r.key, time: r.time, value: r.value, place: r.place, sign: r.sign }
+    RecordOut {
+        key: r.key,
+        time: r.time,
+        value: r.value,
+        place: r.place,
+        sign: r.sign,
+    }
 }
 
 pub struct ChangeIn {
@@ -172,12 +206,26 @@ impl HomeLink {
         let home = core::Home::open(Path::new(&file)).map_err(|e| e.to_string())?;
         let home = Arc::new(home);
         super::sources::home_is(&home); // its films are a service of their own
-        Ok(HomeLink { home, looking: Mutex::default(), live: Mutex::default(), asking: Mutex::default() })
+        Ok(HomeLink {
+            home,
+            looking: Mutex::default(),
+            live: Mutex::default(),
+            asking: Mutex::default(),
+        })
     }
     #[frb(sync)]
     pub fn state(&self) -> HomeState {
         let s = self.home.status();
-        HomeState { joined: s.joined, removed: s.removed, name: s.name, address: s.address, device: s.device, same: s.same, waiting: s.waiting, off: s.off }
+        HomeState {
+            joined: s.joined,
+            removed: s.removed,
+            name: s.name,
+            address: s.address,
+            device: s.device,
+            same: s.same,
+            waiting: s.waiting,
+            off: s.off,
+        }
     }
 
     /// Looks around in the networks of these addresses of this device. A new search ends the one before.
@@ -185,7 +233,15 @@ impl HomeLink {
         let c = fresh(&self.looking);
         core::find_home(&own, port, &c, &|done, all, f| {
             // A word for every eighth address is enough to see it move.
-            if (f.is_some() || done % 8 == 0 || done == all) && sink.add(Looking { done, all, found: f.map(found) }).is_err() {
+            if (f.is_some() || done % 8 == 0 || done == all)
+                && sink
+                    .add(Looking {
+                        done,
+                        all,
+                        found: f.map(found),
+                    })
+                    .is_err()
+            {
                 c.cancel();
             }
         });
@@ -195,23 +251,59 @@ impl HomeLink {
         self.looking.lock().unwrap().cancel();
     }
 
-    pub fn join(&self, address: String, code: String, key: String, name: String, kind: String) -> Result<(), NoHome> {
-        self.home.join(&address, &code, &key, &name, &kind).map_err(no)
+    pub fn join(
+        &self,
+        address: String,
+        code: String,
+        key: String,
+        name: String,
+        kind: String,
+    ) -> Result<(), NoHome> {
+        self.home
+            .join(&address, &code, &key, &name, &kind)
+            .map_err(no)
     }
     /// Joins with a name and a password, and gives the person they belong to.
     /// The first account of a new Home, made before on this device, and joins. "own" when somebody was faster.
     #[allow(clippy::too_many_arguments)]
-    pub fn set_up(&self, address: String, login: LoginKept, who: String, face: String, color: String, device: String, kind: String) -> Result<String, NoHome> {
-        self.home.set_up(&address, &kept(login), &who, &face, &color, &device, &kind).map_err(no)
+    pub fn set_up(
+        &self,
+        address: String,
+        login: LoginKept,
+        who: String,
+        face: String,
+        color: String,
+        device: String,
+        kind: String,
+    ) -> Result<String, NoHome> {
+        self.home
+            .set_up(&address, &kept(login), &who, &face, &color, &device, &kind)
+            .map_err(no)
     }
     pub fn put_login(&self, who: String, login: LoginKept) -> Result<(), NoHome> {
         self.home.put_login(&who, &kept(login)).map_err(no)
     }
-    pub fn login(&self, address: String, name: String, password: String, device: String, kind: String) -> Result<String, NoHome> {
-        self.home.login(&address, &name, &password, &device, &kind).map_err(no)
+    pub fn login(
+        &self,
+        address: String,
+        name: String,
+        password: String,
+        device: String,
+        kind: String,
+    ) -> Result<String, NoHome> {
+        self.home
+            .login(&address, &name, &password, &device, &kind)
+            .map_err(no)
     }
     pub fn logins(&self) -> Result<Vec<LoginOut>, NoHome> {
-        self.home.logins().map(|l| l.into_iter().map(|(who, name)| LoginOut { who, name }).collect()).map_err(no)
+        self.home
+            .logins()
+            .map(|l| {
+                l.into_iter()
+                    .map(|(who, name)| LoginOut { who, name })
+                    .collect()
+            })
+            .map_err(no)
     }
     pub fn set_login(&self, who: String, name: String, password: String) -> Result<(), NoHome> {
         self.home.set_login(&who, &name, &password).map_err(no)
@@ -230,11 +322,28 @@ impl HomeLink {
     /// Asks to be let in. `let_in` then waits for the answer.
     pub fn ask_in(&self, address: String, name: String, kind: String) -> Result<AskedOut, NoHome> {
         let q = self.home.ask_in(&address, &name, &kind).map_err(no)?;
-        Ok(AskedOut { link: format!("http://{}/a#{}", q.at, q.ask), address: q.address, ask: q.ask, secret: q.secret, digits: q.digits })
+        Ok(AskedOut {
+            link: format!("http://{}/a#{}", q.at, q.ask),
+            address: q.address,
+            ask: q.ask,
+            secret: q.secret,
+            digits: q.digits,
+        })
     }
     pub fn let_in(&self, asked: AskedOut) -> Result<(), NoHome> {
         let c = fresh(&self.asking);
-        self.home.let_in(&core::HomeAsked { address: asked.address, ask: asked.ask, secret: asked.secret, digits: asked.digits, at: String::new() }, &c).map_err(no)
+        self.home
+            .let_in(
+                &core::HomeAsked {
+                    address: asked.address,
+                    ask: asked.ask,
+                    secret: asked.secret,
+                    digits: asked.digits,
+                    at: String::new(),
+                },
+                &c,
+            )
+            .map_err(no)
     }
     #[frb(sync)]
     pub fn stop_asking(&self) {
@@ -242,11 +351,25 @@ impl HomeLink {
     }
 
     pub fn code(&self) -> Result<HomeCodeOut, NoHome> {
-        self.home.code().map(|c| HomeCodeOut { link: format!("http://{}/j#{}", c.at, c.key), digits: c.digits }).map_err(no)
+        self.home
+            .code()
+            .map(|c| HomeCodeOut {
+                link: format!("http://{}/j#{}", c.at, c.key),
+                digits: c.digits,
+            })
+            .map_err(no)
     }
     pub fn devices(&self) -> Result<Vec<HomeDeviceOut>, NoHome> {
         let l = self.home.devices().map_err(no)?;
-        Ok(l.into_iter().map(|d| HomeDeviceOut { id: d.id, name: d.name, kind: d.kind, seen: d.seen, this: d.this }).collect())
+        Ok(l.into_iter()
+            .map(|d| HomeDeviceOut {
+                id: d.id,
+                name: d.name,
+                kind: d.kind,
+                seen: d.seen,
+                this: d.this,
+            })
+            .collect())
     }
     pub fn let_go(&self, id: String) -> Result<(), NoHome> {
         self.home.let_go(&id).map_err(no)
@@ -260,7 +383,10 @@ impl HomeLink {
 
     /// Any call of docs/home.md, for the pages that look after Home: the code and the answer as they came. `path` begins with "/v1/".
     pub fn plain(&self, method: String, path: String, body: String) -> Result<PlainOut, NoHome> {
-        self.home.plain(&method, &path, &body).map(|(code, body)| PlainOut { code, body }).map_err(no)
+        self.home
+            .plain(&method, &path, &body)
+            .map(|(code, body)| PlainOut { code, body })
+            .map_err(no)
     }
     /// How an address of Home begins just now, for files that need no token.
     pub fn base(&self) -> Result<String, NoHome> {
@@ -272,48 +398,115 @@ impl HomeLink {
     }
     /// Gives the records as they are afterwards.
     pub fn put(&self, all: Vec<ChangeIn>) -> Vec<RecordOut> {
-        self.home.put(all.into_iter().map(|c| HomeChange { key: c.key, time: c.time, value: c.value, place: c.place, sign: c.sign, before: c.before }).collect()).into_iter().map(record).collect()
+        self.home
+            .put(
+                all.into_iter()
+                    .map(|c| HomeChange {
+                        key: c.key,
+                        time: c.time,
+                        value: c.value,
+                        place: c.place,
+                        sign: c.sign,
+                        before: c.before,
+                    })
+                    .collect(),
+            )
+            .into_iter()
+            .map(record)
+            .collect()
     }
     pub fn placed(&self, all: Vec<PlacedIn>) {
-        self.home.placed(all.into_iter().map(|p| (p.key, p.place, p.sign)).collect());
+        self.home
+            .placed(all.into_iter().map(|p| (p.key, p.place, p.sign)).collect());
     }
     pub fn takes_part(&self, what: String, on: bool) {
         self.home.takes_part(&what, on);
     }
     /// Gives what changed elsewhere.
     pub fn sync(&self) -> Result<Vec<RecordOut>, NoHome> {
-        self.home.sync().map(|l| l.into_iter().map(record).collect()).map_err(no)
+        self.home
+            .sync()
+            .map(|l| l.into_iter().map(record).collect())
+            .map_err(no)
     }
 
     /// Tells what happens at home, as long as somebody listens or until `quiet`. Has a thread of its own, since it mostly waits.
     pub fn live(&self, sink: StreamSink<LiveOut>) {
         let (c, home) = (fresh(&self.live), self.home.clone());
         std::thread::spawn(move || {
-            let (mut known, mut last, mut had, mut away): (Vec<String>, Option<i64>, i64, u64) = (vec![], None, 0, 0);
+            let (mut known, mut last, mut had, mut away): (Vec<String>, Option<i64>, i64, u64) =
+                (vec![], None, 0, 0);
             let mut mark = 0;
             while !c.is_cancelled() {
                 let said = match home.wait(&known, last, had, mark, &c) {
-                    Ok(core::HomeNews { news, asks: l, came, last: to, library, taped }) => {
+                    Ok(core::HomeNews {
+                        news,
+                        asks: l,
+                        came,
+                        last: to,
+                        library,
+                        taped,
+                    }) => {
                         last = to.or(last);
-                        let same = l.len() == known.len() && l.iter().all(|a| known.contains(&a.ask));
+                        let same =
+                            l.len() == known.len() && l.iter().all(|a| known.contains(&a.ask));
                         known = l.iter().map(|a| a.ask.clone()).collect();
                         let was = std::mem::take(&mut away);
-                        let shelf = if std::mem::replace(&mut had, library) == library { 0 } else { library };
-                        let taped = if std::mem::replace(&mut mark, taped) == taped { 0 } else { taped };
-                        if !news && same && came.is_empty() && shelf == 0 && taped == 0 && was == 0 {
+                        let shelf = if std::mem::replace(&mut had, library) == library {
+                            0
+                        } else {
+                            library
+                        };
+                        let taped = if std::mem::replace(&mut mark, taped) == taped {
+                            0
+                        } else {
+                            taped
+                        };
+                        if !news && same && came.is_empty() && shelf == 0 && taped == 0 && was == 0
+                        {
                             continue;
                         }
-                        LiveOut { news: news || was > 0, asks: l.into_iter().map(asks).collect(), came: came.into_iter().map(|c| CameOut { name: c.name, kind: c.kind }).collect(), shelf, taped, away: false, gone: false }
+                        LiveOut {
+                            news: news || was > 0,
+                            asks: l.into_iter().map(asks).collect(),
+                            came: came
+                                .into_iter()
+                                .map(|c| CameOut {
+                                    name: c.name,
+                                    kind: c.kind,
+                                })
+                                .collect(),
+                            shelf,
+                            taped,
+                            away: false,
+                            gone: false,
+                        }
                     }
                     Err(_) if c.is_cancelled() => return,
                     Err(HomeProblem::Gone) => {
-                        let _ = sink.add(LiveOut { news: false, asks: vec![], came: vec![], shelf: 0, taped: 0, away: false, gone: true });
+                        let _ = sink.add(LiveOut {
+                            news: false,
+                            asks: vec![],
+                            came: vec![],
+                            shelf: 0,
+                            taped: 0,
+                            away: false,
+                            gone: true,
+                        });
                         return;
                     }
                     Err(_) => {
                         away += 1;
                         known.clear();
-                        LiveOut { news: false, asks: vec![], came: vec![], shelf: 0, taped: 0, away: true, gone: false }
+                        LiveOut {
+                            news: false,
+                            asks: vec![],
+                            came: vec![],
+                            shelf: 0,
+                            taped: 0,
+                            away: true,
+                            gone: false,
+                        }
                     }
                 };
                 let news = said.news;
@@ -348,16 +541,30 @@ pub struct LoginKept {
     pub stored: String,
 }
 fn kept(l: LoginKept) -> core::HomeLogin {
-    core::HomeLogin { name: l.name, salt: l.salt, rounds: l.rounds, stored: l.stored }
+    core::HomeLogin {
+        name: l.name,
+        salt: l.salt,
+        rounds: l.rounds,
+        stored: l.stored,
+    }
 }
 /// For a device without a Home. The codes "name" and "short".
 pub fn make_login(name: String, password: String) -> Result<LoginKept, NoHome> {
-    core::HomeLogin::new(&name, &password).map(|l| LoginKept { name: l.name, salt: l.salt, rounds: l.rounds, stored: l.stored }).map_err(no)
+    core::HomeLogin::new(&name, &password)
+        .map(|l| LoginKept {
+            name: l.name,
+            salt: l.salt,
+            rounds: l.rounds,
+            stored: l.stored,
+        })
+        .map_err(no)
 }
 
 /// What answers at this address.
 pub fn home_at(address: String) -> Result<FoundHome, NoHome> {
-    core::hello(&address, Duration::from_secs(4)).map(found).map_err(no)
+    core::hello(&address, Duration::from_secs(4))
+        .map(found)
+        .map_err(no)
 }
 
 /// LectusPlay Home inside this app.
@@ -368,7 +575,10 @@ pub struct HomeHereOut {
 }
 /// Starts it. The code "port" when another program has the port.
 pub fn home_here_start(data: String, port: u16, name: String) -> Result<(), NoHome> {
-    crate::here::start(data.into(), port, name).map_err(|(code, words)| NoHome { code: code.into(), words })
+    crate::here::start(data.into(), port, name).map_err(|(code, words)| NoHome {
+        code: code.into(),
+        words,
+    })
 }
 /// Comes back when everything is written and the port is free.
 pub fn home_here_stop() {
@@ -377,7 +587,10 @@ pub fn home_here_stop() {
 #[frb(sync)]
 pub fn home_here_state() -> HomeHereOut {
     let a = crate::here::address();
-    HomeHereOut { on: a.is_some(), address: a.unwrap_or_default() }
+    HomeHereOut {
+        on: a.is_some(),
+        address: a.unwrap_or_default(),
+    }
 }
 /// Lets this device join the home it is itself; "" when none is needed.
 #[frb(sync)]
@@ -437,9 +650,17 @@ pub fn home_places(core: &Core, all: Vec<PlaceIn>) -> Vec<Option<PlaceOut>> {
     all.into_iter()
         .map(|p| {
             let head = |k: &str| c.find_key(k).and_then(|t| c.head(t.number));
-            let version = if c.find_key(&p.version).is_some() { p.version.clone() } else { String::new() };
+            let version = if c.find_key(&p.version).is_some() {
+                p.version.clone()
+            } else {
+                String::new()
+            };
             let t = head(&p.key).or_else(|| head(&p.version)).or_else(|| {
-                let of = |kind| Filter { kind, order: Order::Service, ..Default::default() };
+                let of = |kind| Filter {
+                    kind,
+                    order: Order::Service,
+                    ..Default::default()
+                };
                 let kind = [Kind::Live, Kind::Movie, Kind::Series][p.kind.min(2) as usize];
                 let l = names.entry(p.kind).or_insert_with(|| {
                     let mut m: HashMap<String, Vec<core::Title>> = HashMap::new();
@@ -448,10 +669,18 @@ pub fn home_places(core: &Core, all: Vec<PlaceIn>) -> Vec<Option<PlaceOut>> {
                     }
                     m
                 });
-                let l = l.get(&core::group_key(&p.name)).filter(|_| !p.name.is_empty())?;
-                l.iter().find(|t| t.year == p.year).or_else(|| l.iter().find(|t| t.year == 0 || p.year == 0)).cloned()
+                let l = l
+                    .get(&core::group_key(&p.name))
+                    .filter(|_| !p.name.is_empty())?;
+                l.iter()
+                    .find(|t| t.year == p.year)
+                    .or_else(|| l.iter().find(|t| t.year == 0 || p.year == 0))
+                    .cloned()
             })?;
-            Some(PlaceOut { title: plain(t), version })
+            Some(PlaceOut {
+                title: plain(t),
+                version,
+            })
         })
         .collect()
 }
@@ -459,7 +688,9 @@ pub fn home_places(core: &Core, all: Vec<PlaceIn>) -> Vec<Option<PlaceOut>> {
 /// A QR code: which of its squares are dark, row after row; it is as wide as it is high. Empty when it does not fit.
 #[frb(sync)]
 pub fn qr(text: String) -> Vec<bool> {
-    let Ok(q) = qrcodegen::QrCode::encode_text(&text, qrcodegen::QrCodeEcc::Medium) else { return vec![] };
+    let Ok(q) = qrcodegen::QrCode::encode_text(&text, qrcodegen::QrCodeEcc::Medium) else {
+        return vec![];
+    };
     let n = q.size();
     (0..n * n).map(|i| q.get_module(i % n, i / n)).collect()
 }
