@@ -297,7 +297,7 @@ fn table(path: &Path) -> Option<Vec<i64>> {
     let (mut t, mut c) = (times.iter().copied(), later.iter().copied());
     // Where the run at hand begins: its first sample and time.
     let (mut run, mut from, mut at) = (t.next()?, 0, 0);
-    let (mut off, mut offs) = (c.next().unwrap_or((i64::MAX, 0)), 0);
+    let (mut off, mut offs) = (c.next().unwrap_or((i64::MAX, 0)), 0i64);
     for k in marks {
         while k >= from + run.0 {
             from += run.0;

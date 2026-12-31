@@ -345,13 +345,15 @@ impl Speaker<'_> {
     fn news<'s>(&'s self, t: &'s std::thread::Scope<'s, '_>) {
         let k = &self.home.keep;
         let (mut since, mut known, mut last, mut library, mut tended) = (k.newer(u64::MAX, &mut |_, _, _| {}), vec![], 0, None::<u64>, None::<Instant>);
+        // Whether the page is still to hear of the library, once its films are read again.
+        let mut owed = None::<bool>;
         loop {
             if tended.is_none_or(|x| x.elapsed() > TEND) {
                 tended = Some(Instant::now());
                 let l = &self.lists;
                 t.spawn(move || l.tend());
             }
-            let n = k.wait_for(&self.r.id, since, &known, last, library, Duration::from_secs(25), &self.over);
+            let n = k.wait_for(&self.r.id, since, &known, last, library, Duration::from_secs(if owed.is_some() { 5 } else { 25 }), &self.over);
             if self.over.load(Ordering::SeqCst) || k.all().over {
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             }
@@ -363,8 +365,17 @@ impl Speaker<'_> {
             if !came.is_empty() {
                 self.say(&records::Json::List(vec![text("came"), records::Json::List(came.iter().map(joined).collect())]).text());
             }
-            // The first one is what it begins with, and no news.
-            let changed = library.replace(shelf).is_some_and(|l| l != shelf);
+            // The first one is what it begins with, and no news unless films came while nobody was here.
+            match library.replace(shelf) {
+                None => owed = Some(false),
+                Some(l) if l != shelf => owed = Some(true),
+                _ => {}
+            }
+            let read = owed.and_then(|_| self.lists.library(shelf));
+            let changed = read.is_some_and(|any| any || owed == Some(true));
+            if read.is_some() {
+                owed = None;
+            }
             if changed {
                 self.say(&records::Json::List(vec![text("library"), number(shelf)]).text());
             }
@@ -443,6 +454,16 @@ impl Speaker<'_> {
         };
         match what {
             "sync" => return self.sync(l),
+            "ask" => {
+                let b = l.get(2).and_then(|b| serde_json::from_str(&b.text()).ok()).unwrap_or(serde_json::Value::Null);
+                let mut j = super::admin::answer(self.home, self.r.admin, word(0), word(1), &b).map_err(|n| match n {
+                    super::No::Why(_, w) => w.to_string(),
+                    super::No::Said(_, w) => w,
+                    super::No::Wait(_) => "many".into(),
+                })?;
+                super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id }.picture(u));
+                return Ok(j.to_string());
+            }
             // Somebody else watches in this browser. Whoever has a password of their own stays who they are.
             "be" => {
                 if !self.r.admin && word(0) != self.r.who {

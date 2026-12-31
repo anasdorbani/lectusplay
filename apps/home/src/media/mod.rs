@@ -1,10 +1,14 @@
 //! `/media`: what apps ask about the library, in the words of Jellyfin 12 (docs/library.md). This finds out who asks and what about; the files beside it answer, each one subject.
 
 mod ask;
+mod convert;
 mod item;
 mod pictures;
+mod places;
 mod play;
+mod profile;
 mod query;
+mod sessions;
 mod shelf;
 mod shows;
 mod source;
@@ -12,11 +16,13 @@ mod who;
 
 use super::{Ask, Home, No, file, say, why};
 use crate::records::{map, number, text};
-use ask::Q;
+pub(super) use ask::Q;
 use item::Teller;
+pub(super) use item::{LOOKS, round, tag_of};
 use lectusplay_library::{FolderKind, Shown};
 use serde_json::{Value, json};
 pub use shelf::Stock;
+use places::{Pen, Places};
 use shelf::{Index, named};
 use std::io::{self};
 use std::net::TcpStream;
@@ -30,6 +36,12 @@ const VERSION: &str = "12.4.0";
 
 pub enum Reply {
     Json(Value),
+    Text {
+        sort: &'static str,
+        text: String,
+    },
+    /// 204: it is done, and there is nothing to say.
+    Done,
     File {
         path: PathBuf,
         sort: String,
@@ -48,6 +60,8 @@ fn server(home: &Home) -> String {
 pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Option<io::Result<()>> {
     let path = a.path.get(..7).filter(|p| p.eq_ignore_ascii_case("/media/")).map(|_| &a.path[7..])?;
     let r = match answer(home, a, path) {
+        Ok(Reply::Done) => say(s, 204, JSON, "", "", with),
+        Ok(Reply::Text { sort, text }) => say(s, 200, sort, "Cache-Control: no-store\r\n", &text, with),
         Ok(Reply::Json(j)) => say(s, 200, JSON, "", &j.to_string(), with),
         Ok(Reply::File { path, sort, more, tag }) => {
             let tag = tag.map(|t| format!("\"{}\"", crate::keep::hash(&t)));
@@ -58,6 +72,7 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
             file(s, home, &path, &sort, &more, &a.range, with)
         }
         Err(No::Why(code, w)) => say(s, code, JSON, "", &why(w), with),
+        Err(No::Said(code, w)) => say(s, code, JSON, "", &why(&w), with),
         Err(No::Wait(n)) => say(s, 429, JSON, "", &map([("wait", number(n)), ("why", text("many"))]).text(), with),
     };
     Some(r)
@@ -83,11 +98,18 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         return pictures::picture(home, me.as_ref(), id, rest, &q);
     }
     let me = me.ok_or((401, "token"))?;
-    let who = me.named(home, &q)?;
-    let c = Call { home, a, q: &q, x: stock.now(), may: May::of(home, &who) };
+    let mut who = me.named(home, &q)?;
+    // Whoever writes from a device of the whole home, and any app that is not LectusPlay, is the admin.
+    if who.is_empty() && !me.device.is_empty() && (!get || !me.app.is_empty()) {
+        who = home.keep.admin();
+    }
+    let x = stock.now();
+    let places = stock.places.of(home, &x, &who);
+    let c = Call { home, stock, a, q: &q, x, may: May::of(home, &who), me, who, places };
     match (p.as_slice(), a.method.as_str()) {
         (["userviews"], "GET" | "HEAD") => Ok(c.views()),
         (["items"], "GET" | "HEAD") => c.items(),
+        (["items", "latest"], "GET" | "HEAD") => shows::latest(&c),
         (["items", id], "GET" | "HEAD") => c.one(id),
         (["items", id, "localtrailers"], "GET" | "HEAD") => c.extras(id, true),
         (["items", id, "specialfeatures"], "GET" | "HEAD") => c.extras(id, false),
@@ -96,8 +118,20 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["shows", id, "seasons"], "GET" | "HEAD") => shows::seasons(&c, id),
         (["shows", id, "episodes"], "GET" | "HEAD") => shows::episodes(&c, own.get(1).copied().unwrap_or(id)),
         (["videos" | "audio", id, x], "GET" | "HEAD") if *x == "stream" || x.starts_with("stream.") => play::stream(&c, id),
-        (["videos", id, source, "subtitles", n, _, x], "GET" | "HEAD") if x.starts_with("stream.") => play::words(&c, id, source, n),
+        (["videos", id, source, "subtitles", n, _, x], "GET" | "HEAD") if x.starts_with("stream.") => play::words(&c, id, source, n, &x[7..]),
+        (["videos", id, "hls", key, rest @ ..], "GET" | "HEAD") => convert::pieces(&c, id, key, rest),
+        (["videos", "activeencodings"], "DELETE") => c.over(),
         (["mediasegments", id], "GET" | "HEAD") => play::parts(&c, id),
+        (["useritems", "resume"], "GET" | "HEAD") => shows::resume(&c),
+        (["shows", "nextup"], "GET" | "HEAD") => shows::next_up(&c),
+        (["useritems", id, "userdata"], "GET" | "HEAD") => c.told(id),
+        (["useritems", id, "userdata"], "POST") => c.change(id),
+        (["userplayeditems", id], m @ ("POST" | "DELETE")) => c.act(id, |p, i| p.mark(i, m == "POST")),
+        (["userfavoriteitems", id], m @ ("POST" | "DELETE")) => c.act(id, |p, i| p.love(i, m == "POST")),
+        (["sessions"], "GET" | "HEAD") => sessions::list(&c),
+        (["sessions", "playing", rest @ ..], "POST") => sessions::told(&c, rest),
+        (["sessions", "capabilities", ..] | ["sessions", "viewing"], "POST") => Ok(Reply::Done),
+        (["sessions", "logout"], "POST") => sessions::leave(&c),
         _ => Err((404, "path").into()),
     }
 }
@@ -122,14 +156,19 @@ fn public(home: &Home, stock: &Stock, a: &Ask) -> Value {
 /// One question of somebody who may ask.
 struct Call<'a> {
     home: &'a Home,
+    stock: &'a Stock,
     a: &'a Ask,
     q: &'a Q,
     x: Arc<Index>,
     may: May,
+    me: Me,
+    /// Who is named, or "" for nobody.
+    who: String,
+    places: Arc<Places>,
 }
 impl Call<'_> {
     fn teller(&self, full: bool) -> Teller<'_> {
-        Teller::new(self.home, &self.x, self.q.small("fields"), full)
+        Teller::new(self.home, &self.x, self.q.small("fields"), full, Some(&*self.places).filter(|_| !self.who.is_empty() && self.q.yes("enableuserdata") != Some(false)))
     }
     /// An item that they may see.
     fn find(&self, id: &str) -> Result<Arc<lectusplay_library::Item>, No> {
@@ -167,7 +206,7 @@ impl Call<'_> {
         if bare && !q.yes("recursive").unwrap_or(false) {
             return Ok(self.views());
         }
-        Ok(query::page(&self.teller(false), q, &query::found(q, &self.x, &self.may)?))
+        Ok(query::page(&self.teller(false), q, &query::found(q, &self.x, &self.may, &self.places)?))
     }
 
     fn one(&self, id: &str) -> Result<Reply, No> {
@@ -186,6 +225,48 @@ impl Call<'_> {
         t.person(&id).filter(|_| seen).map(Reply::Json).ok_or(No::Why(404, "item"))
     }
 
+    /// Writes something for the person that is named; for a device of the whole home it is the admin.
+    fn pen(&self) -> Pen<'_> {
+        Pen { home: self.home, x: &self.x, places: &self.places, who: &self.who, at: super::reachable(self.a) }
+    }
+    fn told(&self, id: &str) -> Result<Reply, No> {
+        let i = self.find(id)?;
+        // What was just written is in it.
+        Ok(Reply::Json(self.stock.places.of(self.home, &self.x, &self.who).tell(&self.x, &i)))
+    }
+    fn act(&self, id: &str, what: impl FnOnce(&Pen, &lectusplay_library::Item) -> Result<(), No>) -> Result<Reply, No> {
+        what(&self.pen(), &*self.find(id)?)?;
+        self.told(id)
+    }
+    /// A part of what is said about an item by one person; what is not named stays.
+    fn change(&self, id: &str) -> Result<Reply, No> {
+        let b = self.body()?;
+        self.act(id, |p, i| {
+            if let Some(on) = ask::yes(&b, "IsFavorite") {
+                p.love(i, on)?;
+            }
+            match (ask::yes(&b, "Played"), ask::int(&b, "PlaybackPositionTicks")) {
+                (Some(true), _) => p.mark(i, true),
+                (_, Some(at)) if at > 0 => p.at(i, "", at),
+                // Forgotten, but not that it was seen.
+                (None, Some(_)) if self.places.done(&self.x, i) => Ok(()),
+                (Some(false), _) | (None, Some(_)) => p.mark(i, false),
+                _ => Ok(()),
+            }
+        })
+    }
+    fn body(&self) -> Result<Value, No> {
+        if self.a.body.is_empty() { Ok(Value::Null) } else { serde_json::from_slice(&self.a.body).map_err(|_| No::Why(400, "bad")) }
+    }
+
+    /// A player says that it needs no more pieces.
+    fn over(&self) -> Result<Reply, No> {
+        if let Ok(v) = self.stock.convert() {
+            v.stop(&self.me.device, self.q.get("playsessionid").unwrap_or(""));
+        }
+        Ok(Reply::Done)
+    }
+
     fn extras(&self, id: &str, trailers: bool) -> Result<Reply, No> {
         let (i, t) = (self.find(id)?, self.teller(false));
         let l = self.x.shelf.within(&i.id).filter(|e| e.sort == lectusplay_library::know::Sort::Extra && (e.extra == "trailer") == trailers);
@@ -195,3 +276,8 @@ impl Call<'_> {
 
 #[cfg(test)]
 pub(super) mod tests;
+
+#[cfg(test)]
+mod convert_tests;
+#[cfg(test)]
+mod places_tests;

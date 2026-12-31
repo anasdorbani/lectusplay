@@ -2,6 +2,7 @@
 
 use super::ask::{self, Q, when};
 use super::item::{Teller, is_folder, kind, media, ticks};
+use super::places::Places;
 use super::shelf::{Index, fold, named};
 use super::who::May;
 use super::{No, Reply};
@@ -41,6 +42,9 @@ struct Filter {
     before: String,
     rating: f64,
     changed: i64,
+    begun: bool,
+    done: Option<bool>,
+    loved: Option<bool>,
     /// Nothing at all fits.
     none: bool,
 }
@@ -50,9 +54,8 @@ impl Filter {
         let mut people: Vec<String> = q.list("personids").iter().map(|i| ask::id(i)).collect();
         people.extend(q.get("person").map(|n| named("person", n)));
         let text = |k| fold(q.get(k).unwrap_or(""));
-        // These say something of the person that watches, or of what the library never has.
-        let marks = q.small("filters").iter().any(|f| matches!(f.as_str(), "isresumable" | "isplayed" | "isfavorite" | "likes" | "isfavoriteorlikes"));
-        let own = marks || ["isplayed", "isfavorite", "ismissing", "isunaired"].iter().any(|k| q.yes(k) == Some(true));
+        let marks = q.small("filters");
+        let is = |l: &[&str]| marks.iter().any(|m| l.contains(&m.as_str()));
         Filter {
             kinds: q.small("includeitemtypes"),
             not: q.small("excludeitemtypes"),
@@ -74,10 +77,14 @@ impl Filter {
             before: text("namelessthan"),
             rating: q.float("mincommunityrating").unwrap_or(0.),
             changed: q.get("mindatelastsaved").and_then(when).unwrap_or(0) / 1000,
-            none: own,
+            begun: is(&["isresumable"]),
+            done: if is(&["isplayed"]) { Some(true) } else { q.yes("isplayed").or(is(&["isunplayed"]).then_some(false)) },
+            loved: if is(&["isfavorite", "likes", "isfavoriteorlikes"]) { Some(true) } else { q.yes("isfavorite") },
+            // The library only has what is there.
+            none: q.yes("ismissing") == Some(true) || q.yes("isunaired") == Some(true),
         }
     }
-    fn fits(&self, x: &Index, n: u32, i: &Item) -> bool {
+    fn fits(&self, x: &Index, p: &Places, n: u32, i: &Item) -> bool {
         let (k, f) = (kind(i), &i.facts);
         let has = |l: &[String]| l.iter().any(|t| t.eq_ignore_ascii_case(k));
         let any = |set: &HashSet<String>, what: &str, l: &[String]| set.is_empty() || l.iter().any(|g| set.contains(&named(what, g)));
@@ -92,6 +99,9 @@ impl Filter {
             return false;
         }
         if self.rating > 0. && f.rating.is_none_or(|r| (r as f64) < self.rating) || self.changed > 0 && i.added < self.changed {
+            return false;
+        }
+        if self.begun && !p.begun(i) || self.loved.is_some_and(|l| l != p.loved.contains_key(&i.id)) || self.done.is_some_and(|d| d != p.done(x, i)) {
             return false;
         }
         let one = |l: &[String], v: &str| l.is_empty() || l.iter().any(|a| *a == v.to_lowercase());
@@ -110,7 +120,7 @@ impl Filter {
 }
 
 /// Everything that fits, in its order.
-pub fn found(q: &Q, x: &Index, may: &May) -> Result<Vec<u32>, No> {
+pub fn found(q: &Q, x: &Index, may: &May, places: &Places) -> Result<Vec<u32>, No> {
     let f = Filter::of(q, x);
     if f.none {
         return Ok(vec![]);
@@ -139,15 +149,17 @@ pub fn found(q: &Q, x: &Index, may: &May) -> Result<Vec<u32>, No> {
     let top = |i: &Item| deep || !f.kinds.is_empty() || !f.words.is_empty() || i.parent.is_empty();
     let fits = |n: &u32| {
         let i = x.at(*n);
-        (all || folder.as_ref().is_none_or(|f| i.folder == *f) && (some.is_some() || top(i)) && f.fits(x, *n, i)) && may.sees(x, i)
+        (all || folder.as_ref().is_none_or(|f| i.folder == *f) && (some.is_some() || top(i)) && f.fits(x, places, *n, i)) && may.sees(x, i)
     };
     let mut l: Vec<u32> = match &some {
         Some(l) => l.iter().copied().filter(fits).collect(),
         None if sorted.is_empty() => (0..x.shelf.items.len() as u32).filter(fits).collect(),
+        // What depends on the person is put in order afterwards, as there would be too many orders to keep.
+        None if sorted.iter().any(|b| matches!(b.0, By::Played | By::Done | By::Loved)) => (0..x.shelf.items.len() as u32).filter(fits).collect(),
         None => order(x, &sorted).iter().copied().filter(fits).collect(),
     };
-    if some.is_some() && !sorted.is_empty() {
-        sort(x, &sorted, &mut l);
+    if !sorted.is_empty() && (some.is_some() || sorted.iter().any(|b| matches!(b.0, By::Played | By::Done | By::Loved))) {
+        sort(x, places, &sorted, &mut l);
     }
     if !f.words.is_empty() && sorted.is_empty() {
         // Names that begin with it, then words that do, then the rest.
@@ -195,6 +207,9 @@ enum By {
     Number,
     Folder,
     Random,
+    Played,
+    Done,
+    Loved,
 }
 
 /// What it is sorted by, and which of them backwards. Empty is the order of the shelf, or the one of the seasons and episodes in something.
@@ -218,6 +233,10 @@ fn by(q: &Q) -> Vec<(By, bool)> {
             "indexnumber" => &[By::Number],
             "isfolder" => &[By::Folder],
             "random" => &[By::Random],
+            "dateplayed" | "seriesdateplayed" => &[By::Played],
+            "playcount" | "isplayed" => &[By::Done],
+            "isunplayed" => &[By::Done],
+            "isfavoriteorliked" => &[By::Loved],
             _ => &[],
         };
         for k in k.iter().filter(|k| !out.iter().any(|o| o.0 == **k)).copied().collect::<Vec<_>>() {
@@ -231,7 +250,7 @@ fn by(q: &Q) -> Vec<(By, bool)> {
     if out == [(By::Name, false)] { vec![] } else { out }
 }
 
-fn value(x: &Index, by: By, n: u32) -> f64 {
+fn value(x: &Index, p: &Places, by: By, n: u32) -> f64 {
     let i = x.at(n);
     let f = &i.facts;
     match by {
@@ -247,6 +266,9 @@ fn value(x: &Index, by: By, n: u32) -> f64 {
         By::Season => f.season.map_or(0., |s| if s == 0 { 1e6 } else { s as f64 }),
         By::Number => f.number.or(f.season.filter(|_| i.sort == Sort::Season)).unwrap_or(0) as f64,
         By::Folder => !is_folder(i) as u8 as f64,
+        By::Played => p.last(x, i) as f64,
+        By::Done => p.done(x, i) as u8 as f64,
+        By::Loved => p.loved.contains_key(&i.id) as u8 as f64,
         By::Random => {
             // The same for an hour, or the second page would have what was on the first.
             let mut h = std::hash::DefaultHasher::new();
@@ -255,8 +277,8 @@ fn value(x: &Index, by: By, n: u32) -> f64 {
         }
     }
 }
-fn sort(x: &Index, by: &[(By, bool)], l: &mut Vec<u32>) {
-    let mut keyed: Vec<(Vec<f64>, u32)> = l.iter().map(|n| (by.iter().map(|(b, down)| if *down { -value(x, *b, *n) } else { value(x, *b, *n) }).collect(), *n)).collect();
+fn sort(x: &Index, p: &Places, by: &[(By, bool)], l: &mut Vec<u32>) {
+    let mut keyed: Vec<(Vec<f64>, u32)> = l.iter().map(|n| (by.iter().map(|(b, down)| if *down { -value(x, p, *b, *n) } else { value(x, p, *b, *n) }).collect(), *n)).collect();
     keyed.sort_by(|a, b| a.0.iter().zip(&b.0).map(|(a, b)| a.total_cmp(b)).find(|o| *o != Ordering::Equal).unwrap_or(a.1.cmp(&b.1)));
     *l = keyed.into_iter().map(|k| k.1).collect();
 }
@@ -265,7 +287,7 @@ fn order(x: &Index, by: &[(By, bool)]) -> Arc<Vec<u32>> {
     let name = by.iter().map(|(b, down)| format!("{}{} ", *b as u8, *down as u8)).collect::<String>() + &hour.to_string();
     x.order(&name, || {
         let mut l = (0..x.shelf.items.len() as u32).collect();
-        sort(x, by, &mut l);
+        sort(x, &Places::default(), by, &mut l);
         l
     })
 }

@@ -57,7 +57,7 @@ pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Option<Path
     match Library::open(Open { dir: data.join("library"), films, outside: std::env::var("HOME_OUTSIDE").unwrap_or_default(), told }) {
         Ok(l) => {
             home.keep.library_is(l.shelf().rev);
-            let _ = home.library.set(media::Stock::new(l.clone()));
+            let _ = home.library.set(media::Stock::new(l.clone()).converts(&data.join("library")));
             l.begin();
         }
         Err(e) => eprintln!("The library cannot be opened: {e}"),
@@ -67,6 +67,9 @@ pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Option<Path
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "media/mod.rs"]
 mod media;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "admin/mod.rs"]
+mod admin;
 /// Not inside the app of a phone or a TV: there it would only make the app larger.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "watch/mod.rs"]
@@ -252,6 +255,7 @@ fn say(s: &mut TcpStream, code: u16, sort: &str, more: &str, body: &str, with: b
 fn word(code: u16) -> &'static str {
     match code {
         200 => "OK",
+        204 => "No Content",
         302 => "Found",
         206 => "Partial Content",
         304 => "Not Modified",
@@ -328,6 +332,7 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         Ok(Some(b)) => (200, b),
         Ok(None) => return film(&mut s, home, &a, with),
         Err(No::Why(code, w)) => (code, why(w)),
+        Err(No::Said(code, w)) => (code, why(&w)),
         Err(No::Wait(n)) => (429, map([("wait", number(n)), ("why", text("many"))]).text()),
     };
     // It ends: no answer is better than a wrong one.
@@ -339,6 +344,9 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
 
 enum No {
     Why(u16, &'static str),
+    /// In the words of another part.
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+    Said(u16, String),
     /// So many seconds.
     Wait(u64),
 }
@@ -437,6 +445,12 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let itself = false;
     let device = if itself { String::new() } else { k.who(&a.token).ok_or((401, "token"))? };
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if ["/v1/library", "/v1/converter"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
+        let all = !itself && k.rules(&device);
+        let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
+        return admin::answer(home, all, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
+    }
     if let Some(who) = a.path.strip_prefix("/v1/logins/") {
         if put {
             k.set_login(&device, who, &body()?)?;
@@ -639,12 +653,15 @@ pub mod tests {
     }
 
     /// The code and all of the answer; 0 when there was none.
-    pub fn ask(port: u16, s: &str) -> (u16, String) {
+    pub fn ask_bytes(port: u16, s: &str) -> Vec<u8> {
         let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
         c.write_all(s.as_bytes()).unwrap();
         let mut b = vec![];
         c.read_to_end(&mut b).unwrap();
-        let b = String::from_utf8_lossy(&b).into_owned(); // the web app comes packed
+        b
+    }
+    pub fn ask(port: u16, s: &str) -> (u16, String) {
+        let b = String::from_utf8_lossy(&ask_bytes(port, s)).into_owned(); // the web app comes packed
         (b.get(9..12).map_or(0, |c| c.parse().unwrap()), b)
     }
 

@@ -89,12 +89,10 @@ pub fn field<'a>(j: &'a Value, k: &str) -> &'a Value {
 pub fn word<'a>(j: &'a Value, k: &str) -> &'a str {
     field(j, k).as_str().unwrap_or("")
 }
-#[allow(dead_code)] // the reports of players will need it
 pub fn int(j: &Value, k: &str) -> Option<i64> {
     let v = field(j, k);
     v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).or_else(|| v.as_str()?.trim().parse().ok())
 }
-#[allow(dead_code)] // the reports of players will need it
 pub fn yes(j: &Value, k: &str) -> Option<bool> {
     let v = field(j, k);
     v.as_bool().or_else(|| v.as_str()?.to_lowercase().parse().ok())

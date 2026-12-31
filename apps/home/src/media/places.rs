@@ -1,0 +1,237 @@
+//! Places in films, what was seen and what is on somebody's list. They are the records of docs/home.md, whoever wrote them: a film stopped in another app goes on in LectusPlay, and the other way round.
+
+use super::ask::{Made, TICKS, iso};
+use super::item::{is_folder, tag_of, ticks};
+use super::shelf::Index;
+use super::{Home, No};
+use crate::records::{Json, number, text};
+use crate::web::watch::sid;
+use lectusplay_library::Item;
+use lectusplay_library::know::{Look, Sort};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+/// From here on it counts as seen, as in the app.
+const SEEN: f64 = 0.92;
+/// Nobody wants to go on from the first seconds.
+const FIRST: i64 = 20;
+/// People whose places are kept at hand.
+const KEPT: usize = 50;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Place {
+    /// The key of its record.
+    key: String,
+    /// Milliseconds since 1970.
+    pub when: i64,
+    /// Both in seconds.
+    pub pos: i64,
+    len: i64,
+    pub done: bool,
+}
+
+/// All of one person, by the numbers of the items.
+#[derive(Default)]
+pub struct Places {
+    pub seen: HashMap<String, Place>,
+    pub loved: HashMap<String, String>,
+}
+
+/// The last ones that were worked out: apps ask many times for the same.
+#[derive(Default)]
+pub struct Known(Mutex<HashMap<String, (u64, Arc<Index>, Arc<Places>)>>);
+impl Known {
+    pub fn of(&self, home: &Home, x: &Arc<Index>, who: &str) -> Arc<Places> {
+        if who.is_empty() {
+            return Arc::default();
+        }
+        let rev = home.keep.newer(u64::MAX, &mut |_, _, _| {});
+        let held = || self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, _, p)) = held().get(who).filter(|k| k.0 == rev && Arc::ptr_eq(&k.1, x)) {
+            return p.clone();
+        }
+        let p = Arc::new(Places::read(home, x, who));
+        let mut all = held();
+        if all.len() >= KEPT {
+            all.clear();
+        }
+        all.insert(who.into(), (rev, x.clone(), p.clone()));
+        p
+    }
+}
+
+/// "1x5" of an episode.
+fn part(e: &Item) -> String {
+    format!("{}x{}", e.facts.season.unwrap_or(1), e.facts.number.unwrap_or(0))
+}
+/// What the records call a film or a show.
+fn title(home: &Home, i: &Item) -> String {
+    let sid = sid(&home.keep.id);
+    match i.sort {
+        Sort::Show if !i.old.is_empty() => format!("{sid}:2:{}", i.old),
+        Sort::Show => format!("{sid}:2:{}", short(&i.id)),
+        _ => format!("{sid}:1:{}", short(&i.id)),
+    }
+}
+fn short(id: &str) -> &str {
+    id.get(..16).unwrap_or(id)
+}
+
+impl Places {
+    fn read(home: &Home, x: &Index, who: &str) -> Places {
+        let (mut p, own) = (Places::default(), format!("{}:", sid(&home.keep.id)));
+        let (seen, list) = (format!("seen|{who}|{own}"), format!("list|{who}|{own}"));
+        let mut l = vec![];
+        home.keep.newer(0, &mut |k, t, v| {
+            if let Some(v) = v.filter(|_| k.starts_with(&seen) || k.starts_with(&list)) {
+                l.push((k.to_string(), t, v.to_string()));
+            }
+        });
+        // Episodes of the shows that come up, by their season and number.
+        let mut shows: HashMap<String, HashMap<String, String>> = HashMap::new();
+        for (key, t, v) in l {
+            let loved = key.starts_with(&list);
+            let rest = &key[if loved { list.len() } else { seen.len() }..];
+            let Some((kind, xid)) = rest.split_once(':') else { continue };
+            let (xid, episode) = if kind == "2" && !loved { xid.rsplit_once('|').unwrap_or((xid, "")) } else { (xid, "") };
+            let Some(i) = x.shelf.find(xid) else { continue };
+            if loved {
+                p.loved.insert(i.id.clone(), key);
+                continue;
+            }
+            let id = if kind == "2" {
+                let parts = shows.entry(i.id.clone()).or_insert_with(|| episodes(x, i).iter().map(|e| (part(e), e.id.clone())).collect());
+                let Some(id) = parts.get(episode) else { continue };
+                id.clone()
+            } else {
+                i.id.clone()
+            };
+            let Some(v) = Json::read(&v) else { continue };
+            let new = Place { key, when: t, pos: v.int("pos").unwrap_or(0).max(0), len: v.int("len").unwrap_or(0).max(0), done: v.yes("done") };
+            // Several versions may have one each: the latest counts.
+            if p.seen.get(&id).is_none_or(|o| o.when < new.when) {
+                p.seen.insert(id, new);
+            }
+        }
+        p
+    }
+
+    pub fn done(&self, x: &Index, i: &Item) -> bool {
+        match i.sort {
+            Sort::Show | Sort::Season => {
+                let l = episodes(x, i);
+                !l.is_empty() && l.iter().all(|e| self.seen.get(&e.id).is_some_and(|p| p.done))
+            }
+            _ => self.seen.get(&i.id).is_some_and(|p| p.done),
+        }
+    }
+    /// Begun, and not at its end.
+    pub fn begun(&self, i: &Item) -> bool {
+        !is_folder(i) && self.seen.get(&i.id).is_some_and(|p| !p.done && p.pos > 0)
+    }
+    /// The last time something of it was played.
+    pub fn last(&self, x: &Index, i: &Item) -> i64 {
+        let of = |id: &str| self.seen.get(id).map_or(0, |p| p.when);
+        if matches!(i.sort, Sort::Show | Sort::Season) { episodes(x, i).iter().map(|e| of(&e.id)).max().unwrap_or(0) } else { of(&i.id) }
+    }
+
+    pub fn tell(&self, x: &Index, i: &Item) -> Value {
+        let mut o = Made::default();
+        let (p, done) = (self.seen.get(&i.id), self.done(x, i));
+        let pos = p.filter(|p| !p.done).map_or(0, |p| p.pos);
+        o.put("PlaybackPositionTicks", pos.min(1 << 32) * TICKS).put("PlayCount", (done || pos > 0) as u8).put("IsFavorite", self.loved.contains_key(&i.id)).put("Played", done);
+        o.put("Key", i.id.as_str()).put("ItemId", i.id.as_str());
+        o.some("LastPlayedDate", Some(self.last(x, i)).filter(|t| *t > 0).map(iso));
+        if matches!(i.sort, Sort::Show | Sort::Season) {
+            let l = episodes(x, i);
+            let left = l.iter().filter(|e| !self.seen.get(&e.id).is_some_and(|p| p.done)).count();
+            o.put("UnplayedItemCount", left);
+            if !l.is_empty() {
+                o.put("PlayedPercentage", (l.len() - left) as f64 * 100. / l.len() as f64);
+            }
+        } else if let Some(p) = p.filter(|_| pos > 0) {
+            let len = if p.len > 0 { p.len } else { ticks(i) / TICKS };
+            if len > 0 {
+                o.put("PlayedPercentage", (pos as f64 * 100. / len as f64).min(100.));
+            }
+        }
+        o.done()
+    }
+}
+
+/// All episodes of a show or a season.
+fn episodes<'a>(x: &'a Index, i: &Item) -> Vec<&'a Arc<Item>> {
+    super::query::inside(x, i, true).into_iter().map(|n| x.at(n)).filter(|e| e.sort == Sort::Episode).collect()
+}
+
+/// Writes for one person.
+pub struct Pen<'a> {
+    pub home: &'a Home,
+    pub x: &'a Index,
+    pub places: &'a Places,
+    pub who: &'a str,
+    /// Where Home is, for the picture.
+    pub at: String,
+}
+impl Pen<'_> {
+    fn card(&self, i: &Item) -> Vec<(&'static str, Json)> {
+        let icon = tag_of(self.home, i, Look::Poster, 0).map_or(String::new(), |t| format!("http://{}/media/Items/{}/Images/Primary?tag={t}&maxHeight=720&quality=90", self.at, i.id));
+        vec![("icon", text(&icon)), ("name", text(i.name())), ("year", number(i.facts.year.unwrap_or(0).max(0)))]
+    }
+    fn seen(&self, i: &Item, file: &str, pos: i64, len: i64, done: bool) -> Option<(String, Json)> {
+        let had = self.places.seen.get(&i.id).map(|p| p.key.clone());
+        let mut v = vec![("done", Json::Bool(done)), ("len", number(len)), ("pos", number(pos))];
+        if i.sort != Sort::Episode {
+            let t = title(self.home, i);
+            let (start, _) = t.rsplit_once(':')?;
+            let ver = if file.is_empty() { t.clone() } else { format!("{start}:{}", short(file)) };
+            v.extend(self.card(i));
+            v.push(("ver", text(&ver)));
+            return Some((had.unwrap_or_else(|| format!("seen|{}|{t}", self.who)), map2(v)));
+        }
+        let show = self.x.show(i)?;
+        let t = title(self.home, show);
+        v.extend(self.card(show));
+        v.extend([("ver", text(&t)), ("show", text(&t)), ("ep", text(short(&i.id))), ("sub", text(i.name()))]);
+        Some((had.unwrap_or_else(|| format!("seen|{}|{t}|{}", self.who, part(i))), map2(v)))
+    }
+    fn write(&self, l: Vec<(String, Json)>) -> Result<(), No> {
+        if l.is_empty() { Ok(()) } else { self.home.keep.write(&l).map_err(No::from) }
+    }
+
+    /// How far somebody is in it, in ticks. The first seconds count only when they were further before.
+    pub fn at(&self, i: &Item, file: &str, at: i64) -> Result<(), No> {
+        let long = i.files.iter().find(|f| f.id == file).map_or(0, |f| f.inside.ms as i64 / 1000);
+        let (pos, len) = (at.max(0) / TICKS, if long > 0 { long } else { ticks(i) / TICKS });
+        if is_folder(i) || pos < FIRST && !self.places.seen.contains_key(&i.id) {
+            return Ok(());
+        }
+        let done = len > 0 && pos as f64 / len as f64 > SEEN;
+        self.write(self.seen(i, file, pos, len, done).into_iter().collect())
+    }
+    /// Seen, or not: a film, an episode, or all of a season or a show.
+    pub fn mark(&self, i: &Item, done: bool) -> Result<(), No> {
+        let all: Vec<&Item> = if is_folder(i) { episodes(self.x, i).into_iter().map(|e| &**e).collect() } else { vec![i] };
+        let l = all.into_iter().filter(|e| self.places.seen.get(&e.id).is_some_and(|p| p.done) != done || !done && self.places.seen.contains_key(&e.id));
+        self.write(
+            l.filter_map(|e| match done {
+                true => self.seen(e, "", ticks(e) / TICKS, ticks(e) / TICKS, true),
+                false => Some((self.places.seen.get(&e.id)?.key.clone(), Json::Null)),
+            })
+            .collect(),
+        )
+    }
+    /// Only films and shows are on a list; with anything else nothing happens.
+    pub fn love(&self, i: &Item, on: bool) -> Result<(), No> {
+        let had = self.places.loved.get(&i.id);
+        match (on, had) {
+            (false, Some(k)) => self.write(vec![(k.clone(), Json::Null)]),
+            (true, None) if matches!(i.sort, Sort::Movie | Sort::Video | Sort::Show) => self.write(vec![(format!("list|{}|{}", self.who, title(self.home, i)), map2(self.card(i)))]),
+            _ => Ok(()),
+        }
+    }
+}
+fn map2(l: Vec<(&'static str, Json)>) -> Json {
+    Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}

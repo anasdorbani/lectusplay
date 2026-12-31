@@ -1,5 +1,9 @@
 //! The shelf of the library with what is worked out from it once: orders, words to search in, ages, people. Kept until the library has a new shelf.
 
+use super::No;
+use super::convert::Convert;
+use super::places::Known;
+use super::sessions::Playing;
 use lectusplay_library::know::{Look, Role, Sort};
 use lectusplay_library::{Item, Library, Shelf, Shown};
 use lectusplay_lists::core::age_of;
@@ -16,6 +20,9 @@ const ORDERS: usize = 24;
 pub struct Stock {
     from: From,
     index: Mutex<Option<Arc<Index>>>,
+    pub places: Known,
+    pub playing: Playing,
+    convert: OnceLock<Arc<Convert>>,
 }
 enum From {
     Library(Arc<Library>),
@@ -28,11 +35,27 @@ enum From {
 }
 impl Stock {
     pub fn new(l: Arc<Library>) -> Stock {
-        Stock { from: From::Library(l), index: Mutex::default() }
+        Stock { from: From::Library(l), index: Mutex::default(), places: Known::default(), playing: Playing::default(), convert: OnceLock::new() }
     }
     #[cfg(test)]
     pub fn by_hand(shelf: Shelf, picture: Option<std::path::PathBuf>, others: bool) -> Stock {
-        Stock { from: From::Hand { shelf: Arc::new(shelf), picture, others }, index: Mutex::default() }
+        Stock { from: From::Hand { shelf: Arc::new(shelf), picture, others }, index: Mutex::default(), places: Known::default(), playing: Playing::default(), convert: OnceLock::new() }
+    }
+    /// Converting begins with the folder where its pieces lie.
+    pub fn converts(self, dir: &std::path::Path) -> Stock {
+        let _ = self.convert.set(Arc::new(Convert::open(dir)));
+        self
+    }
+    pub(in crate::web) fn convert(&self) -> Result<&Arc<Convert>, No> {
+        self.convert.get().ok_or(No::Why(404, "converter"))
+    }
+    /// For the admin.
+    pub fn library(&self) -> Option<Arc<Library>> {
+        match &self.from {
+            From::Library(l) => Some(l.clone()),
+            #[cfg(test)]
+            From::Hand { .. } => None,
+        }
     }
     pub fn stop(&self) {
         match &self.from {

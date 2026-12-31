@@ -1,0 +1,364 @@
+//! All sessions of this Home, and what its computer can do.
+
+use crate::cut::{Bounds, CLOCK};
+use crate::keys::{self, Keys};
+use crate::tools::Has;
+use crate::trial;
+use crate::way::{Chip, NOTHING, Tone, Way};
+use crate::*;
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::time::{Duration, Instant, SystemTime};
+
+pub(crate) const NO_FFMPEG: &str = "Home needs ffmpeg for this, and it is not there. The admin can let Home get it.";
+
+/// What is converted now.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Going {
+    pub key: String,
+    /// 1: just as fast as it plays.
+    pub speed: f32,
+    pub fps: f32,
+    /// Where somebody watches.
+    pub percent: f32,
+    pub hardware: String,
+    pub plan: Plan,
+    /// What is wrong, when something is.
+    pub words: Option<String>,
+}
+
+type Program = (Tools, Arc<Has>);
+type Place = (PathBuf, u64, Option<SystemTime>);
+
+pub struct Converter {
+    dir: PathBuf,
+    set: Mutex<Settings>,
+    program: Mutex<Option<Option<Program>>>,
+    report: Mutex<Option<Report>>,
+    testing: Mutex<()>,
+    sessions: Mutex<HashMap<String, Arc<Session>>>,
+    /// Ways that did not work for a kind of picture.
+    bad: Mutex<HashSet<(Way, String)>>,
+    keys: Mutex<Vec<(Place, Option<Keys>)>>,
+    hurry: AtomicU8,
+    count: AtomicU64,
+}
+
+/// Nobody asked for so long: it ends. After hours nobody comes back.
+const IDLE: Duration = Duration::from_secs(90);
+const FORGET: Duration = Duration::from_secs(6 * 3600);
+/// Another size of the same film is watched meanwhile.
+const LEFT: Duration = Duration::from_secs(15);
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Converter {
+    /// `dir` is emptied. Beside it lie `ffmpeg/`, for one that Home gets itself, and `convert.json`, what the last test found.
+    pub fn open(dir: PathBuf, s: Settings) -> Arc<Converter> {
+        Converter::open_with(dir, s, IDLE)
+    }
+    pub(crate) fn open_with(dir: PathBuf, s: Settings, idle: Duration) -> Arc<Converter> {
+        for f in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let p = f.path();
+            let _ = if f.file_type().is_ok_and(|t| t.is_dir()) { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+        }
+        let c = Arc::new(Converter {
+            dir,
+            set: s.into(),
+            program: Mutex::default(),
+            report: Mutex::default(),
+            testing: Mutex::default(),
+            sessions: Mutex::default(),
+            bad: Mutex::default(),
+            keys: Mutex::default(),
+            hurry: AtomicU8::new(0),
+            count: AtomicU64::new(0),
+        });
+        let me = Arc::downgrade(&c);
+        let _ = std::thread::Builder::new().name("convert ends".into()).spawn(move || watch(me, idle));
+        c
+    }
+
+    pub fn settings(&self) -> Settings {
+        lock(&self.set).clone()
+    }
+    /// They count for what begins from now on.
+    pub fn set_settings(&self, s: Settings) {
+        *lock(&self.set) = s;
+        lock(&self.bad).clear();
+        *lock(&self.report) = None;
+        self.hurry.store(0, Ordering::Relaxed);
+    }
+
+    /// Where [`fetch_tools`] may put an ffmpeg.
+    pub fn tools_dir(&self) -> PathBuf {
+        self.dir.with_file_name("ffmpeg")
+    }
+    pub(crate) fn program(&self) -> Option<Program> {
+        lock(&self.program)
+            .get_or_insert_with(|| {
+                let t = find_tools(&self.tools_dir())?;
+                let has = Arc::new(Has::of(&t));
+                Some((t, has))
+            })
+            .clone()
+    }
+    pub fn tools(&self) -> Option<Tools> {
+        self.program().map(|p| p.0)
+    }
+    /// Looks for ffmpeg again, after it was fetched.
+    pub fn look_again(&self) -> Option<Tools> {
+        *lock(&self.program) = None;
+        *lock(&self.report) = None;
+        self.tools()
+    }
+
+    fn kept(&self) -> PathBuf {
+        self.dir.with_file_name("convert.json")
+    }
+    /// Tries what this computer can do, for some seconds, and keeps what it found.
+    pub fn test(&self) -> Report {
+        let _one = lock(&self.testing);
+        let set = self.settings();
+        let r = match self.program() {
+            Some((t, has)) => trial::test(&t, &has, &set, &self.dir.join("test")),
+            None => Report { words: vec![NO_FFMPEG.into()], ..Report::default() },
+        };
+        let _ = fs::write(self.kept(), serde_json::to_vec(&r).unwrap_or_default());
+        lock(&self.bad).clear();
+        *lock(&self.report) = Some(r.clone());
+        r
+    }
+    /// What the last test found, if there was one with this ffmpeg and these settings.
+    pub fn report(&self) -> Option<Report> {
+        if let Some(r) = lock(&self.report).clone() {
+            return Some(r);
+        }
+        let r: Report = serde_json::from_slice(&fs::read(self.kept()).ok()?).ok()?;
+        let set = self.settings();
+        if r.version != self.tools()?.version || r.asked != set.hardware || r.device != set.device {
+            return None;
+        }
+        *lock(&self.report) = Some(r.clone());
+        Some(r)
+    }
+
+    pub(crate) fn threads(&self) -> u32 {
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get() as u32);
+        match lock(&self.set).software_threads {
+            0 => cores.div_ceil(2),
+            n => n.min(cores),
+        }
+    }
+    pub(crate) fn hurry(&self) -> u8 {
+        self.hurry.load(Ordering::Relaxed)
+    }
+    /// False when it cannot go faster.
+    pub(crate) fn faster(&self) -> bool {
+        self.hurry.try_update(Ordering::Relaxed, Ordering::Relaxed, |h| (h < 2).then_some(h + 1)).is_ok()
+    }
+
+    /// All ways that may work for this picture, the best first; the processor alone is always the last.
+    pub(crate) fn ways(&self, i: &Inside, to: &Picture) -> Vec<Way> {
+        let (Some(p), Some((_, has))) = (i.picture(), self.program()) else { return vec![NOTHING] };
+        let r = self.report();
+        let set = self.settings();
+        let works = |what: &str, with: &str| r.as_ref().is_none_or(|r| r.ways.iter().find(|w| w.what == what && w.with == with).is_none_or(|w| w.works));
+        let map = to.tone_map && p.range != Range::Sdr;
+        let mut l = vec![];
+        for chip in Chip::all(set.hardware, &has).into_iter().filter(|c| trial::there(*c, &set.device)) {
+            if !works(&format!("encode {}", to.codec), chip.name()) || !has.encoder(&chip.encoder(&to.codec)) {
+                continue;
+            }
+            let tones: Vec<Tone> = if map {
+                let plain = p.range != Range::Hlg && p.dolby != 5;
+                trial::tones(chip, &has).into_iter().filter(|t| (plain || *t != Tone::Chip || matches!(chip, Chip::Nvenc | Chip::VideoToolbox)) && works("tone map", &trial::tone_name(chip, *t))).chain([Tone::Software]).collect()
+            } else {
+                vec![Tone::Software]
+            };
+            let kind = if p.bits > 8 { format!("{}10", p.codec) } else { p.codec.clone() };
+            for decode in [true, false] {
+                if decode && !works(&format!("decode {kind}"), chip.name()) {
+                    continue;
+                }
+                l.extend(tones.iter().map(|t| Way { chip, decode, tone: *t }));
+            }
+        }
+        let bad = lock(&self.bad);
+        l.retain(|w| !bad.contains(&(*w, kind(i))));
+        l.truncate(6);
+        l.push(NOTHING);
+        l
+    }
+    pub(crate) fn is_bad(&self, w: Way, i: &Inside) {
+        // Kept for later sessions; one that runs counts on its own list, which must not get shorter under it.
+        if w != NOTHING {
+            lock(&self.bad).insert((w, kind(i)));
+        }
+    }
+
+    fn most(&self) -> usize {
+        match self.settings().most_at_once {
+            0 => {
+                let chip = self.program().is_some_and(|(_, has)| {
+                    let s = self.settings();
+                    Chip::all(s.hardware, &has).into_iter().any(|c| trial::there(c, &s.device))
+                });
+                if chip && self.report().is_none_or(|r| r.hardware != "software") { 8 } else { (self.threads() as usize / 3).max(1) }
+            }
+            n => n as usize,
+        }
+    }
+    /// Whether one more may begin. Those that only pack anew are little work and do not count.
+    pub(crate) fn room(&self, s: &Session) -> Result<(), String> {
+        if s.plan.how != How::Converted {
+            return Ok(());
+        }
+        let own = |k: &str| k.split('/').next().unwrap_or(k).to_string();
+        let others: Vec<Arc<Session>> = lock(&self.sessions).values().filter(|o| o.plan.how == How::Converted && own(&o.key) != own(&s.key)).cloned().collect();
+        let n = others.iter().filter(|o| o.family().iter().any(|f| f.awake())).count();
+        let most = self.most();
+        if n >= most {
+            return Err(if most == 1 { "This computer is already converting a film, and more than one is too much for it.".into() } else { format!("This computer is already converting {n} films, and more are too much for it.") });
+        }
+        Ok(())
+    }
+
+    /// The same key with the same plan is the same session; with another plan the old one ends.
+    pub fn session(self: &Arc<Self>, key: &str, source: &Path, i: &Inside, plan: &Plan, want: &Want) -> Result<Arc<Session>, String> {
+        let had = lock(&self.sessions).get(key).cloned();
+        if let Some(s) = had {
+            if s.source == source && (s.plan == *plan || s.asked_for == *plan) {
+                return Ok(s);
+            }
+            self.stop(key);
+        }
+        if plan.how == How::AsItIs {
+            return Err("It plays as it is.".into());
+        }
+        let (tools, _) = self.program().ok_or(NO_FFMPEG)?;
+        if i.ms == 0 {
+            return Err("Nobody can say how long this film is.".into());
+        }
+        if !source.is_file() {
+            return Err("The film is not there.".into());
+        }
+        let mut now = plan.clone();
+        let mut step = 3 * CLOCK;
+        let bounds = match &plan.video {
+            VideoDo::To(_) => Bounds::even(i.ms, step),
+            VideoDo::None => Bounds::even(i.ms, 6 * CLOCK),
+            VideoDo::Copy => match self.keys(&tools, source, i) {
+                Some(Keys::At(l)) => Bounds::at_keys(&l, i.ms, 4 * CLOCK),
+                Some(Keys::Often) => Bounds::even(i.ms, 6 * CLOCK),
+                // Nobody knows where its pieces could begin.
+                None => {
+                    now = plan::instead(i, plan, want, &self.settings());
+                    Bounds::even(i.ms, step)
+                }
+            },
+        };
+        if !matches!(now.video, VideoDo::To(_)) {
+            step = 0;
+        }
+        let folder = self.dir.join(self.count.fetch_add(1, Ordering::Relaxed).to_string());
+        let mut s = Session::new(self, key.into(), source.into(), i.clone(), now, folder, bounds, step, want.from);
+        s.asked_for = plan.clone();
+        let s = Arc::new(s);
+        self.room(&s)?;
+        // Two that ask at the same moment get the same one.
+        let mut l = lock(&self.sessions);
+        if let Some(o) = l.get(key).filter(|o| o.source == source && o.asked_for == *plan) {
+            return Ok(o.clone());
+        }
+        l.insert(key.into(), s.clone());
+        drop(l);
+        s.begin()?;
+        Ok(s)
+    }
+
+    fn keys(&self, t: &Tools, path: &Path, i: &Inside) -> Option<Keys> {
+        let m = path.metadata().ok()?;
+        let place = (path.to_path_buf(), m.len(), m.modified().ok());
+        if let Some(k) = lock(&self.keys).iter().find(|k| k.0 == place) {
+            return k.1.clone();
+        }
+        let k = keys::keys(t, path, i);
+        let mut l = lock(&self.keys);
+        if l.len() > 100 {
+            l.remove(0);
+        }
+        l.push((place, k.clone()));
+        k
+    }
+
+    /// One that was begun before, also when it sleeps.
+    pub fn get(&self, key: &str) -> Option<Arc<Session>> {
+        lock(&self.sessions).get(key).cloned()
+    }
+    pub fn stop(&self, key: &str) {
+        let s = lock(&self.sessions).remove(key);
+        if let Some(s) = s {
+            s.close();
+        }
+    }
+    pub fn stop_all(&self) {
+        let l: Vec<_> = lock(&self.sessions).drain().collect();
+        l.iter().for_each(|s| s.1.close());
+    }
+    pub fn all(&self) -> Vec<Going> {
+        let l: Vec<_> = lock(&self.sessions).values().cloned().collect();
+        let mut l: Vec<Going> = l.iter().flat_map(|s| s.family()).filter_map(|s| s.going()).collect();
+        l.sort_by(|a, b| a.key.cmp(&b.key));
+        l
+    }
+
+    /// [`whole`], with the chip when there is one.
+    pub fn whole(&self, source: &Path, i: &Inside, plan: &Plan, to: &Path, on: &dyn Fn(f32), cancel: &dyn Fn() -> bool) -> Result<(), String> {
+        let (t, has) = self.program().ok_or(NO_FFMPEG)?;
+        let ways = match &plan.video {
+            VideoDo::To(v) => self.ways(i, v),
+            _ => vec![NOTHING],
+        };
+        files::whole_by(&t, &has, &ways, &self.settings(), self.threads(), source, i, plan, to, on, cancel)
+    }
+}
+
+impl Drop for Converter {
+    fn drop(&mut self) {
+        self.stop_all();
+    }
+}
+
+fn kind(i: &Inside) -> String {
+    i.picture().map_or(String::new(), |p| format!("{} {} {:?}{}", p.codec, p.points, p.range, p.dolby))
+}
+
+/// Puts to sleep what nobody looks at. A film that pauses for long only needs its next piece to wake up.
+fn watch(c: Weak<Converter>, idle: Duration) {
+    loop {
+        std::thread::sleep((idle / 10).clamp(Duration::from_millis(100), Duration::from_secs(5)));
+        let Some(c) = c.upgrade() else { return };
+        let now = Instant::now();
+        let l: Vec<_> = lock(&c.sessions).values().cloned().collect();
+        for s in l {
+            let all = s.family();
+            let old = |s: &Arc<Session>| s.touched().map_or(idle, |t| now.saturating_duration_since(t));
+            let newest = all.iter().map(old).min().unwrap_or(idle);
+            for x in all.iter().filter(|x| x.awake()) {
+                if old(x) >= idle || (old(x) > newest && old(x) >= LEFT.min(idle)) {
+                    x.sleep();
+                }
+            }
+            if newest > FORGET {
+                c.stop(&s.key);
+            }
+        }
+    }
+}

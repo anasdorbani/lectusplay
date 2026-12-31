@@ -539,6 +539,12 @@ impl Keep {
         self.news.notify_all();
         Ok(())
     }
+    /// Whether this device is the admin's, or of the whole home as it joined with a code.
+    #[allow(dead_code)]
+    pub(crate) fn rules(&self, device: &str) -> bool {
+        let a = self.all();
+        a.devices.get(device).is_some_and(|d| d.app.is_empty() && (d.who.is_empty() || d.who == a.admin()))
+    }
     /// The library has a new shelf.
     #[allow(dead_code)]
     pub(crate) fn library_is(&self, rev: u64) {

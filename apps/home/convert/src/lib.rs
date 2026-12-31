@@ -1,13 +1,35 @@
 //! How something plays on a device: as it is, only packed anew, or converted; and ffmpeg, which does that. It knows files and what is in them, nothing of titles or people.
+//!
+//! [`probe`] looks into a file, [`decide`] says how it plays, and a [`Converter`] makes the pieces of a stream ([`Session`]).
 #![forbid(unsafe_code)]
 
+mod boxes;
 mod can;
+mod converter;
+mod cut;
+mod fetch;
+mod files;
 mod inside;
+mod job;
+mod keys;
 mod plan;
+mod probe;
+mod session;
 mod set;
-mod soon;
+mod tools;
+mod trial;
+mod ts;
+mod way;
 pub use can::*;
+pub use converter::{Converter, Going};
+pub use fetch::fetch_tools;
+pub use files::{Tiles, still, subtitle, timeline, whole};
 pub use inside::*;
 pub use plan::*;
+pub use probe::probe;
+pub use session::Session;
 pub use set::*;
-pub use soon::*;
+pub use tools::{Tools, find_tools};
+pub use trial::{Report, Tried};
+#[cfg(test)]
+mod tests;

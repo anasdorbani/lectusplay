@@ -10,6 +10,15 @@ use std::sync::Mutex;
 /// The clock of the plan, as in ts.
 pub(crate) const CLOCK: i64 = 90_000;
 
+/// The stream begins so late, on the clock: pictures are decoded before they are seen, and nothing has a time below 0.
+pub(crate) fn front(kind: Kind, copied: bool) -> i64 {
+    match kind {
+        Kind::Ts => ts::FRONT,
+        Kind::Fmp4 if copied => CLOCK / 5,
+        Kind::Fmp4 => CLOCK / 10,
+    }
+}
+
 /// The begin of every piece on the clock, and the end of the last.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Bounds(pub Vec<i64>);
@@ -242,7 +251,7 @@ impl<'a> Cutter<'a> {
                 if l.is_empty() {
                     l.extend(v.map(|t| (t, video, None, at(t))));
                 }
-                boxes::piece(n, &l)
+                boxes::piece(n, front(self.kind, self.copied), &l)
             }
             Kind::Ts => {
                 let mut l = vec![];

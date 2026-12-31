@@ -65,7 +65,7 @@ fn shelf(mut items: Vec<Item>, folders: Vec<Folder>) -> Shelf {
 }
 
 /// The code and the body, without the head.
-fn ask(port: u16, q: &str) -> (u16, String) {
+pub fn ask(port: u16, q: &str) -> (u16, String) {
     let (code, all) = crate::web::tests::ask(port, q);
     (code, all.split_once("\r\n\r\n").map(|x| x.1.to_string()).unwrap_or_default())
 }
@@ -74,44 +74,55 @@ fn ask(port: u16, q: &str) -> (u16, String) {
 pub fn stock(d: &std::path::Path, items: Vec<Item>, others: bool) -> Stock {
     std::fs::create_dir_all(d.join("films/sub")).unwrap();
     let all: [(&str, &[u8]); 4] = [("gate.mkv", b"0123456789"), ("sub/gate cut.mkv", b"the other"), ("gate.en.srt", b"1\n"), ("p.jpg", b"\xff\xd8\xffpicture")];
-    for (f, b) in all {
+    for (f, b) in all.into_iter().filter(|x| !d.join("films").join(x.0).exists()) {
         std::fs::write(d.join("films").join(f), b).unwrap();
     }
     let folder = |id: &str, kind| Folder { id: id.into(), name: format!("The {id}"), path: d.join("films").to_string_lossy().into(), kind, fixed: false };
     Stock::by_hand(shelf(items, vec![folder("films", FolderKind::Mixed), folder("0a1b2c3d", FolderKind::Shows)]), Some(d.join("films/p.jpg")), others)
 }
 
-struct At {
-    port: u16,
-    home: Arc<Home>,
-    dir: PathBuf,
+pub struct At {
+    pub port: u16,
+    pub home: Arc<Home>,
+    pub dir: PathBuf,
 }
 impl At {
-    fn open(name: &str, items: Vec<Item>, others: bool) -> At {
+    pub fn open(name: &str, items: Vec<Item>, others: bool) -> At {
+        At::with(name, |d| stock(d, items, others))
+    }
+    pub fn with(name: &str, stock: impl FnOnce(&std::path::Path) -> Stock) -> At {
         let d = std::env::temp_dir().join(format!("lp-media-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let keep = Keep::open(&d.join("data"), "x").unwrap();
         let home = Arc::new(Home::new(keep, None, &d.join("data")));
-        assert!(home.library.set(stock(&d, items, others)).is_ok());
+        assert!(home.library.set(stock(&d)).is_ok());
         let l = listen(0).unwrap();
         let port = l.local_addr().unwrap().port();
         let h = home.clone();
         std::thread::spawn(move || serve(l, h, &AtomicBool::new(false)));
         At { port, home, dir: d }
     }
-    fn raw(&self, q: &str, token: &str) -> (u16, String) {
+    pub fn raw(&self, q: &str, token: &str) -> (u16, String) {
         ask(self.port, &format!("GET /media{q} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"))
     }
-    fn get(&self, q: &str, token: &str) -> Value {
+    pub fn get(&self, q: &str, token: &str) -> Value {
         let (code, body) = self.raw(q, token);
         assert_eq!(code, 200, "{q}: {body}");
         serde_json::from_str(&body).unwrap()
     }
-    fn names(&self, q: &str, token: &str) -> String {
+    pub fn names(&self, q: &str, token: &str) -> String {
         let j = self.get(q, token);
         j["Items"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap()).collect::<Vec<_>>().join(",")
     }
-    fn put(&self, k: &str, v: &str) {
+    pub fn send(&self, method: &str, q: &str, body: Value, token: &str) -> (u16, Value) {
+        let b = if body.is_null() { String::new() } else { body.to_string() };
+        let (code, all) = ask(self.port, &format!("{method} /media{q} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{b}", b.len()));
+        (code, serde_json::from_str(&all).unwrap_or(Value::Null))
+    }
+    pub fn record(&self, k: &str) -> Value {
+        self.home.keep.value(k).map_or(Value::Null, |v| serde_json::from_str(&v).unwrap())
+    }
+    pub fn put(&self, k: &str, v: &str) {
         self.home.keep.write(&[(k.into(), Json::read(v).unwrap())]).unwrap();
     }
 }
@@ -272,7 +283,7 @@ fn lists() {
     );
     let ann = named("person", "Ann Ode");
     assert_eq!(n(&format!("personIds={ann}&includeItemTypes=Movie,Series&sortBy=ProductionYear&sortOrder=Descending&limit=200")), "Élan of a River,The Copper Gate");
-    // Whatever Home cannot tell yet gives nothing rather than everything.
+    // Nobody is named, so nothing was seen; and what is missing is not in the library.
     assert_eq!((n("filters=IsPlayed"), n("isMissing=true")), (String::new(), String::new()));
     // Folders by both of their numbers, and what is in something.
     assert_eq!(

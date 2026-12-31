@@ -8,14 +8,14 @@ description = "How something plays on a device, and ffmpeg, for LectusPlay Home.
 
 [dependencies]
 lectusplay_core = { path = "../../core", optional = true }
-lzma-rust2 = { optional = true, version = "0.15", default-features = false, features = ["std", "xz"] }
+lzma-rust2 = { optional = true, version = "0.27", default-features = false, features = ["std", "xz"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = { version = "0.10", optional = true }
 
 [features]
 # Getting ffmpeg from outside.
 default = ["fetch"]
-fetch = ["dep:lectusplay_core", "dep:lzma-rust2"]
+fetch = ["dep:lectusplay_core", "dep:lzma-rust2", "dep:sha2"]
 
 [workspace]

@@ -58,3 +58,98 @@ pub fn episodes(c: &Call, id: &str) -> Result<Reply, No> {
     }
     Ok(page(&c.teller(false), q, &l))
 }
+
+/// Nothing that was finished longer ago comes back in "Next up".
+const YEAR: i64 = 366 * 86_400_000;
+
+/// What was begun, the last one first.
+pub fn resume(c: &Call) -> Result<Reply, No> {
+    let kinds = c.q.small("includeitemtypes");
+    let media = c.q.small("mediatypes");
+    let within = match c.q.get("parentid").map(ask::id) {
+        Some(p) => Some(super::query::folder_of(&c.x, &p).ok_or((404, "item"))?),
+        None => None,
+    };
+    let mut l: Vec<(i64, u32)> = c.places.seen.iter().filter_map(|(id, p)| Some((p.when, c.x.place(id)?))).collect();
+    l.sort_by_key(|x| std::cmp::Reverse(*x));
+    let fits = |n: &u32| {
+        let i = c.x.at(*n);
+        let of = |l: &[String], k: &str| l.is_empty() || l.iter().any(|x| x.eq_ignore_ascii_case(k));
+        c.places.begun(i) && of(&kinds, super::item::kind(i)) && of(&media, super::item::media(i)) && within.as_ref().is_none_or(|f| *f == i.folder) && c.may.sees(&c.x, i)
+    };
+    let l: Vec<u32> = l.into_iter().map(|x| x.1).filter(fits).collect();
+    Ok(page(&c.teller(false), c.q, &l))
+}
+
+/// The episode after the furthest one that was seen, of every show somebody follows.
+pub fn next_up(c: &Call) -> Result<Reply, No> {
+    let from = c.q.get("nextupdatecutoff").and_then(ask::when).unwrap_or(0).max(crate::keep::now() - YEAR);
+    let one = match c.q.get("seriesid") {
+        Some(id) => Some(show(c, id)?),
+        None => None,
+    };
+    let within = c.q.get("parentid").and_then(|p| super::query::folder_of(&c.x, &ask::id(p)));
+    let begun_too = c.q.yes("enableresumable").unwrap_or(true);
+    let mut shows: Vec<std::sync::Arc<Item>> = vec![];
+    match &one {
+        Some(s) => shows.push(s.clone()),
+        None => {
+            let mut had = std::collections::HashSet::new();
+            for i in c.places.seen.iter().filter(|x| x.1.done).filter_map(|x| c.x.shelf.find(x.0)) {
+                if let Some(s) = c.x.show(i).filter(|s| had.insert(s.id.clone())) {
+                    shows.push(s.clone());
+                }
+            }
+        }
+    }
+    let mut l: Vec<(i64, u32)> = vec![];
+    for s in shows.iter().filter(|s| c.may.sees(&c.x, s) && within.as_ref().is_none_or(|f| *f == s.folder)) {
+        // Without the specials: they belong nowhere in the order.
+        let all: Vec<u32> = self::within(c, s, Sort::Episode).into_iter().filter(|n| c.x.at(*n).facts.season != Some(0)).collect();
+        let place = |n: &u32| c.places.seen.get(&c.x.at(*n).id);
+        let last = all.iter().rposition(|n| place(n).is_some_and(|p| p.done));
+        let when = last.and_then(|n| place(&all[n])).map_or(0, |p| p.when);
+        let next = match last {
+            Some(n) if when >= from => all[n + 1..].first(),
+            None if one.is_some() && c.q.yes("disablefirstepisode") != Some(true) => all.first(),
+            _ => None,
+        };
+        if let Some(n) = next.filter(|n| begun_too || !c.places.begun(c.x.at(**n))) {
+            l.push((when, *n));
+        }
+    }
+    l.sort_by_key(|x| (std::cmp::Reverse(x.0), x.1));
+    Ok(page(&c.teller(false), c.q, &l.into_iter().map(|x| x.1).collect::<Vec<_>>()))
+}
+
+/// What came last. Several new episodes of one show are that show.
+pub fn latest(c: &Call) -> Result<Reply, No> {
+    let q = c.q;
+    let folder = q.get("parentid").and_then(|p| super::query::folder_of(&c.x, &ask::id(p)));
+    let (kinds, most, together) = (q.small("includeitemtypes"), q.size("limit").unwrap_or(20).min(500), q.yes("groupitems").unwrap_or(true));
+    let mut all: Vec<(i64, u32)> = vec![];
+    for (n, i) in c.x.shelf.items.iter().enumerate() {
+        let plays = matches!(i.sort, Sort::Movie | Sort::Episode | Sort::Video | Sort::Album | Sort::Photo | Sort::Book | Sort::AudioBook);
+        let kind = super::item::kind(i);
+        let asked = kinds.is_empty() || kinds.iter().any(|k| k.eq_ignore_ascii_case(kind) || k == "series" && i.sort == Sort::Episode);
+        if plays && asked && folder.as_ref().is_none_or(|f| *f == i.folder) {
+            all.push((i.added, n as u32));
+        }
+    }
+    all.sort_by_key(|x| (std::cmp::Reverse(x.0), x.1));
+    let mut had: Vec<(u32, u32, u32)> = vec![]; // what is told, the first episode of it, how many
+    for (_, n) in all {
+        let i = c.x.at(n);
+        if !c.may.sees(&c.x, i) || q.yes("isplayed").is_some_and(|p| p != c.places.done(&c.x, i)) {
+            continue;
+        }
+        let show = c.x.show(i).filter(|_| together).and_then(|s| c.x.place(&s.id)).unwrap_or(n);
+        match had.iter().position(|h| h.0 == show) {
+            Some(at) => had[at].2 += 1,
+            None if had.len() >= most => break,
+            None => had.push((show, n, 1)),
+        }
+    }
+    let t = c.teller(false);
+    Ok(Reply::Json(had.into_iter().map(|(s, first, n)| t.tell(c.x.at(if n == 1 { first } else { s }))).collect()))
+}

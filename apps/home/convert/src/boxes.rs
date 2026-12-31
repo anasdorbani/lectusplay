@@ -12,7 +12,7 @@ pub(crate) struct Track {
     /// avcC, hvcC or the settings of AAC, for ts and for a picture that comes from another encoder.
     pub setup: Vec<u8>,
     /// What an edit list takes off at the front.
-    shift: i64,
+    pub shift: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -228,13 +228,15 @@ pub(crate) fn clocked(l: &[Sample], next: Option<i64>) -> Vec<(i64, i64)> {
     (0..t.len()).map(|n| (t[n], t.get(n + 1).copied().or(next).map_or(usual, |x| (x - t[n]).max(0)))).collect()
 }
 
-/// One piece: the tracks with their samples and where the video goes on.
-pub(crate) fn piece(number: u32, tracks: &[(&Track, &[Sample], Option<i64>, i64)]) -> Vec<u8> {
+/// One piece: the tracks with their samples, where the video goes on, and where the piece begins.
+/// Everything is seen `front` later (in 1/90000 seconds): so no picture has to be decoded after it is seen, which some players take for a delay of the picture.
+pub(crate) fn piece(number: u32, front: i64, tracks: &[(&Track, &[Sample], Option<i64>, i64)]) -> Vec<u8> {
     let mut trafs: Vec<(Vec<u8>, usize)> = vec![];
     for (t, l, next, from) in tracks {
         let mut b = wrap(b"tfhd", &[&0x02_0000u32.to_be_bytes()[..], &t.id.to_be_bytes()].concat());
         let times = if t.video { clocked(l, *next) } else { l.iter().map(|s| (s.at, s.long)).collect() };
-        let start = times.first().map_or(*from, |x| x.0).max(0);
+        let front = front * t.scale / 90_000;
+        let start = (times.first().map_or(*from, |x| x.0) + if t.video { 0 } else { front }).max(0);
         b.extend(wrap(b"tfdt", &[&[1, 0, 0, 0][..], &start.to_be_bytes()].concat()));
         let mut r = 0x0100_0f01u32.to_be_bytes().to_vec();
         r.extend((l.len() as u32).to_be_bytes());
@@ -243,7 +245,7 @@ pub(crate) fn piece(number: u32, tracks: &[(&Track, &[Sample], Option<i64>, i64)
             r.extend((*long as u32).to_be_bytes());
             r.extend((s.data.len() as u32).to_be_bytes());
             r.extend(if s.key { 0x0200_0000u32 } else { 0x0101_0000 }.to_be_bytes());
-            r.extend(((s.at - at) as i32).to_be_bytes());
+            r.extend(((s.at - at + if t.video { front } else { 0 }) as i32).to_be_bytes());
         }
         let place = b.len() + 8 + 8;
         b.extend(wrap(b"trun", &r));
@@ -309,7 +311,7 @@ mod tests {
         let s = |at, key, d: &[u8]| Sample { at, long: 10, key, data: d.to_vec() };
         let v = [s(100, true, b"key"), s(130, false, b"last"), s(110, false, b"b"), s(120, false, b"bb")];
         let au = [s(5, true, b"xyz"), s(15, true, b"w")];
-        let p = piece(3, &[(&t, &v, Some(145), 100), (&a, &au, None, 0)]);
+        let p = piece(3, 0, &[(&t, &v, Some(145), 100), (&a, &au, None, 0)]);
         let mut r = Reader::new(&p[..]);
         let Some(Part::Samples(l)) = r.next().unwrap() else { panic!() };
         assert_eq!(l[0].1.iter().map(|s| (s.at, s.key, s.data.clone())).collect::<Vec<_>>(), v.iter().map(|s| (s.at, s.key, s.data.clone())).collect::<Vec<_>>());

@@ -159,7 +159,10 @@ pub fn decide(i: &Inside, can: &Can, want: &Want, set: &Settings) -> Plan {
             why.push("VideoResolutionNotSupported");
         }
     }
-    let subtitles = words(i, can, want, set);
+    let subtitles = match words(i, can, want, set) {
+        SubDo::Burn(_) if picture.is_none() => SubDo::None,
+        s => s,
+    };
     if matches!(subtitles, SubDo::Burn(_)) {
         why.push("SubtitleCodecNotSupported");
     }
@@ -422,6 +425,17 @@ fn paint(i: &Inside, p: &Stream, can: &Can, want: &Want, set: &Settings, hls: &H
     let had = if had == 0 { u64::MAX } else { ((had as f64 * worth * part) as u64).max(500_000) };
     v.bits = rate(codec, v.wide, v.high, now, set.quality).min(had).min(room);
     v
+}
+
+/// The same film converted, when its own picture cannot be cut into pieces.
+pub(crate) fn instead(i: &Inside, p: &Plan, want: &Want, set: &Settings) -> Plan {
+    let Some(v) = i.picture() else { return p.clone() };
+    let loud = p.bits.saturating_sub(v.bitrate).min(1_000_000);
+    let hls = Hls { kind: p.kind, video: vec!["h264".into()], sound: vec![] };
+    let v = paint(i, v, &Can::default(), want, set, &hls, want.most.unwrap_or(u64::MAX).saturating_sub(loud));
+    let mut why = p.why.clone();
+    why.push("DirectPlayError");
+    Plan { how: How::Converted, bits: v.bits + loud, video: VideoDo::To(v), why, ..p.clone() }
 }
 
 /// The same with a smaller picture, for lines that get slower: the next sizes below.

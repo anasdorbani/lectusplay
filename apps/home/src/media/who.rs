@@ -12,7 +12,6 @@ use lectusplay_library::know::Sort;
 const PERSON: &str = "1ec7a50000004000";
 
 /// The number of a person as other apps want it.
-#[allow(dead_code)] // `/Users` will give it out
 pub fn person_id(who: &str) -> String {
     format!("{PERSON}{:016x}", who.parse::<u64>().unwrap_or(0))
 }
@@ -23,6 +22,10 @@ pub fn person_of(id: &str) -> Option<String> {
         return u64::from_str_radix(n, 16).ok().map(|n| n.to_string());
     }
     (id.len() < 20 && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then_some(id)
+}
+
+pub fn name_of(home: &Home, who: &str) -> String {
+    home.keep.value(&format!("person|{who}")).and_then(|v| Json::read(&v)).map_or(String::new(), |p| p.str("name").into())
 }
 
 /// The token of a question, in any of the ways apps of Jellyfin send it.
@@ -40,24 +43,28 @@ pub fn token(a: &Ask, q: &Q) -> String {
 }
 
 pub struct Me {
+    /// "" for Home itself.
+    pub device: String,
+    /// "Kodi 21", for apps made for Jellyfin: the places they tell become records. LectusPlay writes its own.
+    pub app: String,
     /// Whose device it is; "" when it joined with a code, and for Home itself.
     pub who: String,
     /// It may name everybody.
-    all: bool,
+    pub all: bool,
     itself: bool,
 }
 impl Me {
     pub fn of(home: &Home, a: &Ask, q: &Q) -> Option<Me> {
         let t = token(a, q);
         if home.watch.is_own(a, &t) {
-            return Some(Me { who: String::new(), all: true, itself: true });
+            return Some(Me { device: String::new(), app: String::new(), who: String::new(), all: true, itself: true });
         }
-        let (_, d) = home.keep.device_of(&t)?;
+        let (device, d) = home.keep.device_of(&t)?;
         // Apps made for Jellyfin: only as long as the admin wants them.
         if !d.app.is_empty() && !home.library.get().is_some_and(|l| l.others()) {
             return None;
         }
-        Some(Me { all: d.who.is_empty() || d.who == home.keep.admin(), who: d.who, itself: false })
+        Some(Me { device, app: d.app, all: d.who.is_empty() || d.who == home.keep.admin(), who: d.who, itself: false })
     }
 
     /// The person of this question. "" is nobody at all: only Home itself, which looks at the limits of each browser later, and a device that belongs to no one.

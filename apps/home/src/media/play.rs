@@ -2,8 +2,9 @@
 
 use super::ask::{self, field, safe, word};
 use super::source::{beside_from, end_of, source};
-use super::{Call, No, Reply, item};
+use super::{Call, No, Reply, convert, item, profile};
 use crate::films::sort_of;
+use lectusplay_library::convert::{How, Want, decide};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
 
@@ -28,14 +29,70 @@ pub fn info(c: &Call, id: &str, token: &str) -> Result<Reply, No> {
     if wanted.is_none() {
         l.extend(i.files.iter().filter(|f| f.id != first.id));
     }
-    let mut l: Vec<Value> = l.into_iter().map(|f| source(&i, f)).collect();
+    let session = crate::keep::hex(&crate::keep::random::<16>());
+    let mut l: Vec<Value> = l.into_iter().map(|f| ready(c, &i, f, &body, &session, token)).collect();
     // Subtitles are fetched by players that send no token.
     for s in l.iter_mut().filter_map(|s| s["MediaStreams"].as_array_mut()).flatten() {
         if let Some(u) = field(s, "DeliveryUrl").as_str().map(|u| format!("{u}?ApiKey={}", safe(token))) {
             s["DeliveryUrl"] = u.into();
         }
     }
-    Ok(Reply::Json(json!({"MediaSources": l, "PlaySessionId": crate::keep::hex(&crate::keep::random::<16>())})))
+    Ok(Reply::Json(json!({"MediaSources": l, "PlaySessionId": session})))
+}
+
+/// A source with how it plays on the device that asks. Without a word about the device it is as it is.
+fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str) -> Value {
+    let mut s = source(i, f);
+    let Ok(v) = c.stock.convert() else { return s };
+    let whole = |k: &str| ask::int(body, k).or_else(|| c.q.int(&k.to_lowercase()));
+    let not = |k: &str| ask::yes(body, k).or_else(|| c.q.yes(&k.to_lowercase())) == Some(false);
+    let index = |k: &str| whole(k).and_then(|n| u32::try_from(n).ok());
+    let mut can = profile::can(field(body, "DeviceProfile"));
+    if not("EnableDirectPlay") && not("EnableDirectStream") {
+        can.files.clear();
+    }
+    let words = index("SubtitleStreamIndex");
+    let want = Want {
+        sound: index("AudioStreamIndex"),
+        subtitle: words.and_then(|n| convert::sub(c, i, f, n)),
+        most: whole("MaxStreamingBitrate").and_then(|m| u64::try_from(m).ok()).filter(|m| *m > 0),
+        from: whole("StartTimeTicks").map_or(0, |t| t.max(0) as u64 / 10_000),
+        ..Want::default()
+    };
+    let known = f.inside.ms > 0 && v.all.tools().is_some();
+    let plan = decide(&f.inside, &can, &want, &v.all.settings());
+    let as_it_is = plan.how == How::AsItIs;
+    s["SupportsDirectPlay"] = as_it_is.into();
+    s["SupportsDirectStream"] = as_it_is.into();
+    s["SupportsTranscoding"] = known.into();
+    if let Some((n, how, format)) = convert::how(&plan.subtitles, words) {
+        s["DefaultSubtitleStreamIndex"] = n.into();
+        if let Some(m) = s["MediaStreams"].as_array_mut().and_then(|l| l.iter_mut().find(|m| m["Index"] == n)) {
+            m["DeliveryMethod"] = how.into();
+            if how == "External" {
+                let end = match format {
+                    "webvtt" => "vtt",
+                    "subrip" => "srt",
+                    "hdmv_pgs_subtitle" => "sup",
+                    f => f,
+                };
+                m["DeliveryUrl"] = format!("/Videos/{}/{}/Subtitles/{n}/0/Stream.{end}", i.id, f.id).into();
+                m["IsExternalUrl"] = false.into();
+            }
+        }
+    }
+    if let Some(n) = want.sound {
+        s["DefaultAudioStreamIndex"] = n.into();
+    }
+    if !as_it_is && known && !not("EnableTranscoding") {
+        s["TranscodingSubProtocol"] = "hls".into();
+        s["TranscodingContainer"] = if plan.kind == lectusplay_library::convert::Kind::Ts { "ts" } else { "mp4" }.into();
+        // Apps read the reasons out of the address.
+        let why = plan.why.join(",");
+        let url = v.remember(&c.me.device, &i.id, &f.id, &format!("{session}{}", &f.id[..f.id.len().min(8)]), plan, want);
+        s["TranscodingUrl"] = format!("{url}&TranscodeReasons={why}&ApiKey={}", safe(token)).into();
+    }
+    s
 }
 
 pub fn stream(c: &Call, id: &str) -> Result<Reply, No> {
@@ -45,13 +102,17 @@ pub fn stream(c: &Call, id: &str) -> Result<Reply, No> {
     Ok(Reply::File { path, sort: sort_of(&end_of(&f.way)).into(), more: "Cache-Control: no-store\r\n".into(), tag: None })
 }
 
-/// Subtitles that lie beside a file, as they are.
-pub fn words(c: &Call, id: &str, source: &str, n: &str) -> Result<Reply, No> {
+/// Subtitles: those that lie beside a file as they are, others made into what was asked for.
+pub fn words(c: &Call, id: &str, source: &str, n: &str, end: &str) -> Result<Reply, No> {
     let i = c.find(id)?;
     let f = which(&i, id, Some(source))?;
     let no = No::Why(404, "subtitles");
-    let n = n.parse::<u32>().ok().and_then(|n| n.checked_sub(beside_from(f)));
-    let Some(b) = n.and_then(|n| f.beside.get(n as usize)).filter(|b| !b.sound && !b.way.starts_with("data:")) else { return Err(no) };
+    let n = n.parse::<u32>().map_err(|_| (404, "subtitles"))?;
+    let b = n.checked_sub(beside_from(f)).and_then(|n| f.beside.get(n as usize)).filter(|b| !b.sound && !b.way.starts_with("data:") && end_of(&b.way) == end);
+    let Some(b) = b else {
+        let path = convert::words(c, &i, f, n, end)?;
+        return Ok(Reply::File { path, sort: sort_of(end).into(), more: "Cache-Control: no-store\r\n".into(), tag: None });
+    };
     let at = File { way: b.way.clone(), ..File::default() };
     let path = c.x.shelf.path(&i, &at).ok_or(no)?;
     Ok(Reply::File { path, sort: sort_of(&end_of(&b.way)).into(), more: "Cache-Control: no-store\r\n".into(), tag: None })

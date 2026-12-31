@@ -1,6 +1,7 @@
 //! How an item is told. Apps are strict here: a field that Jellyfin always has must be there, and one that is not known is left out.
 
 use super::ask::{Made, TICKS, iso, moment};
+use super::places::Places;
 use super::shelf::{Index, named};
 use super::source::{end_of, source, streams};
 use super::{Home, server};
@@ -67,10 +68,12 @@ pub struct Teller<'a> {
     fields: HashSet<String>,
     /// One item by itself: everything about it.
     pub full: bool,
+    /// Of the person it is told to; none for nobody.
+    pub places: Option<&'a Places>,
 }
 impl<'a> Teller<'a> {
-    pub fn new(home: &'a Home, x: &'a Index, fields: Vec<String>, full: bool) -> Teller<'a> {
-        Teller { home, x, server: server(home), fields: fields.into_iter().collect(), full }
+    pub fn new(home: &'a Home, x: &'a Index, fields: Vec<String>, full: bool, places: Option<&'a Places>) -> Teller<'a> {
+        Teller { home, x, server: server(home), fields: fields.into_iter().collect(), full, places }
     }
     fn wants(&self, k: &str) -> bool {
         self.full || self.fields.contains(k)
@@ -94,6 +97,7 @@ impl<'a> Teller<'a> {
                 o.put("Width", p.wide).put("Height", p.high).put("IsHD", p.wide >= 1200);
             }
         }
+        o.some("UserData", self.places.map(|p| p.tell(self.x, i)));
         self.pictures(&mut o, i);
         self.place(&mut o, i);
         if self.wants("overview") {
@@ -280,7 +284,7 @@ pub fn season_name(n: i32) -> String {
     if n == 0 { "Specials".into() } else { format!("Season {n}") }
 }
 /// 7.4 and not 7.400000095.
-fn round(r: f32) -> f64 {
+pub fn round(r: f32) -> f64 {
     (r as f64 * 100.).round() / 100.
 }
 

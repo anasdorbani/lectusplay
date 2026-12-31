@@ -68,7 +68,8 @@ impl Job<'_> {
         c.args(["-copyts", "-start_at_zero"]).args(input(self.source));
         if let SubDo::Burn(Sub::Beside(p)) = &self.plan.subtitles {
             if self.words.is_none() {
-                c.args(["-copyts", "-start_at_zero"]).args(input(p));
+                // Its first words may come late: that is no begin to count from.
+                c.arg("-copyts").args(input(p));
             }
         }
         c
@@ -140,7 +141,7 @@ impl Job<'_> {
             c.args(["-map", &format!("0:{s}")]);
         }
         c.args(["-c:s", "mov_text", "-dn", "-strict", "-2", "-max_muxing_queue_size", "4096", "-video_track_timescale", "90000", "-progress", "pipe:2", "-stats_period", "0.5"]);
-        c.args(["-f", "mp4", "-movflags", "+frag_keyframe+empty_moov+default_base_moof+delay_moov", "pipe:1"]).current_dir(self.folder);
+        c.args(["-f", "mp4", "-movflags", "+frag_keyframe+empty_moov+default_base_moof+delay_moov", "-frag_duration", "500000", "-flush_packets", "1", "pipe:1"]).current_dir(self.folder);
         c
     }
 }

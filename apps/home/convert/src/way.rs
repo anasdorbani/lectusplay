@@ -110,7 +110,8 @@ impl Way {
             _ => {}
         }
         if self.chip != Chip::Software && self.chip != Chip::Amf {
-            put(&format!("-filter_hw_device {name}"));
+            // Vulkan only begins on the device of the filters.
+            put(&format!("-filter_hw_device {}", if self.tone == Tone::Placebo { "vk" } else { name }));
         }
         if self.decode {
             match self.chip {
@@ -159,6 +160,7 @@ impl Chain<'_> {
         let ten_in = self.from.bits > 8;
         let mut l: Vec<String> = vec![];
         let memory = |ten: bool| if ten { "p010le" } else { "nv12" };
+        let up = if w.tone == Tone::Placebo { "hwupload=derive_device=vaapi" } else { "hwupload" };
         // Before it is turned.
         let (wide, high) = if self.from.turn == 90 || self.from.turn == 270 { (self.to.high, self.to.wide) } else { (self.to.wide, self.to.high) };
         let trim = (self.start > 0.).then(|| format!("trim=start={}", self.start));
@@ -167,7 +169,7 @@ impl Chain<'_> {
         let on_chip = !soft_only && !(map && w.tone == Tone::Software);
         if on_chip {
             if !w.decode {
-                l.push(format!("format={},hwupload", memory(ten_in)));
+                l.push(format!("format={},{up}", memory(ten_in)));
             }
             l.extend(self.on_chip(wide, high, map, trim, fps));
         } else {
@@ -202,7 +204,7 @@ impl Chain<'_> {
         }
         let mut end: Vec<String> = vec!["setsar=1".into()];
         if !here && !soft_only {
-            end.push(format!("format={},hwupload", memory(self.to.ten)));
+            end.push(format!("format={},{up}", memory(self.to.ten)));
         } else if chip == Chip::Amf {
             end.push(format!("format={}", memory(self.to.ten)));
         }
@@ -259,7 +261,7 @@ impl Chain<'_> {
                 match self.way.tone {
                     _ if !map => {}
                     Tone::OpenCl => l.push(format!("hwmap=derive_device=opencl:mode=read,tonemap_opencl=format=nv12:{bt709}:{better},hwmap=derive_device=vaapi:mode=write:reverse=1,format=vaapi")),
-                    Tone::Placebo => l.push("hwmap=derive_device=vulkan,format=vulkan,libplacebo=format=nv12:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:tonemapping=bt.2390,hwdownload,format=nv12,hwupload".into()),
+                    Tone::Placebo => l.push("hwmap=derive_device=vulkan,format=vulkan,libplacebo=format=nv12:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:tonemapping=bt.2390,hwdownload,format=nv12,hwupload=derive_device=vaapi".into()),
                     _ => l.push(format!("tonemap_vaapi=format=nv12:{bt709}")),
                 }
             }

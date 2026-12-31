@@ -143,11 +143,12 @@ impl Seen {
             let at = self.kept.windows(4).position(|w| w == b"mdhd")?;
             self.scale = n(&self.kept, at + 12)? & 0xffff_ffff;
         }
-        let r = self.kept.windows(4).rposition(|w| w == b"tfdt").and_then(|at| n(&self.kept, at + 8)).map(|t| t.saturating_mul(1000) / self.scale.max(1));
+        // Sounds count more slowly than the picture, so the largest is that of the picture. A chance of the same letters in the picture itself is far too large.
+        let all = self.kept.windows(4).enumerate().filter(|w| w.1 == b"tfdt").filter_map(|(at, _)| n(&self.kept, at + 8));
+        let r = all.map(|t| t.saturating_mul(1000) / self.scale.max(1)).filter(|ms| *ms < 1 << 32).max();
         let keep = self.kept.len().saturating_sub(24);
         self.kept.drain(..keep);
-        // A chance of the same letters in the picture itself.
-        r.filter(|ms| *ms < 1 << 32)
+        r
     }
 }
 
@@ -206,7 +207,8 @@ pub fn timeline(t: &Tools, path: &Path, i: &Inside, every_ms: u64, wide: u32, co
         _ => "",
     };
     let tone = if p.range != Range::Sdr { format!(",{}", soft_tone(&has)) } else { String::new() };
-    let rest = format!("setsar=1{tone},format=yuvj420p{turn},fps={}/{every_ms}:start_time=0:round=near,tile={columns}x{rows}", 1000);
+    let count = i.ms.div_ceil(every_ms).clamp(1, 1 << 20) as u32;
+    let rest = format!("setsar=1{tone},format=yuvj420p{turn},fps=1000/{every_ms}:start_time=0:round=near,tpad=stop=9:stop_mode=clone,trim=end_frame={count},tile={columns}x{rows}");
     let memory = if p.bits > 8 { "p010le" } else { "nv12" };
     let device = Path::new("/dev/dri/renderD128");
     let mut ways = vec![(vec!["-threads", "2"], format!("scale={sw}:{sh}:flags=area,{rest}"))];
@@ -215,7 +217,6 @@ pub fn timeline(t: &Tools, path: &Path, i: &Inside, every_ms: u64, wide: u32, co
     } else if cfg!(target_os = "macos") {
         ways.insert(0, (vec!["-hwaccel", "videotoolbox"], format!("scale={sw}:{sh}:flags=area,{rest}")));
     }
-    let count = (i.ms.div_ceil(every_ms)).clamp(1, 1 << 20) as u32;
     let mut last = String::new();
     for (before, filter) in ways {
         let mut c = ffmpeg(t, true);

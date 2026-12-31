@@ -111,7 +111,6 @@ pub(crate) fn input(p: &Path) -> [OsString; 6] {
 
 pub(crate) struct Out {
     pub out: Vec<u8>,
-    pub err: String,
 }
 
 /// Ends with whoever holds it.
@@ -149,18 +148,18 @@ pub(crate) fn complaints(mut r: impl Read + Send + 'static) -> mpsc::Receiver<St
 /// Runs it to its end and gives what it wrote; it never takes longer than `limit`, and never gives more than `most`.
 pub(crate) fn run(c: &mut Command, limit: Duration, most: usize, cancel: &dyn Fn() -> bool) -> Result<Out, String> {
     let mut o = Vec::new();
-    let err = pour(c, limit, cancel, &mut |b| {
+    pour(c, limit, cancel, &mut |b| {
         if o.len() + b.len() > most {
             return Err("ffmpeg says more than it should.".into());
         }
         o.extend_from_slice(b);
         Ok(())
     })?;
-    Ok(Out { out: o, err })
+    Ok(Out { out: o })
 }
 
 /// The same, with what it writes given on as it comes.
-pub(crate) fn pour(c: &mut Command, limit: Duration, cancel: &dyn Fn() -> bool, into: &mut dyn FnMut(&[u8]) -> Result<(), String>) -> Result<String, String> {
+pub(crate) fn pour(c: &mut Command, limit: Duration, cancel: &dyn Fn() -> bool, into: &mut dyn FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
     let mut child = begin(c)?;
     let (Some(mut out), Some(err)) = (child.0.stdout.take(), child.0.stderr.take()) else { return Err("ffmpeg does not start.".into()) };
     let err = complaints(err);
@@ -196,7 +195,7 @@ pub(crate) fn pour(c: &mut Command, limit: Duration, cancel: &dyn Fn() -> bool, 
         }
     };
     let err = err.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
-    if code.success() { Ok(err) } else { Err(said(&err)) }
+    if code.success() { Ok(()) } else { Err(said(&err)) }
 }
 
 /// The last thing it said, without numbers of memory in it.
