@@ -139,6 +139,19 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 |---|---|---|---|---|---|
 | Several TV services and playlists at once | Yes | Yes | On the TV together in the same lists; on phones, computers and in the browser only one at a time (`use` in `lib/real.dart`, and where one is added) | Together everywhere, each switched on and off by itself | |
 
+## Live TV
+
+What people expect of an app for TV channels, and what neither app here had. Jellyfin and Emby are servers first; "?" was not looked up.
+
+| Feature | J | E | LectusPlay 0.3.0 | To build | Now |
+|---|---|---|---|---|---|
+| Hiding a single channel | ? | Yes, by unticking | Only a whole group, by the limits | Hold OK on a channel, Hide; all of them together in Settings, to bring back. For each person | |
+| Renaming a channel | ? | ? | No | For the whole home; search finds the old name too | |
+| Groups of one's own | ? | ? | Lists of one's own in My list, which can hold channels, but not in Live TV | In front of the groups of the service, in an order of one's own. For each person | |
+| Matching a channel to its guide by hand | Yes | Yes | No, by the service's number or by the name | Choose from the guide's channels, the likeliest first. For the whole home | |
+| Moving a channel's guide by some hours | ? | ? | No | In steps of half an hour, seen at once. For the whole home | |
+| Newest or oldest episode first | ? | ? | Always the oldest first | A choice for each show and person | |
+
 ## Only the owner can give
 
 Filled while building.
