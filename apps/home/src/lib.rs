@@ -124,6 +124,8 @@ fn open(o: &Options, port: u16) -> std::io::Result<Arc<web::Home>> {
     {
         web::open_library(&home, &o.data, o.films.clone(), port);
         web::care::begin(&home, port);
+        web::rooms::open(&home);
+        web::screens::open(&home);
     }
     away::begin(&home, port);
     Ok(home)

@@ -15,9 +15,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// From here on it counts as seen, as in the app.
-const SEEN: f64 = 0.92;
+pub const SEEN: f64 = 0.92;
 /// Nobody wants to go on from the first seconds.
-const FIRST: i64 = 20;
+pub const FIRST: i64 = 20;
 /// People whose places are kept at hand.
 const KEPT: usize = 50;
 

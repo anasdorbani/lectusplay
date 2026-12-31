@@ -4,7 +4,7 @@ use super::ask::safe;
 use super::often::Often;
 use super::shelf::Index;
 use super::source::beside_from;
-use super::{Call, No, Reply};
+use super::{Call, No, Reply, Stock};
 use crate::keep::now;
 use lectusplay_library::convert::{Converter, Kind, Later, Loads, Plan, Session, Settings, Sub, SubDo, Tools, Want, fetch_tools, subtitle};
 use lectusplay_library::{File, Item};
@@ -186,20 +186,23 @@ pub(super) fn after(c: &Call) -> String {
 /// `/Videos/<id>/hls/<session>/...`: the lists and their pieces.
 pub fn pieces(c: &Call, id: &str, key: &str, rest: &[&str]) -> Result<Reply, No> {
     let i = c.find(id)?;
-    let no = || No::Why(404, "path");
     let s = c.stock.convert()?.session(c, &i, key)?;
     s.touch();
-    let after = after(c);
+    part(&s, rest, &after(c))
+}
+/// The lists and pieces by their names; `after` is put behind every address in a list.
+pub(super) fn part(s: &Arc<Session>, rest: &[&str], after: &str) -> Result<Reply, No> {
+    let no = || No::Why(404, "path");
     let list = |text: String| Ok(Reply::Text { sort: LIST, text });
     let (s, name) = match rest {
-        ["master.m3u8"] => return list(s.master_with(&after)),
-        ["words.m3u8"] => return list(s.words_list(&after)),
-        [name] => (s, *name),
+        ["master.m3u8"] => return list(s.master_with(after)),
+        ["words.m3u8"] => return list(s.words_list(after)),
+        [name] => (s.clone(), *name),
         [n, name] => (s.size(n.parse().map_err(|_| no())?).ok_or_else(no)?, *name),
         _ => return Err(no()),
     };
     if name == "main.m3u8" {
-        return list(s.playlist_with(&after));
+        return list(s.playlist_with(after));
     }
     let said = |w: String| No::Said(503, w);
     let (n, end) = name.split_once('.').ok_or_else(no)?;
@@ -240,7 +243,7 @@ pub fn how(s: &SubDo, asked: Option<u32>) -> Option<(u32, &'static str, &str)> {
 }
 
 /// A subtitle in the form that was asked for, made once.
-pub fn words(c: &Call, i: &Item, f: &File, n: u32, end: &str) -> Result<PathBuf, No> {
+pub fn words(stock: &Stock, x: &Index, i: &Item, f: &File, n: u32, end: &str) -> Result<PathBuf, No> {
     let to = match end {
         "srt" | "subrip" => "srt",
         "vtt" | "webvtt" => "vtt",
@@ -248,9 +251,9 @@ pub fn words(c: &Call, i: &Item, f: &File, n: u32, end: &str) -> Result<PathBuf,
         "sup" | "pgssub" => "sup",
         _ => return Err((404, "subtitles").into()),
     };
-    let v = c.stock.convert()?;
-    let (path, index) = match sub(&c.x, i, f, n).ok_or((404, "subtitles"))? {
-        Sub::Inside(n) if f.inside.streams.iter().any(|s| s.index == n && s.what == lectusplay_library::convert::What::Subtitle) => (c.x.shelf.path(i, f).ok_or((404, "file"))?, n),
+    let v = stock.convert()?;
+    let (path, index) = match sub(x, i, f, n).ok_or((404, "subtitles"))? {
+        Sub::Inside(n) if f.inside.streams.iter().any(|s| s.index == n && s.what == lectusplay_library::convert::What::Subtitle) => (x.shelf.path(i, f).ok_or((404, "file"))?, n),
         Sub::Inside(_) => return Err((404, "subtitles").into()),
         Sub::Beside(p) => (p, 0),
     };

@@ -3,7 +3,9 @@
 use super::super::{Home, media, word};
 use super::allowed::Rights;
 use super::convert::{self, From};
-use super::inside::{self, Inside, Look};
+use super::cut::Cut;
+pub use super::inside::Inside;
+use super::inside::{self, Look};
 use super::{Ask, JSON, Watch, held, say, why};
 use crate::keep::{Keep, hash, hex, random};
 use crate::records::{map, number, text};
@@ -12,6 +14,7 @@ use lectusplay_lists::core::jellyfin::HOME_PICTURE;
 use lectusplay_lists::core::{Cancel, Guard, Passed, joined, pass, place_of};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -40,10 +43,57 @@ pub struct Ticket {
     said: AtomicU16,
     /// What is in it, once somebody looked.
     inside: Mutex<Option<Inside>>,
+    /// For another screen, in place of a browser.
+    screen: Option<Screen>,
+    /// A channel that is cut into pieces for it.
+    cut: Mutex<Option<Arc<Cut>>>,
+}
+impl Ticket {
+    pub fn for_browser(&self) -> bool {
+        self.screen.is_none()
+    }
+    /// What stands in every answer.
+    fn safe(&self) -> &str {
+        self.screen.as_ref().map_or(SAFE, |s| &s.head)
+    }
+}
+
+/// What a screen needs that is no browser (media/tickets.rs).
+#[derive(Default)]
+pub struct Screen {
+    pub head: String,
+    /// What its file is called, in the words of the screen.
+    pub mime: String,
+    /// "/s/<ticket>", for the addresses in a list.
+    pub base: String,
+    /// Where the services are at home: a screen goes on when the lists are put away.
+    pub places: Vec<(String, u16)>,
+}
+/// What was made for a screen.
+pub struct Of {
+    pub id: String,
+    /// A list of pieces.
+    pub list: bool,
+    /// "mkv"
+    pub end: String,
+    pub mime: String,
+    pub inside: Option<Inside>,
+}
+
+/// "mkv", or "any" when the address does not say.
+fn end_of(url: &str) -> String {
+    let end = url.split(['?', '#']).next().unwrap_or("").rsplit('/').next().and_then(|n| n.rsplit_once('.')).map_or("", |x| x.1);
+    if !end.is_empty() && end.len() < 6 && end.bytes().all(|b| b.is_ascii_alphanumeric()) { end.to_ascii_lowercase() } else { "any".into() }
 }
 
 /// The browser gets a ticket for the stream in place of its address, and no headers, as they may be a login too.
-pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool, service: u16) -> PlayOut {
+pub fn ticket(w: &Watch, device: &str, p: PlayOut, live: bool, service: u16) -> PlayOut {
+    let (id, end, mut p) = new(w, device, p, live, service, None);
+    p.url = format!("/web/s/{id}/play.{end}");
+    p
+}
+/// Its number, and the end of its address.
+fn new(w: &Watch, device: &str, mut p: PlayOut, live: bool, service: u16, screen: Option<Screen>) -> (String, String, PlayOut) {
     let mut headers = vec![];
     if !p.referer.is_empty() {
         headers.push(("Referer".to_string(), std::mem::take(&mut p.referer)));
@@ -54,8 +104,7 @@ pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool, service: u16)
             s.url = format!("/web/t/{}", w.seal.close("t", &s.url));
         }
     }
-    let end = p.url.split(['?', '#']).next().unwrap_or("").rsplit('/').next().and_then(|n| n.rsplit_once('.')).map_or("", |x| x.1);
-    let end = if !end.is_empty() && end.len() < 6 && end.bytes().all(|b| b.is_ascii_alphanumeric()) { end.to_ascii_lowercase() } else { "any".into() };
+    let end = end_of(&p.url);
     let id = hex(&random::<16>());
     let agent = std::mem::take(&mut p.agent);
     let t = Ticket {
@@ -70,6 +119,8 @@ pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool, service: u16)
         said: AtomicU16::new(0),
         inside: Mutex::default(),
         plays: Mutex::default(),
+        screen,
+        cut: Mutex::default(),
     };
     let mut all = held(&w.tickets);
     all.retain(|_, t| held(&t.used).elapsed() < OLD);
@@ -78,8 +129,71 @@ pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool, service: u16)
         old.and_then(|o| all.remove(&o));
     }
     all.insert(id.clone(), Arc::new(t));
-    p.url = format!("/web/s/{id}/play.{end}");
-    p
+    (id, end, p)
+}
+
+/// The same for a screen, once it is known what it is: `named` says how this screen calls a kind of file.
+pub fn for_screen(w: &Watch, device: &str, p: PlayOut, live: bool, service: u16, mut screen: Screen, named: &dyn Fn(&str) -> String) -> Result<Of, &'static str> {
+    screen.places = held(&w.now).lists.as_ref().map(|l| l.places()).unwrap_or_default();
+    let (id, mut end, _) = new(w, device, p, live, service, Some(screen));
+    let list = matches!(end.as_str(), "m3u8" | "m3u");
+    let mut inside = None;
+    if !live && !list {
+        let t = held(&w.tickets).get(&id).cloned().ok_or("stream")?;
+        inside = find(w, &t).map_err(|_| "stream")?;
+        held(&t.inside).clone_from(&inside);
+        end = inside.as_ref().map(|i| i.kind.to_string()).filter(|k| !k.is_empty()).unwrap_or(end);
+    }
+    let mime = named(if live { "video/mp2t" } else { crate::films::sort_of(&end) });
+    if let Some(t) = held(&w.tickets).get_mut(&id).and_then(Arc::get_mut)
+        && let Some(s) = &mut t.screen
+    {
+        s.mime.clone_from(&mime);
+    }
+    Ok(Of { id, list, end, mime, inside })
+}
+/// A screen that may not have it any more.
+pub fn over(w: &Watch, id: &str) {
+    if let Some(t) = held(&w.tickets).remove(id) {
+        held(&t.plays).cancel();
+        held(&t.cut).take();
+    }
+}
+/// Whether channels can be cut into pieces here.
+pub fn cuts() -> bool {
+    convert::there().is_some()
+}
+/// The list or a piece of a channel that Home cuts itself; nothing when the service has a list of its own.
+pub fn cut(w: &Watch, id: &str, name: &str) -> Option<Result<PathBuf, u16>> {
+    let t = held(&w.tickets).get(id).cloned()?;
+    let path = t.url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    if !t.live || path.ends_with(".m3u8") || path.ends_with(".m3u") {
+        return None;
+    }
+    *held(&t.used) = Instant::now();
+    let c = {
+        let mut now = held(&t.cut);
+        if now.as_ref().is_none_or(|c| c.over()) {
+            // Only its list begins it: an old piece of a channel is of no use to anybody.
+            if name != "list.m3u8" {
+                return Some(Err(404));
+            }
+            *now = None;
+            let cancel = Cancel::new();
+            std::mem::replace(&mut *held(&t.plays), cancel.clone()).cancel();
+            let p = match pass(&t.url, &t.agent, &t.headers, "", &guard(w, &t), &cancel) {
+                Ok(p) if p.code == 200 => p,
+                Ok(p) => {
+                    t.said.store(p.code, Ordering::Relaxed);
+                    return Some(Err(502));
+                }
+                Err(_) => return Some(Err(502)),
+            };
+            *now = Cut::begin(w.dir.join("cut").join(hex(&random::<8>())), p, cancel).ok();
+        }
+        now.clone()
+    };
+    Some(c.and_then(|c| c.file(name)).ok_or(if name == "list.m3u8" { 502 } else { 404 }))
 }
 
 struct Less<'a>(&'a AtomicU32);
@@ -107,9 +221,13 @@ fn outside(ip: IpAddr) -> bool {
 }
 
 /// Where Home may ask for a browser: outside, and at home only the services themselves. A box at home may have its streams on another port than its list, but on this computer every port is another program.
-/// `url` is where it begins; a film of Home's own comes from this computer.
-fn guard(w: &Watch, url: &str, headers: &[(String, String)]) -> Guard {
+/// Where it begins counts, too: a film of Home's own comes from this computer.
+fn guard(w: &Watch, t: &Ticket) -> Guard {
+    guarded(w, &t.url, &t.headers, t.screen.as_ref().map_or(&[], |s| &s.places))
+}
+fn guarded(w: &Watch, url: &str, headers: &[(String, String)], more: &[(String, u16)]) -> Guard {
     let mut places = held(&w.now).lists.as_ref().map(|l| l.places()).unwrap_or_default();
+    places.extend_from_slice(more);
     places.extend(place_of(&w.outside));
     if url.contains(&w.own) || headers.iter().any(|h| h.1.contains(&w.own)) {
         places.extend(place_of(url));
@@ -125,8 +243,8 @@ fn sorry(s: &mut TcpStream, code: u16, w: &str) -> io::Result<()> {
 }
 
 /// Something small and whole: its kind and what is in it.
-fn small(w: &Watch, url: &str, most: u64) -> Result<(String, Vec<u8>), u16> {
-    let mut p = pass(url, AGENT, &[], "", &guard(w, url, &[]), &Cancel::new()).map_err(|_| 502u16)?;
+fn small(w: &Watch, url: &str, most: u64, places: &[(String, u16)]) -> Result<(String, Vec<u8>), u16> {
+    let mut p = pass(url, AGENT, &[], "", &guarded(w, url, &[], places), &Cancel::new()).map_err(|_| 502u16)?;
     if p.code != 200 {
         return Err(404);
     }
@@ -137,7 +255,10 @@ fn small(w: &Watch, url: &str, most: u64) -> Result<(String, Vec<u8>), u16> {
 }
 
 fn whole(s: &mut TcpStream, sort: &str, more: &str, b: &[u8], with: bool) -> io::Result<()> {
-    let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {sort}\r\nContent-Length: {}\r\n{SAFE}{more}Connection: close\r\n\r\n", b.len());
+    given(s, sort, &format!("{SAFE}{more}"), b, with)
+}
+fn given(s: &mut TcpStream, sort: &str, more: &str, b: &[u8], with: bool) -> io::Result<()> {
+    let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {sort}\r\nContent-Length: {}\r\n{more}Connection: close\r\n\r\n", b.len());
     s.write_all(head.as_bytes())?;
     if with { s.write_all(b) } else { Ok(()) }
 }
@@ -171,21 +292,31 @@ pub fn plain_picture(w: &Watch, url: &str) -> String {
     }
 }
 pub fn picture(s: &mut TcpStream, home: &Home, name: &str, with: bool) -> io::Result<()> {
+    picture_as(s, home, name, (SAFE, &[]), with)
+}
+/// The same for a screen, with the ticket it has.
+pub fn picture_for(s: &mut TcpStream, home: &Home, name: &str, ticket: &str, with: bool) -> io::Result<()> {
+    let t = held(&home.watch.tickets).get(ticket).cloned();
+    let Some(c) = t.as_ref().and_then(|t| t.screen.as_ref()) else { return sorry(s, 404, "ticket") };
+    picture_as(s, home, name, (&c.head, &c.places), with)
+}
+fn picture_as(s: &mut TcpStream, home: &Home, name: &str, (safe, places): (&str, &[(String, u16)]), with: bool) -> io::Result<()> {
     let w = &home.watch;
+    let long = format!("{safe}{LONG}");
     let Some(url) = w.seal.open("p", name) else { return sorry(s, 404, "path") };
     // Home does not ask itself over the network for what lies on its own disk.
     if let Some(at) = own_place(&url) {
         let b = media::picture_at(home, at).and_then(|p| std::fs::read(p.path).ok()).unwrap_or_default();
         if let Some(sort) = image(&b) {
-            return whole(s, sort, LONG, &b, with);
+            return given(s, sort, &long, &b, with);
         }
         if url.starts_with(HOME_PICTURE) {
             return sorry(s, 404, "picture");
         }
     }
-    match small(w, &url, 12 << 20) {
+    match small(w, &url, 12 << 20, places) {
         Ok((_, b)) => match image(&b) {
-            Some(sort) => whole(s, sort, LONG, &b, with),
+            Some(sort) => given(s, sort, &long, &b, with),
             None => sorry(s, 404, "picture"),
         },
         Err(code) => sorry(s, code, "picture"),
@@ -194,7 +325,7 @@ pub fn picture(s: &mut TcpStream, home: &Home, name: &str, with: bool) -> io::Re
 
 pub fn words(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<()> {
     let Some(url) = w.seal.open("t", name) else { return sorry(s, 404, "path") };
-    match small(w, &url, 8 << 20) {
+    match small(w, &url, 8 << 20, &[]) {
         Ok((_, b)) => whole(s, "application/octet-stream", "Cache-Control: private, max-age=3600\r\n", &b, with),
         Err(code) => sorry(s, code, "subtitles"),
     }
@@ -212,7 +343,7 @@ pub fn font(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<
         return whole(s, sort, LONG, &b, with);
     }
     let from = if w.outside.is_empty() { FONTS.to_string() } else { format!("{}/fonts/", w.outside) };
-    match small(w, &format!("{from}{name}"), 8 << 20) {
+    match small(w, &format!("{from}{name}"), 8 << 20, &[]) {
         Ok((_, b)) => {
             let part = at.with_extension(hex(&random::<4>()));
             let _ = std::fs::create_dir_all(w.dir.join("fonts")).and_then(|()| std::fs::write(&part, &b)).and_then(|()| std::fs::rename(&part, &at));
@@ -225,7 +356,7 @@ pub fn font(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<
 /// `ticket/play.ts`, or `ticket/u/address` for a piece of its playlist. `ticket/what` tells what is in it, `ticket/as/<sound>/<ms>` is a film with a sound that every browser plays from there on, and `ticket/live/<sound>` a channel.
 pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with: bool) -> io::Result<()> {
     let (id, rest) = name.split_once('/').unwrap_or((name, ""));
-    let t = held(&w.tickets).get(id).filter(|t| t.device == r.id).cloned();
+    let t = held(&w.tickets).get(id).filter(|t| t.device == r.id && t.screen.is_none()).cloned();
     let Some(t) = t else { return sorry(s, 404, "ticket") };
     *held(&t.used) = Instant::now();
     // A <video> does not tell a page why it stopped.
@@ -245,6 +376,19 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
         }
         None => rest.strip_prefix("live/").map_or((rest, None), |n| ("play", n.parse().ok())),
     };
+    passes(s, w, a, (id, &t), rest, sound, with)
+}
+/// `ticket/play` and `ticket/u/address` for a screen.
+pub fn play_for(s: &mut TcpStream, w: &Watch, a: &Ask, name: &str, with: bool) -> io::Result<()> {
+    let (id, rest) = name.split_once('/').unwrap_or((name, ""));
+    let Some(t) = held(&w.tickets).get(id).filter(|t| t.screen.is_some()).cloned() else { return sorry(s, 404, "ticket") };
+    *held(&t.used) = Instant::now();
+    t.open.fetch_add(1, Ordering::SeqCst);
+    let _less = Less(&t.open);
+    passes(s, w, a, (id, &t), rest, None, with)
+}
+fn passes(s: &mut TcpStream, w: &Watch, a: &Ask, (id, t): (&str, &Ticket), rest: &str, sound: Option<usize>, with: bool) -> io::Result<()> {
+    let safe = t.safe();
     let part = rest.strip_prefix("u/");
     let url = match part {
         // Only what this very stream led to.
@@ -254,11 +398,16 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
         },
         None => t.url.clone(),
     };
+    // Asking what a channel is must not take away the only connection it may have.
+    if t.live && part.is_none() && !with && t.screen.is_some() {
+        let mime = t.screen.as_ref().map_or("", |c| &c.mime);
+        return s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nCache-Control: no-store\r\n{safe}Connection: close\r\n\r\n").as_bytes());
+    }
     let cancel = Cancel::new();
     if part.is_none() {
         std::mem::replace(&mut *held(&t.plays), cancel.clone()).cancel();
     }
-    let mut p = match pass(&url, &t.agent, &t.headers, &a.range, &guard(w, &t.url, &t.headers), &cancel) {
+    let mut p = match pass(&url, &t.agent, &t.headers, &a.range, &guard(w, t), &cancel) {
         Ok(p) => p,
         Err(_) if cancel.is_cancelled() => return Ok(()),
         Err(p) => {
@@ -274,9 +423,10 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
     let sort = p.head("content-type").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     let path = p.url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
     if sort.contains("mpegurl") || path.ends_with(".m3u8") || path.ends_with(".m3u") {
-        return playlist(s, w, id, p, with);
+        return playlist(s, w, (id, t), p, with);
     }
     let sort = if ["video/", "audio/", "image/"].iter().any(|k| sort.starts_with(k)) && sort.bytes().all(|b| b.is_ascii_graphic()) { sort } else { "application/octet-stream".into() };
+    let sort = t.screen.as_ref().map(|c| c.mime.clone()).filter(|m| part.is_none() && !m.is_empty()).unwrap_or(sort);
     // A channel says itself what is in it, so nobody has to ask twice.
     if t.live && part.is_none() && with {
         let mut first = vec![];
@@ -288,9 +438,9 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
         let quiet = is.as_ref().is_some_and(|i| i.kind == "ts" && !i.picture.is_empty() && i.sounds.first().is_some_and(|s| !convert::plays(&s.codec))) && convert::there().is_none();
         let change = is.as_ref().is_some_and(|i| i.kind == "ts" && i.sounds.get(n).is_some_and(|s| n > 0 || !convert::plays(&s.codec))) && convert::there().is_some();
         *held(&t.inside) = is;
-        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nCache-Control: no-store\r\n{SAFE}Connection: close\r\n\r\n", if change { "video/mp2t" } else { &sort });
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nCache-Control: no-store\r\n{safe}Connection: close\r\n\r\n", if change && t.screen.is_none() { "video/mp2t" } else { &sort });
         if change {
-            let Some(work) = held(&w.works).one(&r.id, id, 0) else { return sorry(s, 409, "later") };
+            let Some(work) = held(&w.works).one(&t.device, id, 0) else { return sorry(s, 409, "later") };
             convert::run(s, From::Here(first, Box::new(p)), n, false, &work, &head)?;
             return Ok(());
         }
@@ -302,7 +452,7 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
         s.write_all(&first)?;
         return on(s, p, true);
     }
-    s.write_all(format!("HTTP/1.1 {} {}\r\nContent-Type: {sort}\r\nCache-Control: no-store\r\n{SAFE}{}Connection: close\r\n\r\n", p.code, word(p.code), lengths(&p)).as_bytes())?;
+    s.write_all(format!("HTTP/1.1 {} {}\r\nContent-Type: {sort}\r\nCache-Control: no-store\r\n{safe}{}Connection: close\r\n\r\n", p.code, word(p.code), lengths(&p)).as_bytes())?;
     if with { on(s, p, t.live) } else { Ok(()) }
 }
 
@@ -326,7 +476,7 @@ fn begin(p: &mut impl Read, b: &mut Vec<u8>, most: usize) -> Option<Inside> {
 /// What is in a film, from its beginning and where that leads. One short connection after the other, all of them over before it plays.
 fn find(w: &Watch, t: &Ticket) -> Result<Option<Inside>, u16> {
     let get = |from: u64, long: u64| {
-        let p = pass(&t.url, &t.agent, &t.headers, &format!("bytes={from}-{}", from + long - 1), &guard(w, &t.url, &t.headers), &Cancel::new()).map_err(|_| 0u16)?;
+        let p = pass(&t.url, &t.agent, &t.headers, &format!("bytes={from}-{}", from + long - 1), &guard(w, t), &Cancel::new()).map_err(|_| 0u16)?;
         // Some servers send all of it whatever was asked.
         if p.code == 206 || p.code == 200 && from == 0 { Ok(p.take(long)) } else { Err(p.code) }
     };
@@ -432,7 +582,7 @@ pub fn for_ffmpeg(s: &mut TcpStream, w: &Watch, a: &Ask, key: &str, with: bool) 
     });
     let Some(t) = id.and_then(|id| held(&w.tickets).get(&id).cloned()) else { return sorry(s, 404, "path") };
     *held(&t.used) = Instant::now();
-    let Ok(p) = pass(&t.url, &t.agent, &t.headers, &a.range, &guard(w, &t.url, &t.headers), &cancel) else { return sorry(s, 502, "stream") };
+    let Ok(p) = pass(&t.url, &t.agent, &t.headers, &a.range, &guard(w, &t), &cancel) else { return sorry(s, 502, "stream") };
     // ffmpeg also asks behind the end, which says nothing about the service.
     if p.code != 416 {
         t.said.store(p.code, Ordering::Relaxed);
@@ -467,15 +617,24 @@ fn on(s: &mut TcpStream, mut p: impl Read, live: bool) -> io::Result<()> {
 }
 
 /// Every address in it becomes one of Home's, for this ticket only.
-fn playlist(s: &mut TcpStream, w: &Watch, id: &str, mut p: Passed, with: bool) -> io::Result<()> {
+fn playlist(s: &mut TcpStream, w: &Watch, (id, t): (&str, &Ticket), mut p: Passed, with: bool) -> io::Result<()> {
     let mut b = vec![];
     let from = p.url.clone();
     if (&mut p).take(8 << 20).read_to_end(&mut b).is_err() || !b.trim_ascii_start().starts_with(b"#EXTM3U") && !b.starts_with(b"\xef\xbb\xbf#EXTM3U") {
         return sorry(s, 502, "stream");
     }
-    let to = |u: &str| joined(&from, u).filter(|u| u.starts_with("http")).map(|u| format!("/web/s/{id}/u/{}", w.seal.close(id, &u))).unwrap_or_default();
+    let to = |u: &str| {
+        let u = joined(&from, u).filter(|u| u.starts_with("http")).unwrap_or_default();
+        match &t.screen {
+            _ if u.is_empty() => u,
+            None => format!("/web/s/{id}/u/{}", w.seal.close(id, &u)),
+            // A screen looks at how an address ends.
+            Some(c) => format!("{}/u/{}.{}", c.base, w.seal.close(id, &u), end_of(&u)),
+        }
+    };
     let list = rewritten(&String::from_utf8_lossy(&b), &to);
-    whole(s, "application/vnd.apple.mpegurl", "Cache-Control: no-store\r\n", list.as_bytes(), with)
+    let sort = if t.screen.is_some() { "application/x-mpegurl" } else { "application/vnd.apple.mpegurl" };
+    given(s, sort, &format!("{}Cache-Control: no-store\r\n", t.safe()), list.as_bytes(), with)
 }
 fn rewritten(text: &str, to: &dyn Fn(&str) -> String) -> String {
     let mut o = String::with_capacity(text.len() * 2);

@@ -32,7 +32,7 @@ pub fn there() -> Option<&'static PathBuf> {
     .as_ref()
 }
 
-fn command(p: &PathBuf) -> Command {
+pub(super) fn command(p: &PathBuf) -> Command {
     let mut c = Command::new(p);
     c.stdin(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]

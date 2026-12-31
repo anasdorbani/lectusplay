@@ -31,9 +31,18 @@ pub struct Home {
     /// Records from the TV services.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub taped: std::sync::OnceLock<lectusplay_record::Recorder>,
+    /// Those who watch together.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub rooms: std::sync::OnceLock<rooms::Rooms>,
+    /// Chromecasts and TVs that somebody plays on.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub screens: screens::Screens,
     /// Copies of everything, and what else an admin looks after.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub care: care::Care,
+    /// What screens at home may fetch by themselves.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub tickets: media::tickets::Tickets,
 }
 impl Home {
     pub fn new(keep: Keep, films: Option<Films>, data: &std::path::Path) -> Home {
@@ -53,7 +62,13 @@ impl Home {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             taped: std::sync::OnceLock::new(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            rooms: std::sync::OnceLock::new(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            screens: Default::default(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             care,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            tickets: Default::default(),
         }
     }
     /// Whether it has to start anew, with a copy that was put back.
@@ -67,6 +82,8 @@ impl Home {
     pub fn end(&self) {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         self.care.end();
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        self.screens.end();
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(m) = self.moves.get() {
             m.end();
@@ -88,7 +105,11 @@ pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Vec<PathBuf
     use lectusplay_library::{Event, Library, Open};
     let (h, often) = (Arc::downgrade(home), Arc::default());
     let told = Box::new(move |e: Event| {
-        if let (Event::Changed(rev), Some(h)) = (e, h.upgrade()) {
+        let Some(h) = h.upgrade() else { return };
+        if let Event::Added(ids) = e {
+            return h.care.came(ids);
+        }
+        if let Event::Changed(rev) = e {
             h.keep.library_is(rev);
             own_films(&h);
             media::later::want(&h);
@@ -132,7 +153,16 @@ mod media;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "care/mod.rs"]
 pub(crate) mod care;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "rooms.rs"]
+pub(crate) mod rooms;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "screens/mod.rs"]
+pub(crate) mod screens;
 /// Not inside the app of a phone or a TV: there it would only make the app larger.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "tv.rs"]
+mod tv;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "watch/mod.rs"]
 mod watch;
@@ -235,6 +265,8 @@ struct Ask {
     /// The page that asks, when it is one.
     origin: Option<String>,
     cookie: String,
+    /// A Samsung TV asks where the subtitles are.
+    captions: bool,
     /// Of a WebSocket.
     key: String,
     /// The mark of what the browser has already.
@@ -286,6 +318,7 @@ fn read(s: &mut TcpStream) -> io::Result<Result<Ask, u16>> {
             https: false,
             origin: head("origin"),
             cookie: head("cookie").unwrap_or_default(),
+            captions: head("getcaptioninfo.sec").is_some_and(|v| v == "1"),
             key: head("sec-websocket-key").unwrap_or_default(),
             had: head("if-none-match").unwrap_or_default(),
             body: vec![],
@@ -369,6 +402,7 @@ fn word(code: u16) -> &'static str {
         413 => "Content Too Large",
         416 => "Range Not Satisfiable",
         502 => "Bad Gateway",
+        503 => "Service Unavailable",
         _ => "Internal Server Error",
     }
 }
@@ -396,6 +430,15 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         return say(&mut s, 403, json, "", &why(w), with);
     }
     let get = matches!(a.method.as_str(), "GET" | "HEAD");
+    // Screens come from pages of their own, and have nothing but their ticket.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Some(r) = media::tickets::give(&mut s, home, &a) {
+        return r;
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Some(r) = tv::talk(&mut s, &a) {
+        return r;
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(r) = watch::talk(&mut s, home, &a) {
         return r;
@@ -516,6 +559,10 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         if home.library.get().is_some() {
             l.push(("library", Json::Bool(true)));
         }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if home.rooms.get().is_some() {
+            l.extend([("together", Json::Bool(true)), ("screens", Json::Bool(true))]);
+        }
         if !a.token.is_empty() && k.who(&a.token).is_some() {
             let (list, mark) = home.away.told();
             l.extend([("addresses", list), ("at", text(&mark))]);
@@ -594,6 +641,22 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         return media::taped::answer(home, a, &b).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if rooms::is_it(&a.path) {
+        let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
+        return rooms::answer(home, a, &b).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if screens::is_it(&a.path) {
+        let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
+        return screens::answer(home, a, &b).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if a.path == "/v1/playing" && a.method == "POST" && !itself {
+        let who = k.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.who).unwrap_or_default();
+        care::told(home, &device, &who, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?)?;
+        return Ok(Some("{}".into()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if a.path == "/v1/quick" && a.method == "POST" && !itself {
         let of = k.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.who).unwrap_or_default();
         media::quick(home, &of, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?)?;
@@ -650,13 +713,23 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             // The list of addresses a device has, by its mark; without it the device is one that keeps none.
             let at = part_of(&a.query, "at");
             home.away.came(&device, a.from, &a.way, part_of(&a.query, "tailscale"), at.is_some());
-            let n = k.wait_or(since, &known, came, library, &a.token, WAIT, &|| at.is_some_and(|m| m != home.away.told().1)).ok_or((401, "token"))?;
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let room = rooms::News::of(home, a)?;
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let other = || room.as_ref().is_some_and(|r| r.is_new(home));
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let other = || false;
+            let n = k.wait_or(since, &known, came, library, &a.token, WAIT, &|| at.is_some_and(|m| m != home.away.told().1) || other()).ok_or((401, "token"))?;
             let mut l = vec![("rev", number(n.rev)), ("asks", Json::List(n.asks.iter().map(one).collect()))];
             if came.is_some() {
                 l.extend([("came", Json::List(n.came.iter().map(joined).collect())), ("last", number(n.last))]);
             }
             if library.is_some() {
                 l.push(("library", number(n.library)));
+            }
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            if let Some(r) = room.as_ref().filter(|r| r.is_new(home)) {
+                l.push(("together", r.view(home).1));
             }
             if let (Some(at), (list, mark)) = (at, home.away.told())
                 && at != mark
@@ -673,7 +746,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
                     return Err(No::Why(404, "device"));
                 }
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                media::loads::gone(home, id);
+                media::gone(home, id);
                 "{}".into()
             }
             _ => return Err(No::Why(404, "path")),
@@ -715,6 +788,14 @@ pub fn own_address(first: Option<IpAddr>, port: u16) -> Option<SocketAddr> {
     let own = |to: &str| UdpSocket::bind("0.0.0.0:0").and_then(|u| u.connect(to).and_then(|_| u.local_addr())).ok().map(|x| x.ip());
     let all = [first.map(|a| a.to_canonical()), own("192.0.2.1:9"), own("192.168.1.1:9"), own("192.168.1.1:9")];
     all.into_iter().flatten().find(|&ip| near(ip) && !ip.is_loopback()).map(|ip| (ip, port).into())
+}
+/// The same as a number that every machine at home understands: IPv4, and not the one of Tailscale, which TVs do not have. What the one who asks used is right also where Home cannot know it, as in a container.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn home_address(host: &str, to: SocketAddr) -> Option<SocketAddr> {
+    let home = |ip: IpAddr| matches!(ip.to_canonical(), IpAddr::V4(a) if a.is_private() || a.is_link_local());
+    let used = host.parse::<SocketAddr>().ok().or_else(|| host.parse::<IpAddr>().ok().map(|ip| (ip, 80).into()));
+    let own = |first| own_address(first, to.port()).filter(|a| home(a.ip()));
+    used.filter(|a| home(a.ip())).or_else(|| own(Some(to.ip()).filter(|ip| home(*ip)))).map(|a| (a.ip().to_canonical(), a.port()).into())
 }
 /// The same for a page: what the browser has in its line of address, when that is something to show.
 fn shown(a: &Ask) -> String {
@@ -762,6 +843,10 @@ fn film(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> io::Result<()> {
 
 /// A file, or the part of it that was asked for.
 fn file(s: &mut TcpStream, home: &Home, path: &std::path::Path, sort: &str, more: &str, asked: &str, with: bool) -> io::Result<()> {
+    send(s, path, sort, more, asked, with, &mut || !home.keep.all().over)
+}
+/// As long as it `goes`.
+fn send(s: &mut TcpStream, path: &std::path::Path, sort: &str, more: &str, asked: &str, with: bool, goes: &mut dyn FnMut() -> bool) -> io::Result<()> {
     let json = "application/json";
     let Ok(mut file) = File::open(path) else { return say(s, 404, json, "", &why("file"), with) };
     let size = file.metadata()?.len();
@@ -782,7 +867,7 @@ fn file(s: &mut TcpStream, home: &Home, path: &std::path::Path, sort: &str, more
         s.set_write_timeout(Some(Duration::from_secs(4 * 3600)))?;
         file.seek(SeekFrom::Start(from))?;
         let mut left = to - from;
-        while left > 0 && !home.keep.all().over {
+        while left > 0 && goes() {
             let n = io::copy(&mut (&mut file).take(left.min(1 << 20)), s)?;
             if n == 0 {
                 break;

@@ -241,7 +241,9 @@ One file has all that cannot be made again: records, logins, devices, settings o
 
 A copy in the folder is not locked and has the logins of services in it, as the data folder does. Only the user Home runs as can read it (mode 600, and 700 for a folder that Home makes); a disk without such rights, as many USB sticks, does not keep others out. The file: `LectusPlay copy 1`, then with gzip one line of JSON about it, each file as `{"file","size"}` and its bytes, and at the end `{"end": "<SHA-256 of all before>"}`. A locked one: `LectusPlay locked copy 1`, 16 bytes of salt, memory (KiB), rounds and lanes of Argon2id as three numbers of 32 bits (little endian), then pieces of 64 KiB with ChaCha20-Poly1305 (nonce: 7 zeros, the number of the piece in 4 bytes, 1 for the last one; all before the pieces is authenticated with each).
 
-**What wins when one is put back.** On the same home the records become those of the copy, newer than what any device has, so that devices take them and do not send the old ones again; what somebody changes afterwards counts as always. Nobody gets a way in back that was taken away since: devices, admins, PINs and passwords stay as they are now, and so does the address from outside. Pictures that came since stay. On another computer the copy brings everything, its devices, too; who had joined there with full rights still has them, all others sign in once more. The address from outside comes switched off, because another place has other proxies; one that was already set there stays.
+What was watched, messages, keys and links for guests are in it, too.
+
+**What wins when one is put back.** On the same home the records become those of the copy, newer than what any device has, so that devices take them and do not send the old ones again; what somebody changes afterwards counts as always. Nobody gets a way in back that was taken away since: devices, admins, PINs, passwords, messages, keys and links for guests stay as they are now, and so does the address from outside. Pictures that came since stay. On another computer the copy brings everything, its devices, too; who had joined there with full rights still has them, all others sign in once more. The address from outside comes switched off, because another place has other proxies; one that was already set there stays.
 
 ## Other screens
 A Chromecast, a DLNA TV or an AirPlay screen fetches what it plays by itself, without a token and for anybody in the network to see. So it gets a ticket. `apps/cast` finds the screens and is their remote, for apps and for Home; its top comment says how it is used. (The calls below are what it needs of Home.)
@@ -266,7 +268,7 @@ A Chromecast, a DLNA TV or an AirPlay screen fetches what it plays by itself, wi
 ## Watching together
 The same title at the same time on several devices, at home or away. Home keeps the room: who is in it, where it is, and for whom it waits. Rooms are only in memory; when Home starts anew, everybody watches on alone. There is no chat. The part of Home is `apps/home/together`, which also has the rules for a device (`follow.rs`).
 
-**Calls.** All need the token and `?who=<person>`, and every good one gives the whole view, so an answer never has to be put together with an older one:
+**Calls.** `hello` has `"together":true` when Home can do this. All need the token and `?who=<person>`; without it the call is for the one who signed in on the device, or the admin. Somebody who signed in on a device is only themselves there (403 `own`), a device of the whole home and that of an admin may name anybody. Every good one gives the whole view, so an answer never has to be put together with an older one:
 `{"mark":7,"now":<ms>,"room":{...}|null,"asks":[{"room","from":"<who>","title":{...},"people":["<who>"]}]}`
 
 | Call | What it does |
@@ -280,11 +282,12 @@ The same title at the same time on several devices, at home or away. Home keeps 
 | `.../title {"title","at","step"}` | the next episode, or another title. At the end all apps ask for it: the first counts, the others get 409 `{"why":"step"}` and already have it |
 | `.../am {"is":"in"\|"loading","at","step","trip"}` | how it is with this device: at once when that changes and after every jump, else every 5 s |
 
-- `title` is what the apps need to find it, at most 4000 bytes. Home itself reads `ms` (its length) and `live`. Never an address or a login in it: everybody opens it with what their own device may use.
+- `title` is what the apps need to find it, at most 4000 bytes. Home itself reads `key` (`<sid>:<kind>:<xid>`, an episode with `|<season>x<number>`, as in the records), `ms` (its length), `live`, and for limits `group` (the category), `age` and `adult`. Of its own films Home looks all of that up itself. Of other services it only knows what the app says: with a limit for its category a title without `group` is not shown, and one without `age` counts as unknown. Never an address or a login in it: everybody opens it with what their own device may use.
 - A room: `{"id","title","want","at","when","runs","step","waits":["<who>"],"people":[{"who","device","name","is":"in"|"loading"|"lost"}],"asked":["<who>"],"said":{"n","who","what"}}`. Times are milliseconds, `when` is by the clock of Home. While it `runs`, it is at `at` + (now - `when`), and before `when` still at `at`. `want` is what the button shows: with `want` and not `runs` it waits for those in `waits`.
 - `said` is the last thing somebody did (`in`, `no`, `out`, `pause`, `go`, `to`, `title`). With another `n` than before, "Noor paused" stands beside the faces for a moment.
-- `GET /v1/wait?...&together=<mark>&who=<person>` also gives `"together":<the view>` and answers at once when its mark is not this one. `&together=0` asks for the first one.
+- `GET /v1/wait?...&together=<mark>&who=<person>` also gives `"together":<the view>` and answers at once when its mark is not this one. `&together=0` asks for the first one. A browser makes the same calls on its line, with `home_ask` and as whoever watches there; from its first one on it gets `["together",<the view>]` by itself.
 - Errors: 403 `limit` (this person may not watch it; somebody asked who may not is left out without a word), 403 `asked` (nobody asked them), 404 `room` (over, or not in it: watch on alone), 409 `step` (ask again with what is there now), 409 `live`, 429 `many` (20 in a room, 50 rooms).
+- Who gets a limit that does not allow the title, is removed, or whose device is let go, is out within a second.
 - A device is in one room at a time. Another device of a person who is in needs no question.
 
 **Waiting.**
@@ -308,6 +311,28 @@ The same title at the same time on several devices, at home or away. Home keeps 
 7. Else 1 % faster or slower for each 100 ms begun, 5 % at most, with the pitch kept.
 
 `apps/home/together/tests/together.json` has examples for all of it; `tests/together.py` writes them.
+
+### Who watches, and what was watched
+Home keeps for a year who watched what, and shows it only to admins. It hears of it in three ways: from apps made for Jellyfin (`/media/Sessions/Playing`), from what a LectusPlay app says, and from the records `seen`. The records alone do not know the device, and nothing of TV channels.
+
+- `POST /v1/playing {"name","sub","season","episode","live","at","length","paused","way","who"}` is for every device that is in (in the browser app through `home_ask`): what it plays now, on starting, about every half a minute, and when it is paused or goes on. `name` is the film, the show or the channel, `sub` the name of the episode or what is on; `at` and `length` are seconds, `way` is `direct`, `sound` (only the sound is converted) or `converted`. `{}` says that it ended; after two minutes of silence Home takes it for ended. `who` counts only from a device that may do everything; whoever signed in is always who they are.
+- `GET /v1/care/watched?days=7&until=2027-01-16&who=3` gives `{"now": [{"who","person","device","name","sub","live","way","at","length","paused","since"}], "days": [{"day","people": [{"who","person","minutes","titles": [{"name","sub","live","from","minutes","device"}]}]}], "off"}`, the newest day first, without days on which nobody watched. All of the query can be left out. What was shorter than a minute is not kept.
+- `PUT /v1/care/watched {"off": ["3"]}` leaves people out: nothing more is kept of them, they are not in `now` and in no message, and what there was is deleted. `DELETE /v1/care/watched?who=3` forgets what was watched by one person, without `who` by all.
+
+### What happened
+- `GET /v1/care/log?kind=&before=&count=` gives `{"entries": [{"t","kind","bad","what","with","words","todo"}], "more"}`, the newest first. `words` says what happened and `todo` what to do about it, both in English; `what` is a short name and `with` what stands in the words, so that an app can say it in another language. `kind` is `home`, `people`, `backup`, `library`, `recordings`, `disk`, `news` or `access`; `kind=bad` gives only what went wrong. The newest 2000 are kept.
+- `GET /v1/care/help` gives `{"name","text"}`: a text for whoever helps, with the version, the system, how many devices, people and titles there are, disks and backups, and what happened. Names of people, devices, titles and folders, addresses, logins and keys are not in it.
+- `GET /v1/care/disks` gives `{"disks": [{"place","free","all","state"}]}` for the disks with the data, the backups and the recordings (`place`: `data`, `backups`, `recordings`; one disk comes once). `state` is `good`, `low` (less than 10 GB and less than a tenth) or `full` (less than 1 GB and less than a fiftieth). Home looks every five minutes and says in the log and in messages when it gets low.
+
+### Messages
+Home can send a message to an address when something happens, up to 20 of them.
+
+- `GET /v1/care/hooks` gives `{"hooks": [{"id","name","form","to","events","on","waiting","key","last": {"at","ok","words"}}], "forms", "events": [{"id","words"}]}`. `to` is only the name of the server, because the rest of an address is often a key.
+- `POST /v1/care/hooks {"name","url","form","key","events"}` makes one and gives it with its `secret`, which is shown only then. `PUT /v1/care/hooks/<id>` changes any of these and `on`; with an address on another server the `key` has to be given again. `DELETE` takes it away. `POST .../<id>/secret` makes a new secret. `POST .../<id>/test` sends a test at once and gives `{"ok","words"}`.
+- `form` is `plain`, `discord` (the address of a webhook), `ntfy` (the address with the topic) or `gotify` (the address of the server); `key` is the token that ntfy or Gotify want.
+- `events`: `plays`, `stops`, `new` (in the library), `recorded`, `record_failed`, `asks` (a device wants to join), `disk`, `problem`.
+
+`plain` is a `POST` with `{"id","event","at","home","words","with"}`: `words` for people, `with` has the parts (`person`, `device`, `title`, `episode`, `year`, `free`, ...). The header `X-LectusPlay-Signature: t=<seconds>,v1=<hex>` is HMAC-SHA256 with the secret (its text as it is) over `t`, a dot and the body as it came; whoever takes it should refuse one whose `t` is minutes old. More fields may come. Any answer from 200 to 299 is good. With 408, 429, 500 and more, or no answer, Home tries again after 10 seconds, a minute and five minutes; the `id` stays the same. It follows no redirect and shows nothing of an answer but its number.
 
 ## Films on the server
 Started with a folder, Home also gives its films: `GET /v1/films` lists them, `GET /v1/film/<id>` streams one (ranges, bearer token or `?token=`), `GET /v1/film/<id>/subs/<n>` gives a subtitle file beside it.

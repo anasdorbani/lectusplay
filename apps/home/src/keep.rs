@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -258,7 +258,7 @@ impl All {
     }
 
     /// The questions that nobody answered yet.
-    fn open(&self) -> Vec<Asked> {
+    pub(crate) fn open(&self) -> Vec<Asked> {
         self.asks
             .iter()
             .filter(|a| a.said.is_none() && a.made.elapsed() < CODE)
@@ -678,6 +678,12 @@ impl Keep {
     pub(crate) fn is_admin(&self, who: &str) -> bool {
         self.all().is_admin(who)
     }
+    /// Whether there is such a person; of a home where nobody was named yet the first one.
+    #[allow(dead_code)]
+    pub(crate) fn is_here(&self, who: &str) -> bool {
+        let a = self.all();
+        a.is_here(who) || who == a.admin()
+    }
     pub(crate) fn admins(&self) -> Vec<String> {
         self.all().admins()
     }
@@ -697,12 +703,12 @@ impl Keep {
         }
         a.rev
     }
-    /// As `wait`, for a browser, which has no token. It ends at once when `over`.
+    /// As `wait`, for a browser, which has no token. It ends at once when `over`; whoever changes that calls `tell`.
     #[allow(dead_code)]
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn wait_for(&self, id: &str, since: u64, known: &[String], came: i64, library: Option<u64>, most: Duration, over: &AtomicBool) -> Option<News> {
+    pub(crate) fn wait_for(&self, id: &str, since: u64, known: &[String], came: i64, library: Option<u64>, most: Duration, over: &dyn Fn() -> bool) -> Option<News> {
         let known: Vec<&str> = known.iter().map(|s| s.as_str()).collect();
-        self.waits(since, &known, Some(came), library, most, &|a| a.devices.contains_key(id).then(|| id.into()), &|| over.load(Ordering::SeqCst))
+        self.waits(since, &known, Some(came), library, most, &|a| a.devices.contains_key(id).then(|| id.into()), over)
     }
 
     /// Comes back when something is newer, or after so long; false when Home ends.

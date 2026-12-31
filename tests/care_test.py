@@ -3,11 +3,13 @@
     python3 tests/care_test.py apps/home/target/debug/lectusplay-home [the program of an older version]
 
 With an older one its data is taken over, copied and put back, too. All names are invented."""
-import hashlib, json, os, pathlib, shutil, sys, tempfile, time
+import hmac, json, os, pathlib, shutil, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import library_api_test
+from library_api_test import folder
 
 
 class Home(library_api_test.Home):
@@ -132,6 +134,108 @@ def people(program, at):
     h.stop()
 
 
+class Told(BaseHTTPRequestHandler):
+    """Takes the messages of Home; the address says how it answers."""
+    got = []; times = {}; first = None
+    def do_POST(self):
+        b = self.rfile.read(int(self.headers['Content-Length']))
+        if self.path == '/plain' and not self.first: Told.first = b, self.headers['X-LectusPlay-Signature']
+        self.got.append((self.path, dict(self.headers), json.loads(b)))
+        n = self.times[self.path] = self.times.get(self.path, 0) + 1
+        code = 302 if self.path == '/leads' else 404 if self.path == '/never' else 500 if self.path == '/later' and n == 1 else 204
+        self.send_response(code)
+        if code == 302: self.send_header('Location', '/elsewhere')
+        self.send_header('Content-Length', '0'); self.end_headers()
+    def log_message(self, *a): pass
+
+
+def until(f, what, seconds=20):
+    end = time.time() + seconds
+    while not (r := f()):
+        assert time.time() < end, what
+        time.sleep(.1)
+    return r
+
+
+def eyes(program, at):
+    """Who watches, what happened, and messages about it."""
+    folder(at / 'films')
+    h = Home(program, at, NOWHERE, more={'HOME_HURRY': '1'}, log=at / 'said.txt')
+    t = join(h, name='Attic TV')
+    h.put(t, {'person|0': person('Ada', True), 'service|0123456789abcdef': dict(type='xtream', user='someone', **{'pass': 'invented'}, addresses=['http://tv.example.org:8080'])})
+    log = lambda q='': call(h, 'GET', '/v1/care/log' + q, t)[1]['entries']
+    words = lambda q='': [e['words'] for e in log(q)]
+    until(lambda: 'Attic TV joined.' in words(), 'the first'); time.sleep(.7)
+    h.put(t, {'person|3': person('Bo')})
+    until(lambda: {'Attic TV joined.', 'Bo was added.'} <= set(words()), 'who joined')
+
+    # Messages: signed, in the form of others, tried again, never led on.
+    s = ThreadingHTTPServer(('127.0.0.1', 0), Told); threading.Thread(target=s.serve_forever, daemon=True).start()
+    to = f'http://127.0.0.1:{s.server_port}'
+    hook = lambda path, events=('plays', 'stops', 'new', 'asks'), **more: call(h, 'POST', '/v1/care/hooks', t, dict(name=path, url=to + path, events=events, **more))
+    code, plain = hook('/plain'); assert code == 200 and len(plain['secret']) == 64, plain
+    for x in (hook('/leads'), hook('/never'), hook('/later'), hook('/films', form='ntfy', key='k1')): assert x[0] == 200, x
+    assert hook('', form='mail')[0] == 400 and call(h, 'POST', '/v1/care/hooks', t, dict(url='file:///etc/passwd'))[1]['why'] == 'address'
+    a = call(h, 'GET', '/v1/care/hooks', t)[1]
+    assert [x['to'] for x in a['hooks']] == ['127.0.0.1'] * 5 and plain['secret'] not in json.dumps(a) and 'k1' not in json.dumps(a) and len(a['events']) == 8
+
+    play = lambda token=t, **k: call(h, 'POST', '/v1/playing', token, k)
+    assert play(who='3', name='Lantern Street', season=1, episode=2, sub='The bridge', at=10, length=1500)[0] == 200
+    code, w = call(h, 'GET', '/v1/care/watched', t)
+    n = w['now'][0]
+    assert (n['person'], n['device'], n['name'], n['sub'], n['at']) == ('Bo', 'Attic TV', 'Lantern Street', 'S1 E2 The bridge', 10), w
+    got = lambda path: [b for p, _, b in Told.got if p == path]
+    m = until(lambda: got('/plain'), 'a message')[0]
+    assert (m['event'], m['words'], m['with']['person']) == ('plays', 'Bo plays Lantern Street, S1 E2 The bridge.', 'Bo'), m
+    when, sum = (x.split('=')[1] for x in Told.first[1].split(','))
+    assert hmac.new(plain['secret'].encode(), when.encode() + b'.' + Told.first[0], 'sha256').hexdigest() == sum and abs(int(when) - time.time()) < 60
+    assert until(lambda: [b for p, x, b in Told.got if p == '/'], 'ntfy')[0]['topic'] == 'films'
+    until(lambda: len(got('/leads')) and len(got('/never')), 'the others')
+    until(lambda: any(e['what'] == 'hook_failed' and e['with']['name'] == '/leads' for e in log('?kind=bad')), 'that it failed')
+    assert not got('/elsewhere') and len(got('/never')) == 1
+    until(lambda: len(got('/later')) == 2, 'the second try', 25)
+    assert play()[0] == 200
+    until(lambda: any(b['event'] == 'stops' for b in got('/plain')), 'that it stopped')
+    a = next(x for x in call(h, 'GET', '/v1/care/hooks', t)[1]['hooks'] if x['name'] == '/leads')
+    assert call(h, 'POST', f"/v1/care/hooks/{a['id']}/test", t) == (200, dict(ok=False, words='It wants to lead to another address. Type that one, if it is right.')) and not a['last']['ok']
+
+    # A new film in a folder that was there, and somebody at the door.
+    until(lambda: (s := h.json('/v1/library', t)['scan'])['last'] and not s['on'], 'the library')
+    new = at / 'films/The Paper Moon (1999)'; new.mkdir()
+    shutil.copy(at / 'films/A Quiet River (2003).mkv', new / 'The Paper Moon (1999).mkv')
+    with open(new / 'The Paper Moon (1999).mkv', 'ab') as f: f.write(os.urandom(64))
+    call(h, 'POST', '/v1/library/scan', t)
+    until(lambda: any(b['event'] == 'new' and b['with']['title'] == 'The Paper Moon' for b in got('/plain')), 'the new film', 40)
+    h.json('/v1/ask', body=dict(device=dict(id='bbbbbbbbbbbbbbbb', name='Phone', kind='phone')))
+    until(lambda: any(b['event'] == 'asks' and b['with']['device'] == 'Phone' for b in got('/plain')), 'who wants in')
+
+    # What was watched stays after a kill; a person who is left out is nowhere.
+    for i in range(3): h.put(t, {'seen|3|x:1:lamp': dict(name='The Lamp', pos=600 + i, len=5000)}); time.sleep(.6)
+    h.put(t, {'seen|0|x:1:lamp': dict(name='The Lamp', pos=900, len=5000, done=True)})
+    days = lambda q='': call(h, 'GET', '/v1/care/watched' + q, t)[1]['days']
+    seen = lambda: {p['person']: p['minutes'] for d in days() for p in d['people']}
+    until(lambda: seen() == {'Ada': 15, 'Bo': 10}, 'the day')
+    h.again()
+    assert seen() == {'Ada': 15, 'Bo': 10} and len(days('?who=3')[0]['people']) == 1, seen()
+    assert call(h, 'PUT', '/v1/care/watched', t, dict(off=['3']))[1]['off'] == ['3'] and set(seen()) == {'Ada'}
+    play(who='3', name='The Copper Gate'); assert not call(h, 'GET', '/v1/care/watched', t)[1]['now']
+    call(h, 'DELETE', '/v1/care/watched', t); assert not seen()
+
+    # Only for admins, and the text for help says nothing about anybody.
+    from library_change_test import login, signed_in
+    call(h, 'PUT', '/v1/logins/3', t, login('Bo', 'secret-1'))
+    bo = signed_in(h, 'Bo', 'secret-1', 'c' * 16)
+    for p in ('watched', 'log', 'help', 'hooks', 'copies', 'disks'): assert call(h, 'GET', '/v1/care/' + p, bo) == (403, dict(why='own')), p
+    assert play(bo, name='The Lamp', who='0')[0] == 200 and not call(h, 'GET', '/v1/care/watched', t)[1]['now']   # Bo cannot say to be Ada
+    until(lambda: 'Bo signed in on Browser.' in words(), 'who signed in')
+    text = call(h, 'GET', '/v1/care/help', t)[1]['text']
+    for bad in ('Ada', 'Bo', 'Attic', 'Lantern', 'Paper', 'someone', 'invented', 'example.org', '127.0.0.1', str(at), t, plain['secret']): assert bad not in text, (bad, text)
+    assert '1 xtream' in text and 'hook_failed' in text and 'Home 0.' in text, text
+    d = call(h, 'GET', '/v1/care/disks', t)[1]['disks']
+    assert d and all(x['all'] >= x['free'] > 0 for x in d), d
+    h.stop(); s.shutdown()
+
+
 def older(program, old, at):
     h = Home(old, at, NOWHERE, films=[])
     t = join(h)
@@ -154,7 +258,7 @@ if __name__ == '__main__':
     program = str(pathlib.Path(sys.argv[1]).resolve())
     top = pathlib.Path(tempfile.mkdtemp(prefix='lp-care-'))
     try:
-        todo = [('there_and_back', there_and_back), ('killed', killed), ('people', people)]
+        todo = [x for x in [('there_and_back', there_and_back), ('killed', killed), ('people', people), ('eyes', eyes)] if x[0] in os.environ.get('ONLY', x[0])]
         if len(sys.argv) > 2: todo.append(('older', lambda p, at: older(p, str(pathlib.Path(sys.argv[2]).resolve()), at)))
         for name, f in todo:
             at = top / name / 'home'; at.mkdir(parents=True)

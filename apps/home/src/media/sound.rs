@@ -115,7 +115,7 @@ pub fn address(i: &Item, f: &File, want: &Want, token: &str) -> String {
 }
 
 /// A whole song, made once and kept beside the pieces.
-fn made(v: &Convert, f: &File, source: &Path, plan: &Plan) -> Result<PathBuf, No> {
+pub fn made(v: &Convert, f: &File, source: &Path, plan: &Plan) -> Result<PathBuf, No> {
     let name = super::named("sound", &format!("{} {} {:?}", f.id, f.changed, plan.sound));
     let to = v.sounds.join(format!("{name}.m4a"));
     struct On<'a>(&'a Convert, &'a str);

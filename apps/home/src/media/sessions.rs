@@ -3,7 +3,9 @@
 use super::ask::{self, Made, iso};
 use super::{Call, No, Reply, server};
 use crate::keep::now;
+use crate::web::care::watched::Play;
 use lectusplay_library::Item;
+use lectusplay_library::know::Sort;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -82,10 +84,29 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
     if end && let Ok(v) = c.stock.convert() {
         v.stop(&c.me.device, &new.session);
     }
+    c.home.care.plays(c.home, &c.me.device, (!end).then(|| play(c, &i, &new)));
     if !end {
         c.stock.playing.all().insert(c.me.device.clone(), Plays { wrote: if write { now() } else { had.wrote }, ..new });
     }
     Ok(Reply::Done)
+}
+
+/// The same for those who look after Home.
+fn play(c: &Call, i: &Item, p: &Plays) -> Play {
+    let show = Some(i).filter(|i| i.sort == Sort::Episode).and_then(|i| c.find(&i.show).ok());
+    let name = |i: &Item| i.facts.name.clone().unwrap_or_default();
+    let (s, n) = (i.facts.season.unwrap_or(0), i.facts.number.unwrap_or(0));
+    Play {
+        who: p.who.clone(),
+        name: name(show.as_deref().unwrap_or(i)),
+        sub: if show.is_some() { format!("S{s} E{n} {}", name(i)).trim_end().into() } else { String::new() },
+        number: if show.is_some() { format!("{s}x{n}") } else { String::new() },
+        way: if p.way == "Transcode" { "converted" } else { "direct" }.into(),
+        at: p.at / 10_000_000,
+        length: i.files.first().map_or(0, |f| f.inside.ms as i64 / 1000),
+        paused: p.paused,
+        ..Play::default()
+    }
 }
 
 /// Those who play something, and the one that asks. Nobody but the admin sees others.

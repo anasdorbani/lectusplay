@@ -91,7 +91,7 @@ impl All {
         l.sort_by_key(|w| (w.len(), w.clone()));
         l
     }
-    fn is_here(&self, who: &str) -> bool {
+    pub fn is_here(&self, who: &str) -> bool {
         self.records.get(&format!("person|{who}")).is_some_and(|x| x.r.v.is_some())
     }
     pub fn admins(&self) -> Vec<String> {

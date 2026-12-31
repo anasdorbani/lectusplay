@@ -1,0 +1,195 @@
+//! A screen that has nothing but a ticket, over the network.
+
+use super::tests::{At, film, id, item, items, stock};
+use super::*;
+use crate::web::tests::ask as raw;
+use lectusplay_library::convert::{find_tools, probe};
+use lectusplay_library::know::Sort;
+
+const HOST: &str = "192.168.1.10:8787";
+
+/// The code and the head in small letters, and how much came after it.
+fn get(h: &At, method: &str, path: &str, more: &str) -> (u16, String, String) {
+    let (code, all) = raw(h.port, &format!("{method} {path} HTTP/1.1\r\nHost: {HOST}\r\nOrigin: https://www.gstatic.com\r\n{more}\r\n"));
+    let (head, body) = all.split_once("\r\n\r\n").unwrap();
+    (code, head.to_lowercase(), body.into())
+}
+fn send(h: &At, method: &str, path: &str, b: Value, t: &str) -> (u16, Value) {
+    let b = if b.is_null() { String::new() } else { b.to_string() };
+    let (code, all) = raw(h.port, &format!("{method} /v1/tickets{path} HTTP/1.1\r\nHost: {HOST}\r\nAuthorization: Bearer {t}\r\nContent-Length: {}\r\n\r\n{b}", b.len()));
+    (code, serde_json::from_str(all.split_once("\r\n\r\n").unwrap().1).unwrap_or_default())
+}
+/// The path of an address, which is one of the home network.
+fn path(v: &Value) -> String {
+    v.as_str().unwrap().strip_prefix(&format!("http://{HOST}")).unwrap_or_else(|| panic!("{v}")).into()
+}
+fn plays(container: &str, video: &str, sound: &str) -> Value {
+    json!({"DirectPlayProfiles": [{"Type": "Video", "Container": container, "VideoCodec": video, "AudioCodec": sound}],
+        "TranscodingProfiles": [{"Type": "Video", "Container": "ts", "Protocol": "hls", "VideoCodec": "h264", "AudioCodec": "aac"}],
+        "SubtitleProfiles": [{"Format": "vtt", "Method": "External"}, {"Format": "srt", "Method": "External"}]})
+}
+
+#[test]
+fn one_title_and_nothing_else() {
+    let h = At::with("tickets", |d| {
+        let mut l = items();
+        l.push(item(Sort::Photo, "Pier", "films"));
+        l.last_mut().unwrap().files = vec![film("p.jpg")];
+        stock(d, l, false)
+    });
+    let k = &h.home.keep;
+    k.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
+    h.put("person|0", r#"{"name":"Mia","admin":true}"#);
+    h.put("person|7", r#"{"name":"Leo"}"#);
+    let leo = k.all().let_in("ffffffffffffffff", "Phone", "phone", "7").unwrap();
+    let eve = k.all().let_in("eeeeeeeeeeeeeeee", "Tablet", "tablet", "7").unwrap();
+    let gate = id("gate.mkv");
+    let ask = |more: Value| {
+        let mut b = json!({"items": [{"item": gate}], "profile": plays("mkv", "", ""), "mimes": ["video/x-mkv", "video/mp4"], "words": "srt", "stream": true});
+        b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        send(&h, "POST", "", b, &leo)
+    };
+
+    let (code, all) = ask(json!({}));
+    let one = &all["items"][0];
+    assert_eq!((code, one["mime"].as_str(), one["form"].as_str(), one["sort"].as_str(), one["ms"].as_u64(), one["id"].as_str()), (200, Some("video/x-mkv"), Some("file"), Some("film"), Some(90_000), Some(&*gate)), "{all}");
+    assert!(all["until"].as_i64().unwrap() > crate::keep::now() && !all.to_string().contains(&leo));
+    let url = path(&one["url"]);
+    let ticket = url.split('/').nth(2).unwrap().to_string();
+    assert!(ticket.len() == 32 && url.ends_with("/play.mkv"), "{url}");
+
+    // As it is, in parts, and with all that screens look at.
+    let (code, head, body) = get(&h, "GET", &url, "Range: bytes=2-4\r\ngetCaptionInfo.sec: 1\r\n");
+    assert_eq!((code, body.as_str()), (206, "234"), "{head}");
+    let words = path(&one["words"][0]["url"]);
+    for l in [
+        "content-type: video/x-mkv",
+        "accept-ranges: bytes",
+        "access-control-allow-origin: *",
+        "access-control-expose-headers: content-length, content-range, accept-ranges",
+        "transfermode.dlna.org: streaming",
+        "contentfeatures.dlna.org: dlna.org_op=01;dlna.org_ci=0;dlna.org_flags=01700000000000000000000000000000",
+        &format!("captioninfo.sec: http://{HOST}{words}"),
+    ] {
+        assert!(head.lines().any(|x| x == l), "{l}\n{head}");
+    }
+    let (code, head, body) = get(&h, "HEAD", &url, "");
+    assert!(code == 200 && body.is_empty() && head.contains("content-length: 10") && !head.contains("captioninfo"), "{head}");
+    let (code, head, _) = get(&h, "OPTIONS", &url, "");
+    assert!(code == 204 && head.contains("access-control-allow-headers: content-type, accept-encoding, range"), "{head}");
+    assert_eq!(get(&h, "POST", &url, "Content-Length: 0\r\n").0, 405);
+    let (code, head, _) = get(&h, "GET", &path(&one["picture"]), "");
+    assert!(code == 200 && head.contains("image/jpeg") && head.contains("interactive"), "{head}");
+
+    // Nothing else, and no other way with it.
+    for bad in ["", "x", "../x", "play", "list.m3u8", "main.m3u8", "0.ts", "9.srt", "from/0/play.ts", "u/abc.ts", "picture.png"] {
+        assert_eq!(get(&h, "GET", &format!("/s/{ticket}/{bad}"), "").0, 404, "{bad}");
+    }
+    assert_eq!((get(&h, "GET", "/s/00000000000000000000000000000000/play.mkv", "").0, get(&h, "GET", &format!("/s/{ticket}"), "").0), (404, 404));
+    assert_eq!(raw(h.port, &format!("GET /media/Items/{gate}?ApiKey={ticket} HTTP/1.1\r\nHost: {HOST}\r\n\r\n")).0, 401);
+    // By a name from outside there is none of it.
+    assert_ne!(raw(h.port, &format!("GET {url} HTTP/1.1\r\nHost: tv.example.org\r\n\r\n")).0, 200);
+
+    // What nobody can ask for.
+    assert_eq!((send(&h, "POST", "", json!({}), "x").0, send(&h, "GET", "", Value::Null, &leo).0), (401, 404));
+    for (b, code) in [
+        (json!({"items": []}), 400),
+        (json!({"items": vec![json!({"item": gate}); 51]}), 400),
+        (json!({"items": [{"item": "x"}]}), 404),
+        (json!({"items": [{"sid": "ab", "kind": 7, "id": "1"}]}), 400),
+        (json!({"items": [{"sid": "ab", "kind": 0, "id": "1"}]}), 404),
+        (json!({"words": "ass"}), 400),
+        (json!({"who": "0"}), 403),
+    ] {
+        assert_eq!(ask(b.clone()).0, code, "{b}");
+    }
+
+    // A photo, by itself and with a word for it that DLNA knows.
+    let (_, all) = ask(json!({"items": [{"item": id("Pier")}]}));
+    assert_eq!((all["items"][0]["sort"].as_str(), all["items"][0]["mime"].as_str(), all["items"][0]["ms"].as_u64()), (Some("photo"), Some("image/jpeg"), Some(0)), "{all}");
+
+    // Only who made it takes it back.
+    assert_eq!((send(&h, "DELETE", &format!("/{ticket}"), Value::Null, &eve).0, get(&h, "HEAD", &url, "").0), (404, 200));
+    assert_eq!((send(&h, "DELETE", &format!("/{ticket}"), Value::Null, &leo).0, get(&h, "HEAD", &url, "").0), (200, 404));
+
+    // A new limit, and a device that goes.
+    let again = |n: u16| {
+        let (code, all) = ask(json!({}));
+        assert_eq!(code, n, "{all}");
+        if code == 200 { path(&all["items"][0]["url"]) } else { all["why"].as_str().unwrap().into() }
+    };
+    let url = again(200);
+    let sid = home_service(&h.home);
+    h.put("limit|7", &format!(r#"{{"groups":{{"{sid}:1":{{"mode":"not","ids":["films"]}}}}}}"#));
+    assert_eq!((get(&h, "GET", &url, "").0, again(403).as_str()), (404, "limit"));
+    h.put("limit|7", "{}");
+    let url = again(200);
+    assert_eq!(get(&h, "HEAD", &url, "").0, 200);
+    k.let_go("ffffffffffffffff").unwrap();
+    assert_eq!(get(&h, "HEAD", &url, "").0, 404);
+}
+
+#[test]
+fn made_for_the_screen() {
+    let Some(tools) = find_tools(std::path::Path::new("")) else {
+        eprintln!("no ffmpeg here");
+        return;
+    };
+    let h = At::with("screens", |d| {
+        std::fs::create_dir_all(d.join("films")).unwrap();
+        let film = d.join("films/gate.mkv");
+        let made = std::process::Command::new(&tools.ffmpeg).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=12:d=14", "-f", "lavfi", "-i", "sine=d=14", "-c:v", "mpeg4", "-c:a", "ac3"]).arg(&film).status();
+        assert!(made.unwrap().success());
+        let mut l = items();
+        let f = &mut l.iter_mut().find(|i| i.id == id("gate.mkv")).unwrap().files[0];
+        (f.inside, f.size) = (probe(&tools, &film).unwrap(), film.metadata().unwrap().len());
+        stock(d, l, false).converts(&d.join("data/library"))
+    });
+    let tv = h.home.keep.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
+    let ask = |stream: bool, words: &str| {
+        let b = json!({"items": [{"item": id("gate.mkv")}], "profile": plays("mp4", "h264", "aac"), "mimes": ["video/mpeg"], "words": words, "stream": stream});
+        let (code, mut all) = send(&h, "POST", "", b, &tv);
+        assert_eq!(code, 200, "{all}");
+        all["items"][0].take()
+    };
+
+    // One long answer, also from the middle.
+    let one = ask(true, "");
+    let url = path(&one["url"]);
+    assert!(url.ends_with("/from/0/play.ts") && one["form"] == "stream" && one["mime"] == "video/mpeg" && path(&one["again"]).ends_with("/from/{ms}/play.ts"), "{one}");
+    let (code, head, body) = get(&h, "HEAD", &url, "");
+    assert!(code == 200 && body.is_empty() && !head.contains("\ncontent-length") && !head.contains("chunked") && head.contains("dlna.org_op=00;dlna.org_ci=1") && head.contains("connection: close"), "{head}");
+    let long = |url: &str| {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", h.port)).unwrap();
+        io::Write::write_all(&mut s, format!("GET {url} HTTP/1.1\r\nHost: {HOST}\r\n\r\n").as_bytes()).unwrap();
+        let mut b = vec![];
+        io::Read::read_to_end(&mut s, &mut b).unwrap();
+        let at = b.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+        assert!(b.starts_with(b"HTTP/1.1 200"), "{}", String::from_utf8_lossy(&b[..at]));
+        let file = h.dir.join("long.ts");
+        std::fs::write(&file, &b[at..]).unwrap();
+        assert!(b[at..].chunks(188).all(|p| p[0] == 0x47));
+        let i = probe(&tools, &file).unwrap();
+        (i.ms, i.streams.iter().map(|s| s.codec.clone()).collect::<Vec<_>>())
+    };
+    let (ms, codecs) = long(&url);
+    assert!((13_000..15_500).contains(&ms) && codecs == ["h264", "aac"], "{ms} {codecs:?}");
+    let (ms, _) = long(&path(&one["again"]).replace("{ms}", "8000"));
+    assert!((5_000..9_500).contains(&ms), "{ms}");
+
+    // A list of pieces, whose names lead to them without anything behind.
+    let one = ask(false, "vtt");
+    let url = path(&one["url"]);
+    assert!(url.ends_with("/list.m3u8") && one["form"] == "ts" && one["mime"] == "application/x-mpegurl", "{one}");
+    let (code, head, list) = get(&h, "GET", &url, "");
+    let next = |l: &str| l.lines().find(|l| !l.starts_with('#')).unwrap().to_string();
+    assert!(code == 200 && head.contains("content-type: application/x-mpegurl") && head.contains("access-control-allow-origin: *") && next(&list) == "main.m3u8", "{head}\n{list}");
+    let base = url.strip_suffix("list.m3u8").unwrap();
+    let (_, _, list) = get(&h, "GET", &format!("{base}main.m3u8"), "");
+    assert_eq!(next(&list), "0.ts");
+    let (code, head, _) = get(&h, "GET", &format!("{base}0.ts"), "Range: bytes=0-10\r\n");
+    assert!(code == 206 && head.contains("video/mp2t") && head.contains("access-control-allow-origin: *"), "{head}");
+    // Subtitles in the form this screen wants, in UTF-8.
+    let words = path(&one["words"][0]["url"]);
+    assert!(words.ends_with(".vtt"), "{one}");
+}

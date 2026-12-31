@@ -35,7 +35,7 @@ pub fn open(home: &Arc<Home>, data: &Path) {
     let me = Here { home: Arc::downgrade(home), had: Mutex::default() };
     match Recorder::open(Setup::new(data, find_tools(&data.join("tools"))), Box::new(me)) {
         Ok(r) => drop(home.taped.set(r)),
-        Err(e) => return eprintln!("Nothing can be recorded: {e}"),
+        Err(e) => eprintln!("Nothing can be recorded: {e}"),
     }
     // Also what changed before this thread runs.
     let mut since = home.keep.newer(u64::MAX, &mut |_, _, _| {});
@@ -47,6 +47,9 @@ pub fn open(home: &Arc<Home>, data: &Path) {
             }
             let mut other = false;
             since = home.keep.newer(since, &mut |k, _, _| other |= ["service|", "chan|", "limit|", "person|", "rule|"].iter().any(|s| k.starts_with(s)));
+            if other {
+                super::tickets::look(&home);
+            }
             if let Some(r) = home.taped.get().filter(|_| other) {
                 r.services_changed();
             }
@@ -237,9 +240,14 @@ impl lectusplay_record::Home for Here {
     }
     fn told(&self, e: Event) {
         let Some(h) = self.home.upgrade() else { return };
+        let name = |id: &str| h.taped.get().and_then(|r| r.recordings().into_iter().find(|t| t.id == id)).map(|t| t.airing.title).unwrap_or_default();
         match e {
-            Event::Done { .. } | Event::Deleted(_) => look(&h),
-            Event::Failed { words, .. } => eprintln!("A recording failed: {words}"),
+            Event::Done { id, .. } => {
+                h.care.happened("recorded", serde_json::json!({"name": name(&id)}));
+                look(&h);
+            }
+            Event::Deleted(_) => look(&h),
+            Event::Failed { id, words } => h.care.happened("record_failed", serde_json::json!({"name": name(&id), "error": words})),
             _ => {}
         }
     }

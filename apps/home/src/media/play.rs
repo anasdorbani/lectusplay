@@ -101,7 +101,7 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
 }
 
 /// What a file is for a browser.
-fn sort_of(end: &str) -> &'static str {
+pub fn sort_of(end: &str) -> &'static str {
     match end {
         "mp3" => "audio/mpeg",
         "flac" => "audio/flac",
@@ -137,7 +137,7 @@ pub fn words(c: &Call, id: &str, source: &str, n: &str, end: &str) -> Result<Rep
     let n = n.parse::<u32>().map_err(|_| (404, "subtitles"))?;
     let b = n.checked_sub(beside_from(f)).and_then(|n| f.beside.get(n as usize)).filter(|b| !b.sound && !b.way.starts_with("data:") && end_of(&b.way) == end);
     let Some(b) = b else {
-        let path = convert::words(c, &i, f, n, end)?;
+        let path = convert::words(c.stock, &c.x, &i, f, n, end)?;
         return Ok(Reply::File { path, sort: sort_of(end).into(), more: "Cache-Control: no-store\r\n".into(), tag: None });
     };
     let at = File { way: b.way.clone(), ..File::default() };

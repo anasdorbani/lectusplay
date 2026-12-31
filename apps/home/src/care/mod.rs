@@ -2,17 +2,25 @@
 
 mod back;
 mod copies;
+mod diary;
+mod disks;
+mod help;
+mod hooks;
 mod lock;
 mod pack;
+mod tend;
 #[cfg(test)]
 mod tests;
+pub mod watched;
 
 use super::{Ask, Home, No, map, say, text, why, word};
 use crate::keep::{hash, hex, now, random};
 use copies::Set;
+use diary::Diary;
+use hooks::Hooks;
 use pack::Bad;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::net::TcpStream;
@@ -20,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
+use watched::{Play, Watched};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// An address for one file is good for so long.
@@ -52,6 +61,17 @@ pub struct Care {
     failed: Mutex<Option<String>>,
     over: Mutex<bool>,
     bell: Condvar,
+    pub watched: Watched,
+    diary: Diary,
+    hooks: Hooks,
+    disks: Mutex<disks::Said>,
+    /// New titles that nobody was told of yet, and when the first and the last of them came.
+    fresh: Mutex<(Vec<String>, Instant, Instant)>,
+    /// Who is who, for messages.
+    names: Mutex<BTreeMap<String, String>>,
+    began: Instant,
+    /// For tests: nothing waits for more to come.
+    hurry: bool,
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -119,6 +139,14 @@ impl Care {
             failed: Mutex::default(),
             over: Mutex::new(false),
             bell: Condvar::new(),
+            watched: Watched::open(data),
+            diary: Diary::open(data),
+            hooks: Hooks::open(data),
+            disks: Mutex::default(),
+            fresh: Mutex::new((vec![], Instant::now(), Instant::now())),
+            names: Mutex::default(),
+            began: Instant::now(),
+            hurry: std::env::var("HOME_HURRY").is_ok(),
         }
     }
     /// Whether Home should stop and start anew.
@@ -128,10 +156,46 @@ impl Care {
     pub fn end(&self) {
         *held(&self.over) = true;
         self.bell.notify_all();
+        self.hooks.end();
+        self.watched.end();
         // What was on its way comes to nothing.
         for (_, t) in held(&self.tickets).drain() {
             if let (_, Ticket::Take(p, ..)) = t {
                 let _ = fs::remove_file(p);
+            }
+        }
+    }
+
+    /// For the list of what happened, and for those who want a message about it.
+    pub fn happened(&self, what: &str, with: Value) {
+        let Value::Object(mut with) = with else { return };
+        for (k, v) in &mut with {
+            if let (true, Value::String(s)) = (!matches!(k.as_str(), "name" | "title" | "person"), &v) {
+                *v = diary::clean(s).into();
+            }
+        }
+        self.diary.add(what, &with);
+        if let Some(event) = hooks::event_of(what) {
+            let words = diary::say(what, &with);
+            self.hooks.tell(hooks::Message { id: hex(&random::<8>()), event: event.into(), at: now(), home: self.name.clone(), words, with });
+        }
+    }
+    /// A player says what it does, or with nothing that it ended.
+    pub fn plays(&self, home: &Home, device: &str, p: Option<Play>) {
+        let name = || home.keep.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.name).unwrap_or_default();
+        match p {
+            Some(mut p) => {
+                if p.who.is_empty() {
+                    p.who = home.keep.admin();
+                }
+                if self.watched.plays(device, &p, now()) {
+                    self.plays_or_stops("plays", &p, &name());
+                }
+            }
+            None => {
+                if let Some(p) = self.watched.stops(device, now()) {
+                    self.plays_or_stops("stops", &p, &name());
+                }
             }
         }
     }
@@ -213,6 +277,7 @@ impl Care {
             let _ = fs::remove_file(&at);
         }
         let id = r?;
+        self.happened("copy_brought", json!({}));
         copies::list(&self.folder()).into_iter().find(|c| c["id"] == *id).ok_or(no(404, "copy"))
     }
     /// True when it was locked and is open now.
@@ -240,17 +305,26 @@ impl Care {
 }
 
 /// `/v1/care/…` for an admin; `rest` is what stands behind it.
-pub(super) fn answer(home: &Home, admin: bool, method: &str, rest: &str, body: &Value) -> Result<Value, No> {
+pub(super) fn answer(home: &Home, admin: bool, method: &str, rest: &str, query: &str, body: &Value) -> Result<Value, No> {
     if !admin {
         return Err(no(403, "own"));
     }
     let c = &home.care;
     let word = |k: &str| body[k].as_str().unwrap_or("");
     match (method, rest.split('/').filter(|p| !p.is_empty()).collect::<Vec<_>>().as_slice()) {
+        (_, ["watched"]) => tend::answer(home, method, query, body),
+        ("GET", ["log"]) => {
+            let part = |k: &str| super::part_of(query, k).unwrap_or("");
+            Ok(c.diary.list(part("kind"), part("before").parse().unwrap_or(i64::MAX), part("count").parse().unwrap_or(100usize).clamp(1, 500)))
+        }
+        ("GET", ["help"]) => Ok(c.help(home)),
+        ("GET", ["disks"]) => Ok(disks::answer(home)),
+        (_, ["hooks", rest @ ..]) => c.hooks.answer(method, rest, body, &c.name),
         ("GET", ["copies"]) => Ok(c.state()),
         ("POST", ["copies"]) => {
             let _one = held(&c.one);
             c.copy(home, "hand", "").map_err(in_words)?;
+            c.happened("copied", json!({"why": "hand"}));
             *held(&c.failed) = None;
             Ok(c.state())
         }
@@ -286,12 +360,35 @@ pub(super) fn answer(home: &Home, admin: bool, method: &str, rest: &str, body: &
             let name = format!("LectusPlay {day}.lectusplay");
             let bytes = lock::Lock::size(fs::metadata(&at).map_or(0, |m| m.len()));
             let key = c.ticket(Ticket::Give(at, l, name.clone()))?;
+            c.happened("copy_taken", json!({}));
             Ok(json!({"at": format!("/v1/care/file/{key}"), "name": name, "bytes": bytes}))
         }
         ("POST", ["bring"]) => c.begin_to_take(body["bytes"].as_i64().unwrap_or(0)),
         ("POST", ["bring", key]) => c.taken(key, word("password")),
         _ => Err(no(404, "path")),
     }
+}
+
+/// `POST /v1/playing`: what a LectusPlay app plays, about every half a minute and when it is paused; without a name it ended. `signed` is who signed in there.
+pub(super) fn told(home: &Home, device: &str, signed: &str, b: &Value) -> Result<(), No> {
+    let word = |k: &str| b[k].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(200).collect::<String>().trim().to_string();
+    let secs = |k: &str| b[k].as_f64().unwrap_or(0.0).clamp(0.0, 1e7) as i64;
+    let who = match word("who") {
+        _ if !signed.is_empty() && !home.keep.is_admin(signed) => signed.into(),
+        w if !w.is_empty() => w,
+        _ if !signed.is_empty() => signed.into(),
+        _ => home.keep.admin(),
+    };
+    if !home.keep.is_here(&who) {
+        return Err(no(400, "bad"));
+    }
+    let (season, episode) = (b["season"].as_i64(), b["episode"].as_i64());
+    let number = season.zip(episode).map_or(String::new(), |(s, e)| format!("{s}x{e}"));
+    let sub = season.zip(episode).map_or(word("sub"), |(s, e)| format!("S{s} E{e} {}", word("sub")).trim_end().into());
+    let way = Some(word("way")).filter(|w| matches!(w.as_str(), "direct" | "sound" | "converted")).unwrap_or_default();
+    let p = Play { who, name: word("name"), sub, number, live: b["live"] == true, way, at: secs("at"), length: secs("length"), paused: b["paused"] == true };
+    home.care.plays(home, device, Some(p).filter(|p| !p.name.is_empty()));
+    Ok(())
 }
 
 /// The file itself, there and back: the address is the key, as a browser that saves a file sends nothing else.
@@ -334,7 +431,26 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
     told(s, 200, got)
 }
 
-/// The thread that does what has to be done by itself.
+impl Care {
+    /// What was done before anybody could hear of it.
+    fn started(&self) {
+        let told = self.data.join("care/told");
+        let was = fs::read_to_string(&told).unwrap_or_default();
+        self.happened(if was.is_empty() || was == VERSION { "started" } else { "updated" }, json!({"version": VERSION}));
+        if was != VERSION {
+            let _ = copies::write_whole(&told, VERSION.as_bytes());
+        }
+        let at = self.data.join("care/put-back.json");
+        let mut j: Value = fs::read(&at).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if j["ok"].is_boolean() && j["said"] != true {
+            self.happened(if j["ok"] == true { "put_back" } else { "put_back_failed" }, json!({}));
+            j["said"] = true.into();
+            let _ = copies::write_whole(&at, j.to_string().as_bytes());
+        }
+    }
+}
+
+/// Threads for what has to be done by itself.
 pub fn begin(home: &Arc<Home>, port: u16) {
     // What a kill left there.
     for e in fs::read_dir(home.care.data.join("care")).into_iter().flatten().flatten() {
@@ -342,6 +458,11 @@ pub fn begin(home: &Arc<Home>, port: u16) {
             let _ = fs::remove_file(e.path()).or_else(|_| fs::remove_dir_all(e.path()));
         }
     }
+    home.care.started();
+    let (h, eyes) = (Arc::downgrade(home), tend::Eyes::open(home));
+    let _ = std::thread::Builder::new().name("tends".into()).spawn(move || tend::run(&h, eyes));
+    let h = home.clone();
+    let _ = std::thread::Builder::new().name("hooks".into()).spawn(move || h.care.hooks.run(&|name, error| h.care.happened("hook_failed", json!({"name": name, "error": error}))));
     let h = Arc::downgrade(home);
     let r = std::thread::Builder::new().name("care".into()).spawn(move || run(&h, port));
     if let Err(e) = r {
@@ -381,10 +502,17 @@ fn weekly(h: &Home) -> bool {
     }
     let _one = held(&c.one);
     let r = c.copy(h, "week", "");
-    let bad = r.is_err();
-    *held(&c.failed) = r.err().map(|e| match e {
+    let error = r.err().map(|e| match e {
         Bad::Disk(e) => e,
         _ => "What was written could not be read again.".into(),
     });
+    match &error {
+        None => c.happened("copied", json!({"why": "week"})),
+        // Not once more each hour.
+        Some(e) if held(&c.failed).as_ref() != Some(e) => c.happened("copy_failed", json!({"error": e})),
+        _ => {}
+    }
+    let bad = error.is_some();
+    *held(&c.failed) = error;
     bad
 }

@@ -170,7 +170,8 @@ fn to_another_computer() {
     assert_eq!(copies::home_of(&d.join("home.jsonl")), copies::home_of(&e.join("home.jsonl")));
     assert!(!fs::read_dir(e.join("care")).unwrap().flatten().any(|f| f.file_name().to_str().unwrap().ends_with("part")));
     r.stop();
-    (fs::remove_dir_all(d).unwrap(), fs::remove_dir_all(e).unwrap());
+    fs::remove_dir_all(d).unwrap();
+    fs::remove_dir_all(e).unwrap();
 }
 
 /// As 0.3.0 wrote it.
@@ -323,7 +324,8 @@ fn killed_at_any_moment() {
     fs::create_dir(d.join("care/back/files/home.jsonl")).unwrap();
     assert!(back::finish(&d, "x").is_err() && !d.join("care/back").exists());
     assert_eq!(fs::read(d.join("library/hand.jsonl")).unwrap(), b"now");
-    (fs::remove_dir_all(d).unwrap(), fs::remove_dir_all(three).unwrap());
+    fs::remove_dir_all(d).unwrap();
+    fs::remove_dir_all(three).unwrap();
 }
 
 #[test]
@@ -336,7 +338,9 @@ fn ways_from_outside() {
     let copy = d.join("backup").join(id);
     let back = |to: &Path, now: Option<&str>| {
         fs::write(to.join("home.jsonl"), if to == d { OLD.into() } else { OLD.replace("0f0e0d0c0b0a0908", "ffffffffffffffff") }).unwrap();
-        now.map(|n| fs::write(to.join("away.json"), n).unwrap());
+        if let Some(n) = now {
+            fs::write(to.join("away.json"), n).unwrap();
+        }
         back::stage(to, &copy).unwrap();
         back::decide(to).unwrap();
         back::finish(to, "x").unwrap();
@@ -350,7 +354,8 @@ fn ways_from_outside() {
     assert_eq!(back(&e, None), ("https://films.example.org".into(), Some(false)));
     assert_eq!(back(&e, Some("not to be read")), ("https://films.example.org".into(), Some(false)));
     assert_eq!(back(&e, Some(&other)), ("https://other.example.org".into(), Some(true)));
-    (fs::remove_dir_all(d).unwrap(), fs::remove_dir_all(e).unwrap());
+    fs::remove_dir_all(d).unwrap();
+    fs::remove_dir_all(e).unwrap();
 }
 
 /// They are not locked, so nobody else on this computer may read them.
@@ -379,7 +384,8 @@ fn only_for_its_own_user() {
         assert_eq!((mode(&at), fs::read_dir(&at).unwrap().count()), (0o700, 3));
         assert!(fs::read_dir(&at).unwrap().flatten().all(|f| mode(&f.path()) == 0o600));
     }
-    (fs::remove_dir_all(d).unwrap(), fs::remove_dir_all(e).unwrap());
+    fs::remove_dir_all(d).unwrap();
+    fs::remove_dir_all(e).unwrap();
 }
 
 #[test]
@@ -414,7 +420,8 @@ fn five_and_a_folder() {
     let (c, a) = j(p, "POST /v1/care/copies", &t, json!({}));
     assert_eq!((c, a["why"].as_str(), e.join("copies").exists()), (400, Some("disk"), false), "{a}");
     r.stop();
-    (fs::remove_dir_all(d).unwrap(), fs::remove_dir_all(e).unwrap());
+    fs::remove_dir_all(d).unwrap();
+    fs::remove_dir_all(e).unwrap();
 }
 
 #[test]

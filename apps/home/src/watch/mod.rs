@@ -5,13 +5,14 @@
 
 mod allowed;
 mod convert;
+mod cut;
 mod files;
 mod inside;
 pub(in crate::web) mod line;
 mod seal;
 pub(super) mod stream;
 
-use super::{Ask, Home, joined, near, one, page, say, why};
+use super::{Ask, Home, joined, near, one, page, rooms, say, screens, why};
 use crate::keep::{self, Keep, Why, hex, random};
 use crate::login::Mac;
 use crate::records::{self, map, number, text};
@@ -87,6 +88,8 @@ impl Watch {
     pub fn new(data: &Path) -> Arc<Watch> {
         let k = secret(data);
         let outside = std::env::var("HOME_OUTSIDE").unwrap_or_default();
+        // What a Home that ended in the middle of a channel left behind.
+        let _ = std::fs::remove_dir_all(data.join("web/cut"));
         Arc::new(Watch {
             dir: data.join("web"),
             outside,
@@ -112,6 +115,10 @@ impl Watch {
     #[cfg(test)]
     pub(super) fn key(&self) -> &str {
         &self.own
+    }
+    /// The address of a picture that has a name of [`allowed::PICTURE`].
+    pub(super) fn picture_behind(&self, name: &str) -> String {
+        self.seal.open("p", name).unwrap_or_default()
     }
     /// 32 hex that only Home can make of these words.
     pub(super) fn mark(&self, words: &[&str]) -> String {
@@ -171,7 +178,7 @@ fn stay(me: Weak<Watch>) {
         let mut n = held(&w.now);
         if n.lines == 0 && n.left.is_none_or(|l| l.elapsed() > STAY) {
             n.lists = None;
-            held(&w.tickets).clear();
+            held(&w.tickets).retain(|_, t| !t.for_browser());
             return;
         }
     }
@@ -247,6 +254,7 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
         (("me", ""), true) => say(s, 200, JSON, "", &map([("id", text(&r.id)), ("who", text(&r.who)), ("admin", records::Json::Bool(r.admin)), ("home", text(&k.name))]).text(), with),
         (("out", ""), false) if a.method == "POST" => {
             let _ = k.let_go(&r.id);
+            super::media::gone(home, &r.id);
             say(s, 200, JSON, &cookie(a, "", 0), "{}", with)
         }
         (("line", ""), true) if a.origin.is_some() && !a.key.is_empty() => speak(s, home, a, r),
@@ -265,17 +273,22 @@ fn cookie(a: &Ask, v: &str, seconds: u32) -> String {
 }
 
 /// What the lists need of Home.
-struct For<'a> {
-    watch: &'a Watch,
-    device: &'a str,
+pub(super) struct For<'a> {
+    pub(super) watch: &'a Watch,
+    pub(super) device: &'a str,
     /// Who watches.
-    who: String,
+    pub(super) who: String,
 }
 impl Host for For<'_> {
     fn picture(&self, url: &str) -> String {
         format!("{}{}", allowed::PICTURE, self.watch.seal.close("p", &stream::plain_picture(self.watch, url)))
     }
-    fn play(&self, mut p: PlayOut, live: bool, service: u16) -> PlayOut {
+    fn play(&self, p: PlayOut, live: bool, service: u16) -> PlayOut {
+        stream::ticket(self.watch, self.device, self.asked(p), live, service)
+    }
+}
+impl For<'_> {
+    fn asked(&self, mut p: PlayOut) -> PlayOut {
         // Home gives a film of its own only to whom may see it: it asks itself as who watches.
         let key = &self.watch.own;
         let itself = p.more.as_ref().is_some_and(|m| m.headers.iter().any(|h| h.1.contains(key)));
@@ -284,7 +297,34 @@ impl Host for For<'_> {
             p.url = own(&p.url, itself);
             p.more.iter_mut().flat_map(|m| &mut m.subtitles).for_each(|s| s.url = own(&s.url, false));
         }
-        stream::ticket(self.watch, self.device, p, live, service)
+        p
+    }
+}
+
+/// A channel or a film of a service, for a screen that Home itself feeds.
+pub(super) struct Theirs {
+    pub name: String,
+    pub group: String,
+    pub year: i32,
+    /// Sealed, or "".
+    pub picture: String,
+    pub play: PlayOut,
+    /// Its number.
+    pub service: u16,
+}
+impl Watch {
+    /// `key` is "0:<number>" for a channel and "1:<number>" for a film. The lists are opened for it when nobody has the web app open.
+    pub(super) fn title(self: &Arc<Self>, home: &Home, port: u16, sid: &str, key: &str, to: &For) -> Result<Theirs, super::No> {
+        let service = services(&home.keep).into_iter().find(|s| s.sid == sid).ok_or((404, "service"))?.id;
+        let (lists, _line) = self.begin(home, port).ok_or((429, "many"))?;
+        let (l, kids) = limit(&home.keep, &to.who);
+        let (t, play) = lists.view(to.device, false, &to.who, &l, kids).title(&format!("{service}:{key}")).map_err(|w| match w.as_str() {
+            "limit" => super::No::Why(403, "limit"),
+            "title" => super::No::Why(404, "item"),
+            _ => super::No::Said(502, w),
+        })?;
+        let picture = if t.picture.is_empty() { String::new() } else { to.picture(&t.picture).trim_start_matches(allowed::PICTURE).into() };
+        Ok(Theirs { name: t.name, group: t.genre, year: t.year, picture, play: to.asked(play), service })
     }
 }
 
@@ -308,8 +348,11 @@ fn speak(s: &mut TcpStream, home: &Home, a: &Ask, r: Rights) -> io::Result<()> {
         out: Mutex::new(s.try_clone()?),
         over: AtomicBool::new(false),
         busy: AtomicUsize::new(0),
+        turn: AtomicUsize::new(0),
         port: a.to.port(),
+        to: a.to,
         host: a.host.clone(),
+        here: a.at_home(),
     };
     let one = &one;
     std::thread::scope(|t| {
@@ -357,8 +400,14 @@ struct Speaker<'a> {
     out: Mutex<TcpStream>,
     over: AtomicBool,
     busy: AtomicUsize,
+    /// 0 until this browser asks about watching together, then another number for each person who watches here.
+    turn: AtomicUsize,
     port: u16,
+    /// Where this line arrived.
+    to: std::net::SocketAddr,
     host: String,
+    /// The browser is at home.
+    here: bool,
 }
 
 impl Speaker<'_> {
@@ -374,13 +423,18 @@ impl Speaker<'_> {
         let (mut since, mut known, mut last, mut library, mut tended) = (k.newer(u64::MAX, &mut |_, _, _| {}), vec![], 0, None::<u64>, None::<Instant>);
         // Whether the page is still to hear of the library, once its films are read again.
         let mut owed = None::<bool>;
+        let (mut turn, mut mark) = (0, 0);
         loop {
             if tended.is_none_or(|x| x.elapsed() > TEND) {
                 tended = Some(Instant::now());
                 let l = &self.lists;
                 t.spawn(move || l.tend());
             }
-            let n = k.wait_for(&self.r.id, since, &known, last, library, Duration::from_secs(if owed.is_some() { 5 } else { 25 }), &self.over);
+            // Who watches is asked for before: nobody may wait for that lock while the records are held.
+            let next = self.turn.load(Ordering::SeqCst);
+            let room = (next > 0).then(|| rooms::News::with(self.home, &self.r.id, &held(&self.who).clone(), mark));
+            let other = || self.over.load(Ordering::SeqCst) || self.turn.load(Ordering::SeqCst) != turn || room.as_ref().is_some_and(|r| r.is_new(self.home));
+            let n = k.wait_for(&self.r.id, since, &known, last, library, Duration::from_secs(if owed.is_some() { 5 } else { 25 }), &other);
             if self.over.load(Ordering::SeqCst) || k.all().over {
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             }
@@ -393,6 +447,12 @@ impl Speaker<'_> {
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             }
             last = to;
+            let together = room.filter(|r| next != turn || r.is_new(self.home)).map(|r| r.view(self.home));
+            turn = next;
+            if let Some((m, v)) = &together {
+                mark = *m;
+                self.say(&records::Json::List(vec![text("together"), v.clone()]).text());
+            }
             if !came.is_empty() {
                 self.say(&records::Json::List(vec![text("came"), records::Json::List(came.iter().map(joined).collect())]).text());
             }
@@ -412,7 +472,7 @@ impl Speaker<'_> {
             }
             let ids: Vec<String> = asks.iter().map(|x| x.id.clone()).collect();
             if rev == since && ids == known {
-                if changed {
+                if changed || together.is_some() {
                     continue;
                 }
                 if line::write(&mut held(&self.out), 9, b"").is_err() {
@@ -492,7 +552,29 @@ impl Speaker<'_> {
                 if (word(0), word(1)) == ("POST", "/v1/quick") {
                     return super::media::quick(self.home, &self.r.who, &b).map(|()| "{}".to_string()).map_err(plainly);
                 }
+                if rooms::is_it(word(1).split('?').next().unwrap_or("")) {
+                    if self.turn.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                        k.tell();
+                    }
+                    let who = held(&self.who).clone();
+                    return rooms::ask(self.home, &self.r.id, &who, word(0), word(1), &b).map(|j| j.to_string()).map_err(plainly);
+                }
+                if screens::is_it(word(1).split('?').next().unwrap_or("")) {
+                    let by = screens::By { device: self.r.id.clone(), who: held(&self.who).clone(), at: super::home_address(&self.host, self.to), port: self.port, here: self.here };
+                    return screens::ask(self.home, &by, word(0), word(1), &b).map(|j| j.to_string()).map_err(plainly);
+                }
+                if (word(0), word(1)) == ("POST", "/v1/playing") {
+                    let who = held(&self.who).clone();
+                    return super::care::told(self.home, &self.r.id, &who, &b).map(|()| "{}".to_string()).map_err(plainly);
+                }
                 // Recordings are for everybody, as whoever watches here.
+                let path = word(1).split('?').next().unwrap_or("");
+                if super::media::tickets::is_it(path) {
+                    let who = held(&self.who).clone();
+                    let me = super::media::Me::browser(&self.r.id, &self.r.who, self.r.admin);
+                    let at = super::home_address(&self.host, self.to);
+                    return super::media::tickets::ask(self.home, &me, &who, word(0), path, &b, at, self.port).map(|j| j.to_string()).map_err(plainly);
+                }
                 let mut j = if super::media::taped::is_it(word(1).split('?').next().unwrap_or("")) {
                     let who = held(&self.who).clone();
                     super::media::taped::ask(self.home, &who, self.r.admin, word(0), word(1), &b)
@@ -510,6 +592,10 @@ impl Speaker<'_> {
                 }
                 *held(&self.who) = word(0).into();
                 self.look();
+                if self.turn.load(Ordering::SeqCst) > 0 {
+                    self.turn.fetch_add(1, Ordering::SeqCst);
+                    k.tell();
+                }
             }
             "try" => {
                 own()?;
@@ -538,7 +624,7 @@ impl Speaker<'_> {
                     own()?;
                 }
                 k.let_go(word(0)).map_err(no)?;
-                super::media::loads::gone(self.home, word(0));
+                super::media::gone(self.home, word(0));
             }
             "asked" => {
                 own()?;

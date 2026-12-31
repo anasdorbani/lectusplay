@@ -43,7 +43,7 @@ pub fn decide(data: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// What is not that of the copy when it is the same home: keys that were taken back since stay so, and what says where things went.
+/// What is not that of the copy when it is the same home: keys that were taken back since stay so, and what says where things went. So does all of `care/`: what was watched, messages, keys and links.
 const STAYS: [&str; 4] = ["web-key", "own-films", "library/moved.json", "away.json"];
 
 /// Ends what was decided, while nothing else is open. True when there was something.
@@ -81,7 +81,8 @@ pub(super) fn ready(data: &Path, name: &str, files: &Path) -> io::Result<()> {
     if !same {
         elsewhere(data, files)?;
     }
-    for f in STAYS.iter().filter(|f| same && data.join(f).exists()) {
+    let stays = |f: &str| STAYS.contains(&f) || f.starts_with("care/");
+    for f in pack::all(files).iter().filter(|f| same && stays(f) && data.join(f).exists()) {
         match fs::remove_file(files.join(f)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             _ => {}

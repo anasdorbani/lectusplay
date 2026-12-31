@@ -587,6 +587,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lectusplay-cast"
+version = "0.1.0"
+dependencies = [
+ "httparse",
+ "rustls",
+ "serde_json",
+]
+
+[[package]]
 name = "lectusplay-convert"
 version = "0.1.0"
 dependencies = [
@@ -605,14 +614,18 @@ dependencies = [
  "argon2",
  "chacha20poly1305",
  "flate2",
+ "fs4",
  "getrandom 0.2.17",
  "httparse",
  "if-addrs",
  "jiff",
+ "lectusplay-cast",
  "lectusplay-library",
  "lectusplay-lists",
  "lectusplay-moving",
  "lectusplay-record",
+ "lectusplay-together",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -685,6 +698,14 @@ dependencies = [
  "lectusplay-convert",
  "lectusplay_core",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lectusplay-together"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.2.17",
  "serde_json",
 ]
 

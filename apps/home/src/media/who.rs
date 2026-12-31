@@ -58,7 +58,19 @@ pub struct Me {
     pub all: bool,
     itself: bool,
 }
+/// Without a record of its own only the first person is known.
+pub fn known(home: &Home, who: &str) -> bool {
+    home.keep.is_admin(who) || home.keep.value(&format!("person|{who}")).is_some()
+}
 impl Me {
+    /// Whoever has a ticket of this device is this one person.
+    pub fn holds(device: &str, who: &str) -> Me {
+        Me { device: device.into(), app: String::new(), who: who.into(), all: false, itself: false }
+    }
+    /// A browser that is signed in, by its line.
+    pub fn browser(device: &str, who: &str, all: bool) -> Me {
+        Me { all, ..Me::holds(device, who) }
+    }
     pub fn of(home: &Home, a: &Ask, q: &Q) -> Option<Me> {
         let t = token(a, q);
         if home.watch.is_own(a, &t) {
@@ -79,9 +91,7 @@ impl Me {
         if !self.all && who != self.who {
             return Err((403, "own").into());
         }
-        // Without a record of its own only the first person is known.
-        let known = home.keep.is_admin(&who) || home.keep.value(&format!("person|{who}")).is_some();
-        if known || self.itself { Ok(who) } else { Err((404, "user").into()) }
+        if known(home, &who) || self.itself { Ok(who) } else { Err((404, "user").into()) }
     }
 }
 

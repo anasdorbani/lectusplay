@@ -17,7 +17,7 @@ const LINE: u64 = 64 << 10;
 const MOST: u64 = 8 << 30;
 
 /// What is in a copy: files, and folders with all that lies right in them and ends so.
-const FILES: [&str; 11] = [
+const FILES: [&str; 15] = [
     "home.jsonl",
     "web-key",
     "own-films",
@@ -29,8 +29,12 @@ const FILES: [&str; 11] = [
     "record/recordings.jsonl",
     "record/settings.json",
     "away.json",
+    "care/hooks.json",
+    "care/left-out.json",
+    "care/keys.json",
+    "care/guests.json",
 ];
-const FOLDERS: [(&str, &str); 2] = [("library/pictures/own", ""), ("moving", ".json")];
+const FOLDERS: [(&str, &str); 3] = [("library/pictures/own", ""), ("moving", ".json"), ("care/watched", ".jsonl")];
 
 /// Whether it is one of those: a copy never writes anything else.
 pub fn belongs(name: &str) -> bool {

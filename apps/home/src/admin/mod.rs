@@ -34,7 +34,7 @@ pub(super) fn answer(home: &Home, admin: bool, method: &str, path: &str, body: &
         return away(home, method, query, body);
     }
     if let Some(rest) = path.strip_prefix("/v1/care/") {
-        return super::care::answer(home, admin, method, rest, body);
+        return super::care::answer(home, admin, method, rest, query, body);
     }
     let stock = home.library.get().ok_or((404, "path"))?;
     if let Some(rest) = path.strip_prefix("/v1/converter") {

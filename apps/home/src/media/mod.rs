@@ -24,6 +24,8 @@ mod sound;
 mod source;
 pub(super) mod taped;
 mod thanks;
+pub(super) mod tickets;
+pub(super) mod title;
 mod users;
 mod who;
 
@@ -45,7 +47,8 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 pub(super) use users::quick;
-use who::{May, Me};
+pub(super) use who::Me;
+use who::May;
 
 const JSON: &str = "application/json; charset=utf-8";
 /// The one whose questions these are. Apps look at it to know what they may ask.
@@ -75,16 +78,17 @@ fn server(home: &Home) -> String {
 
 /// Nothing when it is about something else.
 pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Option<io::Result<()>> {
+    let ticket = tickets::is_it(&a.path);
     let load = a.path.strip_prefix("/v1/downloads").filter(|r| r.is_empty() || r.starts_with('/'));
-    let path = load.or_else(|| a.path.get(..7).filter(|p| p.eq_ignore_ascii_case("/media/")).map(|_| &a.path[7..]))?;
-    if load.is_none() && path.trim_matches('/').eq_ignore_ascii_case("socket") && !a.key.is_empty() {
+    let path = load.or(ticket.then_some(&*a.path)).or_else(|| a.path.get(..7).filter(|p| p.eq_ignore_ascii_case("/media/")).map(|_| &a.path[7..]))?;
+    if load.is_none() && !ticket && path.trim_matches('/').eq_ignore_ascii_case("socket") && !a.key.is_empty() {
         let q = Q::of(&a.query);
         if Me::of(home, a, &q).is_none() {
             return Some(say(s, 401, JSON, "", &why("token"), with));
         }
         return Some(near::socket(s, home, a, &|| Me::of(home, a, &q).is_some()));
     }
-    let r = match if load.is_some() { loads::answer(home, a, path) } else { answer(home, a, path) } {
+    let r = match if ticket { tickets::answer(home, a) } else if load.is_some() { loads::answer(home, a, path) } else { answer(home, a, path) } {
         Ok(Reply::Done) => say(s, 204, JSON, "", "", with),
         Ok(Reply::Text { sort, text }) => say(s, 200, sort, "Cache-Control: no-store\r\n", &text, with),
         Ok(Reply::Json(j)) => say(s, 200, JSON, "", &j.to_string(), with),
@@ -239,6 +243,22 @@ fn public(home: &Home, stock: &Stock, a: &Ask) -> Value {
     json!({"LocalAddress": format!("{}/media", a.base()), "ServerName": home.keep.name, "Version": VERSION, "ProductName": name, "OperatingSystem": "", "Id": server(home), "StartupWizardCompleted": true, "LectusPlay": env!("CARGO_PKG_VERSION")})
 }
 
+/// A device that is no longer in the household.
+pub(super) fn gone(home: &Home, device: &str) {
+    loads::gone(home, device);
+    tickets::gone(home, device);
+}
+
+/// An item that they may see, with only those files that they may see.
+fn find(x: &Index, may: &May, id: &str) -> Result<Arc<lectusplay_library::Item>, No> {
+    let i = x.shelf.find(&ask::id(id)).filter(|i| may.sees(x, i)).ok_or((404, "item"))?;
+    let seen = match may.cut(x, i) {
+        Cow::Borrowed(_) => i.clone(),
+        Cow::Owned(i) => Arc::new(i),
+    };
+    Ok(shots::spread(&seen).map_or(seen, Arc::new))
+}
+
 /// One question of somebody who may ask.
 struct Call<'a> {
     home: &'a Home,
@@ -263,17 +283,7 @@ impl Call<'_> {
     }
     /// An item that they may see, with only those files that they may see.
     fn find(&self, id: &str) -> Result<Arc<lectusplay_library::Item>, No> {
-        self.x
-            .shelf
-            .find(&ask::id(id))
-            .filter(|i| self.may.sees(&self.x, i))
-            .map(|i| self.may.cut(&self.x, i))
-            .map(|i| match i {
-                Cow::Borrowed(_) => self.x.shelf.find(&ask::id(id)).cloned().unwrap_or_default(),
-                Cow::Owned(i) => Arc::new(i),
-            })
-            .map(|i| shots::spread(&i).map_or(i, Arc::new))
-            .ok_or(No::Why(404, "item"))
+        find(&self.x, &self.may, id)
     }
 
     fn views(&self) -> Reply {
@@ -402,3 +412,5 @@ mod music_tests;
 mod places_tests;
 #[cfg(test)]
 mod rights_tests;
+#[cfg(test)]
+mod tickets_tests;
