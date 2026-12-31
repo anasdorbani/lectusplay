@@ -46,7 +46,7 @@ pub use home::{
 pub use limits::{Ages, GroupLimit, Limited, Limits, age_of};
 pub use lists::{Category, Headers, List, PlaylistEpisode, read_lists, read_playlist};
 pub use names::{GENRES, LANGUAGE_CODES, LANGUAGES, MANY, Name, category_language, category_name, genres, group_key, is_adult, language_of_code, mark, quality_name, read_episode, read_name};
-pub use net::{Cancel, Guard, Passed, joined, pass, place_of};
+pub use net::{Cancel, Guard, Passed, fetch, joined, pass, place_of};
 pub use news::{News, latest};
 pub use problem::{Problem, ProblemKind};
 pub use records::Json;
@@ -54,6 +54,11 @@ pub use regions::{own_languages, region_name};
 pub use search::{Found, Hit, Kinds, search_score};
 pub use store::{load_guide_file, save_guide};
 pub use xmltv::{Programme, guide_channels, guide_time, read_guide};
+
+/// Making [`Json`].
+pub mod say {
+    pub use crate::records::{Json, map, number, text};
+}
 
 /// What a title is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]

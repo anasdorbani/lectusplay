@@ -12,7 +12,7 @@ now=$(sum)
 T=$repo/.toolchain
 if ! command -v cargo > /dev/null; then
   mkdir -p "$T/home"
-  exec docker run --rm --init --cpus 6 --network host -u "$(id -u):$(id -g)" -v "$repo:$repo" -w "$repo" -e HOME="$T/home" -e RUSTUP_HOME="$T/rust/rustup" -e CARGO_HOME="$T/rust/cargo" -e ANDROID_HOME="$T/sdk" -e CC=clang \
+  exec docker run --rm --init --cpus 6 --network host -u "$(id -u):$(id -g)" -v "$repo:$repo" -v "$(readlink -f "$repo/.toolchain"):$(readlink -f "$repo/.toolchain")" -w "$repo" -e HOME="$T/home" -e RUSTUP_HOME="$T/rust/rustup" -e CARGO_HOME="$T/rust/cargo" -e ANDROID_HOME="$T/sdk" -e CC=clang \
     -e CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang -e PATH="$T/rust/cargo/bin:/usr/local/bin:/usr/bin:/bin" lectusplay-build "$here/home_tv.sh"
 fi
 

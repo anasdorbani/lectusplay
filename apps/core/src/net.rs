@@ -436,6 +436,18 @@ fn unpack(b: Body) -> Result<Answer, Fail> {
     Ok(r)
 }
 
+/// A small question to a place outside, whole: the code and what came. Nothing of the address is in the words of a failure.
+pub fn fetch(url: &str, agent: &str, method: &str, headers: &[(&str, &str)], body: &str, seconds: u64, most: u64, cancel: &Cancel) -> Result<(u16, Vec<u8>), Problem> {
+    let ask = Ask { agent, headers: None, connect: Duration::from_secs(10), wait: Duration::from_secs(seconds), cancel };
+    send(url, &ask, &Post { method, headers, body }, most).map_err(|f| match f {
+        Fail::Cancelled => Problem::cancelled(),
+        Fail::Unsafe => Problem::server("It could not prove that it is who it says.", "Not safe"),
+        Fail::Refused(n) => Problem::server(format!("It answered with error {n}."), format!("Error {n}")),
+        Fail::Bad => Problem::server("It gave a strange answer.", "Strange answer"),
+        _ => Problem::server("It does not answer.", "No answer"),
+    })
+}
+
 /// All of a short answer.
 pub(crate) fn text(url: &str, a: &Ask, most: u64) -> Result<Vec<u8>, Fail> {
     let mut o = Vec::new();

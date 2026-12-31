@@ -1,4 +1,4 @@
-.toolchain/
+.toolchain
 .gradle/
 build/
 app/build/
