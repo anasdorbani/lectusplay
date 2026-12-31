@@ -590,6 +590,11 @@ impl Home {
         self.state().me.home.clone()
     }
 
+    /// Where it was last, as "http://192.168.1.20:18333", without asking anybody; "" when this device has joined none.
+    pub fn at(&self) -> String {
+        self.state().me.addresses.first().map(|a| format!("http://{}", with_port(a))).unwrap_or_default()
+    }
+
     /// Its address now and this device's token, for the films on it (folder.rs). Never show or log the second.
     pub fn way(&self) -> Result<(String, String), HomeProblem> {
         self.reach().map(|(a, t)| (format!("http://{}", with_port(&a)), t))

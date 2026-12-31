@@ -1,0 +1,197 @@
+//! `/media`: what apps ask about the library, in the words of Jellyfin 12 (docs/library.md). This finds out who asks and what about; the files beside it answer, each one subject.
+
+mod ask;
+mod item;
+mod pictures;
+mod play;
+mod query;
+mod shelf;
+mod shows;
+mod source;
+mod who;
+
+use super::{Ask, Home, No, file, say, why};
+use crate::records::{map, number, text};
+use ask::Q;
+use item::Teller;
+use lectusplay_library::{FolderKind, Shown};
+use serde_json::{Value, json};
+pub use shelf::Stock;
+use shelf::{Index, named};
+use std::io::{self};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::sync::Arc;
+use who::{May, Me};
+
+const JSON: &str = "application/json; charset=utf-8";
+/// The one whose questions these are. Apps look at it to know what they may ask.
+const VERSION: &str = "12.4.0";
+
+pub enum Reply {
+    Json(Value),
+    File {
+        path: PathBuf,
+        sort: String,
+        more: String,
+        /// The mark of what a browser may have already.
+        tag: Option<String>,
+    },
+}
+
+/// The number of this Home as a server.
+fn server(home: &Home) -> String {
+    named("server", &home.keep.id)
+}
+
+/// Nothing when it is about something else.
+pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Option<io::Result<()>> {
+    let path = a.path.get(..7).filter(|p| p.eq_ignore_ascii_case("/media/")).map(|_| &a.path[7..])?;
+    let r = match answer(home, a, path) {
+        Ok(Reply::Json(j)) => say(s, 200, JSON, "", &j.to_string(), with),
+        Ok(Reply::File { path, sort, more, tag }) => {
+            let tag = tag.map(|t| format!("\"{}\"", crate::keep::hash(&t)));
+            if tag.as_ref().is_some_and(|t| a.had.contains(t.as_str())) {
+                return Some(say(s, 304, JSON, &more, "", false));
+            }
+            let more = tag.map(|t| format!("{more}ETag: {t}\r\n")).unwrap_or(more);
+            file(s, home, &path, &sort, &more, &a.range, with)
+        }
+        Err(No::Why(code, w)) => say(s, code, JSON, "", &why(w), with),
+        Err(No::Wait(n)) => say(s, 429, JSON, "", &map([("wait", number(n)), ("why", text("many"))]).text(), with),
+    };
+    Some(r)
+}
+
+fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
+    let stock = home.library.get().ok_or((404, "path"))?;
+    let q = Q::of(&a.query);
+    let small = path.to_ascii_lowercase();
+    let (p, own): (Vec<&str>, Vec<&str>) = (small.split('/').filter(|x| !x.is_empty()).collect(), path.split('/').filter(|x| !x.is_empty()).collect());
+    let get = matches!(a.method.as_str(), "GET" | "HEAD");
+    if (p.as_slice(), get) == (&["system", "info", "public"], true) {
+        return Ok(Reply::Json(public(home, stock, a)));
+    }
+    if let (["system", "ping"], true) = (p.as_slice(), get || a.method == "POST") {
+        return Ok(Reply::Json("LectusPlay".into()));
+    }
+    let me = Me::of(home, a, &q);
+    if let (["items", id, rest @ ..], true) = (p.as_slice(), get)
+        && rest.len() > 1
+        && rest[0] == "images"
+    {
+        return pictures::picture(home, me.as_ref(), id, rest, &q);
+    }
+    let me = me.ok_or((401, "token"))?;
+    let who = me.named(home, &q)?;
+    let c = Call { home, a, q: &q, x: stock.now(), may: May::of(home, &who) };
+    match (p.as_slice(), a.method.as_str()) {
+        (["userviews"], "GET" | "HEAD") => Ok(c.views()),
+        (["items"], "GET" | "HEAD") => c.items(),
+        (["items", id], "GET" | "HEAD") => c.one(id),
+        (["items", id, "localtrailers"], "GET" | "HEAD") => c.extras(id, true),
+        (["items", id, "specialfeatures"], "GET" | "HEAD") => c.extras(id, false),
+        (["items", id, "playbackinfo"], "GET" | "HEAD" | "POST") => play::info(&c, id, &who::token(a, &q)),
+        (["items", id, "download" | "file"], "GET" | "HEAD") => play::stream(&c, id),
+        (["shows", id, "seasons"], "GET" | "HEAD") => shows::seasons(&c, id),
+        (["shows", id, "episodes"], "GET" | "HEAD") => shows::episodes(&c, own.get(1).copied().unwrap_or(id)),
+        (["videos" | "audio", id, x], "GET" | "HEAD") if *x == "stream" || x.starts_with("stream.") => play::stream(&c, id),
+        (["videos", id, source, "subtitles", n, _, x], "GET" | "HEAD") if x.starts_with("stream.") => play::words(&c, id, source, n),
+        (["mediasegments", id], "GET" | "HEAD") => play::parts(&c, id),
+        _ => Err((404, "path").into()),
+    }
+}
+
+/// The picture behind an address that Home itself gave out: "/Items/<id>/Images/Primary?tag=...". For the web app, which gets pictures by addresses of its own.
+pub(super) fn picture_at(home: &Home, at: &str) -> Option<Shown> {
+    let (path, query) = at.split_once('?').unwrap_or((at, ""));
+    let small = path.to_ascii_lowercase();
+    let p: Vec<&str> = small.split('/').filter(|x| !x.is_empty()).collect();
+    match p.as_slice() {
+        ["items", id, rest @ ..] if rest.len() > 1 && rest[0] == "images" => pictures::shown(home, None, id, rest, &Q::of(query)).ok(),
+        _ => None,
+    }
+}
+
+fn public(home: &Home, stock: &Stock, a: &Ask) -> Value {
+    // Apps made for Jellyfin only speak to a server of this name.
+    let name = if stock.others() { "Jellyfin Server" } else { "LectusPlay Home" };
+    json!({"LocalAddress": format!("http://{}/media", super::reachable(a)), "ServerName": home.keep.name, "Version": VERSION, "ProductName": name, "OperatingSystem": "", "Id": server(home), "StartupWizardCompleted": true, "LectusPlay": env!("CARGO_PKG_VERSION")})
+}
+
+/// One question of somebody who may ask.
+struct Call<'a> {
+    home: &'a Home,
+    a: &'a Ask,
+    q: &'a Q,
+    x: Arc<Index>,
+    may: May,
+}
+impl Call<'_> {
+    fn teller(&self, full: bool) -> Teller<'_> {
+        Teller::new(self.home, &self.x, self.q.small("fields"), full)
+    }
+    /// An item that they may see.
+    fn find(&self, id: &str) -> Result<Arc<lectusplay_library::Item>, No> {
+        self.x.shelf.find(&ask::id(id)).filter(|i| self.may.sees(&self.x, i)).cloned().ok_or(No::Why(404, "item"))
+    }
+
+    fn views(&self) -> Reply {
+        let l = self.x.shelf.folders.iter().filter(|f| self.may.folder(&f.id)).map(|f| {
+            let kind = match f.kind {
+                FolderKind::Films => Some("movies"),
+                FolderKind::Shows => Some("tvshows"),
+                // Jellyfin says nothing for these.
+                FolderKind::Mixed => None,
+                FolderKind::Home | FolderKind::Photos => Some("homevideos"),
+                FolderKind::Music => Some("music"),
+                FolderKind::Books | FolderKind::AudioBooks => Some("books"),
+            };
+            let id = named("folder", &f.id);
+            let mut o = json!({"Name": f.name, "ServerId": server(self.home), "Id": id, "LectusFolder": f.id, "Type": "CollectionFolder", "MediaType": "Unknown", "IsFolder": true, "LocationType": "FileSystem", "SortName": f.name.to_lowercase(), "DisplayPreferencesId": id, "PlayAccess": "Full", "CanDelete": false, "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}});
+            if let Some(k) = kind {
+                o["CollectionType"] = k.into();
+            }
+            o
+        });
+        let l: Vec<Value> = l.collect();
+        Reply::Json(json!({"TotalRecordCount": l.len(), "Items": l, "StartIndex": 0}))
+    }
+
+    fn items(&self) -> Result<Reply, No> {
+        let q = self.q;
+        // The top of everything is the folders.
+        let bare = ["parentid", "ids", "includeitemtypes", "searchterm", "personids", "person", "genres", "genreids", "studios", "studioids", "filters", "mediatypes", "years"]
+            .iter()
+            .all(|k| q.get(k).is_none());
+        if bare && !q.yes("recursive").unwrap_or(false) {
+            return Ok(self.views());
+        }
+        Ok(query::page(&self.teller(false), q, &query::found(q, &self.x, &self.may)?))
+    }
+
+    fn one(&self, id: &str) -> Result<Reply, No> {
+        let t = self.teller(true);
+        if let Ok(i) = self.find(id) {
+            return Ok(Reply::Json(t.tell(&i)));
+        }
+        let id = ask::id(id);
+        if let Some(f) = query::folder_of(&self.x, &id) {
+            let Reply::Json(mut l) = self.views() else { return Err((404, "item").into()) };
+            let l = l["Items"].as_array_mut().map(std::mem::take).unwrap_or_default();
+            return l.into_iter().find(|v| v["LectusFolder"] == f.as_str()).map(Reply::Json).ok_or(No::Why(404, "item"));
+        }
+        // Somebody is only there for who may see something with them.
+        let seen = self.x.people().get(&id).is_some_and(|p| p.items.iter().any(|n| self.may.sees(&self.x, self.x.at(*n))));
+        t.person(&id).filter(|_| seen).map(Reply::Json).ok_or(No::Why(404, "item"))
+    }
+
+    fn extras(&self, id: &str, trailers: bool) -> Result<Reply, No> {
+        let (i, t) = (self.find(id)?, self.teller(false));
+        let l = self.x.shelf.within(&i.id).filter(|e| e.sort == lectusplay_library::know::Sort::Extra && (e.extra == "trailer") == trailers);
+        Ok(Reply::Json(l.map(|e| t.tell(e)).collect()))
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests;

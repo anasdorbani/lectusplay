@@ -853,6 +853,1014 @@
    "title": "Player, computer",
    "expand": "fill",
    "radius": 12
+  },
+  "NewLibDesk.dc.html": {
+   "x": 0,
+   "y": 22110,
+   "w": 1440,
+   "h": 900,
+   "title": "Library, computer: the folders, what they hold, who sees them",
+   "radius": 24
+  },
+  "NewLibPhone.dc.html": {
+   "x": 1520,
+   "y": 22110,
+   "w": 390,
+   "h": 844,
+   "title": "Library, phone",
+   "radius": 36
+  },
+  "NewLibTv.dc.html": {
+   "x": 1990,
+   "y": 22110,
+   "w": 1920,
+   "h": 1080,
+   "title": "Library, TV: the same page",
+   "radius": 24
+  },
+  "NewLibMore.dc.html": {
+   "x": 3990,
+   "y": 22110,
+   "w": 1440,
+   "h": 900,
+   "title": "Library: More",
+   "radius": 24
+  },
+  "NewLibFolder.dc.html": {
+   "x": 5510,
+   "y": 22110,
+   "w": 1440,
+   "h": 900,
+   "title": "One folder, computer: press a face, and it no longer sees the folder",
+   "radius": 24
+  },
+  "NewLibFolderPhone.dc.html": {
+   "x": 7030,
+   "y": 22110,
+   "w": 390,
+   "h": 844,
+   "title": "One folder, phone",
+   "radius": 36
+  },
+  "NewLibKind.dc.html": {
+   "x": 7500,
+   "y": 22110,
+   "w": 1440,
+   "h": 900,
+   "title": "Add a folder: what is in it?",
+   "radius": 24
+  },
+  "NewLibKindPhone.dc.html": {
+   "x": 9020,
+   "y": 22110,
+   "w": 390,
+   "h": 844,
+   "title": "Add a folder, phone: what is in it?",
+   "radius": 36
+  },
+  "NewLibKindTv.dc.html": {
+   "x": 9490,
+   "y": 22110,
+   "w": 1920,
+   "h": 1080,
+   "title": "Add a folder, TV",
+   "radius": 24
+  },
+  "NewLibPlace.dc.html": {
+   "x": 11490,
+   "y": 22110,
+   "w": 1440,
+   "h": 900,
+   "title": "Add a folder: where is it? A press goes in, the button takes this one",
+   "radius": 24
+  },
+  "NewLibPlacePhone.dc.html": {
+   "x": 13010,
+   "y": 22110,
+   "w": 390,
+   "h": 844,
+   "title": "Add a folder, phone: where is it?",
+   "radius": 36
+  },
+  "NewNeedDesk.dc.html": {
+   "x": 0,
+   "y": 23610,
+   "w": 1440,
+   "h": 900,
+   "title": "A title that needs you, computer: a picture out of the file helps. One press on a poster, and the next one comes",
+   "radius": 24
+  },
+  "NewNeedPhone.dc.html": {
+   "x": 1520,
+   "y": 23610,
+   "w": 390,
+   "h": 844,
+   "title": "A title that needs you, phone",
+   "radius": 36
+  },
+  "NewEditDesk.dc.html": {
+   "x": 1990,
+   "y": 23610,
+   "w": 1440,
+   "h": 900,
+   "title": "Change a title, computer: from More on its page",
+   "radius": 24
+  },
+  "NewEditPhone.dc.html": {
+   "x": 3510,
+   "y": 23610,
+   "w": 390,
+   "h": 844,
+   "title": "Change a title, phone",
+   "radius": 36
+  },
+  "NewPicture.dc.html": {
+   "x": 3980,
+   "y": 23610,
+   "w": 1440,
+   "h": 900,
+   "title": "Another picture for a title, computer. The same for the wide picture and the name as a drawing",
+   "radius": 24
+  },
+  "NewJoin.dc.html": {
+   "x": 5500,
+   "y": 23610,
+   "w": 1440,
+   "h": 900,
+   "title": "Join: two entries of the same movie become one title with versions",
+   "radius": 24
+  },
+  "NewPart.dc.html": {
+   "x": 7020,
+   "y": 23610,
+   "w": 1440,
+   "h": 900,
+   "title": "Take apart: a file that does not belong gets its own title",
+   "radius": 24
+  },
+  "NewTitleDesk.dc.html": {
+   "x": 0,
+   "y": 24930,
+   "w": 1440,
+   "h": 1900,
+   "title": "A movie, computer (scrolls): its own drawing of the name when there is one",
+   "radius": 24
+  },
+  "NewTitleVersions.dc.html": {
+   "x": 1520,
+   "y": 24930,
+   "w": 1440,
+   "h": 900,
+   "title": "Editions and versions, computer: one button, one list",
+   "radius": 24
+  },
+  "NewTitleTv.dc.html": {
+   "x": 3040,
+   "y": 24930,
+   "w": 1920,
+   "h": 1080,
+   "title": "A movie, TV",
+   "radius": 24
+  },
+  "NewTitleTvDown.dc.html": {
+   "x": 5040,
+   "y": 24930,
+   "w": 1920,
+   "h": 1080,
+   "title": "A movie, TV: further down, the picture becomes light",
+   "radius": 24
+  },
+  "NewTitlePhone.dc.html": {
+   "x": 7040,
+   "y": 24930,
+   "w": 390,
+   "h": 1590,
+   "title": "A movie, phone (scrolls)",
+   "radius": 36
+  },
+  "NewPersonFilms.dc.html": {
+   "x": 7510,
+   "y": 24930,
+   "w": 1440,
+   "h": 900,
+   "title": "A person, computer: from a round face",
+   "radius": 24
+  },
+  "NewPersonFilmsPhone.dc.html": {
+   "x": 9030,
+   "y": 24930,
+   "w": 390,
+   "h": 844,
+   "title": "A person, phone",
+   "radius": 36
+  },
+  "NewPersonFilmsTv.dc.html": {
+   "x": 9500,
+   "y": 24930,
+   "w": 1920,
+   "h": 1080,
+   "title": "A person, TV",
+   "radius": 24
+  },
+  "NewCollection.dc.html": {
+   "x": 11500,
+   "y": 24930,
+   "w": 1440,
+   "h": 900,
+   "title": "A collection, computer",
+   "radius": 24
+  },
+  "NewCollectionPhone.dc.html": {
+   "x": 13020,
+   "y": 24930,
+   "w": 390,
+   "h": 844,
+   "title": "A collection, phone",
+   "radius": 36
+  },
+  "NewCollectionTv.dc.html": {
+   "x": 13490,
+   "y": 24930,
+   "w": 1920,
+   "h": 1080,
+   "title": "A collection, TV",
+   "radius": 24
+  },
+  "NewMoveFrom.dc.html": {
+   "x": 0,
+   "y": 27250,
+   "w": 1440,
+   "h": 900,
+   "title": "Moving over, computer: a server at home is found by itself",
+   "radius": 24
+  },
+  "NewMoveWho.dc.html": {
+   "x": 1520,
+   "y": 27250,
+   "w": 1440,
+   "h": 900,
+   "title": "Moving over, computer: who is who. The same names are found by themselves",
+   "radius": 24
+  },
+  "NewMoveWhat.dc.html": {
+   "x": 3040,
+   "y": 27250,
+   "w": 1440,
+   "h": 900,
+   "title": "Moving over, computer: what comes along",
+   "radius": 24
+  },
+  "NewMoveOn.dc.html": {
+   "x": 4560,
+   "y": 27250,
+   "w": 1440,
+   "h": 900,
+   "title": "Moving over, computer: a ring closes around everybody whose things are here",
+   "radius": 24
+  },
+  "NewMoveEnd.dc.html": {
+   "x": 6080,
+   "y": 27250,
+   "w": 1440,
+   "h": 900,
+   "title": "Moving over, computer: the end, and what could not be brought",
+   "radius": 24
+  },
+  "NewMoveLeft.dc.html": {
+   "x": 7600,
+   "y": 27250,
+   "w": 1440,
+   "h": 900,
+   "title": "What could not be brought: each with whose it is",
+   "radius": 24
+  },
+  "NewMoveFromPhone.dc.html": {
+   "x": 9120,
+   "y": 27250,
+   "w": 390,
+   "h": 844,
+   "title": "Moving over, phone",
+   "radius": 36
+  },
+  "NewMoveWhoPhone.dc.html": {
+   "x": 9590,
+   "y": 27250,
+   "w": 390,
+   "h": 844,
+   "title": "Moving over, phone: who is who. A press on the face shows the others",
+   "radius": 36
+  },
+  "NewMoveWhatPhone.dc.html": {
+   "x": 10060,
+   "y": 27250,
+   "w": 390,
+   "h": 844,
+   "title": "Moving over, phone: what comes along",
+   "radius": 36
+  },
+  "NewMoveOnPhone.dc.html": {
+   "x": 10530,
+   "y": 27250,
+   "w": 390,
+   "h": 844,
+   "title": "Moving over, phone: on its way",
+   "radius": 36
+  },
+  "NewMoveEndPhone.dc.html": {
+   "x": 11000,
+   "y": 27250,
+   "w": 390,
+   "h": 844,
+   "title": "Moving over, phone: the end",
+   "radius": 36
+  },
+  "NewQualityDesk.dc.html": {
+   "x": 0,
+   "y": 28570,
+   "w": 1440,
+   "h": 900,
+   "title": "The player, computer: Picture, behind the HD icon. What needs more than you have is orange",
+   "radius": 24
+  },
+  "NewQualityPhone.dc.html": {
+   "x": 1520,
+   "y": 28570,
+   "w": 844,
+   "h": 390,
+   "title": "The player, phone",
+   "radius": 36
+  },
+  "NewQualityTv.dc.html": {
+   "x": 2444,
+   "y": 28570,
+   "w": 1920,
+   "h": 1080,
+   "title": "The player, TV: the same list",
+   "radius": 24
+  },
+  "NewConvert.dc.html": {
+   "x": 4444,
+   "y": 28570,
+   "w": 1440,
+   "h": 900,
+   "title": "Home itself, Smaller movies, computer: it chose the chip and tested it by itself",
+   "radius": 24
+  },
+  "NewConvertBad.dc.html": {
+   "x": 5964,
+   "y": 28570,
+   "w": 1440,
+   "h": 900,
+   "title": "The same when the chip does not answer: one sentence, and what to do",
+   "radius": 24
+  },
+  "NewConvertPhone.dc.html": {
+   "x": 7484,
+   "y": 28570,
+   "w": 390,
+   "h": 844,
+   "title": "Smaller movies, phone, while it tests",
+   "radius": 36
+  },
+  "NewDownButton.dc.html": {
+   "x": 0,
+   "y": 30070,
+   "w": 900,
+   "h": 200,
+   "title": "The button: not here, on its way (press to stop), here (press for: take away), waiting for Wi-Fi",
+   "radius": 36
+  },
+  "NewDownTitle.dc.html": {
+   "x": 980,
+   "y": 30070,
+   "w": 390,
+   "h": 844,
+   "title": "A movie on its way, phone",
+   "radius": 36
+  },
+  "NewDownAsk.dc.html": {
+   "x": 1450,
+   "y": 30070,
+   "w": 390,
+   "h": 844,
+   "title": "The first download asks once how large. After that it never asks again",
+   "radius": 36
+  },
+  "NewDownPhone.dc.html": {
+   "x": 1920,
+   "y": 30070,
+   "w": 390,
+   "h": 844,
+   "title": "Downloads, phone: what is on its way, what is here, how much room is left",
+   "radius": 36
+  },
+  "NewDownShow.dc.html": {
+   "x": 2390,
+   "y": 30070,
+   "w": 390,
+   "h": 844,
+   "title": "Downloads of one show, phone: the next ones come by themselves, seen ones go",
+   "radius": 36
+  },
+  "NewOfflinePhone.dc.html": {
+   "x": 2860,
+   "y": 30070,
+   "w": 390,
+   "h": 844,
+   "title": "Home without a connection, phone: what is here, and nothing that would not work",
+   "radius": 36
+  },
+  "NewDownDesk.dc.html": {
+   "x": 3330,
+   "y": 30070,
+   "w": 1440,
+   "h": 900,
+   "title": "Downloads, computer",
+   "radius": 24
+  },
+  "NewOfflineDesk.dc.html": {
+   "x": 4850,
+   "y": 30070,
+   "w": 1440,
+   "h": 900,
+   "title": "Home without a connection, computer",
+   "radius": 24
+  },
+  "NewRecAskTv.dc.html": {
+   "x": 0,
+   "y": 31390,
+   "w": 1920,
+   "h": 1080,
+   "title": "From the guide, TV: OK on a programme that comes later",
+   "radius": 24
+  },
+  "NewRecTv.dc.html": {
+   "x": 2000,
+   "y": 31390,
+   "w": 1920,
+   "h": 1080,
+   "title": "Recordings, TV",
+   "radius": 24
+  },
+  "NewRecClashTv.dc.html": {
+   "x": 4000,
+   "y": 31390,
+   "w": 1920,
+   "h": 1080,
+   "title": "Three at once, TV",
+   "radius": 24
+  },
+  "NewRecRulesTv.dc.html": {
+   "x": 6000,
+   "y": 31390,
+   "w": 1920,
+   "h": 1080,
+   "title": "The rules of a series, TV",
+   "radius": 24
+  },
+  "NewRecAskPhone.dc.html": {
+   "x": 8000,
+   "y": 31390,
+   "w": 390,
+   "h": 844,
+   "title": "From the guide, phone",
+   "radius": 36
+  },
+  "NewRecPhone.dc.html": {
+   "x": 8470,
+   "y": 31390,
+   "w": 390,
+   "h": 844,
+   "title": "Recordings, phone",
+   "radius": 36
+  },
+  "NewRecClashPhone.dc.html": {
+   "x": 8940,
+   "y": 31390,
+   "w": 390,
+   "h": 844,
+   "title": "Three at once, phone: one sentence, and the other time is the button",
+   "radius": 36
+  },
+  "NewRecRulesPhone.dc.html": {
+   "x": 9410,
+   "y": 31390,
+   "w": 390,
+   "h": 844,
+   "title": "The rules of a series, phone",
+   "radius": 36
+  },
+  "NewRecDesk.dc.html": {
+   "x": 9880,
+   "y": 31390,
+   "w": 1440,
+   "h": 900,
+   "title": "Recordings, computer: what is there, what comes, how much room",
+   "radius": 24
+  },
+  "NewTimelineTv.dc.html": {
+   "x": 11400,
+   "y": 31390,
+   "w": 1920,
+   "h": 1080,
+   "title": "Moving in time, TV: Left and Right. One picture above the place, small gaps are the chapters",
+   "radius": 24
+  },
+  "NewTimelineDesk.dc.html": {
+   "x": 13400,
+   "y": 31390,
+   "w": 1440,
+   "h": 900,
+   "title": "Moving in time, computer: the same under the pointer",
+   "radius": 24
+  },
+  "NewMusicTv.dc.html": {
+   "x": 0,
+   "y": 32890,
+   "w": 1920,
+   "h": 1080,
+   "title": "Music, TV: the highlighted cover lights the page",
+   "radius": 24
+  },
+  "NewNowTv.dc.html": {
+   "x": 2000,
+   "y": 32890,
+   "w": 1920,
+   "h": 1080,
+   "title": "Listening, TV: nothing but the cover, its light and the words. The line and the signs come with a key",
+   "radius": 24
+  },
+  "NewMusicDesk.dc.html": {
+   "x": 4000,
+   "y": 32890,
+   "w": 1440,
+   "h": 1180,
+   "title": "Music, computer, with the small bar",
+   "radius": 24
+  },
+  "NewAlbumDesk.dc.html": {
+   "x": 5520,
+   "y": 32890,
+   "w": 1440,
+   "h": 900,
+   "title": "An album, computer",
+   "radius": 24
+  },
+  "NewArtistDesk.dc.html": {
+   "x": 7040,
+   "y": 32890,
+   "w": 1440,
+   "h": 900,
+   "title": "An artist, computer",
+   "radius": 24
+  },
+  "NewNowDesk.dc.html": {
+   "x": 8560,
+   "y": 32890,
+   "w": 1440,
+   "h": 900,
+   "title": "Listening, computer: the cover fills the page with its light, the words run along",
+   "radius": 24
+  },
+  "NewMusicPhone.dc.html": {
+   "x": 10080,
+   "y": 32890,
+   "w": 390,
+   "h": 844,
+   "title": "Music, phone, with the small bar",
+   "radius": 36
+  },
+  "NewAlbumPhone.dc.html": {
+   "x": 10550,
+   "y": 32890,
+   "w": 390,
+   "h": 844,
+   "title": "An album, phone",
+   "radius": 36
+  },
+  "NewNowPhone.dc.html": {
+   "x": 11020,
+   "y": 32890,
+   "w": 390,
+   "h": 844,
+   "title": "Listening, phone",
+   "radius": 36
+  },
+  "NewWordsPhone.dc.html": {
+   "x": 11490,
+   "y": 32890,
+   "w": 390,
+   "h": 844,
+   "title": "The words of the song, phone: a press on a line goes there",
+   "radius": 36
+  },
+  "NewPhotosTv.dc.html": {
+   "x": 0,
+   "y": 34490,
+   "w": 1920,
+   "h": 1080,
+   "title": "Photos, TV",
+   "radius": 24
+  },
+  "NewSlidesTv.dc.html": {
+   "x": 2000,
+   "y": 34490,
+   "w": 1920,
+   "h": 1080,
+   "title": "The slide show, TV: the photos move slowly, music goes on. The day stands in the corner, then fades",
+   "radius": 24
+  },
+  "NewPhotosDesk.dc.html": {
+   "x": 4000,
+   "y": 34490,
+   "w": 1440,
+   "h": 1180,
+   "title": "Photos, computer",
+   "radius": 24
+  },
+  "NewPhotoDesk.dc.html": {
+   "x": 5520,
+   "y": 34490,
+   "w": 1440,
+   "h": 900,
+   "title": "One photo, computer: left and right go on, everything goes after two seconds",
+   "radius": 24
+  },
+  "NewPhotosPhone.dc.html": {
+   "x": 7040,
+   "y": 34490,
+   "w": 390,
+   "h": 844,
+   "title": "Photos, phone",
+   "radius": 36
+  },
+  "NewPhotoPhone.dc.html": {
+   "x": 7510,
+   "y": 34490,
+   "w": 390,
+   "h": 844,
+   "title": "One photo, phone",
+   "radius": 36
+  },
+  "NewBooksDesk.dc.html": {
+   "x": 0,
+   "y": 36090,
+   "w": 1440,
+   "h": 960,
+   "title": "Books, computer",
+   "radius": 24
+  },
+  "NewReadDesk.dc.html": {
+   "x": 1520,
+   "y": 36090,
+   "w": 1440,
+   "h": 900,
+   "title": "Reading, computer: two pages, the arrow keys turn them",
+   "radius": 24
+  },
+  "NewListenDesk.dc.html": {
+   "x": 3040,
+   "y": 36090,
+   "w": 1440,
+   "h": 900,
+   "title": "An audiobook, computer",
+   "radius": 24
+  },
+  "NewListenTv.dc.html": {
+   "x": 4560,
+   "y": 36090,
+   "w": 1920,
+   "h": 1080,
+   "title": "An audiobook, TV",
+   "radius": 24
+  },
+  "NewBooksPhone.dc.html": {
+   "x": 6560,
+   "y": 36090,
+   "w": 390,
+   "h": 844,
+   "title": "Books, phone",
+   "radius": 36
+  },
+  "NewReadPhone.dc.html": {
+   "x": 7030,
+   "y": 36090,
+   "w": 390,
+   "h": 844,
+   "title": "Reading, phone: a press at the side turns the page, in the middle shows the signs",
+   "radius": 36
+  },
+  "NewReadLook.dc.html": {
+   "x": 7500,
+   "y": 36090,
+   "w": 390,
+   "h": 844,
+   "title": "Reading, phone: the signs. Size, paper, chapters",
+   "radius": 36
+  },
+  "NewListenPhone.dc.html": {
+   "x": 7970,
+   "y": 36090,
+   "w": 390,
+   "h": 844,
+   "title": "An audiobook, phone: the line is the chapter",
+   "radius": 36
+  },
+  "NewAwayNone.dc.html": {
+   "x": 0,
+   "y": 37590,
+   "w": 1440,
+   "h": 900,
+   "title": "Away from home, nothing set up yet",
+   "radius": 24
+  },
+  "NewAwayHalf.dc.html": {
+   "x": 1520,
+   "y": 37590,
+   "w": 1440,
+   "h": 900,
+   "title": "Away from home: Home is ready, this computer is not. Seen by itself",
+   "radius": 24
+  },
+  "NewAwayReady.dc.html": {
+   "x": 3040,
+   "y": 37590,
+   "w": 1440,
+   "h": 900,
+   "title": "Away from home: ready. Devices change the way by themselves",
+   "radius": 24
+  },
+  "NewAwayOwn.dc.html": {
+   "x": 4560,
+   "y": 37590,
+   "w": 1440,
+   "h": 900,
+   "title": "An address of your own, for people with a reverse proxy. Off until it is switched on here",
+   "radius": 24
+  },
+  "NewAwayPhone.dc.html": {
+   "x": 6080,
+   "y": 37590,
+   "w": 390,
+   "h": 844,
+   "title": "Away from home, phone",
+   "radius": 36
+  },
+  "NewAwayReadyPhone.dc.html": {
+   "x": 6550,
+   "y": 37590,
+   "w": 390,
+   "h": 844,
+   "title": "Away from home, phone: ready",
+   "radius": 36
+  },
+  "NewTogetherAskTv.dc.html": {
+   "x": 0,
+   "y": 38910,
+   "w": 1920,
+   "h": 1080,
+   "title": "Somebody asks, TV: over what is on, gone after a while",
+   "radius": 24
+  },
+  "NewTogetherTv.dc.html": {
+   "x": 2000,
+   "y": 38910,
+   "w": 1920,
+   "h": 1080,
+   "title": "Together in the player, TV",
+   "radius": 24
+  },
+  "NewTogetherDesk.dc.html": {
+   "x": 4000,
+   "y": 38910,
+   "w": 1440,
+   "h": 900,
+   "title": "Together in the player: the faces at the top, and for a moment who did what",
+   "radius": 24
+  },
+  "NewTogetherWho.dc.html": {
+   "x": 5520,
+   "y": 38910,
+   "w": 1440,
+   "h": 900,
+   "title": "A press on the faces: who is in it, one more, and out",
+   "radius": 24
+  },
+  "NewScreensDesk.dc.html": {
+   "x": 7040,
+   "y": 38910,
+   "w": 1440,
+   "h": 900,
+   "title": "Play on another screen, computer: in the player",
+   "radius": 24
+  },
+  "NewGuestDesk.dc.html": {
+   "x": 8560,
+   "y": 38910,
+   "w": 1440,
+   "h": 900,
+   "title": "A link for a guest, computer",
+   "radius": 24
+  },
+  "NewTogetherStart.dc.html": {
+   "x": 10080,
+   "y": 38910,
+   "w": 390,
+   "h": 844,
+   "title": "Watch together, phone: from the title, or from More in the player",
+   "radius": 36
+  },
+  "NewScreensPhone.dc.html": {
+   "x": 10550,
+   "y": 38910,
+   "w": 390,
+   "h": 844,
+   "title": "Play on another screen, phone: one list for all of them",
+   "radius": 36
+  },
+  "NewScreensNow.dc.html": {
+   "x": 11020,
+   "y": 38910,
+   "w": 390,
+   "h": 844,
+   "title": "It plays over there, phone: the phone is the remote",
+   "radius": 36
+  },
+  "NewGuestPhone.dc.html": {
+   "x": 11490,
+   "y": 38910,
+   "w": 390,
+   "h": 844,
+   "title": "A link for a guest, phone",
+   "radius": 36
+  },
+  "NewGuestSees.dc.html": {
+   "x": 11960,
+   "y": 38910,
+   "w": 390,
+   "h": 844,
+   "title": "What the guest sees: the film, who sends it, and until when",
+   "radius": 36
+  },
+  "NewServerDesk.dc.html": {
+   "x": 0,
+   "y": 40410,
+   "w": 1440,
+   "h": 1180,
+   "title": "Home itself, computer: who watches now, the week, and the rare things",
+   "radius": 24
+  },
+  "NewBackup.dc.html": {
+   "x": 1520,
+   "y": 40410,
+   "w": 1440,
+   "h": 900,
+   "title": "Backup: the last copy, one now, one put back",
+   "radius": 24
+  },
+  "NewBackupBack.dc.html": {
+   "x": 3040,
+   "y": 40410,
+   "w": 1440,
+   "h": 900,
+   "title": "Put a copy back: what it does, in two sentences",
+   "radius": 24
+  },
+  "NewAppsKeys.dc.html": {
+   "x": 4560,
+   "y": 40410,
+   "w": 1440,
+   "h": 900,
+   "title": "Other apps and keys",
+   "radius": 24
+  },
+  "NewKeyMade.dc.html": {
+   "x": 6080,
+   "y": 40410,
+   "w": 1440,
+   "h": 900,
+   "title": "A new key: seen once",
+   "radius": 24
+  },
+  "NewNews.dc.html": {
+   "x": 7600,
+   "y": 40410,
+   "w": 1440,
+   "h": 900,
+   "title": "News to other programs: where to, and what about",
+   "radius": 24
+  },
+  "NewLog.dc.html": {
+   "x": 9120,
+   "y": 40410,
+   "w": 1440,
+   "h": 900,
+   "title": "What happened, in plain words. The whole record for experts is one press",
+   "radius": 24
+  },
+  "NewServerPhone.dc.html": {
+   "x": 10640,
+   "y": 40410,
+   "w": 390,
+   "h": 1160,
+   "title": "Home itself, phone",
+   "radius": 36
+  },
+  "NewBackupPhone.dc.html": {
+   "x": 11110,
+   "y": 40410,
+   "w": 390,
+   "h": 844,
+   "title": "Backup, phone",
+   "radius": 36
+  },
+  "NewLogPhone.dc.html": {
+   "x": 11580,
+   "y": 40410,
+   "w": 390,
+   "h": 844,
+   "title": "What happened, phone",
+   "radius": 36
+  },
+  "NewWhoTv.dc.html": {
+   "x": 0,
+   "y": 42010,
+   "w": 1920,
+   "h": 1080,
+   "title": "Who is watching, TV: more than six, in two rows, the last one first",
+   "radius": 24
+  },
+  "NewPeopleDesk.dc.html": {
+   "x": 2000,
+   "y": 42010,
+   "w": 1440,
+   "h": 900,
+   "title": "People, computer: any number, several admins",
+   "radius": 24
+  },
+  "NewPersonRights.dc.html": {
+   "x": 3520,
+   "y": 42010,
+   "w": 1440,
+   "h": 900,
+   "title": "One person: what they may do. An admin can make others admins; the last one cannot be taken away",
+   "radius": 24
+  },
+  "NewPeoplePhone.dc.html": {
+   "x": 5040,
+   "y": 42010,
+   "w": 390,
+   "h": 844,
+   "title": "People, phone",
+   "radius": 36
+  },
+  "NewMenuTv.dc.html": {
+   "x": 0,
+   "y": 43510,
+   "w": 1920,
+   "h": 1080,
+   "title": "The menu, TV, open: six places, then the rest",
+   "radius": 24
+  },
+  "NewYoursTv.dc.html": {
+   "x": 2000,
+   "y": 43510,
+   "w": 1920,
+   "h": 1080,
+   "title": "Yours, TV: it opens where it was left; right goes along the words, down goes in",
+   "radius": 24
+  },
+  "NewMenuGives.dc.html": {
+   "x": 4000,
+   "y": 43510,
+   "w": 1920,
+   "h": 1080,
+   "title": "The menu where nobody has live TV or shows: Music and Photos move up into the free places",
+   "radius": 24
+  },
+  "NewMenuDesk.dc.html": {
+   "x": 6000,
+   "y": 43510,
+   "w": 1440,
+   "h": 900,
+   "title": "The menu, computer, open",
+   "radius": 24
+  },
+  "NewYoursPhone.dc.html": {
+   "x": 7520,
+   "y": 43510,
+   "w": 390,
+   "h": 844,
+   "title": "Yours, phone: the words slide, the chosen one stands first",
+   "radius": 36
+  },
+  "NewMenuGivesPhone.dc.html": {
+   "x": 7990,
+   "y": 43510,
+   "w": 390,
+   "h": 844,
+   "title": "The same home on the phone",
+   "radius": 36
   }
  },
  "order": [
@@ -960,7 +1968,133 @@
   "DeskLive.dc.html",
   "DeskSearch.dc.html",
   "DeskMotion.dc.html",
-  "DeskPlayer.dc.html"
+  "DeskPlayer.dc.html",
+  "NewLibDesk.dc.html",
+  "NewLibPhone.dc.html",
+  "NewLibTv.dc.html",
+  "NewLibMore.dc.html",
+  "NewLibFolder.dc.html",
+  "NewLibFolderPhone.dc.html",
+  "NewLibKind.dc.html",
+  "NewLibKindPhone.dc.html",
+  "NewLibKindTv.dc.html",
+  "NewLibPlace.dc.html",
+  "NewLibPlacePhone.dc.html",
+  "NewNeedDesk.dc.html",
+  "NewNeedPhone.dc.html",
+  "NewEditDesk.dc.html",
+  "NewEditPhone.dc.html",
+  "NewPicture.dc.html",
+  "NewJoin.dc.html",
+  "NewPart.dc.html",
+  "NewTitleDesk.dc.html",
+  "NewTitleVersions.dc.html",
+  "NewTitleTv.dc.html",
+  "NewTitleTvDown.dc.html",
+  "NewTitlePhone.dc.html",
+  "NewPersonFilms.dc.html",
+  "NewPersonFilmsPhone.dc.html",
+  "NewPersonFilmsTv.dc.html",
+  "NewCollection.dc.html",
+  "NewCollectionPhone.dc.html",
+  "NewCollectionTv.dc.html",
+  "NewMoveFrom.dc.html",
+  "NewMoveWho.dc.html",
+  "NewMoveWhat.dc.html",
+  "NewMoveOn.dc.html",
+  "NewMoveEnd.dc.html",
+  "NewMoveLeft.dc.html",
+  "NewMoveFromPhone.dc.html",
+  "NewMoveWhoPhone.dc.html",
+  "NewMoveWhatPhone.dc.html",
+  "NewMoveOnPhone.dc.html",
+  "NewMoveEndPhone.dc.html",
+  "NewQualityDesk.dc.html",
+  "NewQualityPhone.dc.html",
+  "NewQualityTv.dc.html",
+  "NewConvert.dc.html",
+  "NewConvertBad.dc.html",
+  "NewConvertPhone.dc.html",
+  "NewDownButton.dc.html",
+  "NewDownTitle.dc.html",
+  "NewDownAsk.dc.html",
+  "NewDownPhone.dc.html",
+  "NewDownShow.dc.html",
+  "NewOfflinePhone.dc.html",
+  "NewDownDesk.dc.html",
+  "NewOfflineDesk.dc.html",
+  "NewRecAskTv.dc.html",
+  "NewRecTv.dc.html",
+  "NewRecClashTv.dc.html",
+  "NewRecRulesTv.dc.html",
+  "NewRecAskPhone.dc.html",
+  "NewRecPhone.dc.html",
+  "NewRecClashPhone.dc.html",
+  "NewRecRulesPhone.dc.html",
+  "NewRecDesk.dc.html",
+  "NewTimelineTv.dc.html",
+  "NewTimelineDesk.dc.html",
+  "NewMusicTv.dc.html",
+  "NewNowTv.dc.html",
+  "NewMusicDesk.dc.html",
+  "NewAlbumDesk.dc.html",
+  "NewArtistDesk.dc.html",
+  "NewNowDesk.dc.html",
+  "NewMusicPhone.dc.html",
+  "NewAlbumPhone.dc.html",
+  "NewNowPhone.dc.html",
+  "NewWordsPhone.dc.html",
+  "NewPhotosTv.dc.html",
+  "NewSlidesTv.dc.html",
+  "NewPhotosDesk.dc.html",
+  "NewPhotoDesk.dc.html",
+  "NewPhotosPhone.dc.html",
+  "NewPhotoPhone.dc.html",
+  "NewBooksDesk.dc.html",
+  "NewReadDesk.dc.html",
+  "NewListenDesk.dc.html",
+  "NewListenTv.dc.html",
+  "NewBooksPhone.dc.html",
+  "NewReadPhone.dc.html",
+  "NewReadLook.dc.html",
+  "NewListenPhone.dc.html",
+  "NewAwayNone.dc.html",
+  "NewAwayHalf.dc.html",
+  "NewAwayReady.dc.html",
+  "NewAwayOwn.dc.html",
+  "NewAwayPhone.dc.html",
+  "NewAwayReadyPhone.dc.html",
+  "NewTogetherAskTv.dc.html",
+  "NewTogetherTv.dc.html",
+  "NewTogetherDesk.dc.html",
+  "NewTogetherWho.dc.html",
+  "NewScreensDesk.dc.html",
+  "NewGuestDesk.dc.html",
+  "NewTogetherStart.dc.html",
+  "NewScreensPhone.dc.html",
+  "NewScreensNow.dc.html",
+  "NewGuestPhone.dc.html",
+  "NewGuestSees.dc.html",
+  "NewServerDesk.dc.html",
+  "NewBackup.dc.html",
+  "NewBackupBack.dc.html",
+  "NewAppsKeys.dc.html",
+  "NewKeyMade.dc.html",
+  "NewNews.dc.html",
+  "NewLog.dc.html",
+  "NewServerPhone.dc.html",
+  "NewBackupPhone.dc.html",
+  "NewLogPhone.dc.html",
+  "NewWhoTv.dc.html",
+  "NewPeopleDesk.dc.html",
+  "NewPersonRights.dc.html",
+  "NewPeoplePhone.dc.html",
+  "NewMenuTv.dc.html",
+  "NewYoursTv.dc.html",
+  "NewMenuGives.dc.html",
+  "NewMenuDesk.dc.html",
+  "NewYoursPhone.dc.html",
+  "NewMenuGivesPhone.dc.html"
  ],
  "notes": {
   "row0": {
@@ -1053,6 +2187,111 @@
    "text": "Windows and Mac",
    "kind": "title1",
    "maxW": 7520
+  },
+  "row13": {
+   "x": 0,
+   "y": 21880,
+   "text": "New, 1: the library, for the admin",
+   "kind": "title1",
+   "maxW": 13400
+  },
+  "row14": {
+   "x": 0,
+   "y": 23380,
+   "text": "New, 2: titles that need you, and putting them right",
+   "kind": "title1",
+   "maxW": 8460
+  },
+  "row15": {
+   "x": 0,
+   "y": 24700,
+   "text": "New, 3: a title, a person, a collection",
+   "kind": "title1",
+   "maxW": 15410
+  },
+  "row16": {
+   "x": 0,
+   "y": 27020,
+   "text": "New, 4: moving over from Jellyfin, Emby or Plex",
+   "kind": "title1",
+   "maxW": 11390
+  },
+  "row17": {
+   "x": 0,
+   "y": 28340,
+   "text": "New, 5: playing, and what Home does for it",
+   "kind": "title1",
+   "maxW": 7874
+  },
+  "row18": {
+   "x": 0,
+   "y": 29840,
+   "text": "New, 6: downloads, and Home without a connection",
+   "kind": "title1",
+   "maxW": 6290
+  },
+  "row19": {
+   "x": 0,
+   "y": 31160,
+   "text": "New, 7: recordings on Home, and pictures along the timeline",
+   "kind": "title1",
+   "maxW": 14840
+  },
+  "row20": {
+   "x": 0,
+   "y": 32660,
+   "text": "New, 8: music",
+   "kind": "title1",
+   "maxW": 11880
+  },
+  "row21": {
+   "x": 0,
+   "y": 34260,
+   "text": "New, 8: photos",
+   "kind": "title1",
+   "maxW": 7900
+  },
+  "row22": {
+   "x": 0,
+   "y": 35860,
+   "text": "New, 8: books and audiobooks",
+   "kind": "title1",
+   "maxW": 8360
+  },
+  "row23": {
+   "x": 0,
+   "y": 37360,
+   "text": "New, 9: away from home",
+   "kind": "title1",
+   "maxW": 6940
+  },
+  "row24": {
+   "x": 0,
+   "y": 38680,
+   "text": "New, 10: together, other screens, guests",
+   "kind": "title1",
+   "maxW": 12350
+  },
+  "row25": {
+   "x": 0,
+   "y": 40180,
+   "text": "New, 10: Home itself, for admins",
+   "kind": "title1",
+   "maxW": 11970
+  },
+  "row26": {
+   "x": 0,
+   "y": 41780,
+   "text": "New, 10: people",
+   "kind": "title1",
+   "maxW": 5430
+  },
+  "row27": {
+   "x": 0,
+   "y": 43280,
+   "text": "New, 11: the menu",
+   "kind": "title1",
+   "maxW": 8380
   }
  },
  "designSystems": []

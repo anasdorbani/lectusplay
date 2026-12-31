@@ -91,9 +91,10 @@ pub struct SeenOut {
 
 #[frb(ignore)]
 pub(crate) enum Other {
-    Media(MediaServer),
+    Media(Arc<MediaServer>),
     Folder(PathBuf),
-    Home,
+    /// With who this device is.
+    Home(jellyfin::Device),
     File(PathBuf),
     Links(Vec<LinkIn>),
 }
@@ -119,8 +120,24 @@ fn way() -> Result<(String, String), Problem> {
     h.and_then(|h| h.way().ok()).ok_or_else(|| Problem::server("LectusPlay Home does not answer. Is its computer on, and are you at home?", "No answer"))
 }
 
+/// Where the pictures of Home are now, without asking anybody.
+fn gallery() -> String {
+    if let Some((a, t)) = ITSELF.lock().unwrap().as_ref() {
+        // The page never sees this: Home fetches it, and only with its own key it may ask itself.
+        return format!("{a}\n&ApiKey={t}");
+    }
+    HOME.lock().unwrap().as_ref().map(|h| h.at()).unwrap_or_default()
+}
+/// The address of a picture as it stands in a list.
+pub(crate) fn picture(of: &str) -> String {
+    let Some(p) = of.strip_prefix(jellyfin::HOME_PICTURE) else { return of.into() };
+    let g = gallery();
+    let (at, key) = g.split_once('\n').unwrap_or((&g, ""));
+    if at.is_empty() { String::new() } else { format!("{at}/media{p}{key}") }
+}
+
 fn device(d: &DeviceIn) -> jellyfin::Device {
-    jellyfin::Device { id: d.id.clone(), name: d.name.clone(), version: d.version.clone(), all: d.all }
+    jellyfin::Device { id: d.id.clone(), name: d.name.clone(), version: d.version.clone(), all: d.all, ..Default::default() }
 }
 
 impl Other {
@@ -130,10 +147,10 @@ impl Other {
             "jellyfin" | "emby" => {
                 let m = MediaServer::new(s.id, &o.server, o.kind == "emby", s.addresses.clone(), &o.user_id, &o.token, device(&o.device));
                 m.use_address(&s.address);
-                Other::Media(m)
+                Other::Media(Arc::new(m))
             }
             "folder" => Other::Folder(PathBuf::from(&o.path)),
-            "home" => Other::Home,
+            "home" => Other::Home(device(&o.device)),
             "file" => Other::File(PathBuf::from(&o.path)),
             _ => Other::Links(o.links.clone()),
         })
@@ -144,15 +161,30 @@ impl Other {
         if let Other::Links(l) = self { Some(core::link_list(service, &l.iter().map(|l| (l.name.clone(), l.url.clone(), l.live)).collect::<Vec<_>>())) } else { None }
     }
 
+    /// Jellyfin or Emby, which keep places and marks of their own.
     pub(crate) fn media(&self) -> Option<&MediaServer> {
         if let Other::Media(m) = self { Some(m) } else { None }
+    }
+    /// Whatever can be asked about a title: those, and Home. None for the rest.
+    pub(crate) fn server(&self, service: u16) -> Option<Result<Arc<MediaServer>, Problem>> {
+        match self {
+            Other::Media(m) => Some(Ok(m.clone())),
+            Other::Home(d) => Some(way().map(|(a, t)| Arc::new(MediaServer::home(service, &a, &t, "", d.clone())))),
+            _ => None,
+        }
     }
 
     /// One list with everything in it, for all but a media server.
     fn read(&self, service: u16, cancel: &Cancel, on: &dyn Fn(u32)) -> Result<List, Problem> {
         match self {
             Other::Folder(p) => core::read_folder(service, p, cancel, on),
-            Other::Home => way().and_then(|(a, t)| core::read_home(service, &a, &t, cancel)),
+            Other::Home(d) => {
+                let (a, t) = way()?;
+                match jellyfin::home_library(&a, cancel)? {
+                    Some(_) => MediaServer::home(service, &a, &t, "", d.clone()).everything(cancel, on),
+                    None => core::read_home(service, &a, &t, cancel),
+                }
+            }
             Other::File(p) => std::fs::File::open(p).map_err(|_| Problem::server("The playlist file is not there any more. Choose it again.", "Not there")).and_then(|f| core::read_playlist(service, std::io::BufReader::new(f))),
             _ => Ok(self.at_once(service).unwrap_or_default()),
         }
@@ -220,17 +252,25 @@ impl Other {
             more: Some(MoreOut { headers, subtitles: subs.into_iter().map(|b| BesideOut { url: b.url, language: b.language, name: b.name }).collect(), times: String::new(), chapters: vec![], session: None }),
         };
         match self {
-            Other::Media(m) => {
-                let Playable { url, headers, subtitles, times, chapters, session: s } = m.play(&format!("{id}{low}"), live, &c)?;
-                let subtitles = subtitles.into_iter().map(|b| BesideOut { url: b.url, language: core::LANGUAGE_CODES[core::language_of_code(&b.language) as usize].to_lowercase(), name: b.name }).collect();
-                let session = Some(SessionOut { service, item: s.item, source: s.source, play: s.play, live: s.live, converted: s.converted });
-                Ok(PlayOut { url, agent: AGENT.into(), referer: String::new(), more: Some(MoreOut { headers, subtitles, times, chapters: chapters.into_iter().map(|(name, ms)| ChapterOut { name, ms }).collect(), session }) })
-            }
-            Other::Folder(p) => core::folder_place(p, url).map(|(u, s)| out(u, s, vec![])),
-            Other::Home => {
+            // A list from before Home had a library says where its files are.
+            Other::Home(_) if !url.is_empty() => {
                 let (a, t) = way()?;
                 core::home_place(&a, &t, url, &c).map(|(u, s)| out(u, s, vec![("Authorization".into(), format!("Bearer {t}"))]))
             }
+            Other::Media(_) | Other::Home(_) => {
+                let m = self.server(service).unwrap()?;
+                let Playable { mut url, headers, subtitles, times, chapters, session: s, .. } = m.play(&format!("{id}{low}"), live, &c)?;
+                if let (Other::Home(_), Some((_, t))) = (self, ITSELF.lock().unwrap().as_ref())
+                    && !url.contains(t)
+                {
+                    // Home fetches from itself only what has its own key.
+                    url += &format!("{}ApiKey={t}", if url.contains('?') { "&" } else { "?" });
+                }
+                let subtitles = subtitles.into_iter().map(|b| BesideOut { url: b.url, language: core::LANGUAGE_CODES[core::language_of_code(&b.language) as usize].to_lowercase(), name: b.name }).collect();
+                let session = Some(SessionOut { service, item: s.item, source: s.source, play: s.play, live: s.live, converted: s.converted });
+                Ok(PlayOut { url, agent: AGENT.into(), referer: String::new(), more: Some(MoreOut { headers, subtitles, times, chapters: chapters.into_iter().map(|c| ChapterOut { name: c.name, ms: c.ms }).collect(), session }) })
+            }
+            Other::Folder(p) => core::folder_place(p, url).map(|(u, s)| out(u, s, vec![])),
             _ => Ok(out(url.into(), vec![], vec![])),
         }
     }
@@ -257,16 +297,17 @@ fn media(core: &Core, service: u16) -> Result<Arc<Other>, String> {
 
 /// Looks through a folder or Home's films again, without a word. True when something is new; then the catalog has it already.
 pub fn look_again(core: &Core, service: u16) -> bool {
-    let Some(o) = core.other(service).filter(|o| matches!(**o, Other::Folder(_) | Other::Home)) else { return false };
+    let Some(o) = core.other(service).filter(|o| matches!(**o, Other::Folder(_) | Other::Home(_))) else { return false };
     let Ok(l) = o.read(service, &Cancel::new(), &|_| ()) else { return false };
     core.swap(service, &o, l)
 }
 
 /// `what` is 0 when it starts, 1 now and then and at a pause, 2 when it ends. `at` in milliseconds.
 pub fn tell(core: &Core, session: SessionOut, what: u8, at: i64, paused: bool) -> Result<(), String> {
-    let o = media(core, session.service)?;
-    let s = jellyfin::Session { item: session.item, source: session.source, play: session.play, live: session.live, converted: session.converted };
-    o.media().unwrap().tell([Tell::Start, Tell::Progress, Tell::Stop][what.min(2) as usize], &s, at, paused, &Cancel::new()).map_err(|p| p.words)
+    let o = core.other(session.service).ok_or("This service is gone.")?;
+    let m = o.server(session.service).ok_or("This service is gone.")?.map_err(|p| p.words)?;
+    let s = jellyfin::Session { item: session.item, source: session.source, play: session.play, live: session.live, converted: session.converted, why: String::new() };
+    m.tell([Tell::Start, Tell::Progress, Tell::Stop][what.min(2) as usize], &s, at, paused, &Cancel::new()).map_err(|p| p.words)
 }
 
 fn item_of(key: &str) -> Option<(u16, &str)> {
@@ -353,7 +394,7 @@ fn place(p: jellyfin::Place) -> MediaPlace {
     MediaPlace { address: p.address, id: p.id, name: p.name, version: p.version, emby: p.emby }
 }
 fn unplace(p: &MediaPlace) -> jellyfin::Place {
-    jellyfin::Place { address: p.address.clone(), id: p.id.clone(), name: p.name.clone(), version: p.version.clone(), emby: p.emby }
+    jellyfin::Place { address: p.address.clone(), id: p.id.clone(), name: p.name.clone(), version: p.version.clone(), emby: p.emby, lectus: false }
 }
 fn pass(p: jellyfin::Pass) -> MediaPass {
     MediaPass { user: p.user, user_id: p.user_id, token: p.token }

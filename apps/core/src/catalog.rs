@@ -10,6 +10,9 @@ use std::sync::{Arc, OnceLock};
 
 const NONE: u32 = u32::MAX;
 
+/// Stands before a tag that is the name of an edition, as somebody gave it.
+pub(crate) const EDITION: char = '=';
+
 /// How a catalog is put together.
 #[derive(Clone, Debug)]
 pub struct CatalogOptions {
@@ -413,7 +416,7 @@ impl Catalog {
             quality: e.quality,
             extra: e.extra & !mark::AGE,
             season: e.season,
-            tag: l.word(e.tag).map(Into::into),
+            tag: l.word(e.tag).map(|t| t.trim_start_matches(EDITION).into()),
             genres: n.genres,
             rating: n.rating,
             added: n.added as i64,
@@ -689,7 +692,7 @@ impl Catalog {
                     lang,
                     if e.season > 0 { format!("season {}", e.season) } else { String::new() },
                     q,
-                    list.word(e.tag).unwrap_or("").into(),
+                    list.word(e.tag).unwrap_or("").trim_start_matches(EDITION).into(),
                     if has(mark::ALSO) {
                         "many languages"
                     } else if has(mark::DUB) {
@@ -707,9 +710,11 @@ impl Catalog {
             .collect();
         let n = l.len();
         let mut out = vec![String::new(); n];
+        // The name somebody gave an edition is always said, also when the quality alone would do.
+        let edition: Vec<bool> = l.iter().map(|&i| n > 1 && self.list(i).word(self.entry(i).tag).is_some_and(|t| t.starts_with(EDITION))).collect();
         #[allow(clippy::needless_range_loop)]
         for k in 0..8 {
-            let add: Vec<bool> = (0..n).map(|i| (0..n).any(|j| (k < BASE || out[i] == out[j]) && p[i][k] != p[j][k])).collect();
+            let add: Vec<bool> = (0..n).map(|i| (0..n).any(|j| (k < BASE || out[i] == out[j]) && p[i][k] != p[j][k]) || k == 3 && edition[i]).collect();
             for i in 0..n {
                 if !add[i] {
                     continue;

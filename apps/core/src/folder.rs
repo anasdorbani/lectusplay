@@ -8,15 +8,15 @@ use crate::lists::{Facts, List, PlaylistEpisode, Writer};
 use crate::names::{self, Name, mark, read_episode};
 use crate::net::{Ask, Cancel, Post, send};
 use crate::{Kind, Problem};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-const VIDEO: [&str; 18] = ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts", "mpg", "mpeg", "wmv", "flv", "ogv", "divx", "vob", "3gp", "asf"];
-const SUBS: [&str; 6] = ["srt", "vtt", "ass", "ssa", "sub", "smi"];
-const PICTURES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+pub const VIDEO: [&str; 18] = ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts", "mpg", "mpeg", "wmv", "flv", "ogv", "divx", "vob", "3gp", "asf"];
+pub const SUBS: [&str; 6] = ["srt", "vtt", "ass", "ssa", "sub", "smi"];
+pub const PICTURES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 const MOST: usize = 50_000;
 
 /// Subtitles beside a film: where, the language or "", and what else the name says.
@@ -62,7 +62,8 @@ rx! {
     EXTRAS = whole(r"(?:samples?|extras?|trailers?|featurettes?|behind the scenes|deleted scenes|interviews?|bonus|shorts|subs?|subtitles)", true);
 }
 
-fn split_name(n: &str) -> (&str, String) {
+/// "film.mkv" as "film" and "mkv".
+pub fn split_name(n: &str) -> (&str, String) {
     match n.rfind('.') {
         Some(i) if i > 0 && n.len() - i <= 6 => (&n[..i], lower(&n[i + 1..])),
         _ => (n, String::new()),
@@ -70,19 +71,20 @@ fn split_name(n: &str) -> (&str, String) {
 }
 
 /// "The.General.1926.1080p" with spaces.
-fn spaced(s: &str) -> String {
+pub fn spaced(s: &str) -> String {
     let s = s.replace('_', " ");
     let s = if s.contains(' ') { s } else { s.replace('.', " ") };
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
-fn trimmed(s: &str) -> String {
+/// Without the signs around it.
+pub fn trimmed(s: &str) -> String {
     let s = s.trim_matches(|c: char| c.is_whitespace() || "-–._,:[({|".contains(c)).trim_start_matches([')', ']', '}']);
     // "Metropolis (Restored)" keeps its bracket only when both are there.
     if s.ends_with([')', ']']) && !s.contains(['(', '[']) { s.trim_end_matches([')', ']']).trim_end().into() } else { s.into() }
 }
 
 /// What a file's or a folder's name says about a film or a show.
-pub(crate) fn tidy(raw: &str) -> Name {
+pub fn tidy(raw: &str) -> Name {
     let s = spaced(raw);
     let s = GROUP.replace(&s, |_| String::new()).into_owned();
     let mut n = Name::default();
@@ -198,6 +200,55 @@ fn part_of(f: &File) -> Option<(Name, i32, i32, String)> {
     Some((n, season, number, title))
 }
 
+// ---- for the library of LectusPlay Home, which goes on from here
+
+pub use crate::java::plain;
+pub use crate::names::same;
+
+/// Which show, season and episode a file is, from its folders (the highest first) and its name without the end; and the key [`show_ids`] wants.
+pub fn episode_of(above: &[String], name: &str) -> Option<(Name, i32, i32, String, String)> {
+    let (n, s, e, title) = part_of(&File { above: above.to_vec(), name: name.into(), ..File::default() })?;
+    let key = show_key(&n);
+    Some((n, s, e, title, key))
+}
+/// Where what the file is made of begins: "1080p", "BluRay".
+pub fn made_at(s: &str) -> Option<usize> {
+    MADE.find_at(s, 0).map(|m| m.start())
+}
+/// "movie", "title 1", "VTS_01_1": a name that says nothing.
+pub fn is_weak(s: &str) -> bool {
+    WEAK.is_match(&spaced(s))
+}
+/// "Trailer", "Making of - featurette".
+pub fn is_extra_name(s: &str, size: u64) -> bool {
+    is_extra(s, size)
+}
+
+fn show_key(n: &Name) -> String {
+    format!("{}/{}", names::same(&n.title), n.year)
+}
+/// Two shows of one name where only some files say the year are one show: what each of these keys really is.
+fn one_show(keys: impl Iterator<Item = String>) -> BTreeMap<String, String> {
+    let all: BTreeSet<String> = keys.collect();
+    let real = |k: &String| {
+        let start = k.strip_suffix('0').filter(|s| s.ends_with('/'))?;
+        let mut known = all.range(start.to_string()..).take_while(|x| x.starts_with(start)).filter(|x| *x != k);
+        known.next().filter(|_| known.next().is_none()).cloned()
+    };
+    all.iter().map(|k| (k.clone(), real(k).unwrap_or_else(|| k.clone()))).collect()
+}
+/// What the shows with these keys are called in every list: the name alone, so that the TV app and the others know the same one; with the year for the second of a name.
+pub fn show_ids(keys: impl Iterator<Item = String>) -> BTreeMap<String, String> {
+    let real = one_show(keys);
+    let mut ids = HashSet::new();
+    let mut names = HashMap::new();
+    for key in real.values().collect::<BTreeSet<_>>() {
+        let (plain, year) = key.split_once('/').unwrap_or((key, ""));
+        names.insert(key.clone(), if ids.insert(plain.to_string()) { plain.to_string() } else { format!("{plain}-{year}") });
+    }
+    real.into_iter().map(|(k, r)| (k, names.get(&r).cloned().unwrap_or_default())).collect()
+}
+
 fn list_of(service: u16, mut files: Vec<File>) -> List {
     let mut w = Writer::new(service);
     files.sort_by(|a, b| (&a.above, &a.name).cmp(&(&b.above, &b.name)));
@@ -211,7 +262,7 @@ fn list_of(service: u16, mut files: Vec<File>) -> List {
     let mut had = HashSet::new();
     for f in &files {
         if let Some((name, season, number, title)) = part_of(f) {
-            let key = format!("{}/{}", names::same(&name.title), name.year);
+            let key = show_key(&name);
             // Two files of one episode: the first counts.
             if had.insert((key.clone(), season, number)) {
                 let s = shows.entry(key.clone()).or_insert_with(|| (name, String::new(), 0));
@@ -237,15 +288,10 @@ fn list_of(service: u16, mut files: Vec<File>) -> List {
         }
         films.push((n, f));
     }
-    // Two shows of one name where only some files say the year are one show.
-    for key in shows.keys().filter(|k| k.ends_with("/0")).cloned().collect::<Vec<_>>() {
-        let start = key[..key.len() - 1].to_string();
-        let known: Vec<String> = shows.keys().filter(|k| k.starts_with(&start) && **k != key).cloned().collect();
-        if let [one] = &known[..] {
-            shows.remove(&key);
-            parts.iter_mut().filter(|p| p.0 == key).for_each(|p| p.0 = one.clone());
-        }
-    }
+    let real = one_show(shows.keys().cloned());
+    let ids = show_ids(shows.keys().cloned());
+    shows.retain(|k, _| real[k] == *k);
+    parts.iter_mut().for_each(|p| p.0 = real[&p.0].clone());
     let mut num = 0;
     for (n, f) in films {
         num += 1;
@@ -258,13 +304,10 @@ fn list_of(service: u16, mut files: Vec<File>) -> List {
         };
         w.put(Kind::Movie, &f.id, n, Facts { icon: Some(icon), added: f.added, num, ext: Some(&f.ext), url: Some(&f.url), ..Facts::default() });
     }
-    let mut ids = HashSet::new();
     for (key, (n, cover, added)) in shows {
         num += 1;
-        // The TV app calls it by its name alone, so that both know the same show of LectusPlay Home.
-        let (plain, year) = key.split_once('/').unwrap_or((&key, ""));
-        let id = if ids.insert(plain.to_string()) { plain.to_string() } else { format!("{plain}-{year}") };
-        w.put(Kind::Series, &id, n, Facts { icon: Some(&cover), added, num, ..Facts::default() });
+        let id = &ids[&key];
+        w.put(Kind::Series, id, n, Facts { icon: Some(&cover), added, num, ..Facts::default() });
         for (_, mut e) in parts.iter().filter(|p| p.0 == key).cloned() {
             e.show = id.clone();
             w.list.episodes.push(e);

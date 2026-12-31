@@ -1,4 +1,5 @@
-"""A pretend Jellyfin 12 server for tests, on port 8098 (PORT). With EMBY=1 it is an Emby server instead. Public-domain films, invented shows and channels.
+"""A pretend Jellyfin 12 server for tests, on port 8098 (PORT). With EMBY=1 it is an Emby server instead, with HOME=1 LectusPlay Home with a library (docs/library.md):
+everything under /media, the token "home-key" as a Bearer, files as their numbers, and /v1/films as 0.3.0 had it. Public-domain films, invented shows and channels.
 
     PORT=8098 python3 tests/fake_jellyfin.py        it says "ready"; the media are those of tests/fake_tv.py
 
@@ -32,13 +33,15 @@ from urllib.parse import parse_qs, unquote, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEDIA, ART = os.path.join(HERE, 'media'), os.path.join(HERE, 'art')
 PORT, UDP, EMBY = int(os.environ.get('PORT', 8098)), int(os.environ.get('UDP', 7359)), os.environ.get('EMBY') == '1'
-SERVER = hashlib.md5(b'emby' if EMBY else b'jellyfin').hexdigest()
-NAME, VERSION = ('Attic', '4.9.1.90') if EMBY else ('Living room shelf', '12.4.0')
+HOME, KEY = os.environ.get('HOME') == '1', 'home-key'
+SERVER = hashlib.md5(b'emby' if EMBY else b'home' if HOME else b'jellyfin').hexdigest()
+NAME, VERSION = ('Attic', '4.9.1.90') if EMBY else ('Hall cupboard', '0.4.0') if HOME else ('Living room shelf', '12.4.0')
 TICK = 10_000_000
 lock = threading.RLock()
 
 def ident(kind, n):
-    """Jellyfin has 32 hex digits, Emby plain numbers."""
+    """Jellyfin has 32 hex digits, Emby plain numbers, Home the beginning of a SHA-256 of the way to the file."""
+    if HOME: return hashlib.sha256(f'{kind}{n}'.encode()).hexdigest()[:32]
     return str({'film': 1000, 'show': 2000, 'season': 3000, 'episode': 4000, 'channel': 5000, 'program': 600000, 'version': 8000, 'view': 9000}[kind] + n) if EMBY else hashlib.md5(f'{kind}{n}'.encode()).hexdigest()
 def user_id(name): return hashlib.md5(b'user ' + name.encode()).hexdigest()
 def iso(t): return datetime.fromtimestamp(t, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.0000000Z')
@@ -100,14 +103,29 @@ def build():
         i = ident('channel', n)
         s = dict(Protocol='Http', Id=hashlib.md5(b'live' + i.encode()).hexdigest(), Type='Default', Container='ts', Name=name, IsRemote=True, IsInfiniteStream=True, RequiresOpening=True, RequiresClosing=True, OpenToken=f'open_{i}', SupportsDirectPlay=False, SupportsDirectStream=n != 1, SupportsTranscoding=True, MediaStreams=[stream('Video', -1, 'h264'), stream('Audio', -1, 'aac')])
         add(dict(Id=i, Type='TvChannel' if EMBY else 'LiveTvChannel', MediaType='Video', Name=name, Number=number, ChannelNumber=number, ChannelType='TV', MediaSources=[s], art=f'icon-{art}.png'))
+    if HOME:
+        for x in items.values():
+            x['LectusFolder'] = 'films' if x['Type'] == 'Movie' else 'a1b2c3d4'
+            if x['Type'] == 'Series': x['LectusId'] = re.sub('[^a-z]', '', x['Name'].lower())
+            if x['Name'] == 'Metropolis': x['MediaSources'][1]['LectusEdition'] = 'Restored'
+            if x['Type'] in ('Movie', 'Series'): x.update(Taglines=[f'The one about {x["Name"]}.'], ProviderIds={'Tmdb': '19'})
     return items
+def old_films():
+    """What /v1/films said of the same files before there was a library."""
+    for x in items.values():
+        if x['Type'] in ('Movie', 'Episode'):
+            for s in x['MediaSources']: yield dict(id=s['Id'][:16], name=s['Name'], folder=x.get('SeriesName', ''), ext=s['Container'], size=s['Size'], added=1_760_000_000_000, subs=[])
+def whole(i):
+    """The item of any of the numbers Home takes: all of it, its first half, with hyphens, of one of its files, or the LectusId."""
+    k = i.replace('-', '').lower()
+    return next((n for n, x in items.items() if k in (n, n[:16], x.get('LectusId')) or any(k in (s['Id'], s['Id'][:16]) for s in x.get('MediaSources', []))), i) if HOME else i
 def marker(name): return {'MarkerType': {'Opening': 'IntroStart', 'Chapter 1': 'IntroEnd', 'End Credits': 'CreditsStart'}.get(name, 'Chapter')} if EMBY else {}
 
 items = build()
 def by(name): return next(i for i, x in items.items() if x['Name'] == name)
 def start():
     now = time.time(); log = [i for i, x in items.items() if x['Type'] == 'Episode' and x['SeriesName'] == "The Keeper's Log" and x['ParentIndexNumber'] == 1]
-    return dict(tokens={}, codes={}, sessions={}, quick=True, slow=0, broken=0, opened={},
+    return dict(tokens={KEY: 'ada'} if HOME else {}, codes={}, sessions={}, quick=True, slow=0, broken=0, opened={},
         data={u: {} for u in USERS} | {'ada': {by('Nosferatu'): dict(pos=1800, played=False, at=now - 7200), by('Safety Last!'): dict(pos=0, played=True, at=now - 90000), log[0]: dict(pos=0, played=True, at=now - 5000), log[1]: dict(pos=720, played=False, at=now - 3600)}})
 state, asked = start(), []
 
@@ -178,6 +196,7 @@ class H(BaseHTTPRequestHandler):
         h = self.headers.get('Authorization') or (EMBY and self.headers.get('X-Emby-Authorization')) or ''; f = {}
         if h.split(' ')[0].lower() in (('emby', 'mediabrowser') if EMBY else ('mediabrowser',)): f = {k: unquote(v) for k, v in re.findall(r'(\w+)="([^"]*)"', h)}
         q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+        if HOME and h.startswith('Bearer '): f = {'Token': h[7:], 'DeviceId': 'joined'}
         t = f.get('Token') or (EMBY and self.headers.get('X-Emby-Token')) or q.get('api_key' if EMBY else 'ApiKey', '')
         return f, t
 
@@ -193,11 +212,17 @@ class H(BaseHTTPRequestHandler):
         if p.lower().startswith('/emby/'):
             if not EMBY: return self.reply(None, 404)
             p = p[5:]
+        if HOME:
+            if p == '/v1/hello': return self.reply(dict(app='lectusplay-home', id=SERVER, name=NAME, new=False, logins=True, web=True, library=True, now=int(time.time() * 1000)))
+            if p == '/v1/films': return self.reply(dict(films=list(old_films())) if user else None, 200 if user else 401)
+            if not p.startswith('/media/'): return self.reply({'why': 'path'}, 404)
+            p = p[6:]
+            p = re.sub(r'(?i)^/(items|shows|videos|mediasegments)/([^/]+)', lambda m: f'/{m[1]}/{whole(m[2])}', p)
         low = p.lower(); parts = p.strip('/').split('/')
         # ---- without a login
         if low == '/system/info/public':
             r = dict(LocalAddress=f'http://{self.headers.get("Host")}', ServerName=NAME, Version=VERSION, Id=SERVER)
-            return self.reply(r | ({} if EMBY else dict(ProductName='Jellyfin Server', OperatingSystem='', StartupWizardCompleted=True)))
+            return self.reply(r | ({} if EMBY else dict(LectusPlay=VERSION, ProductName='LectusPlay Home') if HOME else dict(ProductName='Jellyfin Server', OperatingSystem='', StartupWizardCompleted=True)))
         if low == '/users/public': return self.reply([dict(Name=n, ServerId=SERVER, Id=user_id(n), HasPassword=bool(w), HasConfiguredPassword=bool(w), **({'PrimaryImageTag': 'u1'} if n == 'ada' else {})) for n, w in USERS.items() if n != 'cy'])
         if low == '/users/authenticatebyname' and self.command == 'POST':
             if not f.get('DeviceId') or not f.get('Client'): return self.reply({'title': 'who are you'}, 400)
@@ -214,6 +239,7 @@ class H(BaseHTTPRequestHandler):
                 c = state['codes'].get(q.get('secret', '')); return self.reply(dict(Authenticated=bool(c['user']), Secret=q['secret'], Code=c['Code']) if c else {'title': 'Unknown secret'}, 200 if c else 404)
         if low == '/users/authenticatewithquickconnect' and self.command == 'POST' and not EMBY:
             c = state['codes'].pop(body.get('Secret', ''), None); return self.reply(self.enter(c['user'], f)) if c and c['user'] else self.reply({'title': 'not approved'}, 400)
+        if HOME and '/images/' in low and 'tag' not in q and not user: return self.reply(None, 401)
         if m := re.match(r'/(items|users|userimage)/([0-9a-f]+)/images/(\w+)', low): return self.picture(m[2], m[3])
         if low == '/userimage': return self.picture(q.get('userid', ''), 'primary')
         if m := re.match(r'/videos/([0-9a-f]+)/([0-9a-f]+)/subtitles/(\d+)/(?:\d+/)?stream\.(\w+)', low): return self.words(m[1], int(m[3]), m[4])
@@ -231,6 +257,7 @@ class H(BaseHTTPRequestHandler):
         if q.get('userid', me).replace('-', '') != me: return self.reply(None, 403)
         if low == '/users/me': return self.reply(dict(Name=user, ServerId=SERVER, Id=me, Policy=dict(IsAdministrator=user == 'ada', EnableLiveTvAccess=user != 'bo', EnableVideoPlaybackTranscoding=True)))
         if low == '/sessions/logout': state['tokens'].pop(self.login()[1], None); return self.reply(None, 204)
+        if low == '/userviews' and HOME: return self.reply(self.page([dict(Id=hashlib.md5(f.encode()).hexdigest(), LectusFolder=f, Name=n, CollectionType=t, Type='CollectionFolder') for f, n, t in (('films', 'Films', 'movies'), ('a1b2c3d4', 'Our shows', 'tvshows'))], q))
         if low == '/userviews': return self.reply(self.page([dict(Id=ident('view', k), Name=n, CollectionType=t, Type='CollectionFolder') for k, (n, t) in enumerate((('Films', 'movies'), ('Shows', 'tvshows'), ('Live TV', 'livetv')))], q))
         if low == '/items': return self.reply(self.page([shown(user, i, self.fields(q)) for i in self.wanted(user, q)], q))
         if low == '/useritems/resume': return self.reply(self.page([shown(user, i, self.fields(q)) for i in self.wanted(user, q | dict(filters='IsResumable', sortby='DatePlayed', sortorder='Descending', includeitemtypes='Movie,Episode'))], q))
@@ -299,7 +326,7 @@ class H(BaseHTTPRequestHandler):
         x = items[i]; get = lambda k, d=None: body.get(k, q.get(k.lower(), d)); session = os.urandom(16).hex(); profile = body.get('DeviceProfile'); most = int(get('MaxStreamingBitrate') or 0); out = []
         key = 'api_key' if EMBY else 'ApiKey'; token = self.login()[1]
         for s in x['MediaSources']:
-            if get('MediaSourceId') and s['Id'] != get('MediaSourceId'): continue
+            if get('MediaSourceId') and get('MediaSourceId') not in (s['Id'], s['Id'][:16] if HOME else ''): continue
             s = json.loads(json.dumps(s)); live = 'Channel' in x['Type']
             if live and str(get('AutoOpenLiveStream', '')).lower() == 'true':
                 s['LiveStreamId'] = f'live_{session[:8]}'; s.update(RequiresOpening=False); s.pop('OpenToken'); state['opened'][s['LiveStreamId']] = user
@@ -335,7 +362,7 @@ class H(BaseHTTPRequestHandler):
         x = items.get(i, {}); name = 'still-film.jpg' if kind == 'backdrop' and x.get('Type') == 'Movie' else 'still-show.jpg' if kind == 'backdrop' else x.get('art', 'icon-1.png'); f = f'{ART}/{name}'
         return self.file(f, 'image/png' if f.endswith('png') else 'image/jpeg') if os.path.exists(f) else self.reply(None, 404)
     def told(self, user, device, what, b):
-        i = b.get('ItemId', '').replace('-', ''); pos = (b.get('PositionTicks') or 0) / TICK
+        i = whole(b.get('ItemId', '').replace('-', '')); pos = (b.get('PositionTicks') or 0) / TICK
         if i not in items: return self.reply({'title': 'Not Found'}, 404)
         with lock:
             if what == '/stopped': state['sessions'].pop(device, None); state['opened'].pop(b.get('LiveStreamId'), None)

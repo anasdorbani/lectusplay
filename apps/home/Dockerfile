@@ -13,6 +13,9 @@ RUN case "$TARGETARCH" in arm64) a=aarch64 ;; *) a=x86_64 ;; esac; mkdir -p /too
 COPY apps/home/Cargo.toml apps/home/Cargo.lock apps/home/build.rs apps/home/web.pac[k] ./
 COPY apps/home/src src
 COPY apps/home/lists lists
+COPY apps/home/library library
+COPY apps/home/know know
+COPY apps/home/convert convert
 COPY apps/core ../core
 COPY apps/lectusplay/rust/src/api ../lectusplay/rust/src/api
 COPY app/src/main/assets/known.txt /w/app/src/main/assets/

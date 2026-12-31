@@ -1,0 +1,239 @@
+package dev.couch.browser;
+
+import static org.junit.Assert.*;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+/** The library of LectusPlay Home (docs/library.md) against tests/fake_home_library.py. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class LibraryTest {
+    private static final String AT = "127.0.0.1:8092", HOME = "http://" + AT, KEY = "home-key";
+    private static Process server;
+    private ActivityController<MainActivity> tv;
+    private MainActivity app;
+
+    @Before public void start() throws Exception {
+        Updates.at = "http://127.0.0.1:8099/none/latest";              // never the real releases
+        if (server == null) {
+            ProcessBuilder b = new ProcessBuilder("python3", new File("../tests/fake_home_library.py").getCanonicalPath());
+            b.environment().put("PORT", "8092");
+            server = b.redirectErrorStream(true).start();
+            assertEquals("ready", new java.io.BufferedReader(new java.io.InputStreamReader(server.getInputStream())).readLine());
+        }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        Tv.reset();
+        HomeScreen.lastFocused = HomeScreen.lastSite = null;
+        HomeFilms.shelf = 0; HomeFilms.pause = 0;
+        android.os.SystemClock.setCurrentTimeMillis(System.currentTimeMillis());
+        Http.text(HOME + "/test/reset");
+        Context c = RuntimeEnvironment.getApplication();
+        for (String p : new String[]{"couch", "phones", "device", "here"}) c.getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().commit();
+        c.getSharedPreferences("tv", Context.MODE_PRIVATE).edit().clear().putString("discover", "false").putString("intro", "false").putString("start", Start.DONE).putString("metwho", "true").putString("askwho", "false").commit();
+        // This TV has joined.
+        c.getSharedPreferences("home", Context.MODE_PRIVATE).edit().clear().putString("token", KEY).putString("home", new JSONObject(Http.text(HOME + "/v1/hello")).getString("id")).putString("at", AT).putString("name", "Hall cupboard").commit();
+    }
+
+    private void open() { tv = Robolectric.buildActivity(MainActivity.class).setup(); app = tv.get(); idle(); }
+    private void shut() { try { tv.pause().stop().destroy(); } catch (RuntimeException already) { /* closed by the test */ } ShadowLooper.idleMainLooper(1000, TimeUnit.MILLISECONDS); tv = null; }
+    @After public void end() { if (tv != null) shut(); }
+    @AfterClass public static void stop() { if (server != null) server.destroy(); server = null; }
+
+    // ---------------------------------------------------------------- hands and eyes
+
+    private interface Is { boolean now() throws Exception; }
+    private void until(String what, Is x) throws Exception { for (int i = 0; i < 300 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what + "; on screen: " + words(app.getWindow().getDecorView()), x.now()); }
+    private void idle() { ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS); }
+    /** Time for pictures to come and to fade in. */
+    private void rest() throws Exception { for (int i = 0; i < 30; i++) { Thread.sleep(40); ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS); } }
+    private void press(int... keys) {
+        for (int k : keys) {
+            long t = android.os.SystemClock.uptimeMillis();
+            boolean used = app.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, k, 0));
+            View f = app.getWindow().getDecorView().findFocus();
+            int d = k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : k == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT : k == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT : 0;
+            if (!used && d != 0 && f != null) { View n = f.focusSearch(d); if (n != null && n != f) n.requestFocus(d); }
+            app.dispatchKeyEvent(new KeyEvent(t, t + 20, KeyEvent.ACTION_UP, k, 0));
+            idle();
+        }
+    }
+    private static String words(View v) {
+        if (v.getVisibility() != View.VISIBLE) return "";
+        if (v instanceof TextView) return ((TextView) v).getText() + " | ";
+        StringBuilder b = new StringBuilder();
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) b.append(words(((ViewGroup) v).getChildAt(i)));
+        return b.toString();
+    }
+    private boolean shows(String words) { return words(app.getWindow().getDecorView()).contains(words); }
+    private void picture(String name) throws Exception {
+        View v = app.getWindow().getDecorView();
+        Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        new File("build/sim").mkdirs();
+        try (FileOutputStream o = new FileOutputStream("build/sim/" + name + ".png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+
+    // ---------------------------------------------------------------- the lists
+
+    private static JSONArray log() throws Exception { return new JSONArray(Http.text(HOME + "/test/log")); }
+    private static int asked(JSONArray l, String path) { int n = 0; for (int i = 0; i < l.length(); i++) if (l.optJSONObject(i).optString("p").equals(path)) n++; return n; }
+    private TvDb.Service service() { for (TvDb.Service s : app.tv.services) if (s.folder()) return s; return null; }
+    private TvDb.Service add() throws Exception {
+        Exception[] no = {null};
+        app.tv.add(HomeFilms.service(AT, app.tv.home.id(), KEY, "Hall cupboard"), (x, why) -> no[0] = why);
+        until("the lists", () -> no[0] != null || app.tv.ready && app.tv.doing == null && app.tv.status != null && app.tv.status.over && app.tv.catalog.size() > 0);
+        if (no[0] != null) throw no[0];
+        return service();
+    }
+    private Item film(String name) { for (Item t : app.tv.catalog.movies) if (t.name.equals(name)) return t; throw new AssertionError("no film " + name); }
+    private Item show(String name) { for (Item t : app.tv.catalog.shows) if (t.name.equals(name)) return t; throw new AssertionError("no show " + name); }
+    private String cat(Item t) { return app.tv.catalog.cats.get(t.cat).id + " " + app.tv.catalog.cats.get(t.cat).name; }
+
+    @Test public void readsTheLibrary() throws Exception {
+        open();
+        TvDb.Service s = add();
+        assertTrue(s.library());
+        assertEquals(Records.sid("folder\n" + app.tv.home.id()), s.sid);
+        assertEquals(9, app.tv.catalog.movies.size()); assertEquals(2, app.tv.catalog.shows.size());
+        Item g = film("The General");
+        assertEquals("34088c9357d2c4ea", g.xid); assertEquals(1926, g.year); assertEquals(3, g.quality); assertEquals("films Films", cat(g));
+        String[] m = app.tv.db.more(g.id);
+        assertTrue(m[0], m[0].startsWith(HOME + "/media/Items/34088c9357d2c4ea") && m[0].contains("/Images/Primary")); assertFalse(m[0].contains(KEY));
+        assertTrue(m[3], BrowseScreen.plotOf(m[3]).startsWith("A railway engineer"));
+        Item k = show("The Keeper's Log");
+        assertEquals("thekeeperslog", k.xid); assertEquals("a1b2c3d4 Our shows", cat(k));
+        assertTrue(Jellyfin.wide(app.tv, k), Jellyfin.wide(app.tv, k).contains("/media/Items/") && Jellyfin.wide(app.tv, k).contains("/Images/Backdrop/0"));
+        List<Play.Episode> l = Play.episodes(app.tv, k);
+        assertEquals(9, l.size()); assertEquals("c195cee3da8c5027", l.get(1).id); assertTrue(l.get(1).pic, l.get(1).pic.contains("/media/Items/")); assertTrue(l.get(1).plot, l.get(1).plot.startsWith("Episode 1"));
+        // Two files of one film are two versions, each with the number 0.3.0 gave it; the edition has its name.
+        Play p = Play.of(app.tv, film("Metropolis"));
+        assertEquals("75204c9dcd1a7ce6", p.versions.get(0).item.xid); assertEquals("efcf0e0d6323ba3b", p.versions.get(1).item.xid);
+        assertTrue(p.versions.get(1).label, p.versions.get(1).label.contains("Restored"));
+        p.version = 1;
+        Playing o = Playing.open(app.tv, p, false);
+        assertTrue(o.url, o.url.startsWith(HOME + "/media/Videos/efcf0e0d6323ba3b/stream?static=true&mediaSourceId=efcf0e0d6323ba3b")); assertFalse(o.url.contains(KEY));
+        try (okhttp3.Response r = Http.connect(null, o.url, 5000)) { assertEquals(200, r.code()); }
+        assertTrue(Playing.open(app.tv, Play.of(app.tv, film("Detour")), false).url.startsWith(HOME + "/media/videos/"));
+        assertTrue(Playing.open(app.tv, Play.episode(app.tv, k, l, 1), false).url.contains("/media/Videos/c195cee3da8c5027/stream"));
+        // Another address: the pictures move along.
+        assertTrue(HomeFilms.follow(app.tv, app.tv.services.get(0), "127.0.0.1:9", app.tv.home.id(), "new"));
+        assertTrue(app.tv.db.more(g.id)[0].startsWith("http://127.0.0.1:9/media/Items/"));
+        assertTrue(app.tv.services.get(0).library());
+    }
+
+    /** A TV as 0.3.0 left it: its list, a film and an episode somebody began, a saved film. Then Home and the app are new. */
+    @Test public void placesOf030AreFoundAgain() throws Exception {
+        Http.text(HOME + "/test/library?on=0");
+        open();
+        TvDb.Service s = add();
+        assertFalse(s.library());
+        final String sid = s.sid, film = film("The General").key(), show = show("The Keeper's Log").key(), other = Play.of(app.tv, film("Metropolis")).versions.get(1).item.key();
+        List<Play.Episode> l = Play.episodes(app.tv, show("The Keeper's Log"));
+        assertTrue(l.get(2).url, l.get(2).url.contains("/v1/film/"));
+        app.tv.db.watch(0, place(film, "", "", Item.MOVIE, 1200)); app.tv.db.watch(0, place(l.get(2).key(show("The Keeper's Log")), show, l.get(2).place(), Item.SERIES, 600));
+        TvDb.Watched v = place(film("Metropolis").key(), "", "", Item.MOVIE, 900);
+        v.ver = other;
+        app.tv.db.watch(0, v);
+        app.tv.db.put(0, TvDb.MINE, film, "The General", null, true);
+        app.tv.prefs.edit().remove("films:" + s.id).commit();          // 0.3.0 kept nothing of the kind
+        shut();
+
+        Http.text(HOME + "/test/library?on=1"); log();
+        Tv.reset(); HomeFilms.shelf = 0;
+        open();
+        until("the library by itself", () -> service().library() && app.tv.doing == null && app.tv.status != null && app.tv.status.over);
+        assertEquals(sid, service().sid);
+        assertNotNull(app.tv.catalog.get(film)); assertNotNull(app.tv.catalog.get(show)); assertNotNull(app.tv.catalog.get(other));
+        assertEquals("The General", app.tv.catalog.head(app.tv.catalog.get(film)).name);
+        assertEquals(1200, app.tv.db.one(0, film).pos); assertTrue(app.tv.db.has(0, TvDb.MINE, film));
+        assertEquals("the version it was left in", other, Play.version(app.tv, film("Metropolis")).key());
+        l = Play.episodes(app.tv, show("The Keeper's Log"));
+        assertEquals(600, app.tv.db.one(0, l.get(2).key(show("The Keeper's Log"))).pos);
+        assertEquals(2, Play.find(l, app.tv.db.one(0, l.get(2).key(show("The Keeper's Log")))));
+        idle();
+        assertEquals("Continue", ((HomeScreen) app.screen()).names().get(0));
+        assertEquals(3, ((HomeScreen) app.screen()).count("Continue"));
+        for (HomeRows.Entry e : ((HomeScreen) app.screen()).cards("Continue")) { assertTrue(e.name, e.picture != null && e.picture.contains("/Images/Primary")); assertFalse(e.name, e.story.isEmpty()); }
+        for (int i = 0; i < 40; i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS); }
+        assertEquals("read once", 1, asked(log(), "/media/System/Info/Public"));
+        rest(); picture("home_library");
+    }
+    private static TvDb.Watched place(String key, String parent, String sub, byte kind, int pos) {
+        TvDb.Watched w = new TvDb.Watched();
+        w.key = key; w.parent = parent; w.title = "As 0.3.0 had it"; w.sub = sub; w.kind = kind; w.pos = pos; w.len = 4000; w.time = System.currentTimeMillis() - pos * 1000L;
+        return w;
+    }
+
+    @Test public void followsItsChangesButNotUnderAFilm() throws Exception {
+        open();
+        add();
+        for (int i = 0; i < 20; i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS); }
+        until("nothing to do", () -> app.tv.doing == null); log();
+        app.tv.watching = () -> true;
+        Http.text(HOME + "/test/changed");
+        until("heard", () -> HomeFilms.shelf == 8);
+        for (int i = 0; i < 20; i++) { Thread.sleep(30); ShadowLooper.idleMainLooper(1000, TimeUnit.MILLISECONDS); }
+        assertEquals(0, asked(log(), "/media/System/Info/Public"));
+        app.tv.watching = () -> false;
+        until("read again", () -> HomeFilms.had(app.tv) == 8 && app.tv.doing == null);
+        assertEquals(9, app.tv.catalog.movies.size());
+    }
+
+    /** Signed in as somebody with limits: Home gives what that person may see, and is not asked in the name of others. */
+    @Test public void aDeviceOfOnePerson() throws Exception {
+        Http.text(HOME + "/test/only?who=1");
+        open();
+        TvDb.Service s = add();
+        assertTrue(s.library()); assertEquals("", Jellyfin.me(s));
+        assertEquals(9, app.tv.catalog.movies.size());
+        assertTrue(app.tv.sync.info(s, film("Charade")).getJSONObject("info").getString("plot").startsWith("A widow"));
+    }
+
+    // ---------------------------------------------------------------- what is seen
+
+    @Test public void postersAndStories() throws Exception {
+        open();
+        add();
+        app.goHome(); idle(); rest();
+        assertTrue(((HomeScreen) app.screen()).names().toString(), ((HomeScreen) app.screen()).names().contains("New films"));
+        picture("library_home");
+        app.openTitle(film("Metropolis"));
+        until("the page", () -> app.screen() instanceof TitleScreen); rest();
+        assertTrue(shows("In a city split between planners"));
+        until("who made it", () -> shows("Brigitte Helm")); rest();
+        picture("library_film");
+        press(KeyEvent.KEYCODE_BACK);
+        app.openTitle(show("The Keeper's Log"));
+        until("the episodes", () -> shows("Season 1")); rest();
+        assertTrue(shows("A new lighthouse keeper"));
+        picture("library_show");
+        press(KeyEvent.KEYCODE_BACK);
+    }
+}

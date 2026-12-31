@@ -37,9 +37,16 @@ Nothing is sent outside but a name and a year. A folder of the kind `home` never
 
 The questions and answers are those of Jellyfin 12, as far as they are needed, so one client in each app speaks to all three. Base: `http://<home>/media`.
 
-- **Who.** The token of the device (home.md), as `Authorization: Bearer <token>`, `Authorization: MediaBrowser ..., Token="<token>"`, `X-Emby-Token`, or `?ApiKey=`, `?api_key=`, `?token=`. A user id is the `who` of a person. A device that signed in as somebody may only name that person; the admin's and those that joined with a code may name all. Home looks at the limits of who is named (ages, folders), whatever the app does itself.
+- **Who.** The token of the device (home.md), as `Authorization: Bearer <token>`, `Authorization: MediaBrowser ..., Token="<token>"`, `X-Emby-Token`, or `?ApiKey=`, `?api_key=`, `?token=`. A user id is the `who` of a person; where an app wants 32 hex it is `1ec7a50000004000` and the `who` as 16 hex, and both are understood everywhere. Without a user id it is the person of the device, and for one that joined with a code nobody, so without limits. A device that signed in as somebody may only name that person; the admin's and those that joined with a code may name all. Home looks at the limits of who is named (ages, folders), whatever the app does itself.
 - **Added to an item:** `LectusId`, `LectusFolder` (the id of its folder), `LectusEdition`.
-- **Added to a media source:** its `Id` is the number of the file.
+- **Added to a media source:** its `Id` is the number of the file; `LectusEdition`.
+- **Views** (`/UserViews`) are the folders. Their `Id` is 32 hex made of the folder's own id, which is in `LectusFolder`; `parentId` takes both.
+- **Pictures** need no token when their `tag` is right: only Home can make it, and it belongs to that one picture. Without a right tag the token counts as everywhere. They come in fixed sizes, the next larger than what was asked for.
+- **Limits of a folder** (`<sid>:1`) hide its films and shows; `<sid>:2` hides only its shows.
+- Pictures (`/Items/<id>/Images/...`) need no token when they come with their `tag`, as with Jellyfin: the `<img>` of a page and the pictures of an app are fetched without headers.
+- `GET /UserViews` gives the folders, each with its `LectusFolder` and its name.
+- `/Items` takes `includeItemTypes=Movie,Video` for films and what is only somebody's own, and `LectusEdition` may stand on a media source: the name of that version.
+- Without a `userId` it is whoever the device belongs to; a device of the whole home then gets everything.
 - `GET /System/Info/Public` says `"LectusPlay": "<version>"`.
 - Places (`/Sessions/Playing...`, `/UserPlayedItems`, `/UserItems/.../UserData`, `/UserFavoriteItems`) become the records of home.md (`seen|`, `list|`). LectusPlay's own apps write those records themselves, and only tell Home what plays now.
 

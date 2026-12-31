@@ -121,7 +121,7 @@ final class Titles {
 
     // ---------------------------------------------------------------- names of movies and shows
 
-    static final int HDR = 1, DOLBY = 2, HEVC = 4, THREE_D = 8, CAM = 16, SUBS = 32, DUB = 64, US = 128, UK = 256, AU = 512, ALSO = 1024, GUESS = 2048;
+    static final int HDR = 1, DOLBY = 2, HEVC = 4, THREE_D = 8, CAM = 16, SUBS = 32, DUB = 64, US = 128, UK = 256, AU = 512, ALSO = 1024, GUESS = 2048, EDITION = 4096;
     private static Set<String> set(String s) { return new HashSet<>(Arrays.asList(s.split(" "))); }
     /** Said about the file and never part of a title, however they are written. */
     private static final Set<String> CLEAR = set("8K 4K UHD 4320P 2160P 2160 FHD 1080P 1080I 1080 HD 720P 720 576P 480P 360P HEVC H265 X265 H264 X264 AVC AV1 10BIT 8BIT HDR HDR10 HDR10+ HLG DV WEBDL WEBRIP BLURAY BRRIP BDRIP DVDRIP HDTV HDRIP REMUX "

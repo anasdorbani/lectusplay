@@ -64,7 +64,9 @@ pub fn start(o: Options) -> Result<Running, Fault> {
     let l = web::listen(o.port)?;
     let port = l.local_addr().map_or(o.port, |a| a.port());
     let keep = keep::Keep::open(&o.data, &o.name).map_err(|e| Fault::Data(o.data.clone(), e.to_string()))?;
-    let home = Arc::new(web::Home::new(keep, o.films.map(films::Films::new), &o.data));
+    let home = Arc::new(web::Home::new(keep, o.films.clone().map(films::Films::new), &o.data));
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    web::open_library(&home, &o.data, o.films);
     let over = Arc::new(AtomicBool::new(false));
     let (h, stop) = (home.clone(), over.clone());
     let thread = std::thread::Builder::new().name("home".into()).spawn(move || web::serve(l, h, &stop)).map_err(|e| Fault::Port(port, e.to_string()))?;
@@ -100,6 +102,7 @@ impl Drop for Running {
         let Some(t) = self.thread.take() else { return };
         self.over.store(true, Ordering::SeqCst);
         self.home.keep.end();
+        self.home.end();
         web::knock(self.port);
         let _ = t.join();
     }

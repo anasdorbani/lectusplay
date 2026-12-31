@@ -5,6 +5,9 @@
 !apps/home/web.pack
 !apps/home/src
 !apps/home/lists
+!apps/home/library
+!apps/home/know
+!apps/home/convert
 !apps/core/Cargo.toml
 !apps/core/src
 !apps/lectusplay/rust/src/api
@@ -12,3 +15,6 @@
 !apps/pack/ffmpeg_home.sh
 !app/src/main/assets/known.txt
 apps/home/lists/target
+apps/home/library/target
+apps/home/know/target
+apps/home/convert/target

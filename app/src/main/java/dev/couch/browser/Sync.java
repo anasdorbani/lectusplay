@@ -381,8 +381,8 @@ final class Sync {
             } else if (s.jellyfin()) {
                 own(s, w, p, got, old, keep, row, off);
             } else if (s.folder()) {
-                p.at("Playlist");
-                HomeFilms.list(s, w, p);
+                p.at("Films");
+                if (HomeFilms.asks(s)) own(s, w, p, got, old, keep, row, off); else HomeFilms.list(s, w, p);
             } else {
                 p.at("Playlist");
                 try {
@@ -410,15 +410,18 @@ final class Sync {
 
     /** The user's own server. What it answers counts, also when it is nothing; only a kind that was cut off stays as it was. */
     private void own(TvDb.Service s, Writer w, Progress p, String got, int[] old, boolean[] keep, String row, Set<Integer> off) throws IOException, Problem {
-        List<Jellyfin.Shelf> shelves = Jellyfin.shelves(s);
+        final boolean home = s.library();                            // films and shows in one step, and what was watched is in the records
+        final TvDb.Service all = home ? HomeFilms.whole(s) : s;
+        List<Jellyfin.Shelf> shelves = Jellyfin.shelves(all);
         List<Jellyfin.Place> places = new ArrayList<>();
         String[] names = {"Channels", "Movies", "Shows"};
         IOException why = null;
         int failed = 0;
         for (byte k = 0; k < 3; k++) {
-            p.at(names[k]);
+            if (home && k == Item.LIVE) continue;
+            if (!home) p.at(names[k]);
             if (got.indexOf('0' + k) >= 0 && old[k] > 0) { keep[k] = true; p.count(old[k]); continue; }
-            try { Jellyfin.list(s, shelves, k, w, p, places); } catch (IOException e) {
+            try { Jellyfin.list(all, shelves, k, w, p, home ? null : places); } catch (IOException e) {
                 Tv.log(names[k] + " cut after " + w.n[k], e);
                 why = e;
                 failed++;
@@ -433,9 +436,9 @@ final class Sync {
             keep[k] = true;
             p.saved(k);
         }
-        if (failed == 3) throw why;
-        if (w.count == 0 && failed == 0 && got.isEmpty()) throw new Problem("server", "Your server answered, but there are no films, shows or channels for " + s.user + ".");
-        marks.films(s, places);
+        if (failed == (home ? 2 : 3)) throw why;
+        if (w.count == 0 && failed == 0 && got.isEmpty()) throw new Problem("server", home ? HomeFilms.NONE : "Your server answered, but there are no films, shows or channels for " + s.user + ".");
+        if (home) db.unsaid(s.id); else marks.films(s, places);
     }
     /** What was watched, also on other devices; set by the app. */
     volatile Marks marks;
@@ -896,22 +899,22 @@ final class Sync {
     /** The episodes of a show that nobody opened: read, but not kept. */
     JSONObject series(TvDb.Service s, Item t) throws IOException, JSONException {
         String had = db.info(t.key(), age(t));
-        if (s.jellyfin()) return had != null ? new JSONObject(had) : Jellyfin.info(s, t);
+        if (s.speaks()) return had != null ? new JSONObject(had) : Jellyfin.info(s, t);
         JSONObject o = new JSONObject(had != null ? had : text(s, "get_series_info&series_id=" + Http.enc(t.xid)));
         if (o.has("user_info") && !o.has("episodes")) throw new IOException("not the episodes");
         return o;
     }
 
     JSONObject info(TvDb.Service s, Item t) throws IOException, JSONException {
-        String key = t.key(), had = db.info(key, s.jellyfin() ? t.kind == Item.SERIES ? 60000 : 86400000L : t.kind == Item.SERIES ? age(t) : 30 * 86400000L);
+        String key = t.key(), had = db.info(key, s.speaks() ? t.kind == Item.SERIES ? 60000 : 86400000L : t.kind == Item.SERIES ? age(t) : 30 * 86400000L);
         if (had != null) return new JSONObject(had);
         if (!s.tells()) return new JSONObject();
         try {
-            if (s.jellyfin()) {
+            if (s.speaks()) {
                 JSONObject o = Jellyfin.info(s, t);
                 String all = o.toString();
                 if (all.length() < 600000) db.info(key, all);
-                if (t.kind == Item.SERIES) marks.show(s, t, o);
+                if (t.kind == Item.SERIES && s.jellyfin()) marks.show(s, t, o);
                 return o;
             }
             String got = text(s, t.kind == Item.SERIES ? "get_series_info&series_id=" + Http.enc(t.xid) : "get_vod_info&vod_id=" + Http.enc(t.xid));
@@ -931,8 +934,8 @@ final class Sync {
     // ---------------------------------------------------------------- where things play
 
     static String play(TvDb.Service s, Item t, String ext, String url, boolean hls) {
+        if (s.speaks()) return Jellyfin.base(s) + "/Videos/" + Jellyfin.film(s, t.xid) + "/stream?static=true" + (Jellyfin.file(s, t.xid).isEmpty() ? "" : "&mediaSourceId=" + Jellyfin.file(s, t.xid));      // Playing asks for the real one
         if (s.folder()) return s.server + url;
-        if (s.jellyfin()) return s.server + "/Videos/" + Jellyfin.film(t.xid) + "/stream?static=true" + (Jellyfin.file(t.xid).isEmpty() ? "" : "&mediaSourceId=" + Jellyfin.file(t.xid));      // Playing asks for the real one
         if (!s.xtream()) return url;
         if (url != null && url.startsWith("http")) return url;
         String who = "/" + Http.enc(s.user) + "/" + Http.enc(s.pass) + "/" + t.xid;
@@ -941,7 +944,7 @@ final class Sync {
     }
 
     static String episode(TvDb.Service s, String id, String ext) {
-        if (s.jellyfin()) return s.server + "/Videos/" + id + "/stream?static=true";
+        if (s.speaks()) return Jellyfin.base(s) + "/Videos/" + id + "/stream?static=true";
         return s.server + "/series/" + Http.enc(s.user) + "/" + Http.enc(s.pass) + "/" + id + "." + (ext == null || ext.isEmpty() ? "mp4" : ext);
     }
 

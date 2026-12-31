@@ -9,7 +9,8 @@ mod browse;
 mod catalog;
 mod client;
 mod discover;
-mod folder;
+#[doc(hidden)] // the library of Home reads names with it
+pub mod folder;
 mod groups;
 mod home;
 mod java;
@@ -46,7 +47,7 @@ pub use home::{
 pub use limits::{Ages, GroupLimit, Limited, Limits, age_of};
 pub use lists::{Category, Headers, List, PlaylistEpisode, read_lists, read_playlist};
 pub use names::{GENRES, LANGUAGE_CODES, LANGUAGES, MANY, Name, category_language, category_name, genres, group_key, is_adult, language_of_code, mark, quality_name, read_episode, read_name};
-pub use net::{Cancel, Guard, Passed, fetch, joined, pass, place_of};
+pub use net::{Cancel, Guard, Passed, fetch, fetch_all, joined, pass, place_of};
 pub use news::{News, latest};
 pub use problem::{Problem, ProblemKind};
 pub use records::Json;

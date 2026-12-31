@@ -73,6 +73,8 @@ pub struct Stream {
     pub dolby: u8,
     /// The shape of one point, 1 for square ones.
     pub shape: f32,
+    /// Phones film sideways and note by how much to turn it, clockwise: 90, 180, 270.
+    pub turn: u16,
     /// "avc1" or "hvc1", "hev1": some devices only play one of the two.
     pub tag: String,
     /// "yuv420p10le"

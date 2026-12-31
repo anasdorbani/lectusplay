@@ -163,7 +163,7 @@ mixin _Sources on Library {
   Extras? _extras(PlayOut p, String key) {
     final m = p.more;
     if (m == null) return null;
-    return Extras(subtitles: [for (final s in m.subtitles) BesideOf(s.url, language: s.language, name: s.name)], chapters: [for (final c in m.chapters) (c.ms.toInt(), c.name)], session: m.session, tell: _isMine(_serviceOf(key)));
+    return Extras(subtitles: [for (final s in m.subtitles) BesideOf(s.url, language: s.language, name: s.name)], chapters: [for (final c in m.chapters) (c.ms.toInt(), c.name)], session: m.session, tell: switch (_serviceOf(key)) { null => false, final s => _kindOf(s) == 'home' || _isMine(s) }); // Home only wants to know what plays now
   }
 
   /// The places at the server are those of the person who signed in there.

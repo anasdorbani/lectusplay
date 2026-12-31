@@ -79,6 +79,8 @@ final class Tv {
         db.open = () -> unlocked && adults();
         db.limits = this::limits;
         db.me = this::who;
+        HomeFilms.who = this::who;
+        HomeFilms.admin = this::admin;
         db.tongues = () -> new int[]{spoken(), Titles.spoken(java.util.Locale.getDefault().getLanguage()), 1};
         prefs = c.getSharedPreferences("tv", Context.MODE_PRIVATE);
         Faces.start(c);                                             // before anybody is asked for: people have faces
@@ -220,7 +222,7 @@ final class Tv {
         if (status == null || status.over || status.id != s.id) status = new Status(s);
         Status t = status;
         Http.meter.set(t);
-        if (t.now == null && s.tells()) t.at(Status.SIGN);
+        if (t.now == null && s.signs()) t.at(Status.SIGN);
         doing = "Getting your lists";
         at = s.id;
         trouble = null;
@@ -232,6 +234,7 @@ final class Tv {
         prefs.edit().remove("held:" + s.id).apply();
         try {
             boolean[] part = {false};
+            final long shelf = HomeFilms.shelf;
             Sync.Progress p = new Sync.Progress() {
                 @Override public void at(String w) { t.check(); t.at(w); doing = "Getting " + w.toLowerCase(java.util.Locale.ROOT); changed(); }
                 @Override public void count(int n) { t.check(); t.count(n); }
@@ -250,6 +253,7 @@ final class Tv {
                 sync.update(s, p, set("got:" + s.id, ""));                 // once more over the new network, or at the other address
             }
             keep("got:" + s.id, "");
+            if (s.folder()) HomeFilms.came(this, s, shelf);
             t.at(Status.READY);
             load();
             marks.soon();
@@ -370,7 +374,7 @@ final class Tv {
             Sync.Problem p = null;
             boolean[] told = {false};
             Http.meter.set(t);
-            if (s.tells()) t.at(Status.SIGN);
+            if (s.signs()) t.at(Status.SIGN);
             try {
                 sync.enter(s);
                 if (s.name.trim().isEmpty()) s.name = services.isEmpty() ? "My TV" : Store.host(s.server);
@@ -545,7 +549,7 @@ final class Tv {
         StringBuilder b = new StringBuilder();
         if (t.year > 0) b.append(t.year);
         int n = 0;
-        for (int g = 0; g < Titles.GENRES.length - 1 && n < 2; g++) if ((t.genres >> g & 1) == 1) { b.append(b.length() > 0 ? ", " : "").append(Titles.GENRES[g].toLowerCase(java.util.Locale.ROOT)); n++; }
+        for (int g = 0; g < Titles.GENRES.length - 1 && n < 2; g++) if ((t.genres >> g & 1) == 1 && !(t.kind == Item.MOVIE && Titles.GENRES[g].equals("Movies"))) { b.append(b.length() > 0 ? ", " : "").append(Titles.GENRES[g].toLowerCase(java.util.Locale.ROOT)); n++; }
         return b.toString();
     }
 

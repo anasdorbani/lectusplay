@@ -125,7 +125,7 @@ pub struct Mark {
     pub by: String,
 }
 
-/// Everything at one moment.
+/// Everything at one moment. The two maps are shared between shelves as long as no item came or went.
 #[derive(Default)]
 pub struct Shelf {
     /// Goes up with every change.
@@ -134,9 +134,9 @@ pub struct Shelf {
     /// In the order of their names.
     pub items: Vec<Arc<Item>>,
     /// By every number something is called by: 32 hex, the first 16, those of its files, and the old name.
-    pub by_id: HashMap<String, usize>,
+    pub by_id: Arc<HashMap<String, usize>>,
     /// Seasons of a show, episodes of a season, extras of a title, songs of an album: in their order.
-    pub inside: HashMap<String, Vec<usize>>,
+    pub inside: Arc<HashMap<String, Vec<usize>>>,
 }
 
 impl Shelf {

@@ -40,8 +40,14 @@ final class TvDb extends SQLiteOpenHelper {
         boolean folder() { return "folder".equals(kind); }
         /** Single links, kept as a small playlist in "server". */
         boolean link() { return "link".equals(kind); }
-        /** It can be asked about one title, and has a login. */
-        boolean tells() { return xtream() || jellyfin(); }
+        /** LectusPlay Home has a library there, not only a list of its files: it speaks as Jellyfin does. */
+        boolean library() { return folder() && ids.endsWith("\nlibrary"); }
+        /** Answers the questions of Jellyfin. */
+        boolean speaks() { return jellyfin() || library(); }
+        /** Somebody has to sign in. */
+        boolean signs() { return xtream() || jellyfin(); }
+        /** It can be asked about one title. */
+        boolean tells() { return signs() || library(); }
     }
 
     static final class Cat {
@@ -318,6 +324,16 @@ final class TvDb extends SQLiteOpenHelper {
         v.put("key", key); v.put("json", json); v.put("time", System.currentTimeMillis());
         getWritableDatabase().replace("info", null, v);
     }
+
+    /** Pictures go by the address of their server, which has another one now. */
+    void moved(int service, String was, String now) {
+        SQLiteDatabase d = getWritableDatabase();
+        for (String c : new String[]{"icon", "url"}) d.execSQL("UPDATE item SET " + c + "=replace(" + c + ",?,?) WHERE service=? AND " + c + " LIKE ?", new Object[]{was, now, service, was + "%"});
+        for (String t : new String[]{"watched", "saved"}) d.execSQL("UPDATE " + t + " SET icon=replace(icon,?,?) WHERE icon LIKE ?", new Object[]{was, now, was + "%"});
+        unsaid(service);
+    }
+    /** What titles of a service said about themselves: they are asked again. */
+    void unsaid(int service) { getWritableDatabase().delete("info", "key LIKE ?", new String[]{service + ":%"}); }
 
     void about(int item, String about) { getWritableDatabase().execSQL("UPDATE item SET about=? WHERE id=?", new Object[]{about, item}); }
 

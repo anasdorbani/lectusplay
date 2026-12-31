@@ -214,7 +214,7 @@ pub(crate) fn out(t: core::Title, label: String) -> TitleOut {
         name: t.name,
         year: t.year,
         rating: t.rating,
-        picture: t.icon.unwrap_or_default(),
+        picture: sources::picture(&t.icon.unwrap_or_default()),
         plot: t.plot.unwrap_or_default(),
         people: t.people.unwrap_or_default(),
         versions: t.versions,
@@ -233,7 +233,7 @@ pub(crate) fn episode_out(e: &core::Episode) -> EpisodeOut {
         season: e.season,
         number: e.number,
         name: e.title.clone(),
-        picture: e.picture.clone(),
+        picture: sources::picture(&e.picture),
         plot: e.plot.clone(),
         day: e.day.clone(),
         seconds: e.seconds,
@@ -251,6 +251,11 @@ fn words(p: Problem) -> String {
 impl Service {
     fn file(&self, dir: &Path, what: &str) -> PathBuf {
         dir.join(format!("{}-{what}", self.info.id))
+    }
+    /// Whom to ask about this title: a media server, or Home when it has a library. A list from before that names its files itself.
+    fn server(&self, t: &core::Title) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
+        let old = || t.url.is_some() || self.lists().iter().any(|l| !l.episodes(&t.id).is_empty());
+        self.other.as_ref().filter(|o| !matches!(***o, Other::Home(_)) || !old())?.server(self.info.id)
     }
     fn lists(&self) -> Vec<Arc<List>> {
         self.kept.lists.lock().unwrap().iter().map(|l| l.1.clone()).collect()
@@ -709,13 +714,13 @@ impl Core {
 
     pub fn details(&self, key: String) -> Result<DetailsOut, String> {
         let (s, t) = self.place(&key)?;
-        let d = match (&s.client, s.other.as_ref().and_then(|o| o.media())) {
-            (Some(c), _) => c.movie(&t, &Cancel::new()),
-            (_, Some(m)) => m.details(&t.id, &Cancel::new()),
+        let d = match (&s.client, s.server(&t)) {
+            (Some(c), _) if t.kind == Kind::Movie => c.movie(&t, &Cancel::new()),
+            (_, Some(m)) => m.map_err(words)?.details(&t.id, &Cancel::new()),
             _ => return Err("Nothing more is known about it.".into()),
         }
         .map_err(words)?;
-        Ok(DetailsOut { plot: d.plot, people: d.cast, genre: d.genre, wide: d.wide, released: d.released, seconds: d.seconds, rating: d.rating, times: d.times })
+        Ok(DetailsOut { plot: d.plot, people: d.cast, genre: d.genre, wide: sources::picture(&d.wide), released: d.released, seconds: d.seconds, rating: d.rating, times: d.times })
     }
 
     pub fn episodes(&self, key: String) -> Result<Vec<EpisodeOut>, String> {
@@ -740,7 +745,7 @@ impl Core {
         }
         let l = Arc::new(match &s.client {
             Some(c) => c.episodes(&t, &Cancel::new()).map_err(words)?,
-            None if s.other.as_ref().is_some_and(|o| o.media().is_some()) => s.other.as_ref().and_then(|o| o.media()).unwrap().episodes(&t.id, &Cancel::new()).map_err(words)?,
+            None if let Some(m) = s.server(&t) => m.map_err(words)?.episodes(&t.id, &Cancel::new()).map_err(words)?,
             None => s.lists().iter().flat_map(|l| l.episodes(&t.id)).map(|e| core::Episode { id: e.id, season: e.season, number: e.number, title: e.title, ..Default::default() }).collect(),
         });
         s.kept.episodes.lock().unwrap().insert(key.into(), l.clone());

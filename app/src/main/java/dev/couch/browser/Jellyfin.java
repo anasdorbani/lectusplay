@@ -31,18 +31,20 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 
-/** What is asked of a Jellyfin or Emby server. The two are cousins: most questions are the same, some have moved. */
+/** What is asked of a Jellyfin or Emby server, or of the library of LectusPlay Home, which answers as Jellyfin does. The first two are cousins: most questions are the same, some have moved. */
 final class Jellyfin {
     static final long TICK = 10000000L;
     /** So many titles are asked for at a time. */
     static final int PAGE = 500;
 
     static boolean emby(TvDb.Service s) { return s.ids.endsWith("\nemby"); }
-    static String me(TvDb.Service s) { String[] p = s.ids.split("\n"); return p.length > 1 ? p[1] : ""; }
+    /** Where its questions are asked. */
+    static String base(TvDb.Service s) { return s.library() ? s.server + "/media" : s.server; }
+    static String me(TvDb.Service s) { if (s.library()) return HomeFilms.me(s); String[] p = s.ids.split("\n"); return p.length > 1 ? p[1] : ""; }
 
     // ---------------------------------------------------------------- asking
 
-    static String text(TvDb.Service s, String path) throws IOException { return Http.text(s.server + path, Keys.hello(s.pass)); }
+    static String text(TvDb.Service s, String path) throws IOException { return Http.text(base(s) + path, Keys.hello(s.pass)); }
     private static JSONObject json(TvDb.Service s, String path) throws IOException { return read(text(s, path)); }
     private static JSONObject read(String t) throws IOException { try { return new JSONObject(t); } catch (JSONException e) { throw new IOException("not an answer"); } }
     /** The first of these that the server knows: newer versions moved some answers and dropped the old place later. */
@@ -54,7 +56,7 @@ final class Jellyfin {
     /** Tells the server something; what it answers, or nothing. */
     static String send(TvDb.Service s, String method, String path, JSONObject body) throws IOException {
         Request.Builder q;
-        try { q = new Request.Builder().url(s.server + path).header("User-Agent", Http.agent); } catch (IllegalArgumentException e) { throw new IOException("not a usable address"); }
+        try { q = new Request.Builder().url(base(s) + path).header("User-Agent", Http.agent); } catch (IllegalArgumentException e) { throw new IOException("not a usable address"); }
         String[] h = Keys.hello(s.pass);
         for (int i = 0; i < h.length; i += 2) q.header(h[i], h[i + 1]);
         q.method(method, method.equals("GET") ? null : RequestBody.create(body == null ? new byte[0] : body.toString().getBytes(StandardCharsets.UTF_8), body == null ? null : MediaType.parse("application/json")));
@@ -239,7 +241,8 @@ final class Jellyfin {
 
     // ---------------------------------------------------------------- lists
 
-    static final class Shelf { String id, name, type; }
+    /** Folder: what its titles are grouped by here. */
+    static final class Shelf { String id, name, type, folder; }
 
     static List<Shelf> shelves(TvDb.Service s) throws IOException {
         JSONArray a = either(s, "/UserViews?userId=" + me(s), "/Users/" + me(s) + "/Views").optJSONArray("Items");
@@ -247,7 +250,7 @@ final class Jellyfin {
         for (int i = 0; a != null && i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             Shelf x = new Shelf();
-            x.id = o.optString("Id"); x.name = o.optString("Name"); x.type = o.isNull("CollectionType") ? "" : o.optString("CollectionType").toLowerCase(Locale.ROOT);
+            x.id = o.optString("Id"); x.folder = o.optString("LectusFolder", x.id); x.name = o.optString("Name"); x.type = o.isNull("CollectionType") ? "" : o.optString("CollectionType").toLowerCase(Locale.ROOT);
             l.add(x);
         }
         return l;
@@ -271,7 +274,7 @@ final class Jellyfin {
         int n = 0;
         for (int total = Integer.MAX_VALUE; n < total && n < most; ) {
             int[] got = {0, -1};
-            try (JsonReader r = new JsonReader(new InputStreamReader(Http.open(s.server + path + "&StartIndex=" + n + "&Limit=" + Math.min(PAGE, most - n), 60000, Keys.hello(s.pass)), StandardCharsets.UTF_8))) {
+            try (JsonReader r = new JsonReader(new InputStreamReader(Http.open(base(s) + path + "&StartIndex=" + n + "&Limit=" + Math.min(PAGE, most - n), 60000, Keys.hello(s.pass)), StandardCharsets.UTF_8))) {
                 r.beginObject();
                 while (r.hasNext()) {
                     String k = r.nextName();
@@ -287,7 +290,7 @@ final class Jellyfin {
         return n;
     }
 
-    private static final Set<String> INSIDE = new HashSet<>(java.util.Arrays.asList("UserData", "ImageTags"));
+    private static final Set<String> INSIDE = new HashSet<>(java.util.Arrays.asList("UserData", "ImageTags", "ProviderIds"));
     private static void entry(JsonReader r, String front, Map<String, String> m) throws IOException {
         r.beginObject();
         while (r.hasNext()) {
@@ -296,7 +299,7 @@ final class Jellyfin {
             if (t == JsonToken.STRING || t == JsonToken.NUMBER) m.put(front + k, r.nextString());
             else if (t == JsonToken.BOOLEAN) m.put(front + k, r.nextBoolean() ? "1" : "0");
             else if (t == JsonToken.BEGIN_OBJECT && INSIDE.contains(k)) entry(r, k + ".", m);
-            else if (t == JsonToken.BEGIN_ARRAY && k.equals("Genres")) {
+            else if (t == JsonToken.BEGIN_ARRAY && (k.equals("Genres") || k.equals("BackdropImageTags"))) {
                 StringBuilder b = new StringBuilder();
                 r.beginArray();
                 while (r.hasNext()) if (r.peek() == JsonToken.STRING) b.append(b.length() > 0 ? ", " : "").append(r.nextString()); else r.skipValue();
@@ -314,7 +317,22 @@ final class Jellyfin {
     private static int quality(int width) { return width >= 3000 ? 4 : width >= 1700 ? 3 : width >= 1200 ? 2 : width > 0 ? 1 : 0; }
     private static String image(TvDb.Service s, Map<String, String> r) {
         String t = r.get("ImageTags.Primary");
-        return t == null ? null : s.server + "/Items/" + r.get("Id") + "/Images/Primary?maxWidth=480&quality=90&tag=" + t;
+        return t == null ? null : base(s) + "/Items/" + r.get("Id") + "/Images/Primary?maxWidth=480&quality=90&tag=" + t;
+    }
+
+    private static String wide(TvDb.Service s, Map<String, String> r) {
+        String t = r.get("BackdropImageTags");
+        return t == null || t.isEmpty() ? null : wide(s, r.get("Id"), t.split(", ")[0]);
+    }
+    private static String wide(TvDb.Service s, String id, String tag) { return base(s) + "/Items/" + id + "/Images/Backdrop/0?maxWidth=1280&quality=85&tag=" + tag; }
+    /** The wide picture that came with the lists, or null. Such a title has no address of its own, so it is kept in that place. */
+    static String wide(Tv tv, Item t) {
+        for (Item v = t; v != null; v = v.next) {
+            TvDb.Service s = tv.service(v.service);
+            String u = s == null || !s.speaks() || v.kind == Item.LIVE ? null : tv.db.more(v.id)[2];
+            if (u != null) return u;
+        }
+        return null;
     }
 
     /** Where somebody is in a film or an episode, as the server has it. */
@@ -330,10 +348,10 @@ final class Jellyfin {
     }
 
     /** A name somebody has looked after stays as it is; the name of a file is read like those of other services. */
-    private static Titles.Name name(Map<String, String> r, byte kind) {
+    private static Titles.Name name(TvDb.Service s, Map<String, String> r, byte kind) {
         String raw = r.get("Name").trim();
         int year = number(r.get("ProductionYear"));
-        if (year == 0) return Titles.safe(raw, kind);
+        if (year == 0 && !s.library()) return Titles.safe(raw, kind);
         Titles.Name n = new Titles.Name();
         n.title = raw.endsWith("(" + year + ")") && raw.length() > 6 ? raw.substring(0, raw.length() - 6).trim() : raw;
         n.year = year;
@@ -342,7 +360,7 @@ final class Jellyfin {
 
     /** Everything of one kind. Places of films come along, for whoever wants them. */
     static void list(TvDb.Service s, List<Shelf> shelves, byte kind, Sync.Writer w, Sync.Progress p, List<Place> places) throws IOException {
-        final int from = w.count;
+        final int from = s.library() ? 0 : w.count;
         if (kind == Item.LIVE) {
             boolean live = false;
             for (Shelf x : shelves) live |= x.type.equals("livetv");
@@ -362,20 +380,20 @@ final class Jellyfin {
         for (Shelf x : shelves) {
             String kinds = kinds(x, kind);
             if (kinds == null) continue;
-            w.cat(kind, x.id, x.name);
-            pages(s, "/Items?userId=" + me(s) + "&ParentId=" + x.id + "&Recursive=true&IncludeItemTypes=" + kinds + "&SortBy=SortName&SortOrder=Ascending&EnableImageTypes=Primary&ImageTypeLimit=1"
-                    + "&Fields=Overview,Genres,DateCreated,DateLastMediaAdded,ProductionYear,CommunityRating,OfficialRating,Width,Height,MediaSourceCount,PrimaryImageAspectRatio", 1000000, r -> {
+            w.cat(kind, x.folder, x.name);
+            pages(s, "/Items?userId=" + me(s) + "&ParentId=" + x.id + "&Recursive=true&IncludeItemTypes=" + kinds + "&SortBy=SortName&SortOrder=Ascending&EnableImageTypes=Primary,Backdrop&ImageTypeLimit=1"
+                    + "&Fields=Overview,Genres,DateCreated,DateLastMediaAdded,ProductionYear,CommunityRating,OfficialRating,Width,Height,MediaSourceCount,PrimaryImageAspectRatio,ProviderIds", 1000000, r -> {
                 String id = r.get("Id");
                 if (id == null || r.get("Name") == null || r.get("Name").trim().isEmpty() || !had.add(id)) return;
-                Titles.Name n = name(r, kind);
+                Titles.Name n = name(s, r, kind);
                 if (n.quality == 0) n.quality = quality(number(r.get("Width")));
                 long added = when(kind == Item.SERIES && r.get("DateLastMediaAdded") != null ? r.get("DateLastMediaAdded") : r.get("DateCreated")) / 1000;
                 String rating = r.get("CommunityRating"), about = Sync.about(r.get("Overview"), null, null);
                 boolean adult = "XXX".equalsIgnoreCase(r.get("OfficialRating"));
                 float stars = 0;
                 try { if (rating != null) stars = Float.parseFloat(rating); } catch (NumberFormatException ignored) { }
-                if (kind == Item.MOVIE && number(r.get("MediaSourceCount")) > 1) { more.add(id); of.put(id, new String[]{n.title, "" + n.year, x.id, image(s, r), "" + stars, "" + added, r.get("Genres"), about, adult ? "1" : "", r.get("OfficialRating")}); }      // it says later which is which
-                else { w.age = Ages.of(r.get("OfficialRating")); w.put(kind, id, n, x.id, image(s, r), stars, added, adult, 0, 0, null, r.get("Genres"), r.get("Container"), null, about); }
+                if (kind == Item.MOVIE && number(r.get("MediaSourceCount")) > 1) { more.add(id); of.put(id, new String[]{n.title, "" + n.year, x.folder, image(s, r), "" + stars, "" + added, r.get("Genres"), about, adult ? "1" : "", r.get("OfficialRating"), wide(s, r), r.get("ProviderIds.Tmdb")}); }      // it says later which is which
+                else { w.age = Ages.of(r.get("OfficialRating")); w.work = work(r.get("ProviderIds.Tmdb")); edition(n, r.get("LectusEdition")); w.put(kind, called(s, r, kind), n, x.folder, image(s, r), stars, added, adult, 0, 0, null, r.get("Genres"), r.get("Container"), wide(s, r), about); }
                 if (places != null && kind == Item.MOVIE && ("1".equals(r.get("UserData.Played")) || ticks(r.get("UserData.PlaybackPositionTicks")) > 0)) places.add(place(r));
                 p.count(w.count + more.size() - from);
             });
@@ -395,6 +413,19 @@ final class Jellyfin {
         }
     }
 
+    private static Integer work(String tmdb) { int n = number(tmdb); return n > 0 ? n : null; }
+    /** "Director's cut": always told, whatever else sets the versions apart. */
+    private static void edition(Titles.Name n, String name) { if (name != null && !name.isEmpty()) { n.tag = name; n.extra |= Titles.EDITION; } }
+    private static String some(String s, String or) { return s == null || s.isEmpty() ? or : s; }
+
+    /** What the apps call it. In a library of Home that is what 0.3.0 called it, so every place in it is found again: the first 16 digits, for a show its tidy name. */
+    private static String called(TvDb.Service s, Map<String, String> r, byte kind) { return kind == Item.SERIES && s.library() ? some(r.get("LectusId"), brief(s, r.get("Id"))) : brief(s, r.get("Id")); }
+    static String brief(TvDb.Service s, String id) { return s.library() && id.length() > 16 ? id.replace("-", "").substring(0, 16) : id; }
+
+    /** The number of a title and of its file, as this server wants them. In a library every file is a version with a number of its own, which leads to the film as well. */
+    static String film(TvDb.Service s, String xid) { return s.library() ? Http.enc(xid) : film(xid); }
+    static String file(TvDb.Service s, String xid) { return s.library() ? xid : file(xid); }
+
     /** The number of the film, without that of the file. */
     static String film(String xid) { int i = xid.indexOf('.'); return i < 0 ? xid : xid.substring(0, i); }
     /** The number of the file, or nothing for the first. */
@@ -410,10 +441,13 @@ final class Jellyfin {
             Titles.Name said = Titles.safe(f[0] + " " + file.optString("Name").replace(f[0], "").replaceAll("[()]", " "), Item.MOVIE);
             n.lang = said.lang; n.extra = said.extra & ~Titles.GUESS;
             n.quality = v == null ? said.quality : quality(v.optInt("Width"));
-            if (v != null && !v.optString("VideoRange", "SDR").equals("SDR")) n.extra |= Titles.HDR;
+            if (v != null && !v.optString("VideoRange", "SDR").equals("SDR")) n.extra |= v.optString("VideoRangeType").startsWith("DOVI") ? Titles.DOLBY : Titles.HDR;
+            n.tag = said.tag;
+            edition(n, file.optString("LectusEdition"));
         }
         w.age = Ages.of(f[9]);
-        w.put(Item.MOVIE, first ? id : id + "." + file.optString("Id"), n, f[2], f[3], Float.parseFloat(f[4]), Long.parseLong(f[5]), !f[8].isEmpty(), 0, 0, null, f[6], file == null ? null : file.optString("Container"), null, f[7]);
+        w.work = work(f[11]);
+        w.put(Item.MOVIE, first && (file == null || !s.library()) ? brief(s, id) : s.library() ? brief(s, file.optString("Id")) : id + "." + file.optString("Id"), n, f[2], f[3], Float.parseFloat(f[4]), Long.parseLong(f[5]), !f[8].isEmpty(), 0, 0, null, f[6], file == null ? null : file.optString("Container"), f[10], f[7]);
     }
 
     static JSONObject picture(JSONObject source) {
@@ -461,12 +495,12 @@ final class Jellyfin {
 
     /** The details in the shape the rest of the app reads. */
     static JSONObject info(TvDb.Service s, Item t) throws IOException, JSONException {
-        String id = film(t.xid);
+        String id = film(s, t.xid);
         JSONObject o = item(s, id), i = new JSONObject();
         i.put("plot", Play.text(o, "Overview")).put("genre", names(o.optJSONArray("Genres"), null, 4)).put("duration_secs", o.optLong("RunTimeTicks") / TICK);
         i.put("director", names(o.optJSONArray("People"), "Director", 2)).put("cast", names(o.optJSONArray("People"), "Actor", 8));
         JSONArray wide = o.optJSONArray("BackdropImageTags"), trailers = o.optJSONArray("RemoteTrailers");
-        if (wide != null && wide.length() > 0) i.put("backdrop_path", new JSONArray().put(s.server + "/Items/" + id + "/Images/Backdrop/0?maxWidth=1280&quality=85&tag=" + wide.optString(0)));
+        if (wide != null && wide.length() > 0) i.put("backdrop_path", new JSONArray().put(wide(s, o.optString("Id", id), wide.optString(0))));
         for (int k = 0; trailers != null && k < trailers.length(); k++) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:v=|youtu\\.be/|embed/)([\\w-]{11})").matcher(trailers.optJSONObject(k).optString("Url"));
             if (m.find()) { i.put("youtube_trailer", m.group(1)); break; }
@@ -496,9 +530,9 @@ final class Jellyfin {
             try {
                 int season = number(r.get("ParentIndexNumber"));
                 JSONObject f = new JSONObject().put("duration_secs", ticks(r.get("RunTimeTicks"))).put("plot", r.get("Overview")).put("movie_image", image(s, r)).put("air_date", r.get("PremiereDate") == null ? null : r.get("PremiereDate").substring(0, Math.min(10, r.get("PremiereDate").length())));
-                JSONObject e = new JSONObject().put("id", r.get("Id")).put("title", r.get("Name")).put("season", season).put("episode_num", number(r.get("IndexNumber"))).put("container_extension", r.get("Container")).put("added", "" + when(r.get("DateCreated")) / 1000).put("info", f);
+                JSONObject e = new JSONObject().put("id", brief(s, r.get("Id"))).put("title", r.get("Name")).put("season", season).put("episode_num", number(r.get("IndexNumber"))).put("container_extension", r.get("Container")).put("added", "" + when(r.get("DateCreated")) / 1000).put("info", f);
                 Place p = place(r);
-                if (p.pos > 0 || p.done) e.put("place", new JSONArray().put(p.pos).put(p.len).put(p.done).put(p.time));
+                if (!s.library() && (p.pos > 0 || p.done)) e.put("place", new JSONArray().put(p.pos).put(p.len).put(p.done).put(p.time));
                 String k = "" + season;
                 if (!all.has(k)) all.put(k, new JSONArray());
                 all.getJSONArray(k).put(e);

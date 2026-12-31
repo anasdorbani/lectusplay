@@ -109,7 +109,8 @@ final class TitleScreen extends Page {
         }
         facts("");
         final Discover.Card known = app.discover.known(t);
-        if (known != null && known.wide != null) { sure = true; behind(known.wide, t.name); } else behind(poster, t.name);
+        final String wide = known != null && known.wide != null ? known.wide : Jellyfin.wide(tv, from);
+        if (wide != null) { sure = true; behind(wide, t.name); } else behind(poster, t.name);
         fill();
         load();
     }
@@ -373,6 +374,8 @@ final class TitleScreen extends Page {
         // The episode to go on with: after the last one watched.
         long last = 0;
         next = 0;
+        while (next < episodes.size() - 1 && episodes.get(next).season == 0) next++;      // nobody begins with the specials
+        if (episodes.get(next).season == 0) next = 0;
         for (int i = 0; i < episodes.size(); i++) {
             TvDb.Watched w = watched(episodes.get(i));
             if (w != null && w.time > last) { last = w.time; next = w.done && i + 1 < episodes.size() ? i + 1 : i; }

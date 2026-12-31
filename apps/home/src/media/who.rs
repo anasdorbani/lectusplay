@@ -1,0 +1,157 @@
+//! Who asks, and what the one who is named may see. Home looks at that itself, whatever an app does.
+
+use super::ask::{self, Q};
+use super::shelf::Index;
+use super::{Ask, Home, No};
+use crate::records::Json;
+use crate::web::watch::{limit, sid};
+use lectusplay_library::Item;
+use lectusplay_library::know::Sort;
+
+/// What stands before a person's number, to make 32 hex of it: nobody's number looks empty that way.
+const PERSON: &str = "1ec7a50000004000";
+
+/// The number of a person as other apps want it.
+#[allow(dead_code)] // `/Users` will give it out
+pub fn person_id(who: &str) -> String {
+    format!("{PERSON}{:016x}", who.parse::<u64>().unwrap_or(0))
+}
+/// The other way round; a plain number is taken too.
+pub fn person_of(id: &str) -> Option<String> {
+    let id = ask::id(id);
+    if let Some(n) = id.strip_prefix(PERSON).filter(|_| id.len() == 32) {
+        return u64::from_str_radix(n, 16).ok().map(|n| n.to_string());
+    }
+    (id.len() < 20 && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then_some(id)
+}
+
+/// The token of a question, in any of the ways apps of Jellyfin send it.
+pub fn token(a: &Ask, q: &Q) -> String {
+    let said = |h: &str| -> Option<String> {
+        let rest = h.trim();
+        if let Some(t) = rest.strip_prefix("Bearer ") {
+            return Some(t.trim().into());
+        }
+        let rest = rest.strip_prefix("MediaBrowser ").or_else(|| rest.strip_prefix("Emby "))?;
+        rest.split(',').find_map(|p| p.trim().split_once('=').filter(|(k, _)| k.trim().eq_ignore_ascii_case("token"))).map(|(_, v)| ask::plain(v.trim().trim_matches('"')))
+    };
+    let heads = [said(&a.auth), Some(a.other_token.clone())].into_iter().flatten().find(|t| !t.is_empty());
+    heads.or_else(|| ["apikey", "api_key", "token"].iter().find_map(|k| q.get(k)).map(String::from)).unwrap_or_default()
+}
+
+pub struct Me {
+    /// Whose device it is; "" when it joined with a code, and for Home itself.
+    pub who: String,
+    /// It may name everybody.
+    all: bool,
+    itself: bool,
+}
+impl Me {
+    pub fn of(home: &Home, a: &Ask, q: &Q) -> Option<Me> {
+        let t = token(a, q);
+        if home.watch.is_own(a, &t) {
+            return Some(Me { who: String::new(), all: true, itself: true });
+        }
+        let (_, d) = home.keep.device_of(&t)?;
+        // Apps made for Jellyfin: only as long as the admin wants them.
+        if !d.app.is_empty() && !home.library.get().is_some_and(|l| l.others()) {
+            return None;
+        }
+        Some(Me { all: d.who.is_empty() || d.who == home.keep.admin(), who: d.who, itself: false })
+    }
+
+    /// The person of this question. "" is nobody at all: only Home itself, which looks at the limits of each browser later, and a device that belongs to no one.
+    pub fn named(&self, home: &Home, q: &Q) -> Result<String, No> {
+        let Some(id) = q.get("userid") else { return Ok(self.who.clone()) };
+        let who = person_of(id).ok_or((400, "user"))?;
+        if !self.all && who != self.who {
+            return Err((403, "own").into());
+        }
+        // Without a record of its own only the first person is known.
+        let known = who == home.keep.admin() || home.keep.value(&format!("person|{who}")).is_some();
+        if known || self.itself { Ok(who) } else { Err((404, "user").into()) }
+    }
+}
+
+/// Some folders of the library, as limits name them.
+#[derive(Default)]
+struct Rule {
+    only: bool,
+    ids: Vec<String>,
+}
+impl Rule {
+    fn hides(&self, folder: &str) -> bool {
+        self.ids.iter().any(|x| x == folder) != self.only
+    }
+}
+
+/// What somebody may see.
+#[derive(Default)]
+pub struct May {
+    nothing: bool,
+    age: Option<u8>,
+    known_only: bool,
+    folders: Option<Rule>,
+    /// Also for shows.
+    shows: Option<Rule>,
+}
+impl May {
+    pub fn of(home: &Home, who: &str) -> May {
+        if who.is_empty() {
+            return May::default();
+        }
+        let (l, _) = limit(&home.keep, who);
+        if l.is_empty() {
+            return May::default();
+        }
+        // What cannot be read hides everything rather than nothing.
+        let Some(l) = Json::read(&l) else { return May { nothing: true, ..May::default() } };
+        let sid = sid(&home.keep.id);
+        let rule = |kind: u8| {
+            let g = l.get("groups")?.get(&format!("{sid}:{kind}"))?;
+            Some(Rule { only: g.str("mode") == "only", ids: g.list("ids").iter().filter_map(|x| if let Json::Text(t) = x { Some(t.clone()) } else { None }).collect() })
+        };
+        May {
+            nothing: matches!(l.get("services"), Some(Json::List(s)) if !s.iter().any(|x| matches!(x, Json::Text(t) if *t == sid))),
+            age: l.int("age").map(|a| a.clamp(0, 99) as u8),
+            known_only: l.get("unrated") == Some(&Json::Bool(false)),
+            folders: rule(1),
+            shows: rule(2),
+        }
+    }
+    pub fn folder(&self, id: &str) -> bool {
+        !self.nothing && !self.folders.as_ref().is_some_and(|r| r.hides(id))
+    }
+    fn age(&self, a: Option<u8>) -> bool {
+        self.age.is_none_or(|most| a.map_or(!self.known_only, |a| a <= most))
+    }
+    pub fn sees(&self, x: &Index, i: &Item) -> bool {
+        if self.nothing {
+            return false;
+        }
+        if i.sort == Sort::Collection {
+            // One of its films is enough. A collection has no collections in it.
+            return i.members.iter().filter_map(|m| x.shelf.find(m)).any(|m| m.sort != Sort::Collection && self.sees(x, m));
+        }
+        let show = matches!(i.sort, Sort::Show | Sort::Season | Sort::Episode);
+        self.folder(&i.folder) && !(show && self.shows.as_ref().is_some_and(|r| r.hides(&i.folder))) && (self.age.is_none() || self.age(x.age(i)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_of_people() {
+        for w in ["0", "7", "4294967296"] {
+            let id = person_id(w);
+            assert_eq!((id.len(), person_of(&id).as_deref(), person_of(w).as_deref()), (32, Some(w), Some(w)));
+            let hyphens = format!("{}-{}-{}-{}-{}", &id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..]).to_uppercase();
+            assert_eq!(person_of(&hyphens).as_deref(), Some(w));
+        }
+        for bad in ["", "x", "00000000000000000000000000000000", "../0", "1ec7a5000000400000000000000000zz"] {
+            assert_eq!(person_of(bad), None, "{bad}");
+        }
+    }
+}

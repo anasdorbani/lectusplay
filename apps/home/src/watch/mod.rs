@@ -85,12 +85,32 @@ impl Watch {
     pub fn new(data: &Path) -> Arc<Watch> {
         let k = secret(data);
         let outside = std::env::var("HOME_OUTSIDE").unwrap_or_default();
-        Arc::new(Watch { dir: data.join("web"), outside, seal: Seal::new(&k), cookie: Mac::new(&k), own: hex(&random::<32>()), now: Mutex::default(), tickets: Mutex::default(), own_ways: Mutex::default(), works: Mutex::default() })
+        Arc::new(Watch {
+            dir: data.join("web"),
+            outside,
+            seal: Seal::new(&k),
+            cookie: Mac::new(&k),
+            own: hex(&random::<32>()),
+            now: Mutex::default(),
+            tickets: Mutex::default(),
+            own_ways: Mutex::default(),
+            works: Mutex::default(),
+        })
     }
 
     /// Whether Home asks itself, for a film of its own.
     pub(super) fn itself(&self, a: &Ask) -> bool {
-        a.from.is_loopback() && a.token == self.own && (a.path == "/v1/films" || a.path.starts_with("/v1/film/"))
+        self.is_own(a, &a.token) && (a.path == "/v1/films" || a.path.starts_with("/v1/film/") || a.path.starts_with("/media/"))
+    }
+
+    /// Whether this token is the key of Home itself, from this very computer.
+    pub(super) fn is_own(&self, a: &Ask, token: &str) -> bool {
+        a.from.is_loopback() && token == self.own
+    }
+    /// 32 hex that only Home can make of these words.
+    pub(super) fn mark(&self, words: &[&str]) -> String {
+        let l: Vec<u8> = words.iter().flat_map(|w| [w.as_bytes(), b"\n"].concat()).collect();
+        hex(&self.cookie.of(&[b"mark\n", &l])[..16])
     }
 
     fn cookie_of(&self, id: &str, hash: &str) -> String {
@@ -150,6 +170,11 @@ fn stay(me: Weak<Watch>) {
     }
 }
 
+/// What Home's own films are called as a service.
+pub(super) fn sid(home: &str) -> String {
+    keep::hash(&format!("folder\n{home}"))[..16].into()
+}
+
 fn services(k: &Keep) -> Vec<Known> {
     let mut l = vec![];
     k.newer(0, &mut |k, _, v| {
@@ -162,7 +187,7 @@ fn services(k: &Keep) -> Vec<Known> {
 }
 
 /// What somebody may see: nothing for the admin, and a child has limits even before anybody set some.
-fn limit(k: &Keep, who: &str) -> (String, bool) {
+pub(super) fn limit(k: &Keep, who: &str) -> (String, bool) {
     if who == k.admin() {
         return (String::new(), false);
     }
@@ -218,7 +243,7 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
             say(s, 200, JSON, &cookie("", 0), "{}", with)
         }
         (("line", ""), true) if a.origin.is_some() && !a.key.is_empty() => speak(s, home, a, r),
-        (("p", name), true) => stream::picture(s, w, name, with),
+        (("p", name), true) => stream::picture(s, home, name, with),
         (("t", name), true) => stream::words(s, w, name, with),
         (("font", name), true) => stream::font(s, w, name, with),
         (("s", name), true) => stream::play(s, w, a, &r, name, with),
@@ -238,7 +263,7 @@ struct For<'a> {
 }
 impl Host for For<'_> {
     fn picture(&self, url: &str) -> String {
-        format!("{}{}", allowed::PICTURE, self.watch.seal.close("p", url))
+        format!("{}{}", allowed::PICTURE, self.watch.seal.close("p", &stream::plain_picture(self.watch, url)))
     }
     fn play(&self, p: PlayOut, live: bool) -> PlayOut {
         stream::ticket(self.watch, self.device, p, live)
@@ -256,7 +281,18 @@ fn speak(s: &mut TcpStream, home: &Home, a: &Ask, r: Rights) -> io::Result<()> {
     s.set_write_timeout(Some(Duration::from_secs(20)))?;
     let who = if r.who.is_empty() { k.admin() } else { r.who.clone() };
     let (l, kids) = limit(k, &who);
-    let one = Speaker { view: lists.view(&r.id, r.admin, &who, &l, kids), lists, home, r, who: Mutex::new(who), out: Mutex::new(s.try_clone()?), over: AtomicBool::new(false), busy: AtomicUsize::new(0), port: a.to.port(), host: a.host.clone() };
+    let one = Speaker {
+        view: lists.view(&r.id, r.admin, &who, &l, kids),
+        lists,
+        home,
+        r,
+        who: Mutex::new(who),
+        out: Mutex::new(s.try_clone()?),
+        over: AtomicBool::new(false),
+        busy: AtomicUsize::new(0),
+        port: a.to.port(),
+        host: a.host.clone(),
+    };
     let one = &one;
     std::thread::scope(|t| {
         std::thread::Builder::new().stack_size(512 << 10).spawn_scoped(t, move || one.news(t))?;
@@ -308,18 +344,18 @@ impl Speaker<'_> {
     /// Tells the browser that something changed, and follows itself what changed about services and limits.
     fn news<'s>(&'s self, t: &'s std::thread::Scope<'s, '_>) {
         let k = &self.home.keep;
-        let (mut since, mut known, mut last, mut tended) = (k.newer(u64::MAX, &mut |_, _, _| {}), vec![], 0, None::<Instant>);
+        let (mut since, mut known, mut last, mut library, mut tended) = (k.newer(u64::MAX, &mut |_, _, _| {}), vec![], 0, None::<u64>, None::<Instant>);
         loop {
             if tended.is_none_or(|x| x.elapsed() > TEND) {
                 tended = Some(Instant::now());
                 let l = &self.lists;
                 t.spawn(move || l.tend());
             }
-            let n = k.wait_for(&self.r.id, since, &known, last, Duration::from_secs(25), &self.over);
+            let n = k.wait_for(&self.r.id, since, &known, last, library, Duration::from_secs(25), &self.over);
             if self.over.load(Ordering::SeqCst) || k.all().over {
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             }
-            let Some(keep::News { rev, asks, came, last: to }) = n else {
+            let Some(keep::News { rev, asks, came, last: to, library: shelf }) = n else {
                 self.say("[\"gone\"]");
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             };
@@ -327,8 +363,16 @@ impl Speaker<'_> {
             if !came.is_empty() {
                 self.say(&records::Json::List(vec![text("came"), records::Json::List(came.iter().map(joined).collect())]).text());
             }
+            // The first one is what it begins with, and no news.
+            let changed = library.replace(shelf).is_some_and(|l| l != shelf);
+            if changed {
+                self.say(&records::Json::List(vec![text("library"), number(shelf)]).text());
+            }
             let ids: Vec<String> = asks.iter().map(|x| x.id.clone()).collect();
             if rev == since && ids == known {
+                if changed {
+                    continue;
+                }
                 if line::write(&mut held(&self.out), 9, b"").is_err() {
                     return;
                 }

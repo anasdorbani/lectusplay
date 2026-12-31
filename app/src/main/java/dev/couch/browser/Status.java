@@ -54,15 +54,15 @@ final class Status implements Sync.Progress {
     Status(TvDb.Service s) {
         id = s.id;
         service = s.name.trim().isEmpty() ? "your TV" : s.name;
-        steps = s.tells() ? new Step[]{new Step(SIGN, R.drawable.ic_key, 3), new Step("Channels", R.drawable.ic_tv, 12), new Step("Movies", R.drawable.ic_film, 40), new Step("Shows", R.drawable.ic_shows, 20), new Step(READY, R.drawable.ic_layers, 10), new Step(GUIDE, R.drawable.ic_calendar, 15)}
-                : new Step[]{new Step("Playlist", s.folder() ? R.drawable.ic_film : R.drawable.ic_link, 65), new Step(READY, R.drawable.ic_layers, 15), new Step(GUIDE, R.drawable.ic_calendar, 20)};
+        steps = s.signs() ? new Step[]{new Step(SIGN, R.drawable.ic_key, 3), new Step("Channels", R.drawable.ic_tv, 12), new Step("Movies", R.drawable.ic_film, 40), new Step("Shows", R.drawable.ic_shows, 20), new Step(READY, R.drawable.ic_layers, 10), new Step(GUIDE, R.drawable.ic_calendar, 15)}
+                : new Step[]{s.folder() ? new Step("Films", R.drawable.ic_film, 65) : new Step("Playlist", R.drawable.ic_link, 65), new Step(READY, R.drawable.ic_layers, 15), new Step(GUIDE, R.drawable.ic_calendar, 20)};
     }
 
     /** How much there was the last time, to tell how far it is. Takes a moment with long lists, so not on the screen's thread. */
     Status had(TvDb.Service s, TvDb db) {
         if (s.id == 0) return this;
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT kind,COUNT(*) FROM item WHERE service=? GROUP BY kind", new String[]{"" + s.id})) {
-            while (c.moveToNext()) if (s.tells()) steps[1 + c.getInt(0)].before = c.getInt(1); else steps[0].before += c.getInt(1);
+            while (c.moveToNext()) if (s.signs()) steps[1 + c.getInt(0)].before = c.getInt(1); else steps[0].before += c.getInt(1);
         }
         return this;
     }

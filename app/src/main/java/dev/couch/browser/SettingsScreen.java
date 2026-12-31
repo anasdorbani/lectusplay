@@ -185,7 +185,7 @@ final class SettingsScreen extends Page {
             f.addView(ui.text(s.off ? "Off" : until, 26, 600, Ui.SOFT));
             Status on = tv.status;
             Sync.Problem no = tv.troubles.get(s.id);
-            if (s.tells() && !s.off) fact(f, R.drawable.ic_key, on != null && on.id == s.id && !on.over && on.now != null && on.now.name.equals(Status.SIGN) ? "Signing in\u2026" : no != null && no.kind.equals("login") ? "Login refused" : no != null && no.kind.equals("expired") ? "Ended" : no != null ? "No answer" : s.status.isEmpty() ? "Not signed in" : "Signed in");
+            if (s.signs() && !s.off) fact(f, R.drawable.ic_key, on != null && on.id == s.id && !on.over && on.now != null && on.now.name.equals(Status.SIGN) ? "Signing in\u2026" : no != null && no.kind.equals("login") ? "Login refused" : no != null && no.kind.equals("expired") ? "Ended" : no != null ? "No answer" : s.status.isEmpty() ? "Not signed in" : "Signed in");
             if (s.screens > 0 && !s.off) fact(f, R.drawable.ic_monitor, s.screens + (s.screens == 1 ? " screen" : " screens"));
             int[] n = tv.counts(s);
             fact(f, R.drawable.ic_tv, String.format(java.util.Locale.US, "%,d", n[0]));

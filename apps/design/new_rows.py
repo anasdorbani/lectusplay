@@ -1,0 +1,16 @@
+"""The rows of the canvas for the library, music and the rest."""
+NEW=[('New, 1: the library, for the admin',['NewLibDesk','NewLibPhone','NewLibTv','NewLibMore','NewLibFolder','NewLibFolderPhone','NewLibKind','NewLibKindPhone','NewLibKindTv','NewLibPlace','NewLibPlacePhone']),
+ ('New, 2: titles that need you, and putting them right',['NewNeedDesk','NewNeedPhone','NewEditDesk','NewEditPhone','NewPicture','NewJoin','NewPart']),
+ ('New, 3: a title, a person, a collection',['NewTitleDesk','NewTitleVersions','NewTitleTv','NewTitleTvDown','NewTitlePhone','NewPersonFilms','NewPersonFilmsPhone','NewPersonFilmsTv','NewCollection','NewCollectionPhone','NewCollectionTv']),
+ ('New, 4: moving over from Jellyfin, Emby or Plex',['NewMoveFrom','NewMoveWho','NewMoveWhat','NewMoveOn','NewMoveEnd','NewMoveLeft','NewMoveFromPhone','NewMoveWhoPhone','NewMoveWhatPhone','NewMoveOnPhone','NewMoveEndPhone']),
+ ('New, 5: playing, and what Home does for it',['NewQualityDesk','NewQualityPhone','NewQualityTv','NewConvert','NewConvertBad','NewConvertPhone']),
+ ('New, 6: downloads, and Home without a connection',['NewDownButton','NewDownTitle','NewDownAsk','NewDownPhone','NewDownShow','NewOfflinePhone','NewDownDesk','NewOfflineDesk']),
+ ('New, 7: recordings on Home, and pictures along the timeline',['NewRecAskTv','NewRecTv','NewRecClashTv','NewRecRulesTv','NewRecAskPhone','NewRecPhone','NewRecClashPhone','NewRecRulesPhone','NewRecDesk','NewTimelineTv','NewTimelineDesk']),
+ ('New, 8: music',['NewMusicTv','NewNowTv','NewMusicDesk','NewAlbumDesk','NewArtistDesk','NewNowDesk','NewMusicPhone','NewAlbumPhone','NewNowPhone','NewWordsPhone']),
+ ('New, 8: photos',['NewPhotosTv','NewSlidesTv','NewPhotosDesk','NewPhotoDesk','NewPhotosPhone','NewPhotoPhone']),
+ ('New, 8: books and audiobooks',['NewBooksDesk','NewReadDesk','NewListenDesk','NewListenTv','NewBooksPhone','NewReadPhone','NewReadLook','NewListenPhone']),
+ ('New, 9: away from home',['NewAwayNone','NewAwayHalf','NewAwayReady','NewAwayOwn','NewAwayPhone','NewAwayReadyPhone']),
+ ('New, 10: together, other screens, guests',['NewTogetherAskTv','NewTogetherTv','NewTogetherDesk','NewTogetherWho','NewScreensDesk','NewGuestDesk','NewTogetherStart','NewScreensPhone','NewScreensNow','NewGuestPhone','NewGuestSees']),
+ ('New, 10: Home itself, for admins',['NewServerDesk','NewBackup','NewBackupBack','NewAppsKeys','NewKeyMade','NewNews','NewLog','NewServerPhone','NewBackupPhone','NewLogPhone']),
+ ('New, 10: people',['NewWhoTv','NewPeopleDesk','NewPersonRights','NewPeoplePhone']),
+ ('New, 11: the menu',['NewMenuTv','NewYoursTv','NewMenuGives','NewMenuDesk','NewYoursPhone','NewMenuGivesPhone'])]

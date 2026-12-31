@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -36,6 +36,8 @@ pub struct Device {
     pub seen: i64,
     /// The person who signed in on it with a name and a password; nobody when it joined in another way.
     pub who: String,
+    /// The app and its version, when it is one made for Jellyfin: its token opens `/media` and nothing else.
+    pub app: String,
     /// Of its token, which itself is never kept.
     hash: String,
     /// The `seen` that is in the file.
@@ -90,6 +92,8 @@ pub struct News {
     /// Who joined since the `last` that the device brought.
     pub came: Vec<Came>,
     pub last: i64,
+    /// The number of the shelf of the library, 0 without one.
+    pub library: u64,
 }
 
 #[derive(Debug, PartialEq)]
@@ -132,6 +136,8 @@ pub struct Keep {
     pub name: String,
     pub(crate) all: Mutex<All>,
     pub(crate) news: Condvar,
+    /// What the shelf of the library is at.
+    library: AtomicU64,
 }
 
 #[derive(Debug, PartialEq)]
@@ -176,7 +182,11 @@ pub fn lowered(t: i64, now: i64) -> i64 {
     if t > now + MINUTE { now } else { t.max(0) }
 }
 fn device_line(id: &str, d: &Device) -> String {
-    map([("device", text(id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("hash", text(&d.hash)), ("who", text(&d.who)), ("seen", number(d.seen))]).text() + "\n"
+    let mut j = map([("device", text(id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("hash", text(&d.hash)), ("who", text(&d.who)), ("seen", number(d.seen))]);
+    if let (Json::Map(m), false) = (&mut j, d.app.is_empty()) {
+        m.insert("app".into(), text(&d.app));
+    }
+    j.text() + "\n"
 }
 
 /// A name as people may see it.
@@ -190,8 +200,11 @@ pub(crate) fn good(id: &str, kind: &str) -> bool {
 
 impl All {
     pub fn let_in(&mut self, id: &str, name: &str, kind: &str, who: &str) -> Result<String, Why> {
+        self.let_app_in(id, name, kind, who, "")
+    }
+    pub fn let_app_in(&mut self, id: &str, name: &str, kind: &str, who: &str, app: &str) -> Result<String, Why> {
         let token = hex(&random::<32>());
-        let d = Device { name: tidy_name(name), kind: kind.into(), who: who.into(), seen: now(), hash: hash(&token), told: now() };
+        let d = Device { name: tidy_name(name), kind: kind.into(), who: who.into(), app: if app.is_empty() { String::new() } else { tidy_name(app) }, seen: now(), hash: hash(&token), told: now() };
         self.log.add(&device_line(id, &d))?;
         // One that only signs in again is no news.
         if !self.devices.contains_key(id) {
@@ -211,9 +224,16 @@ impl All {
 
     /// One record of Home's own.
     pub fn put(&mut self, k: &str, v: &Json) -> io::Result<()> {
-        let (r, rev) = (Record::new(now().max(self.records.get(k).map_or(0, |x| x.r.t + 1)), v), self.rev + 1);
-        self.log.add(&(r.line(k, &format!(",\"r\":{rev}")) + "\n"))?;
-        self.set(k.into(), r, rev);
+        self.put_all(&[(k.into(), v.clone())])
+    }
+    /// Several at once; Null is a removal.
+    pub fn put_all(&mut self, l: &[(String, Json)]) -> io::Result<()> {
+        let rev = self.rev;
+        let l: Vec<_> = l.iter().zip(rev + 1..).map(|((k, v), rev)| (k, Record::new(now().max(self.records.get(k).map_or(0, |x| x.r.t + 1)), v), rev)).collect();
+        self.log.add(&l.iter().map(|(k, r, rev)| r.line(k, &format!(",\"r\":{rev}")) + "\n").collect::<String>())?;
+        for (k, r, rev) in l {
+            self.set(k.clone(), r, rev);
+        }
         Ok(())
     }
 
@@ -307,7 +327,8 @@ impl Keep {
                     a.devices.remove(&d);
                 } else {
                     let seen = l.int("seen").unwrap_or(0);
-                    a.devices.insert(d, Device { name: l.str("name").into(), kind: l.str("kind").into(), who: l.str("who").into(), seen, hash: l.str("hash").into(), told: seen });
+                    a.devices
+                        .insert(d, Device { name: l.str("name").into(), kind: l.str("kind").into(), who: l.str("who").into(), app: l.str("app").into(), seen, hash: l.str("hash").into(), told: seen });
                 }
             } else if !l.str("login").is_empty() {
                 match Login::of(l) {
@@ -327,7 +348,7 @@ impl Keep {
             a.made_up = hex(&random::<16>());
         }
         a.tidy(&id)?;
-        Ok(Keep { left: dir.join(LEFT), id, name: name.into(), all: Mutex::new(a), news: Condvar::new() })
+        Ok(Keep { left: dir.join(LEFT), id, name: name.into(), all: Mutex::new(a), news: Condvar::new(), library: AtomicU64::new(0) })
     }
 
     pub(crate) fn all(&self) -> MutexGuard<'_, All> {
@@ -435,6 +456,10 @@ impl Keep {
 
     /// Who has this token. It counts as a sign of life.
     pub fn who(&self, token: &str) -> Option<String> {
+        self.device_of(token).filter(|(_, d)| d.app.is_empty()).map(|x| x.0)
+    }
+    /// The same with all that is known of it, also for an app made for Jellyfin.
+    pub fn device_of(&self, token: &str) -> Option<(String, Device)> {
         if token.len() != 64 {
             return None;
         }
@@ -446,9 +471,11 @@ impl Keep {
         if d.seen - d.told > 60 * MINUTE {
             d.told = d.seen;
             let l = device_line(&id, d);
+            let d = d.clone();
             let _ = a.log.add(&l);
+            return Some((id, d));
         }
-        Some(id)
+        Some((id, d.clone()))
     }
 
     /// Six digits to type, and a key for a QR code. The first of the two that is used ends both.
@@ -498,6 +525,27 @@ impl Keep {
         d.seen = now();
         Some((d.hash.clone(), d.who.clone()))
     }
+    /// Records that Home writes itself, for apps that do not know them.
+    #[allow(dead_code)]
+    pub(crate) fn write(&self, l: &[(String, Json)]) -> Result<(), Why> {
+        let mut a = self.all();
+        if a.over || a.records.len() + l.len() > RECORDS {
+            return Err(Why::Full);
+        }
+        a.put_all(l)?;
+        if a.log.long() {
+            let _ = a.tidy(&self.id);
+        }
+        self.news.notify_all();
+        Ok(())
+    }
+    /// The library has a new shelf.
+    #[allow(dead_code)]
+    pub(crate) fn library_is(&self, rev: u64) {
+        let _a = self.all();
+        self.library.store(rev, Ordering::SeqCst);
+        self.news.notify_all();
+    }
     #[allow(dead_code)]
     pub(crate) fn admin(&self) -> String {
         self.all().admin()
@@ -520,9 +568,10 @@ impl Keep {
     }
     /// As `wait`, for a browser, which has no token. It ends at once when `over`.
     #[allow(dead_code)]
-    pub(crate) fn wait_for(&self, id: &str, since: u64, known: &[String], came: i64, most: Duration, over: &AtomicBool) -> Option<News> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn wait_for(&self, id: &str, since: u64, known: &[String], came: i64, library: Option<u64>, most: Duration, over: &AtomicBool) -> Option<News> {
         let known: Vec<&str> = known.iter().map(|s| s.as_str()).collect();
-        self.waits(since, &known, Some(came), most, &|a| a.devices.contains_key(id).then(|| id.into()), &|| over.load(Ordering::SeqCst))
+        self.waits(since, &known, Some(came), library, most, &|a| a.devices.contains_key(id).then(|| id.into()), &|| over.load(Ordering::SeqCst))
     }
 
     /// Takes what a device brings and gives what is newer than `since`, as the text of the answer.
@@ -628,12 +677,13 @@ impl Keep {
     }
 
     /// Comes back when something is newer, when the open questions are not those that are `known`, or when the time is over; with nothing when the device is let go meanwhile.
-    pub fn wait(&self, since: u64, known: &[&str], came: Option<i64>, token: &str, most: Duration) -> Option<News> {
+    pub fn wait(&self, since: u64, known: &[&str], came: Option<i64>, library: Option<u64>, token: &str, most: Duration) -> Option<News> {
         let h = hash(token);
-        self.waits(since, known, came, most, &|a| a.devices.iter().find(|(_, d)| d.hash == h).map(|(id, _)| id.clone()), &|| false)
+        self.waits(since, known, came, library, most, &|a| a.devices.iter().find(|(_, d)| d.hash == h).map(|(id, _)| id.clone()), &|| false)
     }
     /// `me` gives the id of the device that waits, as long as it has joined.
-    fn waits(&self, since: u64, known: &[&str], came: Option<i64>, most: Duration, me: &dyn Fn(&All) -> Option<String>, over: &dyn Fn() -> bool) -> Option<News> {
+    #[allow(clippy::too_many_arguments)]
+    fn waits(&self, since: u64, known: &[&str], came: Option<i64>, library: Option<u64>, most: Duration, me: &dyn Fn(&All) -> Option<String>, over: &dyn Fn() -> bool) -> Option<News> {
         let end = Instant::now() + most;
         let mut a = self.all();
         // Without a number of its own a device hears of those that join from now on. A clock may also have been put back.
@@ -645,8 +695,9 @@ impl Keep {
             let same = asks.len() == known.len() && asks.iter().all(|x| known.contains(&x.id.as_str()));
             let new = from.max(now() - CAME);
             let others: Vec<Came> = if came.is_some() { a.came.iter().filter(|c| c.at > new && c.id != me && a.devices.contains_key(&c.id)).cloned().collect() } else { vec![] };
-            if a.rev != since || !same || !others.is_empty() || left.is_zero() || a.over || over() {
-                return Some(News { rev: a.rev, asks, came: others, last: a.last });
+            let shelf = self.library.load(Ordering::SeqCst);
+            if a.rev != since || !same || !others.is_empty() || library.is_some_and(|l| l != shelf) || left.is_zero() || a.over || over() {
+                return Some(News { rev: a.rev, asks, came: others, last: a.last, library: shelf });
             }
             a = self.news.wait_timeout(a, left).unwrap_or_else(|e| e.into_inner()).0;
         }
@@ -850,13 +901,13 @@ mod tests {
         let d = dir("wait");
         let h = Keep::open(&d, "x").unwrap();
         let t = h.join("", "", ID, "TV", "tv").unwrap();
-        assert_eq!(h.wait(0, &[], None, &t, Duration::from_millis(30)).map(|w| w.rev), Some(0));
+        assert_eq!(h.wait(0, &[], None, None, &t, Duration::from_millis(30)).map(|w| w.rev), Some(0));
         std::thread::scope(|s| {
-            let w = s.spawn(|| h.wait(0, &[], None, &t, Duration::from_secs(20)).map(|w| w.rev));
+            let w = s.spawn(|| h.wait(0, &[], None, None, &t, Duration::from_secs(20)).map(|w| w.rev));
             std::thread::sleep(Duration::from_millis(50));
             sync(&h, 0, &[set("a", 1, "{}")]);
             assert_eq!(w.join().unwrap(), Some(1));
-            let w = s.spawn(|| h.wait(1, &[], None, &t, Duration::from_secs(20)).map(|w| w.rev));
+            let w = s.spawn(|| h.wait(1, &[], None, None, &t, Duration::from_secs(20)).map(|w| w.rev));
             std::thread::sleep(Duration::from_millis(50));
             h.let_go(ID).unwrap();
             assert_eq!(w.join().unwrap(), None);
@@ -891,18 +942,18 @@ mod tests {
         assert_eq!(h.ask(ip, "x", "Mac", "computer"), Err(Why::Bad));
         std::thread::scope(|s| {
             // It appears where somebody waits, and the one who asked hears the answer.
-            let w = s.spawn(|| h.wait(0, &[], None, &t, Duration::from_secs(20)).unwrap().asks);
+            let w = s.spawn(|| h.wait(0, &[], None, None, &t, Duration::from_secs(20)).unwrap().asks);
             std::thread::sleep(Duration::from_millis(50));
             let (ask, secret, digits) = h.ask(ip, ID2, "Mac\u{7}", "computer").unwrap();
             let seen = w.join().unwrap();
             assert_eq!((seen.len(), seen[0].id.as_str(), seen[0].name.as_str(), seen[0].kind.as_str(), seen[0].digits.as_str()), (1, ask.as_str(), "Mac", "computer", digits.as_str()));
             assert!(digits.len() == 2);
-            assert_eq!(h.wait(0, &[&ask], None, &t, Duration::from_millis(20)).unwrap().asks.len(), 1, "what is known is no news");
+            assert_eq!(h.wait(0, &[&ask], None, None, &t, Duration::from_millis(20)).unwrap().asks.len(), 1, "what is known is no news");
             assert_eq!(h.heard(&ask, &secret, none), Ok(Said::Wait));
             assert_eq!(h.heard(&ask, "wrong", none), Ok(Said::Old));
             assert_eq!(h.devices().len(), 1);
             let (h, t, a2, a3, s2) = (&h, &t, ask.clone(), ask.clone(), secret.clone());
-            let gone = s.spawn(move || h.wait(0, &[&a2], None, t, Duration::from_secs(20)).unwrap().asks.len());
+            let gone = s.spawn(move || h.wait(0, &[&a2], None, None, t, Duration::from_secs(20)).unwrap().asks.len());
             let hears = s.spawn(move || h.heard(&a3, &s2, Duration::from_secs(20)).unwrap());
             std::thread::sleep(Duration::from_millis(50));
             assert!(h.answer(&ask, true) && !h.answer(&ask, false), "the first answer counts");
@@ -933,27 +984,27 @@ mod tests {
         let h = Keep::open(&d, "x").unwrap();
         let (none, long) = (Duration::ZERO, Duration::from_secs(20));
         let tv = h.join("", "", ID, "TV", "tv").unwrap();
-        let first = h.wait(0, &[], Some(0), &tv, none).unwrap();
+        let first = h.wait(0, &[], Some(0), None, &tv, none).unwrap();
         assert!(first.came.is_empty() && first.last > 0, "its own arrival is no news, and neither is what was before");
         std::thread::scope(|s| {
-            let (new, old) = (s.spawn(|| h.wait(0, &[], Some(first.last), &tv, long).unwrap()), s.spawn(|| h.wait(0, &[], None, &tv, Duration::from_millis(300)).unwrap()));
+            let (new, old) = (s.spawn(|| h.wait(0, &[], Some(first.last), None, &tv, long).unwrap()), s.spawn(|| h.wait(0, &[], None, None, &tv, Duration::from_millis(300)).unwrap()));
             std::thread::sleep(Duration::from_millis(50));
             let phone = h.join(&h.code().0, "", ID2, "Phone", "phone").unwrap();
             let n = new.join().unwrap();
             assert_eq!(n.came.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.kind.as_str())).collect::<Vec<_>>(), [(ID2, "Phone", "phone")]);
             assert!(old.join().unwrap().came.is_empty(), "an app from before hears nothing it does not know");
-            assert!(n.last > first.last && h.wait(0, &[], Some(n.last), &tv, none).unwrap().came.is_empty(), "once");
-            assert_eq!(h.wait(0, &[], Some(first.last), &tv, none).unwrap().came.len(), 1, "it is there for whoever was not waiting just then");
-            assert!(h.wait(0, &[], Some(first.last), &phone, none).unwrap().came.is_empty());
+            assert!(n.last > first.last && h.wait(0, &[], Some(n.last), None, &tv, none).unwrap().came.is_empty(), "once");
+            assert_eq!(h.wait(0, &[], Some(first.last), None, &tv, none).unwrap().came.len(), 1, "it is there for whoever was not waiting just then");
+            assert!(h.wait(0, &[], Some(first.last), None, &phone, none).unwrap().came.is_empty());
             // The same device again is no news, and one that is gone neither.
             h.join(&h.code().0, "", ID2, "Phone", "phone").unwrap();
-            assert!(h.wait(0, &[], Some(n.last), &tv, none).unwrap().came.is_empty());
+            assert!(h.wait(0, &[], Some(n.last), None, &tv, none).unwrap().came.is_empty());
             h.let_go(ID2).unwrap();
-            assert!(h.wait(0, &[], Some(first.last), &tv, none).unwrap().came.is_empty());
+            assert!(h.wait(0, &[], Some(first.last), None, &tv, none).unwrap().came.is_empty());
         });
         drop(h);
         let h = Keep::open(&d, "x").unwrap();
-        assert!(h.wait(0, &[], Some(first.last), &tv, none).unwrap().came.is_empty(), "nor is anybody after a new start");
+        assert!(h.wait(0, &[], Some(first.last), None, &tv, none).unwrap().came.is_empty(), "nor is anybody after a new start");
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

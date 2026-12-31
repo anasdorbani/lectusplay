@@ -1,0 +1,227 @@
+//! What is known without any key: Wikidata for the facts, Wikipedia for the story, Commons for the pictures.
+
+use crate::ask::{Fail, Got};
+use crate::data::Thing;
+use crate::item::{Item, age_property};
+use crate::keep::MONTH;
+use crate::tidy::large;
+use crate::{Facts, Job, Know, Picture, Role, Sort};
+use lectusplay_core::age_of;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+/// Said of films as if they were genres: made after a book, silent, with sound, in black and white.
+const NO_GENRE: [&str; 8] = ["Q1257444", "Q52162262", "Q52207399", "Q226730", "Q848512", "Q838368", "Q24862", "Q24869"];
+/// Few read further, and each needs a picture.
+const CAST: usize = 24;
+
+/// "drama film" is "Drama", "film d'horreur" is "Horreur".
+fn genre(name: &str) -> String {
+    let mut n = name.trim();
+    for end in [" film", " television series", " tv series", " television program"] {
+        n = n.strip_suffix(end).unwrap_or(n);
+    }
+    for start in [
+        "film ou téléfilm d'",
+        "film ou téléfilm ",
+        "film d'",
+        "film d’",
+        "film de ",
+        "film ",
+        "cinéma d'",
+        "cinéma de ",
+        "série télévisée d'",
+        "série télévisée de ",
+        "cine de ",
+        "película de ",
+        "filme de ",
+    ] {
+        n = n.strip_prefix(start).unwrap_or(n);
+    }
+    large(n)
+}
+
+/// How a mark is written on a screen: "FSK 12", "PG-13", "15"; "" for what says nothing.
+fn age(name: &str) -> String {
+    let n = name.trim_end_matches(" certificate");
+    let s = match n {
+        "no age restriction" => "TP",
+        _ if n.contains("under twelve") => "12",
+        _ if n.contains("under sixteen") => "16",
+        _ if n.contains("under eighteen") => "18",
+        _ => n,
+    };
+    if s.len() < 12 && age_of(s).is_some() { s.into() } else { String::new() }
+}
+
+/// Which items its names have to be fetched of.
+fn parts(i: &Item) -> Vec<String> {
+    let mut l: Vec<&str> = vec![];
+    for (p, most) in [("P57", 5), ("P170", 5), ("P58", 5), ("P162", 3), ("P1431", 3), ("P86", 3), ("P136", 10), ("P495", 5), ("P272", 4), ("P449", 2), ("P750", 2), ("P179", 2)] {
+        l.extend(i.all(p).into_iter().take(most).map(|c| c.value.as_str()));
+    }
+    l.extend(cast(i).into_iter().flat_map(|c| [c.value.as_str(), c.part.as_str()]));
+    l.into_iter().filter(|v| v.starts_with('Q') && v[1..].bytes().all(|b| b.is_ascii_digit()) && v.len() > 1).map(String::from).collect()
+}
+/// Its marks of age, as they are now: the owner's country first, then the United States.
+fn marks<'a>(i: &'a Item, ages: &'a str) -> impl Iterator<Item = &'a str> {
+    [ages, age_property("US")].into_iter().filter_map(|p| i.all(p).last().map(|c| c.value.as_str()))
+}
+fn cast(i: &Item) -> Vec<&crate::item::Claim> {
+    let l = i.every("P161");
+    let mut had = HashSet::new();
+    l.iter().chain(i.every("P725")).filter(|c| had.insert(&c.value)).take(CAST).collect()
+}
+
+struct Around<'a> {
+    things: &'a HashMap<String, Thing>,
+    faces: &'a HashMap<String, Picture>,
+    /// Their names in English, for the marks of age.
+    marks: &'a HashMap<String, Thing>,
+    language: &'a str,
+    ages: &'a str,
+}
+
+fn facts(sort: Sort, i: &Item, a: &Around, pictures: Vec<Picture>, story: String) -> Facts {
+    let name = |q: &str| a.things.get(q).map(|t| t.name.clone()).filter(|n| !n.is_empty());
+    let names = |p: &str, most: usize| -> Vec<String> { i.all(p).into_iter().filter_map(|c| name(&c.value)).take(most).collect() };
+    let role = |q: &str, part: &str, job: Job| {
+        let face = a.faces.get(&a.things.get(q)?.file);
+        let part = if part.starts_with('Q') && part[1..].bytes().all(|b| b.is_ascii_digit()) { name(part).unwrap_or_default() } else { part.to_string() };
+        Some(Role { name: name(q)?, part, job, picture: face.map(|p| p.at.clone()).unwrap_or_default(), credit: face.map(|p| p.credit.clone()).unwrap_or_default(), id: String::new() })
+    };
+    let show = sort == Sort::Show;
+    let mut people = vec![];
+    for (p, job, most) in [("P170", Job::Creator, 5), ("P57", Job::Director, 5), ("P58", Job::Writer, 5)] {
+        // Of a film that is who had the idea for the book.
+        if show || job != Job::Creator {
+            people.extend(i.all(p).into_iter().take(most).filter_map(|c| role(&c.value, "", job)));
+        }
+    }
+    people.extend(cast(i).into_iter().filter_map(|c| role(&c.value, &c.part, Job::Actor)));
+    for (p, job) in [("P162", Job::Producer), ("P1431", Job::Producer), ("P86", Job::Composer)] {
+        people.extend(i.all(p).into_iter().take(3).filter_map(|c| role(&c.value, "", job)));
+    }
+    let mut genres: Vec<String> = vec![];
+    for c in i.all("P136").into_iter().filter(|c| !NO_GENRE.contains(&c.value.as_str())) {
+        let g = name(&c.value).map(|n| genre(&n)).unwrap_or_default();
+        if !g.is_empty() && !genres.contains(&g) && genres.len() < 5 {
+            genres.push(g);
+        }
+    }
+    let mut studios = names("P272", 4);
+    if show || studios.is_empty() {
+        studios = [names(if show { "P449" } else { "P750" }, 2), studios].concat();
+    }
+    let ids = [
+        ("wikidata", Some(i.key.as_str())),
+        ("imdb", i.one("P345")),
+        ("tmdb", i.one(if show { "P4983" } else { "P4947" })),
+        ("tvdb", i.one(if show { "P4835" } else { "P12196" })),
+        ("tvmaze", i.one("P8600")),
+    ];
+    let mut from = vec!["Wikidata".to_string()];
+    if !story.is_empty() {
+        from.push("Wikipedia (CC BY-SA)".into());
+    }
+    if !pictures.is_empty() || people.iter().any(|p| !p.picture.is_empty()) {
+        from.push("Wikimedia Commons".into());
+    }
+    let some = |s: &str| Some(s.to_string()).filter(|s| !s.is_empty());
+    Facts {
+        name: some(i.name(a.language)),
+        original: i.original().and_then(some),
+        about: some(&story),
+        year: Some(i.year(sort)).filter(|y| *y > 0),
+        date: i.date(sort),
+        ended: if show { i.all("P582").iter().map(|c| c.value.clone()).max() } else { None },
+        minutes: i.one("P2047").and_then(|m| m.parse().ok()),
+        age: marks(i, a.ages).filter_map(|q| a.marks.get(q)).map(|t| age(&t.name)).find(|n| !n.is_empty()),
+        genres,
+        studios,
+        countries: names("P495", 5),
+        people,
+        ids: ids.into_iter().filter_map(|(k, v)| Some((k.to_string(), v?.to_string()))).collect(),
+        pictures,
+        collection: if show { None } else { i.all("P179").into_iter().find_map(|c| Some((name(&c.value)?, c.value.clone()))) },
+        trailers: i.every("P1651").iter().filter(|c| c.part == "trailer").take(2).map(|c| format!("https://www.youtube.com/watch?v={}", crate::tidy::enc(&c.value))).collect(),
+        from,
+        ..Default::default()
+    }
+}
+
+impl Know {
+    fn open_key(&self, sort: Sort, key: &str) -> String {
+        let (l, c) = self.place();
+        format!("open/facts/{sort:?}/{key}/{l}/{c}")
+    }
+
+    /// Everything about these items, with as few questions as can be. What is kept is not asked again.
+    pub(crate) fn open_many(&self, sort: Sort, keys: &[String]) -> Got<HashMap<String, Facts>> {
+        let (language, country) = self.place();
+        let mut o = HashMap::new();
+        let mut ask = vec![];
+        for k in keys {
+            match self.keep.get(&self.open_key(sort, k), MONTH).and_then(|s| serde_json::from_str(&s).ok()) {
+                Some(f) => drop(o.insert(k.clone(), f)),
+                None => ask.push(k.clone()),
+            }
+        }
+        if ask.is_empty() {
+            return Ok(o);
+        }
+        let had = self.items(&ask)?;
+        let items: Vec<(&String, &Arc<Item>)> = ask.iter().filter_map(|k| Some((k, had.get(k)?))).collect();
+        let ages = age_property(&country);
+        let things = self.things(&language, &items.iter().flat_map(|(_, i)| parts(i)).collect::<Vec<_>>())?;
+        let given: Vec<String> = items.iter().flat_map(|(_, i)| marks(i, ages)).map(String::from).collect();
+        let marks = self.things("en", &given)?;
+        let people = items.iter().flat_map(|(_, i)| {
+            let l = ["P57", "P170", "P58", "P162", "P1431", "P86"].into_iter().flat_map(|p| i.all(p).into_iter().take(5));
+            l.chain(cast(i)).filter_map(|c| things.get(&c.value)).map(|t| t.file.clone()).filter(|f| !f.is_empty()).collect::<Vec<_>>()
+        });
+        let faces = self.portraits(&people.collect::<Vec<_>>())?;
+        let posters = self.posters(&items.iter().map(|(_, i)| (&***i, i.year(sort))).collect::<Vec<_>>(), true)?;
+        let around = Around { things: &things, faces: &faces, marks: &marks, language: &language, ages };
+        for ((k, i), pictures) in items.into_iter().zip(posters) {
+            let f = facts(sort, i, &around, pictures, self.story_of(i, &language)?);
+            self.keep.put(&self.open_key(sort, k), &serde_json::to_string(&f).unwrap_or_default());
+            o.insert(k.clone(), f);
+        }
+        Ok(o)
+    }
+    /// The story in the owner's language, otherwise in English.
+    fn story_of(&self, i: &Item, language: &str) -> Got<String> {
+        for l in [if language == "nb" { "no" } else { language }, "en"] {
+            let s = i.pages.get(l).map_or(Ok(String::new()), |p| self.story(l, p))?;
+            if !s.is_empty() {
+                return Ok(s);
+            }
+        }
+        Ok(String::new())
+    }
+    pub(crate) fn open_facts(&self, sort: Sort, key: &str) -> Got<Facts> {
+        self.open_many(sort, &[key.to_string()])?.remove(key).ok_or(Fail::Gone)
+    }
+
+    /// A series of films, by its number at Wikidata.
+    pub(crate) fn open_set(&self, key: &str) -> Got<Facts> {
+        let mut f = self.open_facts(Sort::Collection, key)?;
+        f.people.clear();
+        Ok(f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words() {
+        assert_eq!(
+            ["drama film", "film d'horreur", "science fiction film", "Heimatfilm", "drame", "film ou téléfilm d'horreur"].map(genre),
+            ["Drama", "Horreur", "Science fiction", "Heimatfilm", "Drame", "Horreur"]
+        );
+        assert_eq!(["FSK 12", "PG-13", "15 certificate", "no age restriction", "no minors under twelve", "Rejected", "warning"].map(age), ["FSK 12", "PG-13", "15", "TP", "12", "", ""]);
+    }
+}

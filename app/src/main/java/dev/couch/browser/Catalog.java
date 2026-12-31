@@ -458,6 +458,7 @@ final class Catalog {
             String q = (Titles.quality(t.quality) + " " + light).trim();
             if ((x & Titles.THREE_D) != 0) q = (q + " 3D").trim();
             if ((x & Titles.CAM) != 0) q = q.isEmpty() ? "filmed in a cinema" : q + ", filmed in a cinema";
+            if ((x & Titles.EDITION) != 0 && t.tag != null) q = q.isEmpty() ? t.tag : t.tag + ", " + q;
             p[i] = new String[]{lang, t.season > 0 ? "season " + t.season : "", q, t.tag, (x & Titles.ALSO) != 0 ? "many languages" : (x & Titles.DUB) != 0 ? "dubbed" : "", (x & Titles.HEVC) != 0 ? "HEVC" : "", t.cat >= 0 && t.cat < cats.size() ? cats.get(t.cat).name : "", service(t.service)};
         }
         for (String[] x : p) for (int k = 0; k < x.length; k++) if (x[k] != null) x[k] = x[k].replaceAll("[\u272a\u2605]", "").trim();      // stars a service puts before its names

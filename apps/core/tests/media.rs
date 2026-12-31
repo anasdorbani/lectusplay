@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 fn quiet(_: Progress) {}
 fn device() -> Device {
-    Device { id: "test-1".into(), name: "Ada's \"laptop\", é".into(), version: "1.0".into(), all: true }
+    Device { id: "test-1".into(), name: "Ada's \"laptop\", é".into(), version: "1.0".into(), all: true, ..Device::default() }
 }
 /// "127.0.0.1:8098" of the pretend server.
 fn server(emby: bool) -> String {
@@ -97,7 +97,7 @@ fn everything(emby: bool) {
     assert!(x.url.contains("static=true") && !x.session.converted && !x.url.contains(&pass.token), "not as it is");
     assert!(x.headers.iter().any(|h| h.0 == "Authorization" && h.1.contains(&pass.token)));
     assert!(x.times.contains("introstartms=") && x.times.contains("creditsstartms=") && x.times.contains("introendms="), "{}", x.times);
-    assert!(x.chapters.len() > 2 && x.chapters[0].1 == 0);
+    assert!(x.chapters.len() > 2 && x.chapters[0].ms == 0);
     // The other version, a converted one, and one that only comes converted.
     let other = m.iter().find(|t| t.id.contains('.')).unwrap();
     assert_eq!(s.play(&other.id, false, &c).unwrap().session.source, other.id.split_once('.').unwrap().1);
@@ -302,6 +302,69 @@ fn films_of_home() {
     assert!(home_place(&at, "key-1", "/v1/film/zz", &c).unwrap_err().to_string().contains("does not have this film"));
     let e = read_home(7, &at, "key-wrong", &c).err().unwrap().to_string();
     assert!(e.contains("Join it again") && !e.contains("key-wrong"), "{e}");
+}
+
+/// Home with a library: the same numbers as in the list 0.3.0 made of its files, and now with posters and stories.
+#[test]
+#[ignore]
+fn library_of_home() {
+    let at = std::env::var("FAKE_HOME").expect("run apps/core/media.sh");
+    get(&at, "/test/reset");
+    let (address, c) = (format!("http://{at}"), Cancel::new());
+    assert_eq!(home_library(&address, &c).unwrap().map(|p| p.name).as_deref(), Some("Hall cupboard"));
+    // Home from before that, and no Home at all.
+    let old = pretend_home(1);
+    assert!(home_library(&old, &c).unwrap().is_none());
+    assert_eq!(home_library("http://127.0.0.1:9", &c).unwrap_err().brief, "No answer");
+
+    let s = MediaServer::home(7, &address, "home-key", "", Device { all: false, ..device() });
+    let was = titles(&catalog(read_home(7, &address, "home-key", &c).unwrap()));
+    let list = s.everything(&c, &|_| ()).unwrap();
+    let folders: Vec<_> = list.categories().into_iter().map(|c| (c.kind, c.id, c.name, c.count)).collect();
+    assert_eq!(folders, [(Kind::Movie, "films".into(), "Films".into(), 10), (Kind::Series, "a1b2c3d4".into(), "Our shows".into(), 2)]);
+    let cat = catalog(list);
+    let now = titles(&cat);
+    let keys = |l: &[Title]| l.iter().map(|t| t.key.clone()).collect::<std::collections::BTreeSet<_>>();
+    assert!(now.len() == 12 && keys(&was) == keys(&now), "{:?}\n{:?}", keys(&was), keys(&now));
+    for t in &now {
+        assert!(t.icon.as_deref().is_some_and(|i| i.starts_with("home:/Items/") && !i.contains("home-key")) && t.plot.is_some() && t.genres > 0 && t.url.is_none(), "{t:?}");
+        let i = t.icon.as_deref().unwrap().strip_prefix(HOME_PICTURE).unwrap();
+        // A picture with its tag needs no token.
+        let mut line = TcpStream::connect(&at).unwrap();
+        write!(line, "GET /media{i} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        let mut b = vec![];
+        line.read_to_end(&mut b).unwrap();
+        assert!(b.starts_with(b"HTTP/1.1 200"), "{i}");
+    }
+    let m: Vec<&Title> = now.iter().filter(|t| t.name == "Metropolis").collect();
+    let best = m.iter().find(|t| t.quality == 4).unwrap();
+    assert!(m.len() == 2 && cat.versions(best.number, 0).iter().any(|v| v.label.contains("Restored")));
+
+    // An episode of 0.3.0 is the same one, too.
+    let show = now.iter().find(|t| t.name == "The Keeper's Log").unwrap();
+    let old = read_home(7, &address, "home-key", &c).unwrap().episodes(&show.id);
+    let e = s.episodes(&show.id, &c).unwrap();
+    let ids = |l: Vec<(i32, i32, String)>| l.into_iter().collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(ids(e.iter().map(|e| (e.season, e.number, e.id.clone())).collect()), ids(old.into_iter().map(|e| (e.season, e.number, e.id)).collect()));
+    assert!(e.iter().all(|e| e.picture.starts_with("home:/") && !e.plot.is_empty()));
+
+    let d = s.details(&best.id, &c).unwrap();
+    assert!(d.wide.starts_with("home:/Items/") && d.plot.contains("planners") && d.more.tagline == "The one about Metropolis." && d.more.roles.len() == 3, "{d:?}");
+    assert!(s.details(&show.id, &c).unwrap().wide.contains("Backdrop"));
+
+    // Each file plays by its own number, with the token in a header only.
+    for t in &m {
+        let x = s.play(&t.id, false, &c).unwrap();
+        assert!(x.session.source.starts_with(&t.id) && x.url.starts_with(&format!("{address}/media/Videos/")) && !x.url.contains("home-key"), "{}", x.url);
+        assert_eq!(x.headers, [("Authorization".to_string(), "Bearer home-key".to_string())]);
+        s.tell(Tell::Start, &x.session, 0, false, &c).unwrap();
+    }
+    assert!(!s.play(&e[0].id, false, &c).unwrap().session.converted);
+    let x = s.play(&format!("{}~4000000", best.id), false, &c).unwrap();
+    assert!(x.session.converted && x.url.starts_with(&format!("{address}/media/")), "{}", x.url);
+    let gone = MediaServer::home(7, &address, "other-key", "", device());
+    let e = gone.everything(&c, &|_| ()).err().unwrap();
+    assert!(e.words.contains("Join it again") && !format!("{e:?}").contains("other-key"));
 }
 
 /// A real server with "The General" and the show "The Keeper": REAL_JELLYFIN=host:port REAL_USER= REAL_PASS=. Without them it does nothing.

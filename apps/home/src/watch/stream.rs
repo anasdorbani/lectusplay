@@ -1,6 +1,6 @@
 //! Pictures, subtitles, fonts and streams on their way through Home to a browser. The addresses come from the lists and from the playlists of a service, never from the browser, and lead nowhere into the home network but to the services themselves.
 
-use super::super::word;
+use super::super::{Home, media, word};
 use super::allowed::Rights;
 use super::convert::{self, From};
 use super::inside::{self, Inside, Look};
@@ -8,6 +8,7 @@ use super::{Ask, JSON, Watch, held, say, why};
 use crate::keep::{hash, hex, random};
 use crate::records::{map, number, text};
 use lectusplay_lists::api::library::PlayOut;
+use lectusplay_lists::core::jellyfin::HOME_PICTURE;
 use lectusplay_lists::core::{Cancel, Guard, Passed, joined, pass, place_of};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpStream};
@@ -54,7 +55,17 @@ pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool) -> PlayOut {
     let end = if !end.is_empty() && end.len() < 6 && end.bytes().all(|b| b.is_ascii_alphanumeric()) { end.to_ascii_lowercase() } else { "any".into() };
     let id = hex(&random::<16>());
     let agent = std::mem::take(&mut p.agent);
-    let t = Ticket { device: device.into(), url: std::mem::take(&mut p.url), agent: if agent.is_empty() { AGENT.into() } else { agent }, headers, live, used: Mutex::new(Instant::now()), said: AtomicU16::new(0), inside: Mutex::default(), plays: Mutex::default() };
+    let t = Ticket {
+        device: device.into(),
+        url: std::mem::take(&mut p.url),
+        agent: if agent.is_empty() { AGENT.into() } else { agent },
+        headers,
+        live,
+        used: Mutex::new(Instant::now()),
+        said: AtomicU16::new(0),
+        inside: Mutex::default(),
+        plays: Mutex::default(),
+    };
     let mut all = held(&w.tickets);
     all.retain(|_, t| held(&t.used).elapsed() < OLD);
     if all.values().filter(|t| t.device == device).count() >= EACH {
@@ -77,10 +88,10 @@ fn outside(ip: IpAddr) -> bool {
 
 /// Where Home may ask for a browser: outside, and at home only the services themselves. A box at home may have its streams on another port than its list, but on this computer every port is another program.
 /// `url` is where it begins; a film of Home's own comes from this computer.
-fn guard(w: &Watch, url: &str) -> Guard {
+fn guard(w: &Watch, url: &str, headers: &[(String, String)]) -> Guard {
     let mut places = held(&w.now).lists.as_ref().map(|l| l.places()).unwrap_or_default();
     places.extend(place_of(&w.outside));
-    if url.contains(&w.own) {
+    if url.contains(&w.own) || headers.iter().any(|h| h.1.contains(&w.own)) {
         places.extend(place_of(url));
     }
     Arc::new(move |host, at| {
@@ -95,7 +106,7 @@ fn sorry(s: &mut TcpStream, code: u16, w: &str) -> io::Result<()> {
 
 /// Something small and whole: its kind and what is in it.
 fn small(w: &Watch, url: &str, most: u64) -> Result<(String, Vec<u8>), u16> {
-    let mut p = pass(url, AGENT, &[], "", &guard(w, url), &Cancel::new()).map_err(|_| 502u16)?;
+    let mut p = pass(url, AGENT, &[], "", &guard(w, url, &[]), &Cancel::new()).map_err(|_| 502u16)?;
     if p.code != 200 {
         return Err(404);
     }
@@ -125,8 +136,33 @@ fn image(b: &[u8]) -> Option<&'static str> {
         _ => return None,
     })
 }
-pub fn picture(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<()> {
+/// The part of an address after `/media`, when it looks like a picture of Home itself. A Home has several addresses, so it is the tag that says whether it is one.
+fn own_place(url: &str) -> Option<&str> {
+    url.strip_prefix(HOME_PICTURE).or_else(|| {
+        let (_, path) = url.strip_prefix("http://")?.split_once('/')?;
+        path.strip_prefix("media").filter(|p| p.starts_with("/Items/"))
+    })
+}
+/// An address for the browser and for records: a picture of Home without where Home is, and without its key.
+pub fn plain_picture(w: &Watch, url: &str) -> String {
+    match own_place(url).filter(|_| url.contains(&w.own)) {
+        Some(p) => format!("{HOME_PICTURE}{}", p.split("&ApiKey=").next().unwrap_or(p)),
+        None => url.into(),
+    }
+}
+pub fn picture(s: &mut TcpStream, home: &Home, name: &str, with: bool) -> io::Result<()> {
+    let w = &home.watch;
     let Some(url) = w.seal.open("p", name) else { return sorry(s, 404, "path") };
+    // Home does not ask itself over the network for what lies on its own disk.
+    if let Some(at) = own_place(&url) {
+        let b = media::picture_at(home, at).and_then(|p| std::fs::read(p.path).ok()).unwrap_or_default();
+        if let Some(sort) = image(&b) {
+            return whole(s, sort, LONG, &b, with);
+        }
+        if url.starts_with(HOME_PICTURE) {
+            return sorry(s, 404, "picture");
+        }
+    }
     match small(w, &url, 12 << 20) {
         Ok((_, b)) => match image(&b) {
             Some(sort) => whole(s, sort, LONG, &b, with),
@@ -200,7 +236,7 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
     if part.is_none() {
         std::mem::replace(&mut *held(&t.plays), cancel.clone()).cancel();
     }
-    let mut p = match pass(&url, &t.agent, &t.headers, &a.range, &guard(w, &t.url), &cancel) {
+    let mut p = match pass(&url, &t.agent, &t.headers, &a.range, &guard(w, &t.url, &t.headers), &cancel) {
         Ok(p) => p,
         Err(_) if cancel.is_cancelled() => return Ok(()),
         Err(p) => {
@@ -268,7 +304,7 @@ fn begin(p: &mut impl Read, b: &mut Vec<u8>, most: usize) -> Option<Inside> {
 /// What is in a film, from its beginning and where that leads. One short connection after the other, all of them over before it plays.
 fn find(w: &Watch, t: &Ticket) -> Result<Option<Inside>, u16> {
     let get = |from: u64, long: u64| {
-        let p = pass(&t.url, &t.agent, &t.headers, &format!("bytes={from}-{}", from + long - 1), &guard(w, &t.url), &Cancel::new()).map_err(|_| 0u16)?;
+        let p = pass(&t.url, &t.agent, &t.headers, &format!("bytes={from}-{}", from + long - 1), &guard(w, &t.url, &t.headers), &Cancel::new()).map_err(|_| 0u16)?;
         // Some servers send all of it whatever was asked.
         if p.code == 206 || p.code == 200 && from == 0 { Ok(p.take(long)) } else { Err(p.code) }
     };
@@ -374,7 +410,7 @@ pub fn for_ffmpeg(s: &mut TcpStream, w: &Watch, a: &Ask, key: &str, with: bool) 
     });
     let Some(t) = id.and_then(|id| held(&w.tickets).get(&id).cloned()) else { return sorry(s, 404, "path") };
     *held(&t.used) = Instant::now();
-    let Ok(p) = pass(&t.url, &t.agent, &t.headers, &a.range, &guard(w, &t.url), &cancel) else { return sorry(s, 502, "stream") };
+    let Ok(p) = pass(&t.url, &t.agent, &t.headers, &a.range, &guard(w, &t.url, &t.headers), &cancel) else { return sorry(s, 502, "stream") };
     // ffmpeg also asks behind the end, which says nothing about the service.
     if p.code != 416 {
         t.said.store(p.code, Ordering::Relaxed);
@@ -444,7 +480,24 @@ mod tests {
 
     #[test]
     fn not_into_the_home() {
-        for a in ["127.0.0.1", "192.168.1.1", "10.0.0.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "0.1.2.3", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "ff02::1", "::ffff:192.168.1.1", "::ffff:127.0.0.1"] {
+        for a in [
+            "127.0.0.1",
+            "192.168.1.1",
+            "10.0.0.1",
+            "169.254.169.254",
+            "100.100.1.1",
+            "0.0.0.0",
+            "0.1.2.3",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::1",
+            "::",
+            "fe80::1",
+            "fd00::1",
+            "ff02::1",
+            "::ffff:192.168.1.1",
+            "::ffff:127.0.0.1",
+        ] {
             assert!(!outside(a.parse().unwrap()), "{a}");
         }
         for a in ["8.8.8.8", "2001:4860:4860::8888", "::ffff:8.8.8.8"] {

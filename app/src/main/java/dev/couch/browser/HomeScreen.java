@@ -888,6 +888,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (closed || e == null) return;
         if (e.scene != null) { behind(e.scene, e.name); return; }
         final Discover.Card c = e.card;
+        if (c != null && c.wide == null && c.item != null) c.wide = Jellyfin.wide(tv, c.item);
         if (c == null || c.wide != null) { behind(c == null ? e.picture : c.wide, e.name); return; }
         if (e.picture != null) behind(e.picture, e.name); else noPicture();
         if (c.sought) return;

@@ -372,6 +372,10 @@ impl View {
     }
     /// A media server at which this person signed in: what it knows of somebody's places is theirs.
     fn mine(&self, service: u16) -> Result<u16, String> {
+        // Home's own films belong to everybody who may use them, and it only hears what plays.
+        if self.given().iter().any(|g| g.id == service && Json::read(&g.record).is_some_and(|r| r.str("type") == "folder")) {
+            return self.may(service);
+        }
         let owner = self.given().iter().find(|g| g.id == service).and_then(|g| Json::read(&g.record)).map(|r| r.str("who").to_string());
         let owner = owner.map(|o| if o.is_empty() { "0".into() } else { o });
         if owner.as_deref() == Some(&self.who) { self.may(service) } else { Err("This service is gone.".into()) }

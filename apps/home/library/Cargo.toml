@@ -13,5 +13,19 @@ lectusplay-convert = { path = "../convert" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+getrandom = "0.2"
+regex = "1"
+# The hour of the night where the computer stands.
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
+# Hears of new files.
+notify = "8"
+# Makes pictures smaller.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
 
 [workspace]

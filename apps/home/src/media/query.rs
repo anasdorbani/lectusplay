@@ -1,0 +1,271 @@
+//! `/Items`: what an app looks for, in which order, and one page of it.
+
+use super::ask::{self, Q, when};
+use super::item::{Teller, is_folder, kind, media, ticks};
+use super::shelf::{Index, fold, named};
+use super::who::May;
+use super::{No, Reply};
+use lectusplay_library::Item;
+use lectusplay_library::know::Sort;
+use serde_json::{Value, json};
+use std::cmp::Ordering;
+use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+/// At most so many in one answer that did not say how many.
+const PAGE: usize = 20_000;
+
+/// The answer for a list, of which only this page is told.
+pub fn page(t: &Teller, q: &Q, l: &[u32]) -> Reply {
+    let (from, most) = (q.size("startindex").unwrap_or(0), q.size("limit").unwrap_or(PAGE).min(PAGE));
+    let items: Vec<Value> = l.iter().skip(from).take(most).map(|i| t.tell(t.x.at(*i))).collect();
+    Reply::Json(json!({"Items": items, "TotalRecordCount": l.len(), "StartIndex": from}))
+}
+
+/// What an item must be to be told.
+struct Filter {
+    kinds: Vec<String>,
+    not: Vec<String>,
+    media: Vec<String>,
+    folder: Option<bool>,
+    genres: HashSet<String>,
+    studios: HashSet<String>,
+    ages: Vec<String>,
+    tags: Vec<String>,
+    years: Vec<i32>,
+    people: Option<HashSet<u32>>,
+    words: String,
+    starts: String,
+    from: String,
+    before: String,
+    rating: f64,
+    changed: i64,
+    /// Nothing at all fits.
+    none: bool,
+}
+impl Filter {
+    fn of(q: &Q, x: &Index) -> Filter {
+        let numbers = |names: &str, ids: &str, what: &str| -> HashSet<String> { q.names(names).iter().map(|n| named(what, n)).chain(q.small(ids).iter().map(|i| ask::id(i))).collect() };
+        let mut people: Vec<String> = q.list("personids").iter().map(|i| ask::id(i)).collect();
+        people.extend(q.get("person").map(|n| named("person", n)));
+        let text = |k| fold(q.get(k).unwrap_or(""));
+        // These say something of the person that watches, or of what the library never has.
+        let marks = q.small("filters").iter().any(|f| matches!(f.as_str(), "isresumable" | "isplayed" | "isfavorite" | "likes" | "isfavoriteorlikes"));
+        let own = marks || ["isplayed", "isfavorite", "ismissing", "isunaired"].iter().any(|k| q.yes(k) == Some(true));
+        Filter {
+            kinds: q.small("includeitemtypes"),
+            not: q.small("excludeitemtypes"),
+            media: q.small("mediatypes"),
+            folder: match q.small("filters").iter().find(|f| f.starts_with("isfolder") || f.starts_with("isnotfolder")).map(|f| f.as_str()) {
+                Some("isfolder") => Some(true),
+                Some(_) => Some(false),
+                None => None,
+            },
+            genres: numbers("genres", "genreids", "genre"),
+            studios: numbers("studios", "studioids", "studio"),
+            ages: q.names("officialratings").iter().map(|a| a.to_lowercase()).collect(),
+            tags: q.names("tags").iter().map(|a| a.to_lowercase()).collect(),
+            years: q.list("years").iter().filter_map(|y| y.parse().ok()).collect(),
+            people: (!people.is_empty()).then(|| people.iter().filter_map(|p| x.people().get(p)).flat_map(|p| p.items.iter().copied()).collect()),
+            words: text("searchterm"),
+            starts: text("namestartswith"),
+            from: text("namestartswithorgreater"),
+            before: text("namelessthan"),
+            rating: q.float("mincommunityrating").unwrap_or(0.),
+            changed: q.get("mindatelastsaved").and_then(when).unwrap_or(0) / 1000,
+            none: own,
+        }
+    }
+    fn fits(&self, x: &Index, n: u32, i: &Item) -> bool {
+        let (k, f) = (kind(i), &i.facts);
+        let has = |l: &[String]| l.iter().any(|t| t.eq_ignore_ascii_case(k));
+        let any = |set: &HashSet<String>, what: &str, l: &[String]| set.is_empty() || l.iter().any(|g| set.contains(&named(what, g)));
+        // What belongs to another title only comes with that.
+        if i.sort == Sort::Extra || !self.kinds.is_empty() && !has(&self.kinds) || has(&self.not) {
+            return false;
+        }
+        if !self.media.is_empty() && !self.media.iter().any(|m| m.eq_ignore_ascii_case(media(i))) || self.folder.is_some_and(|f| f != is_folder(i)) {
+            return false;
+        }
+        if self.people.as_ref().is_some_and(|p| !p.contains(&n)) || !self.years.is_empty() && !f.year.is_some_and(|y| self.years.contains(&y)) {
+            return false;
+        }
+        if self.rating > 0. && f.rating.is_none_or(|r| (r as f64) < self.rating) || self.changed > 0 && i.added < self.changed {
+            return false;
+        }
+        let one = |l: &[String], v: &str| l.is_empty() || l.iter().any(|a| *a == v.to_lowercase());
+        if !one(&self.ages, f.age.as_deref().unwrap_or("")) || !self.tags.is_empty() && !f.tags.iter().any(|t| self.tags.contains(&t.to_lowercase())) {
+            return false;
+        }
+        if !any(&self.genres, "genre", &f.genres) || !any(&self.studios, "studio", &f.studios) {
+            return false;
+        }
+        if self.words.is_empty() && self.starts.is_empty() && self.from.is_empty() && self.before.is_empty() {
+            return true;
+        }
+        let w = x.words(n);
+        self.words.split_whitespace().all(|t| w.contains(t)) && w.starts_with(&self.starts) && w >= self.from.as_str() && (self.before.is_empty() || w < self.before.as_str())
+    }
+}
+
+/// Everything that fits, in its order.
+pub fn found(q: &Q, x: &Index, may: &May) -> Result<Vec<u32>, No> {
+    let f = Filter::of(q, x);
+    if f.none {
+        return Ok(vec![]);
+    }
+    let ids = q.list("ids");
+    let deep = q.yes("recursive").unwrap_or(false);
+    let sorted = by(q);
+    // From where: some that were named, what is in something, or everything.
+    let some: Option<Vec<u32>> = if !ids.is_empty() {
+        Some(ids.iter().take(PAGE).filter_map(|i| x.place(&ask::id(i))).collect())
+    } else {
+        match q.get("parentid").map(ask::id) {
+            Some(p) if folder_of(x, &p).is_none() => {
+                let n = x.place(&p).ok_or((404, "item"))?;
+                if !may.sees(x, x.at(n)) {
+                    return Err((404, "item").into());
+                }
+                Some(inside(x, x.at(n), deep))
+            }
+            _ => None,
+        }
+    };
+    let folder = q.get("parentid").and_then(|p| folder_of(x, &ask::id(p)));
+    // Named ones are given whatever they are, also the extras of a title.
+    let all = !ids.is_empty();
+    let top = |i: &Item| deep || !f.kinds.is_empty() || !f.words.is_empty() || i.parent.is_empty();
+    let fits = |n: &u32| {
+        let i = x.at(*n);
+        (all || folder.as_ref().is_none_or(|f| i.folder == *f) && (some.is_some() || top(i)) && f.fits(x, *n, i)) && may.sees(x, i)
+    };
+    let mut l: Vec<u32> = match &some {
+        Some(l) => l.iter().copied().filter(fits).collect(),
+        None if sorted.is_empty() => (0..x.shelf.items.len() as u32).filter(fits).collect(),
+        None => order(x, &sorted).iter().copied().filter(fits).collect(),
+    };
+    if some.is_some() && !sorted.is_empty() {
+        sort(x, &sorted, &mut l);
+    }
+    if !f.words.is_empty() && sorted.is_empty() {
+        // Names that begin with it, then words that do, then the rest.
+        l.sort_by_cached_key(|n| {
+            let w = x.words(*n);
+            if w.starts_with(&f.words) { 0 } else { 1 + !w.contains(&format!(" {}", f.words)) as u8 }
+        });
+    }
+    Ok(l)
+}
+
+/// The folder of the library that is meant by the number of a view, or by its own.
+pub fn folder_of(x: &Index, id: &str) -> Option<String> {
+    x.shelf.folders.iter().find(|f| f.id == id || named("folder", &f.id) == id).map(|f| f.id.clone())
+}
+
+/// What is in an item; `deep` also what is in that.
+pub fn inside(x: &Index, i: &Item, deep: bool) -> Vec<u32> {
+    if i.sort == Sort::Collection {
+        return i.members.iter().filter_map(|m| x.place(m)).collect();
+    }
+    let mut l = vec![];
+    for n in x.shelf.inside.get(&i.id).into_iter().flatten().map(|n| *n as u32).filter(|n| (*n as usize) < x.shelf.items.len()) {
+        l.push(n);
+        if deep && is_folder(x.at(n)) && x.at(n).id != i.id && x.at(n).sort != i.sort {
+            l.extend(inside(x, x.at(n), true));
+        }
+    }
+    l
+}
+
+// ---- orders
+
+#[derive(Clone, Copy, PartialEq)]
+enum By {
+    Name,
+    Added,
+    Date,
+    Year,
+    Rating,
+    Long,
+    Age,
+    Show,
+    Season,
+    Number,
+    Folder,
+    Random,
+}
+
+/// What it is sorted by, and which of them backwards. Empty is the order of the shelf, or the one of the seasons and episodes in something.
+fn by(q: &Q) -> Vec<(By, bool)> {
+    let down: Vec<bool> = q.small("sortorder").iter().map(|o| o.starts_with("desc")).collect();
+    let l = q.small("sortby");
+    let mut out: Vec<(By, bool)> = vec![];
+    for (n, k) in l.iter().enumerate() {
+        let down = down.get(n).or(down.last()).copied().unwrap_or(false);
+        let k: &[By] = match k.as_str() {
+            "sortname" | "name" => &[By::Name],
+            "datecreated" | "datelastcontentadded" => &[By::Added],
+            "premieredate" | "startdate" | "airtime" => &[By::Date],
+            "productionyear" => &[By::Year],
+            "communityrating" | "criticrating" => &[By::Rating],
+            "runtime" => &[By::Long],
+            "officialrating" => &[By::Age],
+            "seriessortname" => &[By::Show],
+            "airedepisodeorder" => &[By::Season, By::Number],
+            "parentindexnumber" => &[By::Season],
+            "indexnumber" => &[By::Number],
+            "isfolder" => &[By::Folder],
+            "random" => &[By::Random],
+            _ => &[],
+        };
+        for k in k.iter().filter(|k| !out.iter().any(|o| o.0 == **k)).copied().collect::<Vec<_>>() {
+            out.push((k, down));
+        }
+    }
+    // Everything else to sort by cannot change what the name says.
+    if let Some(n) = out.iter().position(|o| o.0 == By::Name) {
+        out.truncate(n + 1);
+    }
+    if out == [(By::Name, false)] { vec![] } else { out }
+}
+
+fn value(x: &Index, by: By, n: u32) -> f64 {
+    let i = x.at(n);
+    let f = &i.facts;
+    match by {
+        By::Name => n as f64,
+        By::Added => i.added as f64,
+        By::Date => f.date.as_deref().and_then(when).or_else(|| when(&format!("{:04}-01-01", f.year?))).unwrap_or(0) as f64,
+        By::Year => f.year.unwrap_or(0) as f64,
+        By::Rating => f.rating.filter(|r| r.is_finite()).unwrap_or(-1.) as f64,
+        By::Long => ticks(i) as f64,
+        By::Age => x.age(i).map_or(-1., f64::from),
+        By::Show => x.show(i).and_then(|s| x.place(&s.id)).unwrap_or(n) as f64,
+        // Specials come last.
+        By::Season => f.season.map_or(0., |s| if s == 0 { 1e6 } else { s as f64 }),
+        By::Number => f.number.or(f.season.filter(|_| i.sort == Sort::Season)).unwrap_or(0) as f64,
+        By::Folder => !is_folder(i) as u8 as f64,
+        By::Random => {
+            // The same for an hour, or the second page would have what was on the first.
+            let mut h = std::hash::DefaultHasher::new();
+            (&i.id, crate::keep::now() / 3_600_000).hash(&mut h);
+            (h.finish() >> 12) as f64
+        }
+    }
+}
+fn sort(x: &Index, by: &[(By, bool)], l: &mut Vec<u32>) {
+    let mut keyed: Vec<(Vec<f64>, u32)> = l.iter().map(|n| (by.iter().map(|(b, down)| if *down { -value(x, *b, *n) } else { value(x, *b, *n) }).collect(), *n)).collect();
+    keyed.sort_by(|a, b| a.0.iter().zip(&b.0).map(|(a, b)| a.total_cmp(b)).find(|o| *o != Ordering::Equal).unwrap_or(a.1.cmp(&b.1)));
+    *l = keyed.into_iter().map(|k| k.1).collect();
+}
+fn order(x: &Index, by: &[(By, bool)]) -> Arc<Vec<u32>> {
+    let hour = if by.iter().any(|b| b.0 == By::Random) { crate::keep::now() / 3_600_000 } else { 0 };
+    let name = by.iter().map(|(b, down)| format!("{}{} ", *b as u8, *down as u8)).collect::<String>() + &hour.to_string();
+    x.order(&name, || {
+        let mut l = (0..x.shelf.items.len() as u32).collect();
+        sort(x, by, &mut l);
+        l
+    })
+}

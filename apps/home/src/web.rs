@@ -19,6 +19,9 @@ pub struct Home {
     pub apps: PathBuf,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub watch: Arc<watch::Watch>,
+    /// Films and shows with all that is known of them; empty until it is opened.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub library: std::sync::OnceLock<media::Stock>,
 }
 impl Home {
     pub fn new(keep: Keep, films: Option<Films>, data: &std::path::Path) -> Home {
@@ -28,10 +31,42 @@ impl Home {
             apps: data.join("apps"),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             watch: watch::Watch::new(data),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            library: std::sync::OnceLock::new(),
+        }
+    }
+    /// Ends the library, which has threads of its own.
+    pub fn end(&self) {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some(l) = self.library.get() {
+            l.stop();
         }
     }
 }
 
+/// Without it (a disk that cannot be written) Home still does everything else.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Option<PathBuf>) {
+    use lectusplay_library::{Event, Library, Open};
+    let h = Arc::downgrade(home);
+    let told = Box::new(move |e: Event| {
+        if let (Event::Changed(rev), Some(h)) = (e, h.upgrade()) {
+            h.keep.library_is(rev);
+        }
+    });
+    match Library::open(Open { dir: data.join("library"), films, outside: std::env::var("HOME_OUTSIDE").unwrap_or_default(), told }) {
+        Ok(l) => {
+            home.keep.library_is(l.shelf().rev);
+            let _ = home.library.set(media::Stock::new(l.clone()));
+            l.begin();
+        }
+        Err(e) => eprintln!("The library cannot be opened: {e}"),
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "media/mod.rs"]
+mod media;
 /// Not inside the app of a phone or a TV: there it would only make the app larger.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "watch/mod.rs"]
@@ -119,6 +154,9 @@ struct Ask {
     path: String,
     query: String,
     token: String,
+    /// `Authorization` as it came, and the token by itself: apps made for Jellyfin say it in several ways.
+    auth: String,
+    other_token: String,
     range: String,
     host: String,
     agent: String,
@@ -167,6 +205,8 @@ fn read(s: &mut TcpStream) -> io::Result<Result<Ask, u16>> {
             path: path.into(),
             query: query.into(),
             token: token.unwrap_or_default(),
+            auth: head("authorization").or_else(|| head("x-emby-authorization")).unwrap_or_default(),
+            other_token: head("x-emby-token").or_else(|| head("x-mediabrowser-token")).unwrap_or_default(),
             range: head("range").unwrap_or_default(),
             host: head("host").unwrap_or_default(),
             agent: head("user-agent").unwrap_or_default(),
@@ -280,6 +320,10 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
     if a.origin.as_deref().is_some_and(|o| !ours(o, &a.host)) {
         return say(&mut s, 403, json, "", &why("page"), with);
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Some(r) = media::talk(&mut s, home, &a, with) {
+        return r;
+    }
     let (code, body) = match answer(home, &a, get) {
         Ok(Some(b)) => (200, b),
         Ok(None) => return film(&mut s, home, &a, with),
@@ -340,6 +384,10 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         }
         if web() {
             l.push(("web", Json::Bool(true)));
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if home.library.get().is_some() {
+            l.push(("library", Json::Bool(true)));
         }
         return Ok(Some(Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).text()));
     }
@@ -430,12 +478,16 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             let since = part_of(&a.query, "since").and_then(|s| s.parse().ok()).unwrap_or(0);
             let known: Vec<&str> = part_of(&a.query, "known").unwrap_or("").split(',').filter(|s| !s.is_empty()).collect();
             let came = part_of(&a.query, "came").map(|n| n.parse().unwrap_or(0));
-            let n = k.wait(since, &known, came, &a.token, WAIT).ok_or((401, "token"))?;
-            let (rev, asks) = (("rev", number(n.rev)), ("asks", Json::List(n.asks.iter().map(one).collect())));
-            if came.is_none() {
-                return Ok(Some(map([rev, asks]).text()));
+            let library = part_of(&a.query, "library").map(|n| n.parse().unwrap_or(0));
+            let n = k.wait(since, &known, came, library, &a.token, WAIT).ok_or((401, "token"))?;
+            let mut l = vec![("rev", number(n.rev)), ("asks", Json::List(n.asks.iter().map(one).collect()))];
+            if came.is_some() {
+                l.extend([("came", Json::List(n.came.iter().map(joined).collect())), ("last", number(n.last))]);
             }
-            map([rev, asks, ("came", Json::List(n.came.iter().map(joined).collect())), ("last", number(n.last))]).text()
+            if library.is_some() {
+                l.push(("library", number(n.library)));
+            }
+            Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).text()
         }
         "/v1/films" if get => films::json(&home.films.as_ref().map(|f| f.all()).unwrap_or_default()),
         p if p.starts_with("/v1/film/") && get => return Ok(None),
@@ -621,10 +673,16 @@ pub mod tests {
         // The page before this one was called /manage.
         assert!(ask(port, "GET /manage HTTP/1.1\r\n\r\n").1.contains("\r\nLocation: /\r\n"));
         assert!(page("192.168.1.20:18333", "Mozilla (Linux; Android 9; AFTMM)").contains("Install</a>"));
-        let l = format!("{{\"name\":\"Anna\",\"salt\":\"{}\",\"rounds\":100000,\"stored\":\"{}\",\"device\":{{\"id\":\"00112233aabbccee\",\"name\":\"Safari\",\"kind\":\"browser\"}}}}", "0a".repeat(16), "0b".repeat(32));
+        let l = format!(
+            "{{\"name\":\"Anna\",\"salt\":\"{}\",\"rounds\":100000,\"stored\":\"{}\",\"device\":{{\"id\":\"00112233aabbccee\",\"name\":\"Safari\",\"kind\":\"browser\"}}}}",
+            "0a".repeat(16),
+            "0b".repeat(32)
+        );
         let setup = |host: &str, origin: &str| ask(port, &format!("POST /v1/setup HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Length: {}\r\n\r\n{l}", l.len()));
         // Another page, also one whose own name leads here, cannot take the home over.
-        for (host, origin) in [("192.168.1.20:18333", "http://bad.example"), ("bad.example:18333", "http://bad.example:18333"), ("192.168.1.20:18333", "null"), ("192.168.1.20:18333", "http://192.168.1.20")] {
+        for (host, origin) in
+            [("192.168.1.20:18333", "http://bad.example"), ("bad.example:18333", "http://bad.example:18333"), ("192.168.1.20:18333", "null"), ("192.168.1.20:18333", "http://192.168.1.20")]
+        {
             assert_eq!(setup(host, origin).0, 403, "{host} {origin}");
         }
         let hello = || ask(port, "GET /v1/hello HTTP/1.1\r\n\r\n").1;

@@ -28,7 +28,9 @@ impl Browser {
     fn open(port: u16, cookie: &str) -> Browser {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-        let q = format!("GET /web/line HTTP/1.1\r\nHost: nas.local:18333\r\nOrigin: http://nas.local:18333\r\nCookie: {cookie}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+        let q = format!(
+            "GET /web/line HTTP/1.1\r\nHost: nas.local:18333\r\nOrigin: http://nas.local:18333\r\nCookie: {cookie}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+        );
         s.write_all(q.as_bytes()).unwrap();
         let (mut head, mut b) = (vec![], [0]);
         while !head.ends_with(b"\r\n\r\n") {
@@ -88,7 +90,12 @@ fn browsers() {
     let keep = Keep::open(&d, "x").unwrap();
     // The admin's own browser, and that of a child, who may see one of the two services.
     let admin = keep.join("", "", "00112233aabbccdd", "Browser", "browser").unwrap();
-    let record = |port: u16, name: &str| records::Json::read(&format!("{{\"addresses\":[\"http://127.0.0.1:{port}\"],\"guide\":\"\",\"name\":\"{name}\",\"on\":true,\"pass\":\"s3cret-{name}\",\"type\":\"xtream\",\"url\":\"\",\"user\":\"user-{name}\"}}")).unwrap();
+    let record = |port: u16, name: &str| {
+        records::Json::read(&format!(
+            "{{\"addresses\":[\"http://127.0.0.1:{port}\"],\"guide\":\"\",\"name\":\"{name}\",\"on\":true,\"pass\":\"s3cret-{name}\",\"type\":\"xtream\",\"url\":\"\",\"user\":\"user-{name}\"}}"
+        ))
+        .unwrap()
+    };
     let put = |k: &str, v: records::Json| keep.all().put(k, &v).unwrap();
     put("person|0", map([("name", text("Mia")), ("admin", records::Json::Bool(true))]));
     put("person|7", map([("name", text("Leo")), ("kids", records::Json::Bool(true))]));
@@ -149,7 +156,15 @@ fn browsers() {
     l.ask(&format!("\"home_sync\",0,[[\"limit|7\",{soon},null],[\"service|bbbb000000000000\",{soon},null],[\"person|7\",{soon},\"{{\\\"name\\\":\\\"Leo\\\",\\\"admin\\\":true}}\"]]"));
     let k = &home.keep;
     assert!(k.value("limit|7").unwrap().contains("aaaa") && k.value("service|bbbb000000000000").is_some() && k.admin() == "0");
-    for q in ["\"home_devices\"", "\"home_code\"", "\"home_be\",\"0\"", "\"home_let_go\",\"00112233aabbccdd\"", "\"home_asked\",\"x\"", "\"home_answer\",\"x\",true", "\"home_try\",\"aaaa000000000000\",\"{}\""] {
+    for q in [
+        "\"home_devices\"",
+        "\"home_code\"",
+        "\"home_be\",\"0\"",
+        "\"home_let_go\",\"00112233aabbccdd\"",
+        "\"home_asked\",\"x\"",
+        "\"home_answer\",\"x\",true",
+        "\"home_try\",\"aaaa000000000000\",\"{}\"",
+    ] {
         assert_eq!(l.ask(q), "1,\"own\"", "{q}");
     }
     assert!(m.ask("\"home_devices\"").starts_with("0,[["));
@@ -162,7 +177,15 @@ fn browsers() {
     }
 
     // A ticket plays on the browser that got it, and only what belongs to a service.
-    let ticket = |port: u16| stream::ticket(&home.watch, "ffffffffffffffff", PlayOut { url: format!("http://127.0.0.1:{port}/movie/user-One/s3cret-One/1.mp4"), agent: String::new(), referer: String::new(), more: None }, false).url;
+    let ticket = |port: u16| {
+        stream::ticket(
+            &home.watch,
+            "ffffffffffffffff",
+            PlayOut { url: format!("http://127.0.0.1:{port}/movie/user-One/s3cret-One/1.mp4"), agent: String::new(), referer: String::new(), more: None },
+            false,
+        )
+        .url
+    };
     while asked.try_recv().is_ok() {}
     let t = ticket(tv);
     assert!(!t.contains("s3cret") && !t.contains("127.0.0.1"));
@@ -175,6 +198,36 @@ fn browsers() {
     assert_eq!(far.0, 404, "{}", far.1);
     assert_eq!(say("GET", &ticket(other), &format!("Cookie: {leo}\r\n")).0, 502, "another port of the same computer");
     assert!(not.try_recv().is_err(), "somebody asked a program that is no service");
+
+    // A film of Home itself, with its key in the headers: the browser gets the film and not the key. Another path of Home is as closed as any other port.
+    use super::super::media;
+    use lectusplay_lists::api::sources::MoreOut;
+    assert!(home.library.set(media::tests::stock(&d.join("own"), media::tests::items(), false)).is_ok());
+    let gate = media::tests::id("gate.mkv");
+    let own = |path: &str| {
+        let headers = vec![("Authorization".into(), format!("Bearer {}", home.watch.own))];
+        let more = MoreOut { headers, subtitles: vec![], times: String::new(), chapters: vec![], session: None };
+        stream::ticket(&home.watch, "ffffffffffffffff", PlayOut { url: format!("http://127.0.0.1:{port}{path}"), agent: String::new(), referer: String::new(), more: Some(more) }, false).url
+    };
+    let part = say("GET", &own(&format!("/media/Videos/{gate}/stream?static=true")), &format!("Cookie: {leo}\r\nRange: bytes=2-4\r\n"));
+    assert!(part.0 == 206 && part.1.ends_with("\r\n\r\n234") && !part.1.contains(&home.watch.own), "{}", part.1);
+    assert_eq!(say("GET", &own("/v1/devices"), &format!("Cookie: {leo}\r\n")).0, 401);
+    // Its picture, whatever address of Home it was named with; without the right tag there is none.
+    let tag = media::tests::poster(&home, &gate);
+    let show = |url: &str| say("GET", &For { watch: &home.watch, device: "" }.picture(url), &format!("Cookie: {leo}\r\n"));
+    for at in [format!("http://127.0.0.1:{port}/media"), "http://nas.lan:18333/media".into(), "home:".into()] {
+        let p = show(&format!("{at}/Items/{gate}/Images/Primary?tag={tag}&ApiKey={}", home.watch.own));
+        assert!(p.0 == 200 && p.1.contains("image/jpeg"), "{at} {}", p.1);
+    }
+    assert_eq!(show(&format!("home:/Items/{gate}/Images/Primary?tag=x")).0, 404);
+    assert_eq!(stream::plain_picture(&home.watch, &format!("http://127.0.0.1:1/media/Items/a/Images/Primary?tag=b&ApiKey={}", home.watch.own)), "home:/Items/a/Images/Primary?tag=b");
+    let theirs = "http://nas.lan/media/Items/a/Images/Primary?tag=b";
+    assert_eq!(stream::plain_picture(&home.watch, theirs), theirs, "a Jellyfin may have its pictures at the same path");
+    // A new shelf is news.
+    m.ask("\"home_devices\"");
+    std::thread::sleep(Duration::from_millis(200));
+    k.library_is(7);
+    assert!(std::iter::from_fn(|| m.next()).any(|x| x == "[\"library\",7]"));
 
     // Let go of, it is over at once: on the line, for streams and for a new visit.
     assert_eq!(m.ask("\"home_let_go\",\"ffffffffffffffff\""), "0,null");

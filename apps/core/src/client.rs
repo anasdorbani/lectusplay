@@ -87,6 +87,8 @@ pub struct MovieDetails {
     pub seconds: i32,
     pub rating: f32,
     pub times: String,
+    /// What only media servers and Home know.
+    pub more: crate::jellyfin::More,
 }
 
 struct State {
@@ -334,6 +336,7 @@ impl Client {
             seconds: i.int("duration_secs", 0),
             rating: crate::java::decimal(Some(&t("rating"))),
             times: times(&j),
+            more: Default::default(),
         })
     }
 

@@ -450,8 +450,9 @@ final class BrowseScreen extends Page {
         // While the highlight is moving only the words change; the picture follows once it rests.
         settle(240, () -> {
             if (shown != t || closed) return;
-            final boolean had = known != null && known.wide != null;
-            if (had) behind(known.wide, t.name); else if (m[0] != null && m[0].startsWith("http")) behind(m[0], t.name); else noPicture();
+            final String own = known != null && known.wide != null ? known.wide : Jellyfin.wide(tv, t);
+            final boolean had = own != null;
+            if (had) behind(own, t.name); else if (m[0] != null && m[0].startsWith("http")) behind(m[0], t.name); else noPicture();
             final TvDb.Service s = tv.service(t.service);
             if (had) return;
             removeCallbacks(deeper);

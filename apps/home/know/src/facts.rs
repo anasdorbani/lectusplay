@@ -73,7 +73,7 @@ pub struct Facts {
     pub ids: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,
-    /// The set of films it belongs to: its name, and its number at TMDB or "".
+    /// The set of films it belongs to: its name, and its number at TMDB, or "Q..." at Wikidata, or "".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collection: Option<(String, String)>,
     /// Addresses of trailers.
@@ -113,6 +113,8 @@ pub struct Role {
     pub job: Job,
     /// An address outside, or "file:" and a path.
     pub picture: String,
+    /// The licence and maker of the picture, when they must be named.
+    pub credit: String,
     /// Their number at TMDB, or "".
     pub id: String,
 }

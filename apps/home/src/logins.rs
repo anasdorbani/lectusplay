@@ -216,6 +216,28 @@ impl Keep {
         Ok((token, who))
     }
 
+    /// For an app made for Jellyfin, which sends the password itself. The same limits count, and a name nobody has takes as long.
+    #[allow(dead_code)]
+    pub fn password(&self, from: IpAddr, name: &str, password: &str) -> Result<String, Why> {
+        let name = same_name(name);
+        if name.is_empty() || name.len() > 400 || password.len() > 1000 {
+            return Err(Why::Login);
+        }
+        let (login, made_up) = {
+            let mut a = self.all();
+            self.take_left(&mut a);
+            a.wait(&name, from)?;
+            // Counted as wrong until it was right: many at once are no way around the limit.
+            a.wrong.push((Instant::now(), name.clone(), from));
+            (a.logins.iter().find(|(_, l)| same_name(&l.name) == name).map(|(w, l)| (w.clone(), l.clone())), a.made_up.clone())
+        };
+        let (salt, rounds, kept) = login.as_ref().map_or((made_up, ROUNDS, [0; 32]), |(_, l)| (l.salt.clone(), l.rounds, l.stored));
+        let right = equal(&stored(&key(password, &unhex(&salt).unwrap_or_default(), rounds)), &kept);
+        let (who, _) = login.filter(|_| right).ok_or(Why::Login)?;
+        self.all().wrong.retain(|x| x.1 != name);
+        Ok(who)
+    }
+
     pub fn logins(&self) -> Vec<(String, String)> {
         self.all().logins.iter().map(|(w, l)| (w.clone(), l.name.clone())).collect()
     }

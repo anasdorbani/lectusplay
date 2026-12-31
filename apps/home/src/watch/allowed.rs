@@ -77,7 +77,7 @@ pub fn out(r: &Rights, k: &str, v: Option<&str>, limit: Option<&str>, numbers: &
         }
         "person" | "limit" | "used" | "more" | "last" | "bell" if mine => Some(v.map(String::from)),
         "pin" if r.admin => Some(v.map(String::from)),
-        "seen" | "list" if mine => Some(v.map(|v| icon(v, &|u| if u.starts_with("http") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None }))),
+        "seen" | "list" if mine => Some(v.map(|v| icon(v, &|u| if u.starts_with("http") || u.starts_with("home:/") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None }))),
         "set" => Some(v.map(String::from)),
         _ => None,
     }
@@ -180,7 +180,11 @@ mod tests {
         for v in [TV, m3u] {
             let back = of(&admin, v, None).unwrap().unwrap().replace("\"TV\"", "\"New\"");
             let kept = brought(&admin, "service|00aabbccddeeff00", Some(&back), Some(v), &s).unwrap().unwrap();
-            assert_eq!(kept, v.replace("\"TV\"", "\"New\"").replace(r#""links":[{"name":"a","url":"http://x.example/secret","live":true}]"#, r#""links":[{"live":true,"name":"a","url":"http://x.example/secret"}]"#));
+            assert_eq!(
+                kept,
+                v.replace("\"TV\"", "\"New\"")
+                    .replace(r#""links":[{"name":"a","url":"http://x.example/secret","live":true}]"#, r#""links":[{"live":true,"name":"a","url":"http://x.example/secret"}]"#)
+            );
             assert!(brought(&admin, "service|00aabbccddeeff00", Some(&back), None, &s).is_none(), "nothing was there to keep");
             assert!(brought(&child, "service|00aabbccddeeff00", Some(v), Some(v), &s).is_none() && brought(&child, "service|00aabbccddeeff00", None, Some(v), &s).is_none());
         }

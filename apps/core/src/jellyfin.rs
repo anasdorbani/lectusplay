@@ -1,4 +1,4 @@
-//! Jellyfin and Emby: finding a server at home, signing in, its films, shows and channels as a [`List`], what plays and how, and the places kept with it.
+//! Jellyfin, Emby and the library of LectusPlay Home (jellyfin/home.rs): finding a server at home, signing in, its films, shows and channels as a [`List`], what plays and how, and the places kept with it.
 //! Written for Jellyfin 12.4 and Emby 4.9. Both have the same roots; where they differ, `emby` decides. A token goes into a header and is never part of a [`Problem`].
 
 use crate::address::{base, enc, shown, web};
@@ -7,15 +7,22 @@ use crate::lists::{Facts, List, Writer, about};
 use crate::names::{self, Name, mark};
 use crate::net::{Ask, Cancel, Fail, Post, send};
 use crate::problem::{Problem, ProblemKind};
-use crate::{Episode, Kind, MovieDetails, Programme, Progress, read_name};
+use crate::{Episode, Kind, Programme, Progress, read_name};
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-/// Chapters by name and place, and parts such as the intro by name, begin and end; all in ms.
-type Inside = (Vec<(String, i64)>, Vec<(&'static str, i64, i64)>);
+mod home;
+mod plays;
+mod title;
+pub use home::{HOME_PICTURE, home_library};
+pub use plays::Plays;
+pub use title::{Chapter, Collection, Extra, More, Role, Someone, Timeline};
+
+/// Parts such as the intro by name, begin and end, in ms.
+type Parts = Vec<(&'static str, i64, i64)>;
 type On<'a> = &'a (dyn Fn(Progress) + Send + Sync);
 
 /// This app, as a server lists it among its devices.
@@ -27,6 +34,8 @@ pub struct Device {
     pub version: String,
     /// It decodes everything (libmpv). Without it only what every phone can is taken as it is; the server converts the rest.
     pub all: bool,
+    /// What it can do, when that is known; does not matter with `all`.
+    pub plays: Plays,
 }
 
 /// A server that answered.
@@ -37,6 +46,8 @@ pub struct Place {
     pub name: String,
     pub version: String,
     pub emby: bool,
+    /// It is LectusPlay Home.
+    pub lectus: bool,
 }
 
 /// Somebody the server shows before signing in.
@@ -75,6 +86,8 @@ pub struct Session {
     pub play: String,
     pub live: String,
     pub converted: bool,
+    /// Why, in words; may be "".
+    pub why: String,
 }
 
 /// Subtitles beside a film.
@@ -93,8 +106,10 @@ pub struct Playable {
     pub subtitles: Vec<Outside>,
     /// Where the intro, the recap and the credits are, a line for each as a TV service would send them: "introstartms=5000".
     pub times: String,
-    /// Name and place in milliseconds.
-    pub chapters: Vec<(String, i64)>,
+    pub chapters: Vec<Chapter>,
+    pub timeline: Option<Timeline>,
+    /// Bits a second of the file itself, 0 when nobody knows.
+    pub bits: i64,
     pub session: Session,
 }
 
@@ -170,6 +185,13 @@ fn people(j: &Json, kinds: &[&str]) -> String {
     list(j, "People").iter().filter(|p| kinds.contains(&p.text("Type").as_str())).take(8).map(|p| p.text("Name")).collect::<Vec<_>>().join(", ")
 }
 
+fn count(n: &mut u32, on: On) {
+    *n += 1;
+    if n.is_multiple_of(100) || *n == 1 {
+        on(Progress::Count(*n));
+    }
+}
+
 /// Who asks. Jellyfin 12 only knows this header, with its values written as in an address.
 fn header(d: &Device, emby: bool, token: &str) -> Vec<(&'static str, String)> {
     let safe = |s: &str| if emby { s.chars().filter(|c| c.is_ascii() && *c != '"').collect() } else { enc(s) };
@@ -221,7 +243,15 @@ fn info(address: &str, agent: &str, waits: (u64, u64), cancel: &Cancel) -> Resul
     if id.is_empty() || version.is_empty() {
         return Err(Fail::Bad);
     }
-    Ok(Place { address: address.into(), emby: !j.text("ProductName").contains("Jellyfin"), name: Some(j.text("ServerName")).filter(|n| !n.is_empty()).unwrap_or_else(|| shown(address)), id, version })
+    let lectus = !j.text("LectusPlay").is_empty();
+    Ok(Place {
+        address: address.into(),
+        lectus,
+        emby: !lectus && !j.text("ProductName").contains("Jellyfin"),
+        name: Some(j.text("ServerName")).filter(|n| !n.is_empty()).unwrap_or_else(|| shown(address)),
+        id,
+        version,
+    })
 }
 
 /// Looks at what somebody typed: "192.168.1.5", "nas:8096", "https://films.example.com/web/index.html".
@@ -458,6 +488,8 @@ pub struct MediaServer {
     service: u16,
     id: String,
     emby: bool,
+    /// LectusPlay Home: jellyfin/home.rs.
+    home: bool,
     addresses: Vec<String>,
     now: Mutex<String>,
     user: String,
@@ -468,7 +500,7 @@ pub struct MediaServer {
 impl MediaServer {
     /// `addresses` all lead to the same server, such as one at home and one from outside; the first is used until another has to be.
     pub fn new(service: u16, server: &str, emby: bool, addresses: Vec<String>, user_id: &str, token: &str, device: Device) -> MediaServer {
-        MediaServer { service, id: server.into(), emby, now: Mutex::new(addresses.first().cloned().unwrap_or_default()), addresses, user: user_id.into(), token: token.into(), device }
+        MediaServer { service, id: server.into(), emby, home: false, now: Mutex::new(addresses.first().cloned().unwrap_or_default()), addresses, user: user_id.into(), token: token.into(), device }
     }
 
     pub fn address(&self) -> String {
@@ -516,12 +548,13 @@ impl MediaServer {
     }
 
     fn ask(&self, method: &str, path: &str, body: &str, cancel: &Cancel) -> Result<Json, Problem> {
-        let h = header(&self.device, self.emby, &self.token);
+        let h = self.headers();
         for last in [false, true] {
             let now = self.address();
             let f = match call(&format!("{now}{path}"), method, &h, body, &agent(&self.device), (8, 60), cancel) {
                 Ok((200..300, b)) if b.is_empty() => return Ok(Json::Null),
                 Ok((200..300, b)) => return Json::read(&b[..]).map_err(|_| why(Fail::Bad, &now)),
+                Ok((401, _)) if self.home => return Err(Problem::new(ProblemKind::Login, "This device has left LectusPlay Home. Join it again under Your devices.", "Not joined")),
                 Ok((401, _)) => return Err(Problem::new(ProblemKind::Login, "Your server has signed this device out. Sign in again.", "Signed out")),
                 Ok((c, _)) if c < 500 => {
                     return Err(Problem::new(
@@ -542,9 +575,16 @@ impl MediaServer {
     fn get(&self, path: &str, cancel: &Cancel) -> Result<Json, Problem> {
         self.ask("GET", path, "", cancel)
     }
+    fn headers(&self) -> Vec<(&'static str, String)> {
+        if self.home { vec![("Authorization", format!("Bearer {}", self.token))] } else { header(&self.device, self.emby, &self.token) }
+    }
     /// "/Items" for Jellyfin is "/Users/<id>/Items" for Emby.
     fn mine(&self, path: &str, query: &str) -> String {
-        if self.emby { format!("/Users/{}{path}?{query}", self.user) } else { format!("{path}?userId={}{}{query}", self.user, if query.is_empty() { "" } else { "&" }) }
+        if self.emby { format!("/Users/{}{path}?{query}", self.user) } else { self.asked(path, query) }
+    }
+    /// With who asks. Home may not be told, and then it is whoever the device belongs to.
+    fn asked(&self, path: &str, query: &str) -> String {
+        if self.user.is_empty() { format!("{path}?{query}") } else { format!("{path}?userId={}{}{query}", self.user, if query.is_empty() { "" } else { "&" }) }
     }
 
     /// Whether the server still knows this device; the name of the person.
@@ -553,9 +593,13 @@ impl MediaServer {
         Ok(j.text("Name"))
     }
 
+    /// Where pictures are. Those of Home stand without its address, as that is another one away from home.
+    fn gallery(&self) -> String {
+        if self.home { HOME_PICTURE.into() } else { self.address() }
+    }
     fn picture(&self, item: &str, j: &Json, tall: u32) -> String {
         let tag = j.get("ImageTags").map(|t| t.text("Primary")).unwrap_or_default();
-        if tag.is_empty() { String::new() } else { format!("{}/Items/{item}/Images/Primary?tag={}&maxHeight={tall}&quality=90", self.address(), enc(&tag)) }
+        if tag.is_empty() { String::new() } else { format!("{}/Items/{item}/Images/Primary?tag={}&maxHeight={tall}&quality=90", self.gallery(), enc(&tag)) }
     }
 
     /// Everything a question finds, a page at a time.
@@ -575,16 +619,10 @@ impl MediaServer {
     /// All channels, films or shows.
     pub fn load(&self, kind: Kind, cancel: &Cancel, on: On) -> Result<List, Problem> {
         let mut w = Writer::new(self.service);
-        let mut n = 0u32;
-        let count = |n: &mut u32| {
-            *n += 1;
-            if n.is_multiple_of(100) || *n == 1 {
-                on(Progress::Count(*n));
-            }
-        };
         if kind == Kind::Live {
+            let mut n = 0u32;
             let r = self.pages(&format!("/LiveTv/Channels?userId={}&enableImageTypes=Primary&enableUserData=false&sortBy=SortName", self.user), cancel, |j| {
-                count(&mut n);
+                count(&mut n, on);
                 self.channel(&mut w, j, n);
             });
             return match r {
@@ -594,13 +632,24 @@ impl MediaServer {
                 Ok(()) => Ok(w.finish(true)),
             };
         }
-        let what = if kind == Kind::Movie { "Movie&fields=Overview,Genres,People,DateCreated,OfficialRating,MediaSources" } else { "Series&fields=Overview,Genres,People,DateCreated,OfficialRating" };
+        self.load_into(&mut w, kind, cancel, on)?;
+        Ok(w.finish(true))
+    }
+
+    /// Films or shows, into a list that may have others in it.
+    fn load_into(&self, w: &mut Writer, kind: Kind, cancel: &Cancel, on: On) -> Result<(), Problem> {
+        let mut n = 0u32;
+        let what = match kind {
+            // Home also has films that are only somebody's own.
+            Kind::Movie if self.home => "Movie,Video&fields=Overview,Genres,People,DateCreated,OfficialRating,MediaSources,ProviderIds",
+            Kind::Movie => "Movie&fields=Overview,Genres,People,DateCreated,OfficialRating,MediaSources",
+            _ => "Series&fields=Overview,Genres,People,DateCreated,OfficialRating",
+        };
         let q = format!("recursive=true&includeItemTypes={what}&sortBy=SortName&sortOrder=Ascending&imageTypeLimit=1&enableImageTypes=Primary&isMissing=false");
         self.pages(&self.mine("/Items", &q), cancel, |j| {
-            count(&mut n);
-            self.title(&mut w, kind, j, n);
-        })?;
-        Ok(w.finish(true))
+            count(&mut n, on);
+            self.title(w, kind, j, n);
+        })
     }
 
     fn channel(&self, w: &mut Writer, j: &Json, n: u32) {
@@ -625,6 +674,7 @@ impl MediaServer {
             return;
         }
         let icon = self.picture(&id, j, 720);
+        let folder = if self.home { j.text("LectusFolder") } else { String::new() };
         let genres = words(j, "Genres");
         let about = about(Some(&j.text("Overview")), Some(&people(j, &["Actor"])), Some(&people(j, &["Director"])));
         let year = j.int("ProductionYear", 0);
@@ -638,16 +688,20 @@ impl MediaServer {
             if let Some(s) = s {
                 file_facts(&mut name, s);
                 ext = s.text("Container").split(',').next().unwrap_or("").to_string();
-                if sources.len() > 1 {
+                let edition = [s.text("LectusEdition"), j.text("LectusEdition")].into_iter().find(|e| !e.is_empty());
+                if edition.is_some() {
+                    name.tag = edition.map(|e| format!("{}{e}", crate::catalog::EDITION));
+                } else if sources.len() > 1 {
                     name.tag = read_name(&s.text("Name"), kind).tag;
                 }
             }
-            let xid = if i == 0 { id.clone() } else { format!("{id}.{}", s.map(|s| s.text("Id")).unwrap_or_default()) };
+            let xid = self.version_xid(kind, j, i, &s.map(|s| s.text("Id")).unwrap_or_default());
             w.put(
                 kind,
                 &xid,
                 name,
                 Facts {
+                    cat: Some(folder.as_str()).filter(|f| !f.is_empty()),
                     icon: Some(&icon),
                     rating: j.text("CommunityRating").parse().unwrap_or(0.0),
                     added: time(&j.text("DateCreated")) / 1000,
@@ -663,26 +717,6 @@ impl MediaServer {
 
     // ---- one thing
 
-    pub fn details(&self, id: &str, cancel: &Cancel) -> Result<MovieDetails, Problem> {
-        let id = item(id);
-        let j = self.get(&self.mine(&format!("/Items/{id}"), ""), cancel)?;
-        Ok(MovieDetails {
-            plot: j.text("Overview").trim().into(),
-            cast: people(&j, &["Actor"]),
-            director: people(&j, &["Director"]),
-            genre: words(&j, "Genres"),
-            released: j.text("PremiereDate").chars().take(10).collect(),
-            picture: self.picture(id, &j, 720),
-            wide: match list(&j, "BackdropImageTags").first() {
-                Some(Json::Text(t)) => format!("{}/Items/{id}/Images/Backdrop?tag={}&maxWidth=1920&quality=85", self.address(), enc(t)),
-                _ => String::new(),
-            },
-            seconds: (long(&j, "RunTimeTicks") / TICKS / 1000) as i32,
-            rating: j.text("CommunityRating").parse().unwrap_or(0.0),
-            ..MovieDetails::default()
-        })
-    }
-
     fn episode(&self, j: &Json) -> Episode {
         let id = j.text("Id");
         Episode {
@@ -695,7 +729,7 @@ impl MediaServer {
             plot: j.text("Overview").trim().into(),
             day: j.text("PremiereDate").chars().take(10).collect(),
             added: time(&j.text("DateCreated")),
-            id,
+            id: if self.home { home::short(&id) } else { id },
             ..Episode::default()
         }
     }
@@ -703,7 +737,7 @@ impl MediaServer {
     /// In order; specials (season 0) come last.
     pub fn episodes(&self, show: &str, cancel: &Cancel) -> Result<Vec<Episode>, Problem> {
         let mut l = vec![];
-        self.pages(&format!("/Shows/{show}/Episodes?userId={}&fields=Overview,DateCreated&isMissing=false&imageTypeLimit=1&enableImageTypes=Primary", self.user), cancel, |j| {
+        self.pages(&self.asked(&format!("/Shows/{}/Episodes", enc(show)), "fields=Overview,DateCreated&isMissing=false&imageTypeLimit=1&enableImageTypes=Primary"), cancel, |j| {
             if j.text("LocationType") != "Virtual" && !j.text("Id").is_empty() {
                 l.push(self.episode(j));
             }
@@ -741,45 +775,41 @@ impl MediaServer {
 
     // ---- playing
 
-    fn profile(&self) -> String {
-        let direct = if self.device.all {
-            "{\"Type\":\"Video\"},{\"Type\":\"Audio\"}"
-        } else {
-            "{\"Type\":\"Video\",\"Container\":\"mkv,webm,mp4,m4v,mov,ts,mpegts,avi,flv,3gp\",\"VideoCodec\":\"h264,hevc,vp8,vp9,av1,mpeg4,h263\",\"AudioCodec\":\"aac,mp3,opus,vorbis,flac,pcm_s16le\"}"
-        };
-        let subs = ["srt", "subrip", "vtt", "ass", "ssa"].iter().map(|f| format!("{{\"Format\":\"{f}\",\"Method\":\"External\"}}")).collect::<Vec<_>>().join(",");
-        let inside = ["srt", "subrip", "ass", "ssa", "mov_text", "pgssub", "dvdsub", "dvbsub"].iter().map(|f| format!("{{\"Format\":\"{f}\",\"Method\":\"Embed\"}}")).collect::<Vec<_>>().join(",");
-        format!(
-            "{{\"Name\":\"LectusPlay\",\"DirectPlayProfiles\":[{direct}],\"TranscodingProfiles\":[{{\"Type\":\"Video\",\"Context\":\"Streaming\",\"Protocol\":\"hls\",\"Container\":\"ts\",\"VideoCodec\":\"h264\",\"AudioCodec\":\"{}\",\"MaxAudioChannels\":\"6\",\"MinSegments\":1}}],\"CodecProfiles\":[],\"ContainerProfiles\":[],\"SubtitleProfiles\":[{subs},{inside}]}}",
-            if self.device.all { "aac,mp3,ac3,eac3" } else { "aac,mp3" }
-        )
-    }
-
     /// Where a film, an episode or a channel plays. As it is when this device can; converted by the server when not, or when the id ends in "~<bits a second>".
     pub fn play(&self, id: &str, live: bool, cancel: &Cancel) -> Result<Playable, Problem> {
         let (id, most) = wanted(id);
         let (id, source) = id.split_once('.').unwrap_or((id, ""));
-        let body = format!(
-            "{{\"UserId\":{},\"DeviceProfile\":{},\"AutoOpenLiveStream\":{live},\"MaxStreamingBitrate\":{},\"EnableDirectPlay\":{},\"EnableDirectStream\":{},\"EnableTranscoding\":true{}}}",
-            quote(&self.user),
-            self.profile(),
-            most.unwrap_or(400_000_000),
-            most.is_none(),
-            most.is_none() || live,
-            if source.is_empty() { String::new() } else { format!(",\"MediaSourceId\":{}", quote(source)) }
-        );
-        let ask = || self.ask("POST", &format!("/Items/{id}/PlaybackInfo?userId={}", self.user), &body, cancel);
+        // Every file of Home is a version with a number of its own.
+        let source = if self.home { id } else { source };
+        let body = |easy: bool| {
+            format!(
+                "{{\"UserId\":{},\"DeviceProfile\":{},\"AutoOpenLiveStream\":{live},\"MaxStreamingBitrate\":{},\"EnableDirectPlay\":{},\"EnableDirectStream\":{},\"EnableTranscoding\":true{}}}",
+                quote(&self.user),
+                self.profile(easy),
+                most.unwrap_or(400_000_000),
+                most.is_none(),
+                most.is_none() || live,
+                if source.is_empty() { String::new() } else { format!(",\"MediaSourceId\":{}", quote(source)) }
+            )
+        };
+        let once = |easy| self.ask("POST", &self.asked(&format!("/Items/{id}/PlaybackInfo"), ""), &body(easy), cancel);
+        let is_it = |s: &&Json| source.is_empty() || s.text("Id") == source || self.home && home::short(&s.text("Id")) == home::short(source);
+        // A server that may not convert for this person still gives the file, when less is asked of it.
+        let ask = || match once(false) {
+            Ok(j) if self.exact() && list(&j, "MediaSources").iter().find(is_it).is_none_or(|s| s.text("TranscodingUrl").is_empty() && !yes(s, "SupportsDirectPlay")) => once(true),
+            r => r,
+        };
         // What only makes it nicer must not keep the film waiting: everything is asked at once.
-        let (r, (mut chapters, parts)) = if live {
-            (ask(), (vec![], vec![]))
+        let (r, (more, parts)) = if live {
+            (ask(), (Json::Null, vec![]))
         } else {
             std::thread::scope(|s| {
                 let more = s.spawn(|| self.inside(id, cancel));
-                (ask(), more.join().unwrap_or_default())
+                (ask(), more.join().unwrap_or((Json::Null, vec![])))
             })
         };
         let j = r?;
-        let Some(s) = list(&j, "MediaSources").iter().find(|s| source.is_empty() || s.text("Id") == source) else {
+        let Some(s) = list(&j, "MediaSources").iter().find(is_it) else {
             return Err(Problem::server("Your server can't play this here.", "Can't play"));
         };
         let now = self.address();
@@ -788,7 +818,16 @@ impl MediaServer {
         if direct && !yes(s, "SupportsDirectPlay") && !yes(s, "SupportsDirectStream") {
             return Err(Problem::server("Your server can't convert this for this device, or you may not ask it to.", "Can't play"));
         }
-        let absolute = |p: &str| if p.starts_with("http") { p.to_string() } else { format!("{now}{}{p}", if p.starts_with('/') { "" } else { "/" }) };
+        // As with Jellyfin these are said from the base on; with the base in them they are right as well.
+        let absolute = |p: &str| {
+            if let Some(p) = p.strip_prefix("/media/").filter(|_| self.home) {
+                format!("{now}/{p}")
+            } else if p.starts_with("http") {
+                p.to_string()
+            } else {
+                format!("{now}{}{p}", if p.starts_with('/') { "" } else { "/" })
+            }
+        };
         let url = if direct {
             let mut u = format!("{now}/Videos/{id}/stream?static=true&mediaSourceId={}&deviceId={}&playSessionId={}", enc(&s.text("Id")), enc(&self.device.id), enc(&play));
             for (k, v) in [("tag", s.text("ETag")), ("liveStreamId", line.clone())] {
@@ -816,35 +855,32 @@ impl MediaServer {
         let end = long(s, "RunTimeTicks") / TICKS;
         let times: Vec<String> =
             parts.iter().map(|&(kind, from, to)| (kind, from, if to == 0 { end } else { to })).filter(|p| p.2 > p.1).map(|(k, from, to)| format!("{k}startms={from}\n{k}endms={to}")).collect();
-        chapters.sort_by_key(|c| c.1);
         Ok(Playable {
             url,
-            headers: header(&self.device, self.emby, &self.token).into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            headers: self.headers().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             subtitles,
             times: times.join("\n"),
-            chapters,
-            session: Session { item: id.into(), source: s.text("Id"), play, live: line, converted: !direct },
+            chapters: self.chapters(id, &more),
+            timeline: self.timeline(id, &s.text("Id"), &more),
+            bits: long(s, "Bitrate"),
+            session: Session { item: id.into(), source: s.text("Id"), play, live: line, converted: !direct, why: if direct { String::new() } else { MediaServer::why_converted(&to, s) } },
         })
     }
 
-    /// Chapters, and where the intro and the credits are. Nothing when the server has none, or none yet.
-    fn inside(&self, id: &str, cancel: &Cancel) -> Inside {
-        let (mut chapters, mut parts) = (vec![], vec![]);
+    /// The item with its chapters, and where the intro and the credits are. Nothing when the server has none, or none yet.
+    fn inside(&self, id: &str, cancel: &Cancel) -> (Json, Parts) {
+        let mut parts = vec![];
         std::thread::scope(|s| {
             let marked = (!self.emby).then(|| s.spawn(|| self.get(&format!("/MediaSegments/{id}"), cancel)));
-            if let Ok(j) = self.get(&self.mine(&format!("/Items/{id}"), "fields=Chapters"), cancel) {
-                let mut intro = None;
-                for c in list(&j, "Chapters") {
-                    let (at, name) = (long(c, "StartPositionTicks") / TICKS, c.text("Name"));
-                    match c.text("MarkerType").as_str() {
-                        "IntroStart" => intro = Some(at),
-                        "IntroEnd" => parts.extend(intro.take().map(|from| ("intro", from, at))),
-                        "CreditsStart" => parts.push(("credits", at, 0)),
-                        _ => {}
-                    }
-                    if !name.trim().is_empty() {
-                        chapters.push((name, at));
-                    }
+            let j = self.get(&self.mine(&format!("/Items/{id}"), "fields=Chapters,Trickplay"), cancel).unwrap_or(Json::Null);
+            let mut intro = None;
+            for c in list(&j, "Chapters") {
+                let at = long(c, "StartPositionTicks") / TICKS;
+                match c.text("MarkerType").as_str() {
+                    "IntroStart" => intro = Some(at),
+                    "IntroEnd" => parts.extend(intro.take().map(|from| ("intro", from, at))),
+                    "CreditsStart" => parts.push(("credits", at, 0)),
+                    _ => {}
                 }
             }
             if let Some(Ok(Ok(j))) = marked.map(|h| h.join()) {
@@ -858,8 +894,8 @@ impl MediaServer {
                     parts.push((kind, long(x, "StartTicks") / TICKS, long(x, "EndTicks") / TICKS));
                 }
             }
-        });
-        (chapters, parts)
+            (j, parts)
+        })
     }
 
     /// Tells the server what is going on. `at` in milliseconds. A server that does not answer is no reason to stop the film.

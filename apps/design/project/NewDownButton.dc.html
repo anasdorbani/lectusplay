@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The button: not here, on its way (press to stop), here (press for: take away), waiting for Wi-Fi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif}.breath{animation:breath 1.6s ease-in-out infinite alternate}@keyframes breath{from{opacity:.45}to{opacity:1}}
+a{color:#C4A5FF}a:hover{color:#fff}
+</style>
+</helmet>
+<div style="position: relative; width: 900px; height: 200px; box-sizing: border-box; overflow: hidden; background: #000; color: #fff; font-family: 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif">
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-around; padding: 0 30px"><div style="display: flex; flex-direction: column; gap: 14px; align-items: center"><div style="height: 52px; width: 170px; border-radius: 26px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; gap: 12px; font: 600 16px/1 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 21px; height: 21px; display: block; flex-shrink: 0"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download</div><p style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: #C9C3D6; text-align: center">Not here</p></div><div style="display: flex; flex-direction: column; gap: 14px; align-items: center"><div style="height: 52px; width: 170px; border-radius: 26px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; gap: 12px; font: 600 16px/1 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif"><span role="img" aria-label="62 %" style="position: relative; width: 24px; height: 24px; flex-shrink: 0; display: block"><svg viewBox="0 0 100 100" style="width: 100%; height: 100%; transform: rotate(-90deg); display: block"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="9"/><circle cx="50" cy="50" r="44" fill="none" stroke="#C4A5FF" stroke-width="9" stroke-linecap="round" stroke-dasharray="171.4 276.5"/></svg><span style="position: absolute; left: 36%; top: 36%; width: 28%; height: 28%; border-radius: 12%; background: #fff"></span></span>62 %</div><p style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: #C9C3D6; text-align: center">On its way</p></div><div style="display: flex; flex-direction: column; gap: 14px; align-items: center"><div style="height: 52px; width: 170px; border-radius: 26px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; gap: 12px; font: 600 16px/1 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif"><svg viewBox="0 0 30 30" aria-hidden="true" style="width: 20px; height: 20px; display: block; flex-shrink: 0"><path d="M6,16 L12,22 L24,8" fill="none" stroke="#4ADE80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>On this phone</div><p style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: #C9C3D6; text-align: center">Here</p></div><div style="display: flex; flex-direction: column; gap: 14px; align-items: center"><div style="height: 52px; width: 170px; border-radius: 26px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; gap: 12px; font: 600 16px/1 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 21px; height: 21px; display: block; flex-shrink: 0"><path d="M2,12a10,10 0 1,0 20,0a10,10 0 1,0 -20,0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12,6L12,12L16,14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Waiting</div><p style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: #C9C3D6; text-align: center">For Wi-Fi</p></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":200}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

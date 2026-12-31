@@ -17,7 +17,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 
-/** The films in a folder on LectusPlay Home, as docs/home.md has them. They come with the key this TV got when it joined. */
+/** What LectusPlay Home has to watch. With a library (docs/library.md) it is asked as a Jellyfin server is; one without only has the list of its files (docs/home.md). Both take the key this TV got when it joined. */
 @androidx.media3.common.util.UnstableApi
 final class HomeFilms {
     private HomeFilms() { }
@@ -25,9 +25,10 @@ final class HomeFilms {
     /** Home may stand somewhere else now, or have given this TV a new key. True when the service was put right. */
     static boolean follow(Tv tv, TvDb.Service s, String at, String id, String key) {
         String server = "http://" + at;
-        if (key.isEmpty() || at.isEmpty() || !s.ids.isEmpty() && !s.ids.equals(id) || s.server.equals(server) && s.pass.equals(key)) return false;
-        s.server = server; s.pass = key; s.ids = id;
-        if (s.id > 0) { tv.db.save(s); tv.services = tv.db.services(); }
+        if (key.isEmpty() || at.isEmpty() || !s.ids.isEmpty() && !home(s).equals(id) || s.server.equals(server) && s.pass.equals(key)) return false;
+        String was = s.server;
+        s.server = server; s.pass = key; if (s.ids.isEmpty()) s.ids = id;
+        if (s.id > 0) { tv.db.save(s); if (s.library() && !was.equals(server)) tv.db.moved(s.id, was + "/media/", server + "/media/"); tv.services = tv.db.services(); }
         return true;
     }
 
@@ -38,6 +39,79 @@ final class HomeFilms {
         s.kind = "folder"; s.server = "http://" + at; s.ids = id; s.pass = key; s.name = name; s.status = "Active";
         return s;
     }
+
+    // ---------------------------------------------------------------- the library
+
+    static final String NONE = "There are no films on LectusPlay Home yet. Start it with the folder they are in.";
+    /** Whose limits count; set by the app. */
+    static volatile java.util.function.IntSupplier who = () -> 0, admin = () -> 0;
+
+    /** The number of the Home a service belongs to. */
+    static String home(TvDb.Service s) { return s.ids.split("\n")[0]; }
+    /** The person it is asked for: who watches, or the one that the copy of `whole` names. "" lets Home say who, on a TV that may only name one. */
+    static String me(TvDb.Service s) { return s.ids.contains("\nown\n") ? "" : s.user.isEmpty() ? "" + who.getAsInt() : s.user; }
+
+    /** The lists here are for everybody, and each sees what is theirs. So they are asked for as the admin, if this TV may. */
+    static TvDb.Service whole(TvDb.Service s) throws IOException {
+        TvDb.Service a = s.copy();
+        a.user = "" + admin.getAsInt();
+        try { Jellyfin.shelves(a); return a; } catch (Http.Refused e) { if (e.code != 403) throw e; }
+        s.ids = home(s) + "\nown\nlibrary";
+        return s;
+    }
+
+    /** Whether this Home has a library, asked before each update: it can get one, or move to a phone that has none. */
+    static boolean asks(TvDb.Service s) throws IOException {
+        String said = null;
+        try { said = Http.text(s.server + "/media/System/Info/Public", "Authorization", "Bearer " + s.pass); } catch (Http.Refused e) { if (e.code >= 500) throw e; }
+        boolean has;
+        try { has = said != null && !new org.json.JSONObject(said).optString("LectusPlay").isEmpty(); } catch (org.json.JSONException e) { has = false; }
+        s.ids = home(s) + (has ? "\n\nlibrary" : "");
+        return has;
+    }
+
+    // ---------------------------------------------------------------- when it changed
+
+    /** The number Home last gave its library; it goes up with every change. 0 when it has not said. */
+    static volatile long shelf;
+    /** So long between two updates: while Home looks through a new folder its library changes all the time. */
+    static long pause = 120000;
+    private static long latest = -pause;
+    private static boolean wanted;
+
+    /** The app that read the list, and what the library was at then. */
+    private static String mark(Tv tv, long shelf) { return Updates.mine(tv.c) + " " + shelf; }
+    static void came(Tv tv, TvDb.Service s, long shelf) { latest = Net.now(); tv.keep("films:" + s.id, mark(tv, shelf)); }
+    /** What the lists here were read from. */
+    static long had(Tv tv) {
+        for (TvDb.Service s : tv.services) if (s.folder() && !s.off) {
+            String m = tv.set("films:" + s.id, "");
+            try { return Long.parseLong(m.substring(m.lastIndexOf(' ') + 1)); } catch (NumberFormatException e) { return 0; }
+        }
+        return 0;
+    }
+
+    /** Home answers, and says whether it has a library. The list is read anew when that is news, and once after an update of the app. */
+    static void met(Tv tv, boolean library) {
+        for (TvDb.Service s : tv.services) if (s.folder() && !s.off && s.updated > 0 && (s.library() != library || !tv.set("films:" + s.id, "").startsWith(Updates.mine(tv.c) + " "))) want(tv);
+    }
+    /** The library is at this number now. */
+    static void changed(Tv tv, long now) {
+        shelf = now;
+        if (now > 0 && now != had(tv)) want(tv);
+    }
+
+    private static void want(Tv tv) { tv.main.post(() -> { if (!wanted) { wanted = true; tv.main.postDelayed(() -> look(tv), 3000); } }); }
+    /** Quietly, one after the other, and never under a film. */
+    private static void look(Tv tv) {
+        long wait = latest + pause - Net.now();
+        if (tv.watching.getAsBoolean() || tv.doing != null || !tv.ready || wait > 0) { tv.main.postDelayed(() -> look(tv), Math.max(5000, Math.min(wait, pause))); return; }
+        wanted = false;
+        latest = Net.now();
+        for (TvDb.Service s : tv.services) if (s.folder() && !s.off && s.updated > 0) tv.updateNow(s);
+    }
+
+    // ---------------------------------------------------------------- the list of files
 
     static void list(TvDb.Service s, Sync.Writer w, Sync.Progress p) throws IOException, Sync.Problem {
         Set<String> shows = new HashSet<>();
@@ -50,7 +124,7 @@ final class HomeFilms {
                 r.endArray();
             }
         } catch (IllegalStateException | NumberFormatException e) { throw new IOException("not a list", e); }
-        if (w.count == 0) throw new Sync.Problem("server", "There are no films on LectusPlay Home yet. Start it with the folder they are in.");
+        if (w.count == 0) throw new Sync.Problem("server", NONE);
     }
 
     private static void film(JsonReader r, Sync.Writer w, Set<String> shows) throws IOException {

@@ -438,8 +438,20 @@ fn unpack(b: Body) -> Result<Answer, Fail> {
 
 /// A small question to a place outside, whole: the code and what came. Nothing of the address is in the words of a failure.
 pub fn fetch(url: &str, agent: &str, method: &str, headers: &[(&str, &str)], body: &str, seconds: u64, most: u64, cancel: &Cancel) -> Result<(u16, Vec<u8>), Problem> {
+    fetch_all(url, agent, method, headers, body, seconds, most, cancel).map(|(code, _, b)| (code, b))
+}
+/// The same with the headers of the answer, their names small.
+#[doc(hidden)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn fetch_all(url: &str, agent: &str, method: &str, headers: &[(&str, &str)], body: &str, seconds: u64, most: u64, cancel: &Cancel) -> Result<(u16, Vec<(String, String)>, Vec<u8>), Problem> {
     let ask = Ask { agent, headers: None, connect: Duration::from_secs(10), wait: Duration::from_secs(seconds), cancel };
-    send(url, &ask, &Post { method, headers, body }, most).map_err(|f| match f {
+    let go = || {
+        let (code, heads, body) = raw(&Url::parse(url).ok_or(Fail::Bad)?, &ask, &Post { method, headers, body }, "gzip", None)?;
+        let mut o = Vec::new();
+        unpack(body)?.take(most).read_to_end(&mut o).map_err(|e| if cancel.is_cancelled() { Fail::Cancelled } else { Fail::of(&e) })?;
+        Ok((code, heads, o))
+    };
+    go().map_err(|f| match f {
         Fail::Cancelled => Problem::cancelled(),
         Fail::Unsafe => Problem::server("It could not prove that it is who it says.", "Not safe"),
         Fail::Refused(n) => Problem::server(format!("It answered with error {n}."), format!("Error {n}")),

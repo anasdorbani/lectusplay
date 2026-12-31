@@ -36,7 +36,7 @@ final class Home {
     static final int PORT = 18333;
     static final String[] KINDS = {"seen", "list", "service", "set"};
 
-    static final class Found { String at, id, name; boolean fresh, logins, web; long ahead; }
+    static final class Found { String at, id, name; boolean fresh, logins, web, library; long ahead; }
     static final class Device { String id, name, kind; long seen; boolean here; }
     /** A device that wants to join. */
     static final class Ask { String id, name, kind, match; }
@@ -163,7 +163,7 @@ final class Home {
         if (!"lectusplay-home".equals(o.optString("app"))) return null;
         if (o.optInt("v") > 1) throw new No("new", "That LectusPlay Home is newer than this app. Update LectusPlay first.");
         Found f = new Found();
-        f.at = at; f.id = o.optString("id"); f.name = o.optString("name", "LectusPlay Home"); f.fresh = o.optBoolean("new"); f.logins = o.optBoolean("logins"); f.web = o.optBoolean("web");
+        f.at = at; f.id = o.optString("id"); f.name = o.optString("name", "LectusPlay Home"); f.fresh = o.optBoolean("new"); f.logins = o.optBoolean("logins"); f.web = o.optBoolean("web"); f.library = o.optBoolean("library");
         f.ahead = o.optLong("now") > 0 ? o.optLong("now") - System.currentTimeMillis() : 0;
         return f;
     }
@@ -564,6 +564,7 @@ final class Home {
                 Found f = hello(at(), 3000);
                 if (f == null || !joined() || !f.id.equals(id())) return;
                 greeted = true;
+                HomeFilms.met(tv, f.library);
                 if (f.web == web()) return;
                 own.edit().putBoolean("web", f.web).apply();
                 tv.changed();
@@ -596,12 +597,13 @@ final class Home {
         /** Home answers as soon as something is new. When it does not answer at all, the lists' thread finds out why. */
         private void hear() {
             while (!over && joined() && !away) {
-                long began = SystemClock.elapsedRealtime(), rev = Math.max(0, records.rev());
+                long began = SystemClock.elapsedRealtime(), rev = Math.max(0, records.rev()), shelf = HomeFilms.shelf > 0 ? HomeFilms.shelf : HomeFilms.had(tv);
                 try {
                     StringBuilder known = new StringBuilder();
                     for (Ask a : asks) known.append(known.length() > 0 ? "," : "").append(a.id);
-                    JSONObject o = ask(waits, at(), "GET", "/v1/wait?since=" + rev + "&came=" + (last > 0 ? last : "") + "&known=" + known, null, 40000);
+                    JSONObject o = ask(waits, at(), "GET", "/v1/wait?since=" + rev + "&came=" + (last > 0 ? last : "") + "&known=" + known + "&library=" + shelf, null, 40000);
                     if (over) return;
+                    if (o.optLong("library") > 0) HomeFilms.changed(tv, o.optLong("library"));
                     asked(o.optJSONArray("asks"));
                     last = o.optLong("last");
                     JSONArray came = o.optJSONArray("came");

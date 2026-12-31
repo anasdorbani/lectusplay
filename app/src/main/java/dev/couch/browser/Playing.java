@@ -40,7 +40,7 @@ final class Playing {
         service = s; this.url = url; this.converted = converted; this.item = item; this.source = source; this.session = session; this.live = live;
     }
 
-    static boolean asks(Play p) { return p.file == null && p.past == null && p.now() != null && p.now().service.jellyfin(); }
+    static boolean asks(Play p) { return p.file == null && p.past == null && p.now() != null && p.now().service.speaks(); }
 
     // ---------------------------------------------------------------- the versions
 
@@ -48,7 +48,7 @@ final class Playing {
     static void lower(Play p) {
         if (p.versions.isEmpty() || p.kind == Item.LIVE) return;
         Play.Version from = null;
-        for (Play.Version v : p.versions) if (from == null && v.service.jellyfin() && v.convert == 0) from = v;
+        for (Play.Version v : p.versions) if (from == null && v.service.speaks() && v.convert == 0) from = v;
         if (from == null) return;
         if (p.versions.size() == 1 && (from.label.equals("Version") || from.label.isEmpty())) from.label = "Original";
         for (int h : LOWER) {
@@ -66,21 +66,21 @@ final class Playing {
     static Playing open(Tv tv, Play p, boolean small) throws IOException {
         Play.Version v = p.now();
         Play.Episode e = v.episode != null ? v.episode : p.episode();
-        String id = e != null ? e.id : Jellyfin.film(v.item.xid), file = e != null ? "" : Jellyfin.file(v.item.xid);
+        String id = e != null ? e.id : Jellyfin.film(v.service, v.item.xid), file = e != null ? "" : Jellyfin.file(v.service, v.item.xid);
         int most = v.convert > 0 ? v.convert : small ? 720 : tv.num("maxheight", 0);
         return open(v.service, id, file, p.live(), v.convert > 0, most);
     }
 
     /** Convert: in any case; most: the height nothing may be above, or 0. */
     static Playing open(TvDb.Service s, String id, String file, boolean live, boolean convert, int most) throws IOException {
-        JSONObject o = ask(s, id, file, live, convert, convert ? most : 0), m = pick(o, id, file);
+        JSONObject o = ask(s, id, file, live, convert, convert ? most : 0), m = pick(s, o, id, file);
         if (m == null) throw new Http.Refused(404, "");
         JSONObject v = Jellyfin.picture(m);
-        if (!live && !convert && most > 0 && v != null && v.optInt("Height") > most * 1.1) { o = ask(s, id, file, false, true, most); JSONObject less = pick(o, id, file); if (less != null) m = less; }
+        if (!live && !convert && most > 0 && v != null && v.optInt("Height") > most * 1.1) { o = ask(s, id, file, false, true, most); JSONObject less = pick(s, o, id, file); if (less != null) m = less; }
         String made = m.isNull("TranscodingUrl") ? "" : m.optString("TranscodingUrl"), session = o.optString("PlaySessionId"), line = m.isNull("LiveStreamId") ? "" : m.optString("LiveStreamId"), source = m.optString("Id");
         boolean direct = made.isEmpty() || !convert && m.optBoolean("SupportsDirectPlay");
         if (made.isEmpty() && !m.optBoolean("SupportsDirectPlay") && !m.optBoolean("SupportsDirectStream")) throw new Http.Refused(404, "");       // nothing it could give us
-        String url = !direct ? Keys.bare(whole(s, made)) : s.server + "/Videos/" + id + "/stream?static=true&mediaSourceId=" + Http.enc(source) + "&playSessionId=" + Http.enc(session) + "&deviceId=" + Keys.device
+        String url = !direct ? Keys.bare(whole(s, made)) : Jellyfin.base(s) + "/Videos/" + id + "/stream?static=true&mediaSourceId=" + Http.enc(source) + "&playSessionId=" + Http.enc(session) + "&deviceId=" + Keys.device
                 + (line.isEmpty() ? "" : "&liveStreamId=" + Http.enc(line)) + (m.optString("ETag").isEmpty() ? "" : "&tag=" + Http.enc(m.optString("ETag")));
         Playing g = new Playing(s, url, !direct, id, source, session, line);
         JSONArray l = m.optJSONArray("MediaStreams");
@@ -89,7 +89,7 @@ final class Playing {
             if (!"Subtitle".equals(t.optString("Type")) || !t.optBoolean("IsExternal") && (direct || !"External".equals(t.optString("DeliveryMethod")))) continue;
             String codec = t.optString("Codec").toLowerCase(Locale.ROOT), kind = codec.matches("ass|ssa") ? "ass" : codec.matches("vtt|webvtt") ? "vtt" : codec.matches("srt|subrip|mov_text|text|smi|sami") ? "srt" : null;
             if (kind == null) continue;                              // pictures of words can't come alone
-            String at = "External".equals(t.optString("DeliveryMethod")) && !t.optString("DeliveryUrl").isEmpty() ? Keys.bare(whole(s, t.optString("DeliveryUrl"))) : s.server + "/Videos/" + id + "/" + source + "/Subtitles/" + t.optInt("Index") + "/0/Stream." + kind;
+            String at = "External".equals(t.optString("DeliveryMethod")) && !t.optString("DeliveryUrl").isEmpty() ? Keys.bare(whole(s, t.optString("DeliveryUrl"))) : Jellyfin.base(s) + "/Videos/" + id + "/" + source + "/Subtitles/" + t.optInt("Index") + "/0/Stream." + kind;
             String path = String.valueOf(Uri.parse(at).getPath()).toLowerCase(Locale.ROOT), lang = t.isNull("Language") ? "und" : t.optString("Language", "und");
             g.subtitles.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(at)).setMimeType(path.endsWith("vtt") ? MimeTypes.TEXT_VTT : path.matches(".*\\.(ass|ssa)") ? MimeTypes.TEXT_SSA : MimeTypes.APPLICATION_SUBRIP)
                     .setLanguage(lang).setLabel(t.isNull("Title") || t.optString("Title").isEmpty() ? null : t.optString("Title")).setRoleFlags(t.optBoolean("IsHearingImpaired") ? C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND : 0).setId("beside" + i).build());
@@ -97,11 +97,11 @@ final class Playing {
         return g;
     }
 
-    private static String whole(TvDb.Service s, String path) { return path.matches("(?i)https?://.*") ? path : s.server + (path.startsWith("/") ? "" : "/") + path; }
+    private static String whole(TvDb.Service s, String path) { return path.matches("(?i)https?://.*") ? path : (path.startsWith("/media/") ? s.server : Jellyfin.base(s)) + (path.startsWith("/") ? "" : "/") + path; }
 
-    private static JSONObject pick(JSONObject o, String id, String file) {
+    private static JSONObject pick(TvDb.Service s, JSONObject o, String id, String file) {
         JSONArray l = o.optJSONArray("MediaSources");
-        for (int i = 0; l != null && i < l.length(); i++) if (l.optJSONObject(i).optString("Id").equals(file.isEmpty() ? id : file)) return l.optJSONObject(i);
+        for (int i = 0; l != null && i < l.length(); i++) if (Jellyfin.brief(s, l.optJSONObject(i).optString("Id")).equals(file.isEmpty() ? id : file)) return l.optJSONObject(i);
         return l == null || l.length() == 0 || !file.isEmpty() ? null : l.optJSONObject(0);
     }
 
@@ -177,7 +177,7 @@ final class Playing {
 
     /** Now and then while it plays; the first time says that it began. */
     void at(Tv tv, long ms, boolean paused) {
-        if (over || !tv.marks.tells(service)) return;
+        if (over || !(service.library() ? tv.seeing() == null : tv.marks.tells(service))) return;      // a library only hears what plays now
         boolean first = !told;
         told = true;
         say(first ? "/Sessions/Playing" : "/Sessions/Playing/Progress", ms, paused);

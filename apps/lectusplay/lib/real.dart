@@ -241,7 +241,12 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
     if (t == null) return _kept(id) ?? (throw StateError('This title is no longer there.'));
     final i = _item(t), v = await _versions(id);
     try {
-      if (i.kind == Kind.show) return _with(i, versions: v, seasons: (await _core.episodes(key: id)).fold<int>(0, (a, b) => max(a, b.season)));
+      if (i.kind == Kind.show) {
+        // Both at once: only a media server and Home know more about a show, and the episodes do not wait for that.
+        final more = _core.details(key: id).then<DetailsOut?>((d) => d, onError: (_) => null);
+        final seasons = (await _core.episodes(key: id)).fold<int>(0, (a, b) => max(a, b.season)), d = await more;
+        return _with(i, versions: v, seasons: seasons, plot: d?.plot ?? '', cast: _people(d?.people ?? ''), wide: d?.wide ?? '');
+      }
       final d = await _core.details(key: id);
       return _with(i, versions: v, plot: d.plot, cast: _people(d.people), wide: d.wide, minutes: d.seconds ~/ 60, times: d.times);
     } catch (_) { return _with(i, versions: v); }

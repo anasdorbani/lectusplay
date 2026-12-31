@@ -72,7 +72,7 @@ final class Sources extends Page {
         Home h = tv.home;
         if (!h.joined()) { app.say("Connect this TV to LectusPlay Home first", R.drawable.ic_sync, 5000); Start.join(app); return; }
         TvDb.Service s = HomeFilms.service(h.at(), h.id(), h.token(), h.name());
-        for (TvDb.Service o : tv.services) if (o.folder() && o.ids.equals(s.ids)) { s.id = o.id; s.name = o.name; }
+        for (TvDb.Service o : tv.services) if (o.folder() && HomeFilms.home(o).equals(s.ids)) { s.id = o.id; s.name = o.name; s.ids = o.ids; }
         app.go(new Load(app, s));
     }
 
