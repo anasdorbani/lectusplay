@@ -33,7 +33,12 @@ impl Library {
         let (mut held, mut rev, mut faults) = (self.images.held(), 0, 0);
         let mut had: HashSet<String> = HashSet::new();
         let mut l: VecDeque<String> = VecDeque::new();
+        let mut tidied: Option<Instant> = None;
         while !self.over.load(SeqCst) {
+            if tidied.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
+                self.images.tidy();
+                tidied = Some(Instant::now());
+            }
             // Whoever waits goes first: the places outside answer one question after the other.
             if !self.settings().outside || self.images.is_wanted() || held > MOST {
                 pause(Duration::from_millis(200));

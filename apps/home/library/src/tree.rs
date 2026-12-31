@@ -1,5 +1,6 @@
 //! What lies in the folders: names, sizes and times. A second look only reads folders and never opens a film.
 
+use crate::FolderKind;
 use lectusplay_core::folder::{PICTURES, SUBS, VIDEO, split_name};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -114,13 +115,28 @@ pub fn is_sound(name: &str) -> bool {
     SOUND.contains(&split_name(name).1.as_str())
 }
 /// What is counted while the folders are looked through.
-pub fn is_title(name: &str) -> bool {
-    is_video(name) || is_sound(name)
+pub fn is_title(kind: FolderKind, name: &str) -> bool {
+    match kind {
+        FolderKind::Photos => crate::photos::is_photo(name) || is_video(name),
+        FolderKind::Books | FolderKind::AudioBooks => is_book(name) || is_sound(name) || split_name(name).1 == "m4b",
+        _ => is_video(name) || is_sound(name),
+    }
 }
-pub fn wanted(name: &str) -> bool {
+pub fn is_book(name: &str) -> bool {
+    crate::pages::BOOKS.contains(&split_name(name).1.as_str())
+}
+pub fn wanted(kind: FolderKind, name: &str) -> bool {
     let e = split_name(name).1;
     let e = e.as_str();
-    VIDEO.contains(&e) || SUBS.contains(&e) || PICTURES.contains(&e) || SOUND.contains(&e) || MORE_SUBS.contains(&e) || e == "nfo" || e == "lrc"
+    VIDEO.contains(&e)
+        || SUBS.contains(&e)
+        || PICTURES.contains(&e)
+        || SOUND.contains(&e)
+        || MORE_SUBS.contains(&e)
+        || e == "nfo"
+        || e == "lrc"
+        || is_title(kind, name)
+        || e == "opf" && matches!(kind, FolderKind::Books | FolderKind::AudioBooks)
 }
 
 pub enum Mode {
@@ -134,6 +150,7 @@ pub enum Mode {
 
 pub struct Walk<'a> {
     pub root: &'a Path,
+    pub kind: FolderKind,
     pub old: &'a Tree,
     pub mode: Mode,
     pub now: i64,
@@ -244,7 +261,7 @@ impl Walk<'_> {
                 Err(_) => return self.keep(way, w),
             }
         };
-        w.count += dir.files.iter().filter(|e| is_title(&e.name)).count() as u64;
+        w.count += dir.files.iter().filter(|e| is_title(self.kind, &e.name)).count() as u64;
         (self.on)(w.count);
         // The disk that was here is off.
         if let Some(o) = old
@@ -314,7 +331,7 @@ impl Walk<'_> {
                 d.subs.push(n);
                 continue;
             }
-            if !link && !wanted(&n) {
+            if !link && !wanted(self.kind, &n) {
                 continue;
             }
             let Ok(t) = fs::metadata(e.path()).map(|m| told(&m)) else { continue };
@@ -323,7 +340,7 @@ impl Walk<'_> {
                 d.subs.push(n);
                 continue;
             }
-            if !wanted(&n) {
+            if !wanted(self.kind, &n) {
                 continue;
             }
             let was = old.and_then(|o| o.get(&n));

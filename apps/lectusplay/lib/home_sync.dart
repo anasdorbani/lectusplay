@@ -103,6 +103,9 @@ abstract interface class HomeHost {
   void homeCame({required bool services, required bool people});
   void remove(int service);
 
+  /// The library of this Home has this number now.
+  void homeFilms(int number);
+
   /// A finished episode makes way for the one after it.
   Future<void> homeNext(String who, String show);
 }
@@ -382,6 +385,7 @@ class HomeSync extends Homes {
       if (l.away != _away || !listEquals([for (final g in l.asks) g.ask], [for (final g in guests) g.ask])) { _away = l.away; guests = l.asks; notifyListeners(); }
       l.came.forEach(arrived);
       if (l.news) sync().catchError((_) {});
+      if (l.shelf.toInt() case final n when n != 0) _host.homeFilms(n);
       if (!l.away) { _lost = 0; } else if (++_lost == 3) { unawaited(_seek()); }
     });
   }

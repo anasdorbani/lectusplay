@@ -137,6 +137,8 @@ pub struct HomeNews {
     pub came: Vec<HomeCame>,
     /// For the next `wait`; none from a Home that does not know who came.
     pub last: Option<i64>,
+    /// The number of its library now. Another one than before: its lists are read again. 0 without a library.
+    pub library: i64,
 }
 
 /// What this device asked, to be let in.
@@ -758,15 +760,16 @@ impl Home {
         Ok(changed.iter().filter_map(|k| s.own.get(k)?.out(k, s.me.ahead)).collect())
     }
 
-    /// Comes back when Home has something newer, when others than the `known` devices ask to be let in, when somebody has joined since `last` (none: from now on), or after a while.
-    pub fn wait(&self, known: &[String], last: Option<i64>, cancel: &Cancel) -> Result<HomeNews, HomeProblem> {
+    /// Comes back when Home has something newer, when others than the `known` devices ask to be let in, when somebody has joined since `last` (none: from now on), when its library has another number than `library` (0: whatever it is), or after a while.
+    pub fn wait(&self, known: &[String], last: Option<i64>, library: i64, cancel: &Cancel) -> Result<HomeNews, HomeProblem> {
         let since = self.state().me.since;
-        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}&came={}", known.join(","), last.map_or(String::new(), |n| n.to_string())), "", WAIT, cancel)?;
+        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}&came={}&library={library}", known.join(","), last.map_or(String::new(), |n| n.to_string())), "", WAIT, cancel)?;
         Ok(HomeNews {
             news: j.int("rev").ok_or(HomeProblem::Other)? as u64 != self.state().me.since,
             asks: j.list("asks").iter().map(one).collect(),
             came: j.list("came").iter().map(|c| HomeCame { name: c.str("name").into(), kind: c.str("kind").into() }).collect(),
             last: j.int("last"),
+            library: j.int("library").unwrap_or(0).max(0),
         })
     }
 }

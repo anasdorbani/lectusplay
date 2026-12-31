@@ -30,7 +30,8 @@ pub struct Options {
     /// 0 takes any free one.
     pub port: u16,
     pub name: String,
-    pub films: Option<PathBuf>,
+    /// The folders with films, the first is the one of `/v1/films`.
+    pub films: Vec<PathBuf>,
 }
 
 /// Why it did not start.
@@ -64,7 +65,7 @@ pub fn start(o: Options) -> Result<Running, Fault> {
     let l = web::listen(o.port)?;
     let port = l.local_addr().map_or(o.port, |a| a.port());
     let keep = keep::Keep::open(&o.data, &o.name).map_err(|e| Fault::Data(o.data.clone(), e.to_string()))?;
-    let home = Arc::new(web::Home::new(keep, o.films.clone().map(films::Films::new), &o.data));
+    let home = Arc::new(web::Home::new(keep, o.films.first().cloned().map(films::Films::new), &o.data));
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     web::open_library(&home, &o.data, o.films, port);
     let over = Arc::new(AtomicBool::new(false));
@@ -135,7 +136,7 @@ mod tests {
     fn its_own_device_comes_back() {
         let d = std::env::temp_dir().join(format!("lp-own-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let a = start(Options { data: d.clone(), port: 0, name: "x".into(), films: None }).unwrap();
+        let a = start(Options { data: d.clone(), port: 0, name: "x".into(), films: vec![] }).unwrap();
         let (k, id) = (&a.home.keep, "0123456789abcdef");
         k.set_up(&logins::tests::made("Noor", "correct horse"), id, "Phone", "phone").unwrap();
         assert_eq!(k.let_go(id), Ok(true));
@@ -149,7 +150,7 @@ mod tests {
     fn starts_and_stops() {
         let d = std::env::temp_dir().join(format!("lp-run-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let on = |port| start(Options { data: d.clone(), port, name: "x".into(), films: None });
+        let on = |port| start(Options { data: d.clone(), port, name: "x".into(), films: vec![] });
         let a = on(0).unwrap();
         let port = a.port();
         assert!(answers(port) && a.devices() == 0 && a.key().is_none());

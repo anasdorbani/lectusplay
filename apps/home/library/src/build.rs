@@ -5,7 +5,7 @@ use crate::hand::Hand;
 use crate::known::{Kept, number};
 use crate::shape::{One, Says};
 use crate::tree::{Entry, Tree, entry, hex, join, split};
-use crate::{File, Folder, Item, Layer, Mark, merge, names};
+use crate::{File, Folder, FolderKind, Item, Layer, Mark, merge, names};
 use lectusplay_convert::{Inside, Range};
 use lectusplay_core::folder::{same, show_ids, split_name};
 use lectusplay_know::{Facts, Picture, Sort};
@@ -23,11 +23,11 @@ pub(crate) struct At<'a> {
     pub entry: &'a Entry,
     pub id: String,
 }
-impl At<'_> {
-    pub fn dir(&self) -> &str {
+impl<'a> At<'a> {
+    pub fn dir(&self) -> &'a str {
         split(&self.one.way).0
     }
-    pub fn stem(&self) -> &str {
+    pub fn stem(&self) -> &'a str {
         split_name(split(&self.one.way).1).0
     }
 }
@@ -52,18 +52,21 @@ pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usiz
         }
     }
     let mut b = Builder { folders, trees, old, attic, hand, had, taken: HashSet::new(), out: HashMap::with_capacity(old.len()) };
-    let (mut films, mut episodes, mut videos, mut extras, mut songs) = (vec![], vec![], vec![], vec![], vec![]);
+    let (mut films, mut episodes, mut videos, mut extras, mut songs, mut photos, mut books) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     for (n, l) in shapes {
         let Some(tree) = trees.get(&folders[*n].id) else { continue };
         for one in l.iter() {
             let Some(e) = entry(tree, &one.way) else { continue };
             let at = At { folder: *n, one, entry: e, id: hex(&e.id) };
             match &one.what {
+                Says::Video { .. } if folders[*n].kind == FolderKind::Photos => photos.push(at),
                 Says::Film { .. } => films.push(at),
                 Says::Episode(_) => episodes.push(at),
                 Says::Video { .. } => videos.push(at),
                 Says::Extra { .. } => extras.push(at),
                 Says::Song { .. } => songs.push(at),
+                Says::Photo { .. } => photos.push(at),
+                Says::Book | Says::AudioBook { .. } => books.push(at),
             }
         }
     }
@@ -79,6 +82,8 @@ pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usiz
     }
     b.extras(extras, &owners);
     b.music(songs);
+    b.photos(photos);
+    b.books(books);
     b.out
 }
 
@@ -160,6 +165,30 @@ impl<'a> Builder<'a> {
             let id = l.iter().map(|x| x.0.to_string()).chain((0..).map(|n| hex(&number(&format!("{}\n{n}", g[0].0))))).find(|i| !self.taken.contains(i)).unwrap_or_default();
             self.taken.insert(id.clone());
             *o = Some(id);
+        }
+        out.into_iter().flatten().collect()
+    }
+
+    /// The numbers of albums: what they are made of, best first, and the items in them. Each keeps the one it had with most of its items, also under another name.
+    pub fn numbers(&mut self, l: &[(Vec<String>, Vec<&str>)]) -> Vec<String> {
+        let mut had: Vec<(usize, usize, &str)> = vec![];
+        for (n, (_, items)) in l.iter().enumerate() {
+            let mut votes: BTreeMap<&str, usize> = BTreeMap::new();
+            for k in items.iter().filter_map(|i| self.was(i)).filter(|k| !k.item.parent.is_empty()) {
+                *votes.entry(&k.item.parent).or_default() += 1;
+            }
+            had.extend(votes.into_iter().map(|(id, v)| (v, n, id)));
+        }
+        had.sort_by_key(|x| (std::cmp::Reverse(x.0), x.1));
+        let mut out: Vec<Option<String>> = vec![None; l.len()];
+        for (_, n, id) in had {
+            if out[n].is_none() && self.taken.insert(id.into()) {
+                out[n] = Some(id.into());
+            }
+        }
+        for ((of, _), o) in l.iter().zip(&mut out).filter(|x| x.1.is_none()) {
+            let last = of.last().cloned().unwrap_or_default();
+            *o = of.iter().cloned().chain((1..).map(|n| format!("{last}\n{n}"))).map(|i| hex(&number(&i))).find(|i| self.taken.insert(i.clone()));
         }
         out.into_iter().flatten().collect()
     }
@@ -471,7 +500,7 @@ impl<'a> Builder<'a> {
 
     /// An item with files. `own`: the folder that is only for it.
     #[allow(clippy::too_many_arguments)]
-    fn put(&mut self, sort: Sort, id: String, parent: &str, name: Facts, l: &[At<'a>], own: Option<&str>, show: String) {
+    pub fn put(&mut self, sort: Sort, id: String, parent: &str, name: Facts, l: &[At<'a>], own: Option<&str>, show: String) {
         let was = self.was(&id);
         let folder = l[0].folder;
         let mut files: Vec<File> = l.iter().map(|a| self.file(a, folder)).collect();

@@ -38,7 +38,9 @@ pub use apps::{StreamingApp, streaming_app, streaming_apps};
 pub use browse::{Fits, Front};
 pub use catalog::{AppShelf, Catalog, CatalogOptions, CategoryKey, ChannelGroup, Filter, Order, ServiceName, Title, Version};
 pub use client::{Account, AddressState, Client, Episode, MovieDetails, Progress, load_guide, load_playlist, playlist_catch_up_url, read_episodes};
-pub use discover::{Discover, First, Hero, Keys, Review, Shelf, Soon, Told, TraktCode, TraktPass, arrived, films_on};
+pub use discover::{
+    Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, PersonTold, Played, Review, SeasonTold, Shelf, Soon, Told, TraktCode, TraktPass, Work, arrived, films_on,
+};
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};
 pub use home::{
     HOME_PORT, Home, HomeAsk, HomeAsked, HomeCame, HomeChange, HomeCode, HomeDevice, HomeFound, HomeLogin, HomeNews, HomeProblem, HomeRecord, HomeStatus, find_home, hello, home_address, is_near,

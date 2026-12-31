@@ -246,8 +246,10 @@ class FarCore implements Core {
   Future<ScreensOut> screens({required String key}) =>
       RustLib.instance.api.crateApiLibraryCoreScreens(that: this, key: key);
   @override
-  Future<void> setLimits({LimitsIn? limits}) => RustLib.instance.api
-      .crateApiLibraryCoreSetLimits(that: this, limits: limits);
+  Future<void> setLimits({LimitsIn? limits, required String who}) => RustLib
+      .instance
+      .api
+      .crateApiLibraryCoreSetLimits(that: this, limits: limits, who: who);
   @override
   Future<void> setServices({required List<ServiceIn> all}) =>
       RustLib.instance.api.crateApiLibraryCoreSetServices(that: this, all: all);

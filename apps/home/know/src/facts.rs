@@ -55,6 +55,12 @@ pub struct Facts {
     pub rating: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub votes: Option<u32>,
+    /// Every mark there is, each on the scale of its place. `rating` is one of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<Mark>,
+    /// Won ones first, then the newest; not more than 20.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub awards: Vec<Award>,
     /// As it is written there: "PG-13", "TV-MA", "FSK 12".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub age: Option<String>,
@@ -89,6 +95,34 @@ pub struct Facts {
     /// Whom to thank, as a page has to say: "TMDB", "TVmaze (CC BY-SA)", "Wikipedia (CC BY-SA)".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub from: Vec<String>,
+}
+
+/// The mark of one place. None is worked out, but for the mean of a season, which says so in its name.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mark {
+    /// "TMDB", "TVmaze", "Rotten Tomatoes", "Mean of 24 episodes at TVmaze".
+    pub from: String,
+    pub mark: f32,
+    /// The best there can be: 10 or 100.
+    pub of: f32,
+    /// How many gave it, or 0 when that is not said.
+    pub votes: u32,
+}
+impl Mark {
+    pub(crate) fn ten(from: &str, mark: Option<f32>, votes: u32) -> Vec<Mark> {
+        mark.map(|mark| Mark { from: from.into(), mark, of: 10.0, votes }).into_iter().collect()
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Award {
+    pub name: String,
+    /// Or 0.
+    pub year: i32,
+    /// Otherwise it was only named for it.
+    pub won: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

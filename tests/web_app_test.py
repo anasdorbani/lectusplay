@@ -46,15 +46,16 @@ async def main(first, second, third, fourth):
             await m.sees('Who’s watching')
             await m.g.wait_for_timeout(500)
             await m.snap('jellyfin')
-            assert len(second.services()) == 2, second.services()
+            assert len(second.services()) == 3, second.services()          # with the films of Home, which are there by themselves
             await m.sees('The General, ')          # begun on the first service, and still there
-            # the films of Home's own folder
+            # the films of Home's own folder; added once more they are not there twice
             await m.tap('Settings', exact=True)
             await m.tap('TV services', exact=True)
             await m.tap('Add a service')
             await m.tap('Folder, Films on your server')
             await m.tap('Films on ')
             await m.sees('Who’s watching')
+            assert len(second.services()) == 3, second.services()
             await m.tap('Search', exact=True)
             await m.g.wait_for_timeout(500)
             await m.write('own film')
@@ -167,8 +168,11 @@ async def main(first, second, third, fourth):
         await mia.snap('account')
         await mia.tap('Blue')
         await mia.tap('Continue')
-        await mia.says('Add what you watch')
-        await mia.snap('add')
+        await mia.sees('Own Film')          # the films of Home are there without a step
+        await mia.snap('first')
+        await mia.tap('Settings', exact=True)
+        await mia.tap('TV services', exact=True)
+        await mia.tap('Add a service')
         await mia.tap('TV service, Xtream login')
         await mia.type('Server address', f'127.0.0.1:{tv}')
         await mia.type('Username', 'test')

@@ -10,13 +10,15 @@ use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// Larger ones are not opened: a few kilobytes can claim to be a picture that fills all memory.
 const LARGEST: u64 = 40 << 20;
 const SIDE: u32 = 16_000;
 const MEMORY: u64 = 300 << 20;
+const WIDEST: u32 = 3840;
+const KEPT: u64 = 3 << 30;
 const AGAIN: Duration = Duration::from_secs(600);
 
 pub struct Pictures {
@@ -32,7 +34,10 @@ pub struct Pictures {
     /// Those somebody waits for; `come` tells of new ones and of those that are here.
     wanted: Mutex<VecDeque<String>>,
     come: Condvar,
+    still: Still,
 }
+/// Makes a JPEG of a photo this program cannot open.
+pub type Still = Arc<dyn Fn(&Path) -> Option<Vec<u8>> + Send + Sync>;
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -78,13 +83,27 @@ fn open(b: &[u8]) -> Option<image::ImageReader<Cursor<&[u8]>>> {
 /// Wide and high, and what a program must call it.
 pub fn look_at(b: &[u8]) -> Option<(u32, u32, &'static str)> {
     let kind = sort_of(b)?.0;
-    let (w, h) = open(b)?.into_decoder().ok()?.dimensions();
-    Some((w, h, kind))
+    let mut d = open(b)?.into_decoder().ok()?;
+    let (w, h) = d.dimensions();
+    // A camera that was held on its side.
+    let turned = d.orientation().is_ok_and(|o| o.to_exif() > 4);
+    Some(if turned { (h, w, kind) } else { (w, h, kind) })
+}
+
+/// Whether a camera wrote something into it, such as the place. An address of a picture opens without a login, so nobody gets such a file as it is.
+fn tells(b: &[u8]) -> bool {
+    let Some(mut d) = open(b).and_then(|r| r.into_decoder().ok()) else { return true };
+    !matches!(d.exif_metadata(), Ok(None)) || !matches!(d.xmp_metadata(), Ok(None))
 }
 
 /// Smaller, in its own shape. None when it cannot be read.
 fn smaller(b: &[u8], wide: u32, high: u32) -> Option<(Vec<u8>, &'static str)> {
-    let i = open(b)?.decode().ok()?;
+    let mut d = open(b)?.into_decoder().ok()?;
+    let turn = d.orientation().ok();
+    let mut i = DynamicImage::from_decoder(d).ok()?;
+    if let Some(t) = turn {
+        i.apply_orientation(t);
+    }
     let i = i.resize(wide, high, image::imageops::FilterType::Triangle);
     let mut out = Cursor::new(vec![]);
     // Only a logo or a disc needs to be seen through.
@@ -97,11 +116,11 @@ fn smaller(b: &[u8], wide: u32, high: u32) -> Option<(Vec<u8>, &'static str)> {
 }
 
 impl Pictures {
-    pub fn open(dir: PathBuf) -> std::io::Result<Pictures> {
+    pub fn open(dir: PathBuf, still: Still) -> std::io::Result<Pictures> {
         for d in ["own", "from", "in", "small"] {
             fs::create_dir_all(dir.join(d))?;
         }
-        Ok(Pictures { dir, busy: Mutex::new(0), free: Condvar::new(), making: Mutex::default(), made: Condvar::new(), failed: Mutex::default(), wanted: Mutex::default(), come: Condvar::new() })
+        Ok(Pictures { dir, busy: Mutex::new(0), free: Condvar::new(), making: Mutex::default(), made: Condvar::new(), failed: Mutex::default(), wanted: Mutex::default(), come: Condvar::new(), still })
     }
 
     fn turn(&self) -> Turn<'_> {
@@ -128,19 +147,24 @@ impl Pictures {
     /// Where a picture is on this computer, or None when it has to be fetched or is not there.
     fn here(&self, at: &str) -> Option<PathBuf> {
         if let Some(p) = at.strip_prefix("file:") {
-            return Some(PathBuf::from(p)).filter(|p| p.is_file());
+            let p = PathBuf::from(p);
+            if ["heic", "heif", "hif", "avif", "tif", "tiff", "bmp"].contains(&lectusplay_core::folder::split_name(at).1.as_str()) {
+                return self.inner(at, &p, &*self.still);
+            }
+            return Some(p).filter(|p| p.is_file());
         }
         if let Some(n) = at.strip_prefix("data:") {
             // Only names this program gave.
             return Some(self.dir.join("own").join(n)).filter(|p| n.bytes().all(|b| b.is_ascii_alphanumeric()) && p.is_file());
         }
         if let Some(p) = at.strip_prefix("in:") {
-            return self.inner(at, Path::new(p));
+            let book = crate::tree::is_book(p);
+            return self.inner(at, Path::new(p), &|p| if book { crate::pages::cover(p) } else { crate::tags::cover(p) });
         }
         Some(self.from(at)).filter(|p| p.is_file())
     }
-    /// The cover in a sound file, kept as a file of its own until that one changes.
-    fn inner(&self, at: &str, of: &Path) -> Option<PathBuf> {
+    /// A picture that is made out of another file, such as a cover in a song, kept until that one changes.
+    fn inner(&self, at: &str, of: &Path, make: &dyn Fn(&Path) -> Option<Vec<u8>>) -> Option<PathBuf> {
         let m = fs::metadata(of).ok()?;
         let when = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
         let key = format!("{at}\n{}\n{when}", m.len());
@@ -151,7 +175,15 @@ impl Pictures {
         if self.failed(&key) {
             return None;
         }
-        let made = crate::tags::cover(of).filter(|b| b.len() as u64 <= LARGEST && look_at(b).is_some()).is_some_and(|b| write_whole(&to, &b, false).is_ok());
+        // A wall of photos asks for many at once.
+        let _mine = self.mine(&key);
+        if to.is_file() {
+            return Some(to);
+        }
+        let turn = self.turn();
+        let b = make(of);
+        drop(turn);
+        let made = b.filter(|b| b.len() as u64 <= LARGEST && look_at(b).is_some()).is_some_and(|b| write_whole(&to, &b, false).is_ok());
         if !made {
             lock(&self.failed).insert(key, Instant::now());
         }
@@ -234,6 +266,19 @@ impl Pictures {
     pub fn ahead(&self, at: &str, know: &Know) -> Option<u64> {
         self.fetch(at, know)
     }
+    /// Pictures made out of other files can be made again: only so many are kept, the newest.
+    pub fn tidy(&self) {
+        let mut l: Vec<_> = fs::read_dir(self.dir.join("in")).into_iter().flatten().flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.metadata().ok()?.len(), e.path()))).collect();
+        l.sort();
+        let mut all: u64 = l.iter().map(|x| x.1).sum();
+        for (_, n, p) in l {
+            if all <= KEPT {
+                break;
+            }
+            all -= n;
+            let _ = fs::remove_file(p);
+        }
+    }
     /// How much was fetched so far, in bytes.
     pub fn held(&self) -> u64 {
         fs::read_dir(self.dir.join("from")).map_or(0, |l| l.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum())
@@ -252,7 +297,7 @@ impl Pictures {
         let tag = |s: &str| s.replace('-', "");
         for (end, kind) in [("jpg", "image/jpeg"), ("png", "image/png")] {
             let p = self.small(&key, end);
-            if (wide > 0 || high > 0) && p.is_file() {
+            if p.is_file() {
                 return Some(Shown { path: p, kind, tag: tag(&key) });
             }
         }
@@ -264,7 +309,8 @@ impl Pictures {
         }
         let (w, h, kind) = look_at(&b)?;
         let (wide, high) = (if wide == 0 { w } else { wide.max(16) }, if high == 0 { h } else { high.max(16) });
-        if w <= wide && h <= high {
+        let told = tells(&b);
+        if w <= wide && h <= high && !told {
             return Some(Shown { path, kind, tag: whole });
         }
         for (end, kind) in [("jpg", "image/jpeg"), ("png", "image/png")] {
@@ -274,6 +320,7 @@ impl Pictures {
                 return Some(Shown { path: p, kind, tag: tag(&key) });
             }
         }
+        let (wide, high) = if told { (wide.min(w).min(WIDEST), high.min(h).min(WIDEST)) } else { (wide, high) };
         let (b, kind) = smaller(&b, wide, high)?;
         let p = self.small(&key, if kind == "image/png" { "png" } else { "jpg" });
         fs::create_dir_all(p.parent()?).ok()?;

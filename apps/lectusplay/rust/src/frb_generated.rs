@@ -1224,6 +1224,7 @@ fn wire__crate__api__library__Core_set_limits_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>,
             >>::sse_decode(&mut deserializer);
             let api_limits = <Option<crate::api::limits::LimitsIn>>::sse_decode(&mut deserializer);
+            let api_who = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
@@ -1242,7 +1243,11 @@ fn wire__crate__api__library__Core_set_limits_impl(
                     }
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = Ok::<_, ()>({
-                        crate::api::library::Core::set_limits(&*api_that_guard, api_limits);
+                        crate::api::library::Core::set_limits(
+                            &*api_that_guard,
+                            api_limits,
+                            api_who,
+                        );
                     })?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -5805,7 +5810,7 @@ fn wire__crate__api__sources__look_again_impl(
             let api_service = <u16>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, ()>((move || {
+                transform_result_sse::<_, String>((move || {
                     let mut api_core_guard = None;
                     let decode_indices_ =
                         flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
@@ -5820,10 +5825,7 @@ fn wire__crate__api__sources__look_again_impl(
                         }
                     }
                     let api_core_guard = api_core_guard.unwrap();
-                    let output_ok = Ok::<_, ()>(crate::api::sources::look_again(
-                        &*api_core_guard,
-                        api_service,
-                    ))?;
+                    let output_ok = crate::api::sources::look_again(&*api_core_guard, api_service)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -7631,12 +7633,14 @@ impl SseDecode for crate::api::home::LiveOut {
         let mut var_news = <bool>::sse_decode(deserializer);
         let mut var_asks = <Vec<crate::api::home::GuestOut>>::sse_decode(deserializer);
         let mut var_came = <Vec<crate::api::home::CameOut>>::sse_decode(deserializer);
+        let mut var_shelf = <i64>::sse_decode(deserializer);
         let mut var_away = <bool>::sse_decode(deserializer);
         let mut var_gone = <bool>::sse_decode(deserializer);
         return crate::api::home::LiveOut {
             news: var_news,
             asks: var_asks,
             came: var_came,
+            shelf: var_shelf,
             away: var_away,
             gone: var_gone,
         };
@@ -9386,6 +9390,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::home::LiveOut {
             self.news.into_into_dart().into_dart(),
             self.asks.into_into_dart().into_dart(),
             self.came.into_into_dart().into_dart(),
+            self.shelf.into_into_dart().into_dart(),
             self.away.into_into_dart().into_dart(),
             self.gone.into_into_dart().into_dart(),
         ]
@@ -11045,6 +11050,7 @@ impl SseEncode for crate::api::home::LiveOut {
         <bool>::sse_encode(self.news, serializer);
         <Vec<crate::api::home::GuestOut>>::sse_encode(self.asks, serializer);
         <Vec<crate::api::home::CameOut>>::sse_encode(self.came, serializer);
+        <i64>::sse_encode(self.shelf, serializer);
         <bool>::sse_encode(self.away, serializer);
         <bool>::sse_encode(self.gone, serializer);
     }

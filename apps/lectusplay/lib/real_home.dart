@@ -42,6 +42,9 @@ mixin _Home on Library implements HomeHost {
   }
 
   @override
+  void homeFilms(int number) => _r._films(number);
+
+  @override
   Future<void> homeNext(String who, String show) async {
     final own = who == '0' ? homeFile : (homeFile['own'] as Map?)?[who] as Map?;
     Map? now() { final h = (own?['history'] as Map?)?[show] as Map?; return h?['done'] == true ? h : null; }

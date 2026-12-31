@@ -98,7 +98,15 @@ impl Rule {
 fn is_show(i: &Item) -> bool {
     matches!(i.sort, Sort::Show | Sort::Season | Sort::Episode)
 }
-/// The folders that something lies in; those of its files, or of all its episodes.
+/// It has no folder of its own: it is where the things in it are.
+fn is_bunch(i: &Item) -> bool {
+    matches!(i.sort, Sort::Collection | Sort::Artist)
+}
+/// What is in it. A collection has no collections in it, an artist no artists.
+fn members<'a>(x: &'a Index, i: &'a Item) -> impl Iterator<Item = &'a Item> {
+    i.members.iter().filter_map(|m| Some(&**x.shelf.find(m)?)).filter(|m| !is_bunch(m))
+}
+/// The folders that something lies in; those of its files, of all its episodes, or of its members.
 pub fn folders<'a>(x: &'a Index, i: &'a Item) -> Vec<&'a str> {
     let mut l: Vec<&str> = vec![];
     let mut add = |i: &'a Item| {
@@ -112,6 +120,14 @@ pub fn folders<'a>(x: &'a Index, i: &'a Item) -> Vec<&'a str> {
     add(i);
     if matches!(i.sort, Sort::Show | Sort::Season) {
         inside(x, i, true).into_iter().map(|n| x.at(n)).filter(|e| e.sort == Sort::Episode).for_each(|e| add(e));
+    }
+    if is_bunch(i) {
+        for f in members(x, i).flat_map(|m| folders(x, m)) {
+            if !l.contains(&f) {
+                l.push(f);
+            }
+        }
+        return l;
     }
     if l.is_empty() { vec![&i.folder] } else { l }
 }
@@ -168,6 +184,12 @@ impl May {
     fn there(&self, x: &Index, i: &Item) -> bool {
         self.everywhere() || folders(x, i).iter().any(|f| self.place(is_show(i), f))
     }
+    /// Every folder it lies in that they may see, the one of the item first.
+    pub fn places<'a>(&self, x: &'a Index, i: &'a Item) -> Vec<&'a str> {
+        let mut l: Vec<&str> = folders(x, i).into_iter().filter(|f| self.place(is_show(i), f)).collect();
+        l.sort_by_key(|f| *f != i.folder);
+        l
+    }
     /// The item as this person sees it: without the files and pictures of folders that are not for them.
     pub fn cut<'a>(&self, x: &Index, i: &'a Item) -> Cow<'a, Item> {
         let show = is_show(i);
@@ -175,7 +197,9 @@ impl May {
             return Cow::Borrowed(i);
         }
         let mut i = i.clone();
-        if let Some(f) = folders(x, &i).into_iter().find(|f| self.place(show, f)).map(String::from) {
+        if !is_bunch(&i)
+            && let Some(f) = folders(x, &i).into_iter().find(|f| self.place(show, f)).map(String::from)
+        {
             let first = std::mem::replace(&mut i.folder, f);
             i.files.retain(|f| self.place(show, if f.folder.is_empty() { &first } else { &f.folder }));
         }
@@ -186,7 +210,8 @@ impl May {
     }
     /// A picture that lies in a folder belongs to that folder, the innermost when one lies in another.
     pub fn picture(&self, x: &Index, show: bool, at: &str) -> bool {
-        let Some(at) = at.strip_prefix("file:") else { return !self.nothing };
+        // "in:" is one inside a song.
+        let Some(at) = at.strip_prefix("file:").or_else(|| at.strip_prefix("in:")) else { return !self.nothing };
         let at = Path::new(at);
         let of = x.shelf.folders.iter().filter(|f| at.starts_with(&f.path)).max_by_key(|f| f.path.len());
         !self.nothing && of.is_none_or(|f| self.place(show, &f.id))
@@ -195,9 +220,9 @@ impl May {
         if self.nothing {
             return false;
         }
-        if i.sort == Sort::Collection {
-            // One of its films is enough. A collection has no collections in it.
-            return i.members.iter().filter_map(|m| x.shelf.find(m)).any(|m| m.sort != Sort::Collection && self.sees(x, m));
+        if is_bunch(i) {
+            // One film or song of it is enough.
+            return members(x, i).any(|m| self.sees(x, m));
         }
         self.there(x, i) && (self.age.is_none() || self.age(x.age(i)))
     }

@@ -88,7 +88,7 @@ impl<'a> Teller<'a> {
         o.put("Name", i.name()).put("ServerId", self.server.as_str()).put("Id", i.id.as_str()).put("Type", kind(i)).put("MediaType", media(i));
         o.put("IsFolder", is_folder(i)).put("LocationType", "FileSystem").put("DateCreated", iso(i.added.max(0).saturating_mul(1000)));
         o.put("CanDelete", false).put("CanDownload", file.is_some());
-        o.word("LectusId", &i.old).word("LectusFolder", &i.folder).word("LectusEdition", file.map_or("", |f| &f.edition));
+        o.word("LectusId", &i.old).word("LectusFolder", &i.folder).put("LectusFolders", self.may.places(self.x, i)).word("LectusEdition", file.map_or("", |f| &f.edition));
         o.some("PremiereDate", f.date.as_deref().and_then(moment)).some("ProductionYear", f.year).some("CommunityRating", f.rating.map(round));
         o.some("OfficialRating", f.age.as_deref()).some("EndDate", f.ended.as_deref().and_then(moment));
         o.some("RunTimeTicks", Some(ticks(i)).filter(|t| *t > 0));

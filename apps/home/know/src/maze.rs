@@ -4,7 +4,7 @@ use crate::ask::{Fail, Got, Place};
 use crate::keep::{DAY, MONTH, WEEK};
 use crate::sure::{Candidate, is_sure, judge};
 use crate::tidy::{enc, sentences, unmarked};
-use crate::{Facts, Found, Job, Know, Look, Picture, Role, Sort};
+use crate::{Facts, Found, Job, Know, Look, Mark, Picture, Role, Sort};
 use serde_json::Value;
 
 const FROM: &str = "TVmaze (CC BY-SA)";
@@ -95,6 +95,7 @@ fn facts(j: &Value) -> Facts {
         ended: some(text(j, "ended")),
         minutes: above(&j["averageRuntime"]).or(above(&j["runtime"])).map(|m| m as u32),
         rating: above(&j["rating"]["average"]).map(|r| r as f32),
+        marks: Mark::ten("TVmaze", above(&j["rating"]["average"]).map(|r| r as f32), 0),
         genres: list(j, "genres").iter().filter_map(|g| g.as_str()).map(String::from).collect(),
         studios: from.iter().filter_map(|n| some(text(n, "name"))).collect(),
         countries: from.iter().filter_map(|n| some(text(&n["country"], "name"))).take(1).collect(),
@@ -117,6 +118,7 @@ fn episode(j: &Value, season: i32) -> Facts {
         year: Some(year(text(j, "airdate"))).filter(|y| *y > 0),
         minutes: above(&j["runtime"]).map(|m| m as u32),
         rating: above(&j["rating"]["average"]).map(|r| r as f32),
+        marks: Mark::ten("TVmaze", above(&j["rating"]["average"]).map(|r| r as f32), 0),
         season: Some(season),
         // A special has none: everybody counts them another way.
         number: j["number"].as_i64().map(|n| n as i32),
@@ -237,7 +239,14 @@ impl Know {
         f.ids.insert("tvmaze".into(), id(s));
         f.pictures = some(text(&s["image"], "original")).map(|at| Picture { at, ..Default::default() }).into_iter().collect();
         let l = self.maze(&format!("seasons/{}/episodes?embed[]=guestcast&embed[]=guestcrew", id(s)), age)?;
-        Ok((f, l.as_array().into_iter().flatten().map(|e| episode(e, n)).collect()))
+        let l: Vec<Facts> = l.as_array().into_iter().flatten().map(|e| episode(e, n)).collect();
+        let had: Vec<f32> = l.iter().filter_map(|e| e.rating).collect();
+        // It has no marks of its own for a season; of less than half the episodes a mean says nothing.
+        if had.len() > 1 && had.len() * 2 >= l.len() {
+            let mean = had.iter().sum::<f32>() / had.len() as f32;
+            f.marks = Mark::ten(&format!("Mean of {} episodes at TVmaze", had.len()), Some((mean * 10.0).round() / 10.0), 0);
+        }
+        Ok((f, l))
     }
 }
 
@@ -279,6 +288,8 @@ fn join(f: &mut Facts, o: Facts, english: bool) {
     for (k, v) in o.ids {
         f.ids.entry(k).or_insert(v);
     }
+    f.marks.extend(o.marks);
+    f.awards = o.awards;
     f.pictures.extend(o.pictures);
     f.trailers.extend(o.trailers);
     f.from.extend(o.from);

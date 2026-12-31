@@ -32,6 +32,8 @@ pub struct AgesOut {
 #[derive(Default)]
 pub(crate) struct Allowed {
     limits: Mutex<Option<Limits>>,
+    /// The person they are of, for a Home, which looks at them as well. "" for nobody.
+    who: Mutex<String>,
     ages: Mutex<Arc<Ages>>,
 }
 
@@ -43,8 +45,8 @@ fn taken(l: LimitsIn) -> Limits {
 impl Allowed {
     /// Limits for somebody else; what is known about ages is the same.
     #[frb(ignore)]
-    pub(crate) fn beside(&self, limits: Option<LimitsIn>) -> Allowed {
-        Allowed { limits: Mutex::new(limits.map(taken)), ages: Mutex::new(self.ages.lock().unwrap().clone()) }
+    pub(crate) fn beside(&self, limits: Option<LimitsIn>, who: &str) -> Allowed {
+        Allowed { limits: Mutex::new(limits.map(taken)), who: Mutex::new(who.into()), ages: Mutex::new(self.ages.lock().unwrap().clone()) }
     }
     #[frb(ignore)]
     pub(crate) fn now(&self) -> Option<Limited> {
@@ -67,8 +69,14 @@ impl Allowed {
 }
 
 impl Core {
-    /// Those of who watches now; none for the admin. The lists are put together anew when they are others.
-    pub fn set_limits(&self, limits: Option<LimitsIn>) {
+    #[frb(ignore)]
+    pub(crate) fn who(&self) -> String {
+        self.limits.who.lock().unwrap().clone()
+    }
+
+    /// `who` watches now, and these are their limits; none for the admin. The lists are put together anew when they are others.
+    pub fn set_limits(&self, limits: Option<LimitsIn>, who: String) {
+        *self.limits.who.lock().unwrap() = who;
         let new = limits.map(taken);
         let changed = {
             let mut had = self.limits.limits.lock().unwrap();

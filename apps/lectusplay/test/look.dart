@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:lectusplay/data.dart';
 import 'package:lectusplay/demo.dart';
 import 'package:lectusplay/faces.dart';
 import 'package:lectusplay/main.dart';
@@ -24,7 +25,7 @@ Future<void> fonts() async {
 
 /// With [still] the picture is taken in the middle of what [then] began.
 /// Opens [home] at [size], lets pictures load, and saves what it looks like to build/look/[name].png. Fails on any overflow or error.
-Future<void> look(WidgetTester t, String name, Size size, {Widget? home, Demo? library, Future<void> Function()? then, bool still = false, int? at}) async {
+Future<void> look(WidgetTester t, String name, Size size, {Widget? home, Library? library, Future<void> Function()? then, bool still = false, int? at}) async {
   debugDefaultTargetPlatformOverride = size == computer || size == small || size == large ? TargetPlatform.linux : TargetPlatform.iOS;
   t.view.physicalSize = size * 1.5; t.view.devicePixelRatio = 1.5;
   if (size == phone) t.view.padding = t.view.viewPadding = const FakeViewPadding(top: 54 * 1.5, bottom: 26 * 1.5);

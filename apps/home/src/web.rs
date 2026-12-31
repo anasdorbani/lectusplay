@@ -22,6 +22,9 @@ pub struct Home {
     /// Films and shows with all that is known of them; empty until it is opened.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub library: std::sync::OnceLock<media::Stock>,
+    /// Bringing a household from another server.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub moves: std::sync::OnceLock<Arc<admin::Moves>>,
 }
 impl Home {
     pub fn new(keep: Keep, films: Option<Films>, data: &std::path::Path) -> Home {
@@ -33,10 +36,16 @@ impl Home {
             watch: watch::Watch::new(data),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             library: std::sync::OnceLock::new(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            moves: std::sync::OnceLock::new(),
         }
     }
     /// Ends the library, which has threads of its own.
     pub fn end(&self) {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some(m) = self.moves.get() {
+            m.end();
+        }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(l) = self.library.get() {
             l.stop();
@@ -46,22 +55,38 @@ impl Home {
 
 /// Without it (a disk that cannot be written) Home still does everything else.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Option<PathBuf>, port: u16) {
+pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Vec<PathBuf>, port: u16) {
     use lectusplay_library::{Event, Library, Open};
     let h = Arc::downgrade(home);
     let told = Box::new(move |e: Event| {
         if let (Event::Changed(rev), Some(h)) = (e, h.upgrade()) {
             h.keep.library_is(rev);
+            own_films(&h);
+            if let Some(m) = h.moves.get() {
+                m.again();
+            }
         }
     });
     match Library::open(Open { dir: data.join("library"), films, outside: std::env::var("HOME_OUTSIDE").unwrap_or_default(), told }) {
         Ok(l) => {
             home.keep.library_is(l.shelf().rev);
             let _ = home.library.set(media::Stock::new(l.clone()).converts(&data.join("library")));
+            own_films(home);
+            let _ = home.moves.set(admin::Moves::new(home, data, port));
             l.begin();
             media::found(home, port);
         }
         Err(e) => eprintln!("The library cannot be opened: {e}"),
+    }
+}
+
+/// Its films are a service of the household as soon as there is a folder.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn own_films(home: &Home) {
+    if home.library.get().and_then(|s| s.library()).is_some_and(|l| !l.folders().is_empty())
+        && let Err(e) = home.keep.own_films()
+    {
+        eprintln!("The record of Home's own films could not be written: {e:?}");
     }
 }
 
@@ -334,6 +359,7 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         Ok(None) => return film(&mut s, home, &a, with),
         Err(No::Why(code, w)) => (code, why(w)),
         Err(No::Said(code, w)) => (code, why(&w)),
+        Err(No::Problem(w, words)) => (400, map([("why", text(&w)), ("words", text(&words))]).text()),
         Err(No::Wait(n)) => (429, map([("wait", number(n)), ("why", text("many"))]).text()),
     };
     // It ends: no answer is better than a wrong one.
@@ -348,6 +374,9 @@ enum No {
     /// In the words of another part.
     #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
     Said(u16, String),
+    /// In a word or two, and in a sentence for people.
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+    Problem(String, String),
     /// So many seconds.
     Wait(u64),
 }
@@ -447,10 +476,10 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     let itself = false;
     let device = if itself { String::new() } else { k.who(&a.token).ok_or((401, "token"))? };
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    if ["/v1/library", "/v1/converter"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
+    if ["/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
         let all = !itself && k.rules(&device);
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
-        return admin::answer(home, all, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
+        return admin::answer(home, all, &reachable(a), if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if a.path == "/v1/quick" && a.method == "POST" && !itself {
@@ -589,7 +618,8 @@ fn range(r: &str, size: u64) -> Result<Option<(u64, u64)>, ()> {
 fn film(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> io::Result<()> {
     let all = home.films.as_ref().map(|f| f.all()).unwrap_or_default();
     let mut p = a.path["/v1/film/".len()..].split('/');
-    let film = all.iter().find(|f| Some(f.id.as_str()) == p.next());
+    let id = p.next().unwrap_or("");
+    let film = all.iter().find(|f| f.id == id);
     let path = match (film, p.next(), p.next(), p.next()) {
         (Some(f), None, None, None) => Some(&f.path),
         (Some(f), Some("subs"), Some(n), None) => n.parse().ok().and_then(|n: usize| f.subs.get(n)).map(|s| &s.2),
@@ -679,6 +709,7 @@ pub mod tests {
         let f = d.join("films/Old ones");
         std::fs::create_dir_all(&f).unwrap();
         std::fs::create_dir_all(d.join("films/.hidden")).unwrap();
+        std::fs::write(f.join("Faust.mkv"), "another").unwrap();
         std::fs::write(f.join("Nosferatu.mkv"), "0123456789").unwrap();
         std::fs::write(f.join("Nosferatu.en.srt"), "1").unwrap();
         std::fs::write(f.join("Nosferatu 2.srt"), "no").unwrap();
@@ -748,8 +779,10 @@ pub mod tests {
         assert_eq!(ask(port, "GET /v1/films HTTP/1.1\r\n\r\n").0, 401);
         let films = get("/v1/films", "").1;
         let films = Json::read(films.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-        assert_eq!(films.list("films").len(), 1);
-        let one = &films.list("films")[0];
+        assert_eq!(films.list("films").len(), 2);
+        // The second one, too: 0.3.0 only found the first.
+        assert!(get(&format!("/v1/film/{}", films.list("films")[0].str("id")), "").1.ends_with("\r\n\r\nanother"));
+        let one = &films.list("films")[1];
         assert_eq!((one.str("name"), one.str("folder"), one.int("size"), one.list("subs").len()), ("Nosferatu", "Old ones", Some(10), 1));
         let path = format!("/v1/film/{}", one.str("id"));
         let r = get(&path, "Range: bytes=2-4\r\n");

@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -46,6 +46,8 @@ pub struct Converter {
     bad: Mutex<HashSet<(Way, String)>>,
     keys: Mutex<Vec<(Place, Option<Keys>)>>,
     hurry: AtomicU8,
+    /// A file for a download is made.
+    pub(crate) making: AtomicBool,
     count: AtomicU64,
 }
 
@@ -80,6 +82,7 @@ impl Converter {
             bad: Mutex::default(),
             keys: Mutex::default(),
             hurry: AtomicU8::new(0),
+            making: AtomicBool::new(false),
             count: AtomicU64::new(0),
         });
         let me = Arc::downgrade(&c);

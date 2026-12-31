@@ -47,9 +47,9 @@ const AGES: [(&str, &str); 14] = [
     ("DK", "P5970"),
     ("IE", "P7573"),
 ];
-const KEPT: [&str; 31] = [
+const KEPT: [&str; 34] = [
     "P31", "P1476", "P577", "P580", "P582", "P161", "P725", "P57", "P58", "P86", "P162", "P1431", "P170", "P136", "P495", "P272", "P449", "P750", "P179", "P2047", "P345", "P4947", "P4983", "P4835",
-    "P12196", "P8600", "P3383", "P18", "P154", "P373", "P1651",
+    "P12196", "P8600", "P3383", "P18", "P154", "P373", "P1651", "P166", "P1411", "P444",
 ];
 
 pub fn kinds(sort: Sort) -> &'static [&'static str] {
@@ -63,8 +63,10 @@ pub fn age_property(country: &str) -> &'static str {
 pub struct Claim {
     /// "Q19504", a text, "1927-01-10" as far as it is known, or minutes.
     pub value: String,
-    /// Whom somebody plays: a name, or "Q...". For a video "trailer".
+    /// Whom somebody plays: a name, or "Q...". For a video "trailer". For a mark who gives it, "Q...".
     pub part: String,
+    /// When an award or a mark was given, as far as it is known.
+    pub when: String,
     best: bool,
 }
 
@@ -124,10 +126,12 @@ fn claim(p: &str, c: &Value) -> Option<Claim> {
     let of = |q: &str| c["qualifiers"][q].as_array().and_then(|l| value(l.first()?));
     let part = match p {
         "P161" | "P725" => of("P4633").or_else(|| of("P453")).unwrap_or_default(),
+        "P444" => of("P447").unwrap_or_default(),
         "P1651" if ["P3831", "P518", "P31"].iter().any(|q| of(q).as_deref() == Some(TRAILER)) => "trailer".into(),
         _ => String::new(),
     };
-    Some(Claim { value: value(&c["mainsnak"])?, part, best: text(c, "rank") == "preferred" })
+    let when = if matches!(p, "P166" | "P1411" | "P444") { of("P585").unwrap_or_default() } else { String::new() };
+    Some(Claim { value: value(&c["mainsnak"])?, part, when, best: text(c, "rank") == "preferred" })
 }
 
 impl Item {

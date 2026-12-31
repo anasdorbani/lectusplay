@@ -140,3 +140,71 @@ fn real_songs() {
     assert_eq!(l.counts().albums, 1, "{:?}", s.items.iter().map(|i| (i.sort, i.name(), &i.parent)).collect::<Vec<_>>());
     l.stop();
 }
+
+fn open_as(d: &Dir, folder: &Path, kind: FolderKind) -> Arc<Library> {
+    let o = Open { dir: d.0.join("data/library"), films: vec![folder.into()], outside: "http://127.0.0.1:9".into(), told: Box::new(|_| ()) };
+    let l = Library::open(o).unwrap();
+    l.change_folder("films", None, None, Some(kind)).unwrap();
+    l.begin();
+    until("the files", || l.state().last > 0 && l.shelf().items.iter().flat_map(|i| &i.files).all(|f| f.inside != Inside::default() || !f.broken.is_empty()));
+    l
+}
+
+#[test]
+fn photos_ffmpeg_opens() {
+    let has = |what: &str, name: &str| Command::new("ffmpeg").args(["-hide_banner", what]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(name));
+    if !has("-encoders", "libaom-av1") || !has("-muxers", "avif") {
+        eprintln!("There is no ffmpeg here that makes AVIF: nothing was tested.");
+        return;
+    }
+    let d = Dir::new();
+    make(&d.films().join("a.avif"), &["-f", "lavfi", "-i", "testsrc2=s=320x200:d=1", "-frames:v", "1", "-c:v", "libaom-av1", "-cpu-used", "8", "-still-picture", "1"]);
+    make(&d.films().join("b.tiff"), &["-f", "lavfi", "-i", "testsrc2=s=320x200:d=1", "-frames:v", "1"]);
+    make(&d.films().join("c.bmp"), &["-f", "lavfi", "-i", "testsrc2=s=320x200:d=1", "-frames:v", "1"]);
+    let l = open_as(&d, &d.films(), FolderKind::Photos);
+    for i in l.shelf().items.iter() {
+        let s = i.more.as_ref().unwrap().photo.as_ref().unwrap();
+        assert_eq!((s.wide, s.high), (320, 200), "{}", i.name());
+        let whole = l.picture(&i.id, Look::Poster, 0, 0, 0).unwrap_or_else(|| panic!("{}", i.files[0].way));
+        assert_eq!((size(&whole), whole.kind, size(&l.picture(&i.id, Look::Poster, 0, 160, 0).unwrap())), ((320, 200), "image/jpeg", (160, 100)));
+    }
+    assert_eq!(l.counts().photos, 3);
+    l.stop();
+}
+
+#[test]
+fn an_audiobook_with_chapters() {
+    if Command::new("ffmpeg").arg("-version").output().is_err() {
+        eprintln!("There is no ffmpeg here: nothing was tested.");
+        return;
+    }
+    let d = Dir::new();
+    let words = d.0.join("words.txt");
+    fs::write(&words, ";FFMETADATA1\ntitle=The Pier\nartist=Ada Example\ncomposer=Bo Example\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=Fog\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=4000\ntitle=Lamps\n").unwrap();
+    make(&d.films().join("pier.m4b"), &["-f", "lavfi", "-i", "sine=d=4", "-i", words.to_str().unwrap(), "-map", "0:a", "-map_metadata", "1", "-map_chapters", "1", "-c:a", "aac", "-f", "mp4"]);
+    let l = open_as(&d, &d.films(), FolderKind::AudioBooks);
+    let s = l.shelf();
+    let b = s.items.iter().find(|i| i.sort == Sort::AudioBook).unwrap();
+    assert_eq!((b.name(), b.chapters().iter().map(|c| (c.ms, c.name.as_str())).collect::<Vec<_>>()), ("The Pier", vec![(0, "Fog"), (2000, "Lamps")]));
+    assert!((3900..4200).contains(&b.ms()), "{}", b.ms());
+    assert_eq!(b.facts.people.iter().map(|p| (p.name.as_str(), p.part.as_str())).collect::<Vec<_>>(), [("Ada Example", "Author"), ("Bo Example", "Reader")]);
+    l.stop();
+}
+
+/// Real photos of phones cannot be made here: LP_PHOTOS is a folder with some, and what comes out is only told.
+#[test]
+#[ignore]
+fn photos_of_phones() {
+    let Some(at) = std::env::var_os("LP_PHOTOS") else { return };
+    let d = Dir::new();
+    let l = open_as(&d, Path::new(&at), FolderKind::Photos);
+    for i in l.shelf().items.iter().filter(|i| i.sort == Sort::Photo) {
+        let t = Instant::now();
+        let p = l.picture(&i.id, Look::Poster, 0, 600, 0);
+        println!("{}: {:?} {} -> {:?} in {:?}", i.files[0].way, i.more.as_ref().and_then(|m| m.photo.clone()), i.files[0].broken, p.as_ref().map(size), t.elapsed());
+        if let (Some(p), Some(to)) = (p, std::env::var_os("LP_TO")) {
+            fs::copy(p.path, Path::new(&to).join(format!("{}.jpg", i.name()))).unwrap();
+        }
+    }
+    l.stop();
+}

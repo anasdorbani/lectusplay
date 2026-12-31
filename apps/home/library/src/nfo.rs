@@ -25,6 +25,9 @@ pub fn text_of(b: &[u8]) -> String {
 /// What the file says of a title of this sort; several episodes in one file come one after the other.
 pub fn read(b: &[u8], sort: Sort) -> Vec<Facts> {
     let s = text_of(b);
+    if matches!(sort, Sort::Book | Sort::AudioBook) {
+        return Some(crate::books::facts(&crate::pages::opf(&s))).filter(|f| *f != Facts::default()).into_iter().collect();
+    }
     let names: &[&str] = match sort {
         Sort::Show => &["tvshow"],
         Sort::Season => &["season"],

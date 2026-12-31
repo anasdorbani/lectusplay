@@ -168,7 +168,7 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
 
   // One after the other, so that the last one is right.
   Future<void> _setting = Future.value(), _loading = Future.value();
-  Future<void> _set() { final f = _setting.then((_) async { await _core.setLimits(limits: _limits()); await _core.setWants(wants: _wants()); await _core.setServices(all: _in()); }); _setting = f.catchError((_) {}); return f; }
+  Future<void> _set() { final f = _setting.then((_) async { await _core.setLimits(limits: _limits(), who: me.id); await _core.setWants(wants: _wants()); await _core.setServices(all: _in()); }); _setting = f.catchError((_) {}); return f; }
   Future<void> _tell() async { await _set(); await _again(); }
   Future<void> _again() { final f = _loading.then((_) => _load()); _loading = f.catchError((_) {}); return f; }
 

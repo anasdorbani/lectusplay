@@ -14,6 +14,7 @@ COPY apps/home/lists lists
 COPY apps/home/library library
 COPY apps/home/know know
 COPY apps/home/convert convert
+COPY apps/home/moving moving
 COPY apps/core ../core
 COPY apps/lectusplay/rust/src/api ../lectusplay/rust/src/api
 COPY app/src/main/assets/known.txt /w/app/src/main/assets/

@@ -272,7 +272,7 @@ class Far extends StatelessWidget {
 }
 
 /// A picture of the service: an address, or a file of the app when it begins with "assets/". Shows [other] while there is none.
-class Pic extends StatelessWidget {
+class Pic extends StatefulWidget {
   const Pic(this.url, {super.key, this.width, this.other, this.wait, this.align = Alignment.center, this.label, this.clear = false});
   final String url;
   final double? width;
@@ -286,14 +286,42 @@ class Pic extends StatelessWidget {
   /// Logos: shown whole, and as they can be see-through, [other] makes way for them.
   final bool clear;
   @override
+  State<Pic> createState() => _PicState();
+}
+
+class _PicState extends State<Pic> {
+  /// Home fetches some pictures from outside only when somebody wants them, and says 404 until then: it is asked again after so many seconds.
+  static const _again = [4, 10, 30];
+  int _tries = 0;
+  Timer? _soon;
+
+  @override
+  void didUpdateWidget(Pic old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) { _soon?.cancel(); _soon = null; _tries = 0; }
+  }
+
+  @override
+  void dispose() { _soon?.cancel(); super.dispose(); }
+
+  void _failed(Object why) {
+    if (_soon != null || _tries == _again.length || why is! NetworkImageLoadException || why.statusCode != 404 || !RegExp('/media/Items/|/web/p/').hasMatch(widget.url)) return;
+    _soon = Timer(Duration(seconds: _again[_tries]), () {
+      _soon = null;
+      if (mounted) setState(() => _tries++);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final Pic(:url, :width, :other, :wait, :align, :label, :clear) = widget;
     final none = other ?? const ColoredBox(color: Hue.field);
     if (url.isEmpty) return none;
-    final px = width == null ? null : (width! * MediaQuery.devicePixelRatioOf(context)).round();
-    final raw = picture(url);
+    final px = width == null ? null : (width * MediaQuery.devicePixelRatioOf(context)).round();
+    final raw = picture(url), image = px == null ? raw : ResizeImage(raw, width: px);
     return Image(
-      image: px == null ? raw : ResizeImage(raw, width: px), fit: clear ? BoxFit.contain : BoxFit.cover, alignment: align, semanticLabel: label, excludeFromSemantics: label == null, gaplessPlayback: true,
-      errorBuilder: (_, _, _) => none,
+      key: ValueKey(_tries), image: image, fit: clear ? BoxFit.contain : BoxFit.cover, alignment: align, semanticLabel: label, excludeFromSemantics: label == null, gaplessPlayback: true,
+      errorBuilder: (_, why, _) { _failed(why); return none; },
       frameBuilder: (_, child, frame, now) => now ? child : Stack(fit: StackFit.expand, children: [clear ? AnimatedOpacity(opacity: frame == null ? 1 : 0, duration: const Duration(milliseconds: 220), child: none) : frame == null || wait == null ? wait ?? none : const SizedBox.shrink(), AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 220), child: child)]));
   }
 }

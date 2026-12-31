@@ -548,12 +548,16 @@ impl MediaServer {
     }
 
     fn ask(&self, method: &str, path: &str, body: &str, cancel: &Cancel) -> Result<Json, Problem> {
-        let h = self.headers();
+        let (h, named) = (self.headers(), format!("userId={}", self.user));
         for last in [false, true] {
             let now = self.address();
             let f = match call(&format!("{now}{path}"), method, &h, body, &agent(&self.device), (8, 60), cancel) {
                 Ok((200..300, b)) if b.is_empty() => return Ok(Json::Null),
                 Ok((200..300, b)) => return Json::read(&b[..]).map_err(|_| why(Fail::Bad, &now)),
+                // This device is somebody's own, and it is another one who watches: then Home goes by whose it is, as without a name.
+                Ok((403, b)) if self.home && path.contains(&named) && Json::read(&b[..]).is_ok_and(|j| j.text("why") == "own") => {
+                    return self.ask(method, &path.replacen(&named, "", 1), body, cancel);
+                }
                 Ok((401, _)) if self.home => return Err(Problem::new(ProblemKind::Login, "This device has left LectusPlay Home. Join it again under Your devices.", "Not joined")),
                 Ok((401, _)) => return Err(Problem::new(ProblemKind::Login, "Your server has signed this device out. Sign in again.", "Signed out")),
                 Ok((c, _)) if c < 500 => {
@@ -695,13 +699,16 @@ impl MediaServer {
                     name.tag = read_name(&s.text("Name"), kind).tag;
                 }
             }
+            // A version may lie in another folder than the first one, and that one may be hidden from somebody.
+            let of = s.map(|s| s.text("LectusFolder")).unwrap_or_default();
+            let folder = if self.home && !of.is_empty() { of.as_str() } else { folder.as_str() };
             let xid = self.version_xid(kind, j, i, &s.map(|s| s.text("Id")).unwrap_or_default());
             w.put(
                 kind,
                 &xid,
                 name,
                 Facts {
-                    cat: Some(folder.as_str()).filter(|f| !f.is_empty()),
+                    cat: Some(folder).filter(|f| !f.is_empty()),
                     icon: Some(&icon),
                     rating: j.text("CommunityRating").parse().unwrap_or(0.0),
                     added: time(&j.text("DateCreated")) / 1000,

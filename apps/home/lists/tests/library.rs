@@ -2,6 +2,7 @@
 
 use lectusplay_lists::api::library::PlayOut;
 use lectusplay_lists::{Host, Json, Known, Lists, View, home_itself};
+use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -73,9 +74,41 @@ fn a_browser_sees_posters_and_stories() {
     let url = page.0.lock().unwrap().pop().unwrap();
     assert!(url.starts_with(&format!("http://{at}/media/")) && url.contains("home-key"), "{url}");
 
+    // A film that is not there yet, and comes while the page is open: the lists are read once for each number, and not all the time.
+    let films = || list(&ask(&v, &page, "titles", "[1,\"\",2,0,50]").unwrap()).len();
+    let hide = |name: &str| {
+        let mut s = std::net::TcpStream::connect(&at).unwrap();
+        write!(s, "GET /test/hide?name={name} HTTP/1.0\r\n\r\n").unwrap();
+        s.read_to_string(&mut String::new()).unwrap();
+    };
+    hide("Detour");
+    assert_eq!((l.library(7), films()), (Some(true), 8));
+    hide("");
+    assert_eq!((l.library(7), l.library(8), films()), (Some(false), None, 8));
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!((l.library(8), films()), (Some(true), 9));
+
+    // Home looks at the limits itself: it hears who watches, for episodes and films alike, and after another person came.
+    let tell = |path: &str| {
+        let mut s = std::net::TcpStream::connect(&at).unwrap();
+        write!(s, "GET /test/{path} HTTP/1.0\r\n\r\n").unwrap();
+        s.read_to_string(&mut String::new()).unwrap();
+    };
+    let episode = list(&ask(&v, &page, "episodes", &format!("[\"{show}\"]")).unwrap())[1].text();
+    let Some(Json::List(e)) = Json::read(&episode) else { panic!("{episode}") };
+    tell("limit?who=1&name=Metropolis");
+    tell("limit?who=1&name=A%20Light%20Offshore");
+    let play = |of: &str| ask(&v, &page, of, &if of == "play" { format!("[\"{key}\"]") } else { format!("[\"{show}\",\"{}\"]", text(&e[0])) }).is_ok();
+    let names = || ask(&v, &page, "episodes", &format!("[\"{show}\"]")).unwrap().text().matches("A Light Offshore").count();
+    assert!(names() > 0 && play("play") && play("play_episode"));
+    v.limit("1", "", true);
+    assert!(names() == 0 && !play("play") && !play("play_episode") && ask(&v, &page, "details", &format!("[\"{key}\"]")).is_err());
+    v.limit("0", "", false);
+    assert!(names() > 0 && play("play") && play("play_episode"));
+
     // Without the folder of films for this person there are no films, but the shows are there.
     let limit = r#"{"groups":{"aa:1":{"mode":"not","ids":["films"]}}}"#;
-    v.limit(limit, false);
+    v.limit("1", limit, false);
     assert!(list(&ask(&v, &page, "titles", "[1,\"\",2,0,50]").unwrap()).is_empty());
     assert_eq!(list(&ask(&v, &page, "titles", "[2,\"\",2,0,50]").unwrap()).len(), 2);
     let _ = std::fs::remove_dir_all(dir);

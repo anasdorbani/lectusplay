@@ -21,6 +21,11 @@ jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bun
 notify = "8"
 # Reads the tags of music; ffprobe would take a process for each song.
 lofty = "0.26"
+# Unpacks EPUB and CBZ; lofty brings it anyway.
+flate2 = "1"
+# What a camera writes into a photo, and how large one is without opening it.
+kamadak-exif = "0.6"
+imagesize = "0.15"
 # Makes pictures smaller.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 

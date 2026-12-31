@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, Weak};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// What the bridge calls the way back of a question with many answers.
 pub mod frb_generated {
@@ -38,6 +38,9 @@ use frb_generated::StreamSink;
 const DAY: Duration = Duration::from_secs(24 * 3600);
 /// Somebody who presses "Update" gets lists that are not older than this.
 const NEW: Duration = Duration::from_secs(600);
+
+/// While Home looks through its folders its library has a new number all the time.
+const SOON: Duration = Duration::from_secs(5);
 
 /// What only Home can do for an answer.
 pub trait Host: Sync {
@@ -72,12 +75,13 @@ pub struct Lists {
     /// Held while a service is asked for its lists.
     busy: Mutex<HashMap<u16, Arc<Mutex<()>>>>,
     tending: Mutex<()>,
+    /// The number of Home's own library when its films were read last, and when that was.
+    shelf: Mutex<(u64, Option<Instant>)>,
 }
 
 /// One browser's look at the lists.
 pub struct View {
     lists: Arc<Lists>,
-    who: String,
     /// The browser, by its device.
     by: String,
     admin: bool,
@@ -87,6 +91,8 @@ pub struct View {
 }
 #[derive(Clone)]
 struct Says {
+    /// Who watches.
+    who: String,
     /// The record of the person's limits, "" for none.
     limit: String,
     kids: bool,
@@ -105,7 +111,7 @@ impl Lists {
         let of = |d: &str| dir.join(d).to_string_lossy().into_owned();
         let (base, outside) = (Core::open(of("lists")), Outside::open(of("outside"), stand_in.into()));
         outside.ages(&base, false);
-        Arc::new(Lists { base, outside, dir, given: Mutex::default(), kept: Mutex::default(), turn: AtomicU64::new(1), views: Mutex::default(), busy: Mutex::default(), tending: Mutex::default() })
+        Arc::new(Lists { base, outside, dir, given: Mutex::default(), kept: Mutex::default(), turn: AtomicU64::new(1), views: Mutex::default(), busy: Mutex::default(), tending: Mutex::default(), shelf: Mutex::default() })
     }
 
     /// The services as they are now.
@@ -231,6 +237,34 @@ impl Lists {
         );
     }
 
+    /// Home's own library has this number now: its films are read again, once for all browsers. Says whether there is anything new; none when it is too soon after the last time or did not work, and then it is to be asked again.
+    pub fn library(&self, number: u64) -> Option<bool> {
+        let mut had = held(&self.shelf);
+        if had.0 == number {
+            return Some(false);
+        }
+        if had.1.is_some_and(|t| t.elapsed() < SOON) {
+            return None;
+        }
+        let own = |g: &&Known| Json::read(&g.record).is_some_and(|r| r.str("type") == "folder");
+        let ids: Vec<u16> = held(&self.given).iter().filter(own).map(|g| g.id).collect();
+        let (mut all, mut any) = (true, false);
+        for id in ids.into_iter().filter(|&id| self.age(id).is_some()) {
+            had.1 = Some(Instant::now());
+            match sources::look_again(&self.base, id) {
+                Ok(other) => any |= other,
+                Err(_) => all = false,
+            }
+        }
+        if any {
+            self.views().iter().for_each(|v| v.core().again());
+        }
+        if all {
+            had.0 = number;
+        }
+        all.then_some(any)
+    }
+
     /// Once in a while, as long as somebody has the web app open: lists that are older than a day, and what is known outside about titles.
     pub fn tend(self: &Arc<Self>) {
         let Ok(_one) = self.tending.try_lock() else { return };
@@ -242,7 +276,7 @@ impl Lists {
             return;
         }
         // Everything there is, for the rows that are the same for all; a person's limits are looked at when a row is given.
-        let all = self.base.beside(&ids, None, Wants::default());
+        let all = self.base.beside(&ids, None, Wants::default(), "");
         self.outside.make(&all, true);
         self.outside.ages(&self.base, true);
         self.outside.fetch(&all);
@@ -255,9 +289,9 @@ impl Lists {
 
     /// `admin` may also look for services and try them out. That is about the browser; the limits are those of who watches in it.
     pub fn view(self: &Arc<Self>, by: &str, admin: bool, who: &str, limit: &str, kids: bool) -> Arc<View> {
-        let says = Says { limit: limit.into(), kids, off: vec![], wants: Wants::default() };
+        let says = Says { who: who.into(), limit: limit.into(), kids, off: vec![], wants: Wants::default() };
         // What it sees is put together with the first question.
-        let v = Arc::new(View { lists: self.clone(), who: who.into(), by: by.into(), admin, door: Door::open(device(by)), core: RwLock::new((0, Arc::new(self.base.beside(&[], None, Wants::default())))), says: Mutex::new(says) });
+        let v = Arc::new(View { lists: self.clone(), by: by.into(), admin, door: Door::open(device(by)), core: RwLock::new((0, Arc::new(self.base.beside(&[], None, Wants::default(), "")))), says: Mutex::new(says) });
         held(&self.views).push(Arc::downgrade(&v));
         v
     }
@@ -325,14 +359,18 @@ impl Drop for View {
 }
 
 impl View {
-    /// Other limits than before, or none.
-    pub fn limit(&self, limit: &str, kids: bool) {
+    /// Somebody else watches, or their limits are others than before.
+    pub fn limit(&self, who: &str, limit: &str, kids: bool) {
         let mut s = held(&self.says);
-        if (s.limit.as_str(), s.kids) != (limit, kids) {
-            (s.limit, s.kids) = (limit.into(), kids);
+        if (s.who.as_str(), s.limit.as_str(), s.kids) != (who, limit, kids) {
+            (s.who, s.limit, s.kids) = (who.into(), limit.into(), kids);
             drop(s);
             self.core.write().unwrap().0 = 0;
         }
+    }
+
+    fn who(&self) -> String {
+        held(&self.says).who.clone()
     }
 
     fn made(&self) -> Arc<Core> {
@@ -341,7 +379,7 @@ impl View {
         let grown = !s.kids && limits.as_ref().and_then(|l| l.age).is_none_or(|a| a >= 18);
         let wants = Wants { adult: s.wants.adult && grown, guides: vec![], ..s.wants };
         let on: Vec<u16> = given.iter().map(|g| g.id).filter(|id| !s.off.contains(id)).collect();
-        Arc::new(self.lists.base.beside(&on, limits, wants))
+        Arc::new(self.lists.base.beside(&on, limits, wants, &s.who))
     }
 
     /// The lists as this one sees them, put together anew when something about them changed.
@@ -378,7 +416,7 @@ impl View {
         }
         let owner = self.given().iter().find(|g| g.id == service).and_then(|g| Json::read(&g.record)).map(|r| r.str("who").to_string());
         let owner = owner.map(|o| if o.is_empty() { "0".into() } else { o });
-        if owner.as_deref() == Some(&self.who) { self.may(service) } else { Err("This service is gone.".into()) }
+        if owner.as_deref() == Some(&self.who()) { self.may(service) } else { Err("This service is gone.".into()) }
     }
 
     /// Answers one question. `say` gets what is told on the way, for those with many answers; the last answer is what comes back.
@@ -469,14 +507,14 @@ impl View {
             "first" => give!(o.first(&c())),
             "make_for" => {
                 a.next::<String>()?;
-                give!(o.make_for(&c(), self.who.clone(), a.next::<Vec<String>>()?.into_iter().take(60).collect(), true))
+                give!(o.make_for(&c(), self.who(), a.next::<Vec<String>>()?.into_iter().take(60).collect(), true))
             }
             "marks" => give!(o.marks(a.next()?, a.next()?, a.next()?)),
             "news" => {
                 let keys: Vec<String> = a.next()?;
                 give!(o.news(&c(), keys.into_iter().take(100).collect(), a.next()?))
             }
-            "shelves" => give!(o.shelves(&c(), self.who.clone())),
+            "shelves" => give!(o.shelves(&c(), self.who())),
             "told" => give!(o.told(a.next()?, a.next()?, a.next()?)),
             "page" => give!(browse::browse(&c(), a.next()?, a.next()?, a.next()?, a.next::<u32>()?.min(500))),
             "choices" => give!(browse::choices(&c(), a.next()?)),

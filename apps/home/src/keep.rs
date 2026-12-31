@@ -14,12 +14,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const MOST: usize = 2000;
 pub const BYTES: usize = 2 << 20;
-const RECORDS: usize = 200_000;
+const RECORDS: usize = 500_000;
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
 /// How long a removal is remembered, for devices that were away.
 const REMOVED: i64 = 400 * DAY;
 pub(crate) const LEFT: &str = "new-password";
+const OWN: &str = "own-films";
 const CODE: Duration = Duration::from_secs(300);
 const WRONG: u8 = 5;
 const HOUR: Duration = Duration::from_secs(3600);
@@ -132,6 +133,8 @@ pub(crate) struct All {
 pub struct Keep {
     /// A login that `lectusplay-home password` left there.
     pub(crate) left: PathBuf,
+    /// Is there when the record of its own films was written once.
+    own: PathBuf,
     pub id: String,
     pub name: String,
     pub(crate) all: Mutex<All>,
@@ -181,8 +184,10 @@ pub(crate) fn random<const N: usize>() -> [u8; N] {
 pub fn lowered(t: i64, now: i64) -> i64 {
     if t > now + MINUTE { now } else { t.max(0) }
 }
+/// An app made for Jellyfin is an "app_device": 0.3.0 does not know it and leaves it out, where a "device" would be let in to everything.
 fn device_line(id: &str, d: &Device) -> String {
-    let mut j = map([("device", text(id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("hash", text(&d.hash)), ("who", text(&d.who)), ("seen", number(d.seen))]);
+    let what = if d.app.is_empty() { "device" } else { "app_device" };
+    let mut j = map([(what, text(id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("hash", text(&d.hash)), ("who", text(&d.who)), ("seen", number(d.seen))]);
     if let (Json::Map(m), false) = (&mut j, d.app.is_empty()) {
         m.insert("app".into(), text(&d.app));
     }
@@ -196,6 +201,13 @@ pub(crate) fn tidy_name(name: &str) -> String {
 }
 pub(crate) fn good(id: &str, kind: &str) -> bool {
     id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) && matches!(kind, "tv" | "computer" | "phone" | "tablet" | "browser")
+}
+
+fn set(records: &mut HashMap<String, Kept>, order: &mut BTreeMap<u64, String>, k: String, r: Record, rev: u64) {
+    if let Some(old) = records.insert(k.clone(), Kept { r, rev }) {
+        order.remove(&old.rev);
+    }
+    order.insert(rev, k);
 }
 
 impl All {
@@ -247,10 +259,7 @@ impl All {
     }
 
     fn set(&mut self, k: String, r: Record, rev: u64) {
-        if let Some(old) = self.records.insert(k.clone(), Kept { r, rev }) {
-            self.order.remove(&old.rev);
-        }
-        self.order.insert(rev, k);
+        set(&mut self.records, &mut self.order, k, r, rev);
         self.rev = self.rev.max(rev);
     }
 
@@ -296,51 +305,37 @@ impl Keep {
         b.create(dir)?;
         #[cfg(unix)]
         let _ = std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700));
-        let (log, lines) = Log::open(&dir.join("home.jsonl"))?;
-        let mut a = All {
-            log,
-            rev: 0,
-            logins: BTreeMap::new(),
-            made_up: String::new(),
-            tries: vec![],
-            wrong: vec![],
-            over: false,
-            records: HashMap::new(),
-            order: BTreeMap::new(),
-            devices: BTreeMap::new(),
-            code: None,
-            asks: vec![],
-            asked: vec![],
-            came: vec![],
-            last: now(),
-            day: 0,
-        };
-        let mut id = String::new();
-        for l in &lines {
-            if let Some((k, r)) = Record::of(l) {
+        let (mut logins, mut devices, mut id, mut made_up) = (BTreeMap::new(), BTreeMap::new(), String::new(), String::new());
+        let (mut records, mut order, mut last) = (HashMap::new(), BTreeMap::new(), 0);
+        // One line after the other: all of them as trees would take many times what stays.
+        let log = Log::each(&dir.join("home.jsonl"), &mut |l| {
+            if let Some((k, r)) = Record::of(&l) {
                 if let Some(rev) = l.int("r") {
-                    a.set(k, r, rev as u64);
+                    set(&mut records, &mut order, k, r, rev as u64);
+                    last = last.max(rev as u64);
                 }
-            } else if !l.str("device").is_empty() {
-                let d = l.str("device").to_string();
+            } else if let Some(d) = ["device", "app_device"].iter().map(|k| l.str(k)).find(|d| !d.is_empty()) {
+                let d = d.to_string();
                 if l.str("hash").is_empty() {
-                    a.devices.remove(&d);
+                    devices.remove(&d);
                 } else {
                     let seen = l.int("seen").unwrap_or(0);
-                    a.devices
+                    devices
                         .insert(d, Device { name: l.str("name").into(), kind: l.str("kind").into(), who: l.str("who").into(), app: l.str("app").into(), seen, hash: l.str("hash").into(), told: seen });
                 }
             } else if !l.str("login").is_empty() {
-                match Login::of(l) {
-                    Some(x) => a.logins.insert(l.str("login").into(), x),
-                    None => a.logins.remove(l.str("login")),
+                match Login::of(&l) {
+                    Some(x) => logins.insert(l.str("login").into(), x),
+                    None => logins.remove(l.str("login")),
                 };
             } else if !l.str("home").is_empty() {
-                a.made_up = l.str("made_up").into();
+                made_up = l.str("made_up").into();
                 id = l.str("home").into();
-                a.rev = a.rev.max(l.int("rev").unwrap_or(0) as u64);
+                last = last.max(l.int("rev").unwrap_or(0) as u64);
             }
-        }
+        })?;
+        let mut a =
+            All { log, rev: last, records, order, logins, made_up, tries: vec![], wrong: vec![], over: false, devices, code: None, asks: vec![], asked: vec![], came: vec![], last: now(), day: 0 };
         if id.is_empty() {
             id = hex(&random::<8>());
         }
@@ -348,7 +343,7 @@ impl Keep {
             a.made_up = hex(&random::<16>());
         }
         a.tidy(&id)?;
-        Ok(Keep { left: dir.join(LEFT), id, name: name.into(), all: Mutex::new(a), news: Condvar::new(), library: AtomicU64::new(0) })
+        Ok(Keep { left: dir.join(LEFT), own: dir.join(OWN), id, name: name.into(), all: Mutex::new(a), news: Condvar::new(), library: AtomicU64::new(0) })
     }
 
     pub(crate) fn all(&self) -> MutexGuard<'_, All> {
@@ -545,6 +540,24 @@ impl Keep {
         let a = self.all();
         a.devices.get(device).is_some_and(|d| d.app.is_empty() && (d.who.is_empty() || d.who == a.admin()))
     }
+    /// Home's own films as a service, so that every device gets them by itself. Written once and never again: whoever removed them or switched them off meant it, also when the removal is forgotten.
+    #[allow(dead_code)]
+    pub(crate) fn own_films(&self) -> Result<(), Why> {
+        let mut a = self.all();
+        if a.over || self.own.exists() {
+            return Ok(());
+        }
+        let k = format!("service|{}", &hash(&format!("folder\n{}", self.id))[..16]);
+        if !a.records.contains_key(&k) {
+            // As the app writes it, so that no device has to write it anew.
+            let empty = |k| (k, text(""));
+            let v =
+                map([("addresses", Json::List(vec![])), ("name", text(&self.name)), ("on", Json::Bool(true)), ("type", text("folder")), empty("guide"), empty("pass"), empty("url"), empty("user")]);
+            a.put(&k, &v)?;
+            self.news.notify_all();
+        }
+        Ok(std::fs::write(&self.own, "")?)
+    }
     /// The library has a new shelf.
     #[allow(dead_code)]
     pub(crate) fn library_is(&self, rev: u64) {
@@ -580,20 +593,23 @@ impl Keep {
         self.waits(since, &known, Some(came), library, most, &|a| a.devices.contains_key(id).then(|| id.into()), &|| over.load(Ordering::SeqCst))
     }
 
-    /// Takes what a device brings and gives what is newer than `since`, as the text of the answer.
-    pub fn sync(&self, since: u64, set: &[Json]) -> Result<String, Why> {
-        let now = now();
-        let mut new = vec![];
-        for x in set {
-            let (k, r) = Record::of(x).ok_or(Why::Bad)?;
-            if k.is_empty() || k.len() > 1024 || r.v.as_ref().is_some_and(|v| v.len() > 64 << 10 || !v.starts_with('{')) {
-                return Err(Why::Bad);
-            }
-            if !is_over(&k, now) {
-                new.push((k, r));
-            }
-        }
+    /// Records with a time of their own, from another server; the newer one wins, as with those of a device.
+    #[allow(dead_code)]
+    pub(crate) fn bring(&self, l: Vec<(String, Record)>) -> Result<(), Why> {
         let mut a = self.all();
+        if a.over {
+            return Err(Why::Disk);
+        }
+        self.take(&mut a, l, now()).map(drop)
+    }
+    /// What there is of a record, a removal without a value.
+    #[allow(dead_code)]
+    pub(crate) fn kept(&self, k: &str) -> Option<(i64, Option<String>)> {
+        self.all().records.get(k).map(|x| (x.r.t, x.r.v.clone()))
+    }
+    /// The number everything was at before, what was taken as it came, and what the device has to take back: it was lowered, or something else is better.
+    #[allow(clippy::type_complexity)]
+    fn take(&self, a: &mut All, new: Vec<(String, Record)>, now: i64) -> Result<(u64, HashSet<String>, HashSet<String>), Why> {
         if a.day != now / DAY {
             a.forget(now);
         }
@@ -602,7 +618,6 @@ impl Keep {
         }
         let mut lines = String::new();
         let mut won: HashMap<String, Record> = HashMap::new();
-        // What the device brought and has to take back: it was lowered, or something else is better.
         let mut back = HashSet::new();
         for (k, r) in new {
             let low = Record { t: lowered(r.t, now), v: r.v.clone() };
@@ -650,7 +665,23 @@ impl Keep {
             // It is all in the old file too, so this may fail.
             let _ = a.tidy(&self.id);
         }
-
+        Ok((rev, mine, back))
+    }
+    /// Takes what a device brings and gives what is newer than `since`, as the text of the answer.
+    pub fn sync(&self, since: u64, set: &[Json]) -> Result<String, Why> {
+        let now = now();
+        let mut new = vec![];
+        for x in set {
+            let (k, r) = Record::of(x).ok_or(Why::Bad)?;
+            if k.is_empty() || k.len() > 1024 || r.v.as_ref().is_some_and(|v| v.len() > 64 << 10 || !v.starts_with('{')) {
+                return Err(Why::Bad);
+            }
+            if !is_over(&k, now) {
+                new.push((k, r));
+            }
+        }
+        let mut a = self.all();
+        let (rev, mine, mut back) = self.take(&mut a, new, now)?;
         let since = if since > rev { 0 } else { since };
         let (mut out, mut n, mut upto, mut more) = (String::new(), 0, a.rev, false);
         let mut give = |k: &str, r: &Record| {
@@ -1012,5 +1043,123 @@ mod tests {
         let h = Keep::open(&d, "x").unwrap();
         assert!(h.wait(0, &[], Some(first.last), None, &tv, none).unwrap().came.is_empty(), "nor is anybody after a new start");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn an_app_is_no_device_for_an_older_home() {
+        let d = dir("app");
+        let of = |h: &Keep| h.devices().into_iter().map(|(id, d)| (id, d.app)).collect::<Vec<_>>();
+        let (tv, app) = {
+            let h = Keep::open(&d, "x").unwrap();
+            let mut a = h.all();
+            (a.let_in("00112233aabbccdd", "TV", "tv", "").unwrap(), a.let_app_in("ffeeddccbbaa0099", "Box", "tv", "0", "Kodi 21").unwrap())
+        };
+        // Written once when it came, and once when the file was made anew.
+        for _ in 0..2 {
+            let s = std::fs::read_to_string(d.join("home.jsonl")).unwrap();
+            let l: Vec<Json> = s.lines().filter_map(Json::read).filter(|l| l.str("hash") == hash(&app)).collect();
+            assert!(!l.is_empty() && l.iter().all(|l| l.str("device").is_empty() && l.str("app_device") == "ffeeddccbbaa0099"));
+            let h = Keep::open(&d, "x").unwrap();
+            assert_eq!(of(&h), [("00112233aabbccdd".to_string(), String::new()), ("ffeeddccbbaa0099".to_string(), "Kodi 21".to_string())]);
+            assert!(h.device_of(&tv).is_some() && h.device_of(&app).is_some_and(|x| x.1.app == "Kodi 21"));
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn films_of_home_are_a_service_once() {
+        let d = dir("own");
+        let k = format!("service|{}", {
+            let h = Keep::open(&d, "Attic").unwrap();
+            h.own_films().unwrap();
+            // A device that asks from the beginning.
+            let l = sync(&h, 0, &[]);
+            let r = &l.list("set")[0];
+            assert_eq!(r.get("v").unwrap().text(), r#"{"addresses":[],"guide":"","name":"Attic","on":true,"pass":"","type":"folder","url":"","user":""}"#);
+            assert_eq!(r.str("k"), format!("service|{}", &hash(&format!("folder\n{}", h.id))[..16]));
+            r.str("k")[8..].to_string()
+        });
+        let value = |h: &Keep| h.kept(&k).map(|x| x.1);
+        {
+            // Removed on a device, and nobody remembers after a long time.
+            let h = Keep::open(&d, "Attic").unwrap();
+            sync(&h, 0, &[set(&k, now(), "null")]);
+            h.own_films().unwrap();
+            assert_eq!(value(&h), Some(None));
+            h.all().forget(now() + REMOVED + DAY);
+            h.own_films().unwrap();
+            assert_eq!(value(&h), None);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+        // A device was first, and has them off; or took them out before Home knew this.
+        for v in ["{\"on\":false,\"type\":\"folder\"}", "null"] {
+            let h = Keep::open(&d, "Attic").unwrap();
+            let k = format!("service|{}", &hash(&format!("folder\n{}", h.id))[..16]);
+            sync(&h, 0, &[set(&k, now(), v)]);
+            h.own_films().unwrap();
+            assert_eq!(h.kept(&k).unwrap().1.as_deref().unwrap_or("null"), v);
+            drop(h);
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    /// cargo test --release large_household -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn large_household() {
+        let memory = || std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split(' ').nth(1)?.parse::<usize>().ok()).unwrap_or(0) / 256;
+        for people in [6, 20] {
+            let d = dir("large");
+            let (h, before) = (Keep::open(&d, "x").unwrap(), memory());
+            let from = Instant::now();
+            let v = |n: usize| {
+                let sid = "00c0ffee00c0ffee";
+                let show = format!("{sid}:2:thelanternstreetnumber{:04}", n / 100);
+                format!(
+                    "{{\"done\":true,\"ep\":\"{n:016x}\",\"icon\":\"http://192.168.1.20:18333/media/Items/{n:032x}/Images/Primary?tag={n:032x}&maxHeight=720&quality=90\",\"len\":2640,\"name\":\"The Lantern Street {}\",\"pos\":2640,\"show\":\"{show}\",\"sub\":\"The one with the number {n}\",\"ver\":\"{show}\",\"year\":2011}}",
+                    n / 100
+                )
+            };
+            let mut slowest = Duration::ZERO;
+            for who in 0..people {
+                for some in (0..20_000).collect::<Vec<usize>>().chunks(500) {
+                    let t = Instant::now();
+                    h.bring(
+                        some.iter()
+                            .map(|n| {
+                                (format!("seen|{who}|00c0ffee00c0ffee:2:thelanternstreetnumber{:04}|{}x{}", n / 100, n % 100 / 10, n % 10), Record { t: 1_700_000_000_000 + *n as i64, v: Some(v(*n)) })
+                            })
+                            .collect(),
+                    )
+                    .unwrap();
+                    slowest = slowest.max(t.elapsed());
+                }
+            }
+            let (brought, after) = (from.elapsed(), memory());
+            let from = Instant::now();
+            let rev = h.all().rev;
+            let one = h.sync(rev, &[set("seen|0|x", now(), "{}")]).unwrap().len();
+            println!(
+                "{} records: {brought:?}, the slowest 500 {slowest:?}, one more {:?} ({one} bytes), {} MB more, file {} MB",
+                h.all().records.len(),
+                from.elapsed(),
+                after - before,
+                std::fs::metadata(d.join("home.jsonl")).unwrap().len() >> 20
+            );
+            drop(h);
+            let from = Instant::now();
+            let h = Keep::open(&d, "x").unwrap();
+            println!("  opened in {:?}", from.elapsed());
+            let (from, mut since, mut n) = (Instant::now(), 0, 0);
+            loop {
+                let a = Json::read(&h.sync(since, &[]).unwrap()).unwrap();
+                (since, n) = (a.int("rev").unwrap() as u64, n + 1);
+                if !a.yes("more") {
+                    break;
+                }
+            }
+            println!("  a new device has it all after {n} questions, {:?}", from.elapsed());
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 }

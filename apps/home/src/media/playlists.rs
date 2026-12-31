@@ -12,6 +12,7 @@ const MOST: usize = 1000;
 const LISTS: usize = 200;
 
 struct Playlist {
+    /// 16 hex, and with as many zeros behind it for apps, which want 32.
     id: String,
     name: String,
     items: Vec<String>,
@@ -28,7 +29,7 @@ impl Playlist {
         Ok(c.home.keep.write(&[(format!("play|{}|{}", c.who, self.id), v)])?)
     }
     fn tell(&self, c: &Call) -> Value {
-        json!({"Name": self.name, "ServerId": server(c.home), "Id": self.id, "Type": "Playlist", "MediaType": "Video", "IsFolder": true, "LocationType": "FileSystem", "ChildCount": self.items.len(), "DateCreated": ask::iso(self.made), "CanDelete": true, "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}})
+        json!({"Name": self.name, "ServerId": server(c.home), "Id": long(&self.id), "Type": "Playlist", "MediaType": "Video", "IsFolder": true, "LocationType": "FileSystem", "ChildCount": self.items.len(), "DateCreated": ask::iso(self.made), "CanDelete": true, "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}})
     }
 }
 
@@ -41,8 +42,12 @@ fn all(c: &Call) -> Vec<Playlist> {
     l.sort_by_key(|p| p.name.to_lowercase());
     l
 }
+fn long(id: &str) -> String {
+    format!("{id:0<32}")
+}
 fn one(c: &Call, id: &str) -> Result<Playlist, No> {
     let id = ask::id(id);
+    let id = id.strip_suffix("0000000000000000").filter(|i| i.len() == 16).unwrap_or(&id);
     all(c).into_iter().find(|p| p.id == id).ok_or(No::Why(404, "item"))
 }
 pub fn list(c: &Call) -> Reply {
@@ -98,9 +103,9 @@ pub fn make(c: &Call) -> Result<Reply, No> {
     if c.who.is_empty() || all(c).len() >= LISTS {
         return Err((413, "full").into());
     }
-    let p = Playlist { id: crate::keep::hex(&crate::keep::random::<16>()), name: tidy(called), items: names(c, &ids)?, made: crate::keep::now() };
+    let p = Playlist { id: crate::keep::hex(&crate::keep::random::<8>()), name: tidy(called), items: names(c, &ids)?, made: crate::keep::now() };
     p.keep(c)?;
-    Ok(Reply::Json(json!({"Id": p.id})))
+    Ok(Reply::Json(json!({"Id": long(&p.id)})))
 }
 fn tidy(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(100).collect::<String>().trim().into()

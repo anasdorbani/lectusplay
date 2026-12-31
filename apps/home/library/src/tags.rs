@@ -43,10 +43,15 @@ pub struct Tags {
     /// There is a cover in it. Only looked for in one song of an album.
     pub cover: bool,
     pub ids: BTreeMap<String, String>,
+    /// Of books, which have their series in `album`, its number in `track`, and who reads in `composers`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub about: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub publisher: String,
 }
 
 /// The names ffprobe has for what is wanted; the first that a file has counts.
-const NAMES: [(ItemKey, &str); 26] = [
+const NAMES: [(ItemKey, &str); 29] = [
     (ItemKey::TrackTitle, "title"),
     (ItemKey::TrackTitleSortOrder, "title-sort"),
     (ItemKey::TrackArtists, "artists"),
@@ -73,12 +78,15 @@ const NAMES: [(ItemKey, &str); 26] = [
     (ItemKey::MusicBrainzReleaseGroupId, "musicbrainz_releasegroupid"),
     (ItemKey::MusicBrainzArtistId, "musicbrainz_artistid"),
     (ItemKey::MusicBrainzReleaseArtistId, "musicbrainz_albumartistid"),
+    (ItemKey::Description, "description"),
+    (ItemKey::Comment, "comment"),
+    (ItemKey::Publisher, "publisher"),
 ];
 
-type Fault = Box<dyn std::error::Error>;
+pub type Fault = Box<dyn std::error::Error>;
 
 /// Nothing a file says may stop the program.
-fn careful<T>(path: &Path, f: impl FnOnce(&Path) -> Result<T, Fault>) -> Option<T> {
+pub fn careful<T>(path: &Path, f: impl FnOnce(&Path) -> Result<T, Fault>) -> Option<T> {
     catch_unwind(AssertUnwindSafe(|| f(path).ok())).ok().flatten()
 }
 
@@ -250,6 +258,8 @@ impl Tags {
             words: said.iter().any(|x| (x.0.starts_with("lyrics") || x.0 == "unsyncedlyrics") && !x.1.trim().is_empty()),
             cover: false,
             ids,
+            about: ["description", "synopsis", "comment"].iter().filter_map(|n| said.iter().find(|x| x.0 == *n)).map(|x| x.1.trim()).find(|v| v.len() > 40).unwrap_or("").chars().take(5000).collect(),
+            publisher: one("publisher"),
         }
     }
     pub fn year(&self) -> Option<i32> {

@@ -8,12 +8,12 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `at_once`, `device`, `home_is`, `home_status`, `item_of`, `low`, `media`, `media`, `now`, `of`, `pass`, `place`, `play`, `read`, `refresh`, `smaller`, `unplace`, `way`
+// These functions are ignored because they are not marked as `pub`: `at_once`, `device`, `gallery`, `home_is`, `home_status`, `item_of`, `low`, `media`, `media`, `now`, `of`, `pass`, `picture`, `place`, `play`, `read`, `refresh`, `server`, `smaller`, `unplace`, `way`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Other`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `home_itself`
 
-/// Looks through a folder or Home's films again, without a word. True when something is new; then the catalog has it already.
+/// Looks through a folder or Home's films again, without a word. True when something is new; then the catalog has it already. An error when it cannot be read now.
 Future<bool> lookAgain({required Core core, required int service}) =>
     RustLib.instance.api.crateApiSourcesLookAgain(core: core, service: service);
 

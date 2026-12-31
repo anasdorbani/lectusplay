@@ -206,6 +206,7 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiLibraryCoreSetLimits({
     required Core that,
     LimitsIn? limits,
+    required String who,
   });
 
   Future<void> crateApiLibraryCoreSetServices({
@@ -1558,6 +1559,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<void> crateApiLibraryCoreSetLimits({
     required Core that,
     LimitsIn? limits,
+    required String who,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1568,6 +1570,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_opt_box_autoadd_limits_in(limits, serializer);
+          sse_encode_String(who, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1580,7 +1583,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiLibraryCoreSetLimitsConstMeta,
-        argValues: [that, limits],
+        argValues: [that, limits, who],
         apiImpl: this,
       ),
     );
@@ -1589,7 +1592,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiLibraryCoreSetLimitsConstMeta =>
       const TaskConstMeta(
         debugName: "Core_set_limits",
-        argNames: ["that", "limits"],
+        argNames: ["that", "limits", "who"],
       );
 
   @override
@@ -4890,7 +4893,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
+          decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSourcesLookAgainConstMeta,
         argValues: [core, service],
@@ -6432,14 +6435,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LiveOut dco_decode_live_out(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return LiveOut(
       news: dco_decode_bool(arr[0]),
       asks: dco_decode_list_guest_out(arr[1]),
       came: dco_decode_list_came_out(arr[2]),
-      away: dco_decode_bool(arr[3]),
-      gone: dco_decode_bool(arr[4]),
+      shelf: dco_decode_i_64(arr[3]),
+      away: dco_decode_bool(arr[4]),
+      gone: dco_decode_bool(arr[5]),
     );
   }
 
@@ -8390,12 +8394,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_news = sse_decode_bool(deserializer);
     var var_asks = sse_decode_list_guest_out(deserializer);
     var var_came = sse_decode_list_came_out(deserializer);
+    var var_shelf = sse_decode_i_64(deserializer);
     var var_away = sse_decode_bool(deserializer);
     var var_gone = sse_decode_bool(deserializer);
     return LiveOut(
       news: var_news,
       asks: var_asks,
       came: var_came,
+      shelf: var_shelf,
       away: var_away,
       gone: var_gone,
     );
@@ -10302,6 +10308,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.news, serializer);
     sse_encode_list_guest_out(self.asks, serializer);
     sse_encode_list_came_out(self.came, serializer);
+    sse_encode_i_64(self.shelf, serializer);
     sse_encode_bool(self.away, serializer);
     sse_encode_bool(self.gone, serializer);
   }
@@ -10998,9 +11005,11 @@ class CoreImpl extends RustOpaque implements Core {
   Future<ScreensOut> screens({required String key}) =>
       RustLib.instance.api.crateApiLibraryCoreScreens(that: this, key: key);
 
-  /// Those of who watches now; none for the admin. The lists are put together anew when they are others.
-  Future<void> setLimits({LimitsIn? limits}) => RustLib.instance.api
-      .crateApiLibraryCoreSetLimits(that: this, limits: limits);
+  /// `who` watches now, and these are their limits; none for the admin. The lists are put together anew when they are others.
+  Future<void> setLimits({LimitsIn? limits, required String who}) => RustLib
+      .instance
+      .api
+      .crateApiLibraryCoreSetLimits(that: this, limits: limits, who: who);
 
   /// All services the app knows. Reads what was kept of them, so everything is there without asking the services.
   Future<void> setServices({required List<ServiceIn> all}) =>

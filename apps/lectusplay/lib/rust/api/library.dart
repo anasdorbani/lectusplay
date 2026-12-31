@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'sources.dart';
 import 'wants.dart';
 
-// These functions are ignored because they are not marked as `pub`: `all`, `base`, `by_channel`, `empty`, `episode_list`, `episode_out`, `fetch_guide`, `file`, `genre_words`, `join`, `keep`, `kind`, `lists_of`, `lists`, `made`, `now`, `other`, `out`, `place`, `plain`, `programme`, `service`, `shown`, `swap`, `with_headers`, `words`, `write`
+// These functions are ignored because they are not marked as `pub`: `all`, `base`, `by_channel`, `empty`, `episode_list`, `episode_out`, `fetch_guide`, `file`, `genre_words`, `join`, `keep`, `kind`, `lists_of`, `lists`, `made`, `now`, `other`, `out`, `place`, `plain`, `programme`, `server`, `service`, `shown`, `swap`, `with_headers`, `words`, `write`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Kept`, `Service`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `again`, `beside`
@@ -110,8 +110,8 @@ abstract class Core implements RustOpaqueInterface {
   /// Asks the service of this title. For the player's "Close other connections".
   Future<ScreensOut> screens({required String key});
 
-  /// Those of who watches now; none for the admin. The lists are put together anew when they are others.
-  Future<void> setLimits({LimitsIn? limits});
+  /// `who` watches now, and these are their limits; none for the admin. The lists are put together anew when they are others.
+  Future<void> setLimits({LimitsIn? limits, required String who});
 
   /// All services the app knows. Reads what was kept of them, so everything is there without asking the services.
   Future<void> setServices({required List<ServiceIn> all});

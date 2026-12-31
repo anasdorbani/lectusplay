@@ -165,11 +165,18 @@ impl Other {
     pub(crate) fn media(&self) -> Option<&MediaServer> {
         if let Other::Media(m) = self { Some(m) } else { None }
     }
-    /// Whatever can be asked about a title: those, and Home. None for the rest.
-    pub(crate) fn server(&self, service: u16) -> Option<Result<Arc<MediaServer>, Problem>> {
+    /// Whatever can be asked about a title: those, and Home, which looks itself at what this person may see. None for the rest.
+    pub(crate) fn server(&self, service: u16, who: &str) -> Option<Result<Arc<MediaServer>, Problem>> {
         match self {
             Other::Media(m) => Some(Ok(m.clone())),
-            Other::Home(d) => Some(way().map(|(a, t)| Arc::new(MediaServer::home(service, &a, &t, "", d.clone())))),
+            Other::Home(d) => Some(way().map(|(a, t)| {
+                let mut d = d.clone();
+                if ITSELF.lock().unwrap().is_some() {
+                    // It asks for a browser, and this is what all of them play.
+                    d.plays = jellyfin::Plays::read("video=h264,vp8,vp9;audio=aac,mp3,opus,vorbis,flac;boxes=mp4,m4v,mov,webm;channels=6");
+                }
+                Arc::new(MediaServer::home(service, &a, &t, who, d))
+            })),
             _ => None,
         }
     }
@@ -180,6 +187,7 @@ impl Other {
             Other::Folder(p) => core::read_folder(service, p, cancel, on),
             Other::Home(d) => {
                 let (a, t) = way()?;
+                // The list is for everybody, and the limits of who watches are laid over it (limits.rs); so it stays right when somebody else does.
                 match jellyfin::home_library(&a, cancel)? {
                     Some(_) => MediaServer::home(service, &a, &t, "", d.clone()).everything(cancel, on),
                     None => core::read_home(service, &a, &t, cancel),
@@ -243,7 +251,7 @@ impl Other {
     }
 
     /// `id` and `url` are those of the list; `low` is "~4000000" when a smaller stream is asked for.
-    pub(crate) fn play(&self, service: u16, id: &str, url: &str, low: &str, live: bool) -> Result<PlayOut, Problem> {
+    pub(crate) fn play(&self, service: u16, id: &str, url: &str, low: &str, live: bool, who: &str) -> Result<PlayOut, Problem> {
         let c = Cancel::new();
         let out = |url: String, subs: Vec<core::Beside>, headers| PlayOut {
             url,
@@ -258,7 +266,7 @@ impl Other {
                 core::home_place(&a, &t, url, &c).map(|(u, s)| out(u, s, vec![("Authorization".into(), format!("Bearer {t}"))]))
             }
             Other::Media(_) | Other::Home(_) => {
-                let m = self.server(service).unwrap()?;
+                let m = self.server(service, who).unwrap()?;
                 let Playable { mut url, headers, subtitles, times, chapters, session: s, .. } = m.play(&format!("{id}{low}"), live, &c)?;
                 if let (Other::Home(_), Some((_, t))) = (self, ITSELF.lock().unwrap().as_ref())
                     && !url.contains(t)
@@ -295,17 +303,17 @@ fn media(core: &Core, service: u16) -> Result<Arc<Other>, String> {
     core.other(service).filter(|o| o.media().is_some()).ok_or_else(|| "This service is gone.".into())
 }
 
-/// Looks through a folder or Home's films again, without a word. True when something is new; then the catalog has it already.
-pub fn look_again(core: &Core, service: u16) -> bool {
-    let Some(o) = core.other(service).filter(|o| matches!(**o, Other::Folder(_) | Other::Home(_))) else { return false };
-    let Ok(l) = o.read(service, &Cancel::new(), &|_| ()) else { return false };
-    core.swap(service, &o, l)
+/// Looks through a folder or Home's films again, without a word. True when something is new; then the catalog has it already. An error when it cannot be read now.
+pub fn look_again(core: &Core, service: u16) -> Result<bool, String> {
+    let Some(o) = core.other(service).filter(|o| matches!(**o, Other::Folder(_) | Other::Home(_))) else { return Ok(false) };
+    let l = o.read(service, &Cancel::new(), &|_| ()).map_err(|p| p.words)?;
+    Ok(core.swap(service, &o, l))
 }
 
 /// `what` is 0 when it starts, 1 now and then and at a pause, 2 when it ends. `at` in milliseconds.
 pub fn tell(core: &Core, session: SessionOut, what: u8, at: i64, paused: bool) -> Result<(), String> {
     let o = core.other(session.service).ok_or("This service is gone.")?;
-    let m = o.server(session.service).ok_or("This service is gone.")?.map_err(|p| p.words)?;
+    let m = o.server(session.service, &core.who()).ok_or("This service is gone.")?.map_err(|p| p.words)?;
     let s = jellyfin::Session { item: session.item, source: session.source, play: session.play, live: session.live, converted: session.converted, why: String::new() };
     m.tell([Tell::Start, Tell::Progress, Tell::Stop][what.min(2) as usize], &s, at, paused, &Cancel::new()).map_err(|p| p.words)
 }

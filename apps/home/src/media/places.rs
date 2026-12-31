@@ -70,6 +70,14 @@ impl Known {
 pub fn part(e: &Item) -> String {
     format!("{}x{}", e.facts.season.unwrap_or(1), e.facts.number.unwrap_or(0))
 }
+/// Its poster as records have it. `at` is where Home is.
+pub fn icon(home: &Home, at: &str, i: &Item) -> String {
+    tag_of(home, i, Look::Poster, 0).map_or(String::new(), |t| format!("http://{at}/media/Items/{}/Images/Primary?tag={t}&maxHeight=720&quality=90", i.id))
+}
+/// Home's own films as a service.
+pub fn sid_of(home: &Home) -> String {
+    sid(&home.keep.id)
+}
 /// What the records call a film or a show.
 pub fn title(home: &Home, i: &Item) -> String {
     let sid = sid(&home.keep.id);
@@ -185,8 +193,7 @@ pub struct Pen<'a> {
 }
 impl Pen<'_> {
     fn card(&self, i: &Item) -> Vec<(&'static str, Json)> {
-        let icon = tag_of(self.home, &self.places.may.cut(self.x, i), Look::Poster, 0)
-            .map_or(String::new(), |t| format!("http://{}/media/Items/{}/Images/Primary?tag={t}&maxHeight=720&quality=90", self.at, i.id));
+        let icon = icon(self.home, &self.at, &self.places.may.cut(self.x, i));
         vec![("icon", text(&icon)), ("name", text(i.name())), ("year", number(i.facts.year.unwrap_or(0).max(0)))]
     }
     fn seen(&self, i: &Item, file: &str, pos: i64, len: i64, done: bool) -> Option<(String, Json)> {

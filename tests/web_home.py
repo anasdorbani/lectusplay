@@ -18,7 +18,7 @@ class Home:
     def __init__(self, program, at, made=True, service=None, env={}):
         self.program, self.env = program, env
         self.data = pathlib.Path(at)
-        (self.data / 'films').mkdir(parents=True)
+        (self.data / 'films').mkdir(parents=True, exist_ok=True)
         shutil.copy(R / 'tests/media/short.mp4', self.data / 'films/Own Film (2021).mp4')
         for _ in range(5):
             self.port = free()
@@ -45,7 +45,7 @@ class Home:
         except urllib.error.HTTPError as e: return e.code, e.read(), e.headers
 
     def make(self, named, service):
-        """`named` is what the service has its number from."""
+        """`named` is what the service has its number from. Gives the token of another device, as a header."""
         def login(name, password):
             salt = os.urandom(16)
             key = hmac.digest(hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 100000), b'Client Key', 'sha256')
@@ -57,10 +57,14 @@ class Home:
         records = {f'service|{sid}': service, f'seen|0|{sid}:1:1002': dict(name='The General', year=1926, icon='', pos=60, len=180, done=False, ver=f'{sid}:1:1002'), 'person|7': dict(name='Leo', face='popcorn', color='Purple', kids=True)}
         assert self.ask('/v1/sync', dict(since=0, set=[dict(k=k, t=now, v=v) for k, v in records.items()]), t)[0] == 200
         assert self.ask('/v1/logins/7', login('Leo', 'kid-pass'), t, 'PUT')[0] == 200
+        _, a, _ = self.ask('/v1/code', {}, t)
+        _, a, _ = self.ask('/v1/join', dict(code=json.loads(a)['code'], device=dict(id='00112233aabbccee', name='Hall', kind='computer')))
+        other = {'Authorization': 'Bearer ' + json.loads(a)['token']}
         code, _, h = self.ask('/web/in', {}, t)
         assert code == 200
         name, value = h['Set-Cookie'].split(';')[0].split('=', 1)
         self.state = dict(cookies=[dict(name=name, value=value, domain='127.0.0.1', path='/', httpOnly=True, sameSite='Strict', expires=time.time() + 9999)], origins=[])
+        return other
 
     def seen(self, name):
         """Where a film was left, as Home has it."""
@@ -161,7 +165,7 @@ class Page:
         for n in names: await expect(self.at(n)).to_have_count(0)
 
     async def says(self, words):
-        try: await expect(self.g.get_by_text(words).or_(self.g.locator(f'flt-semantics[aria-label*="{words}"]')).first).to_be_attached()          # a text is one or the other
+        try: await expect(self.g.get_by_text(words).or_(self.g.locator(f'flt-semantics-host [aria-label*="{words}"]')).first).to_be_attached()          # a text is one or the other
         except AssertionError:
             await self.snap('missing')
             raise AssertionError(f"nobody says {words}: " + ' / '.join(await self.g.evaluate("[...document.querySelectorAll('flt-semantics')].map(e => e.getAttribute('aria-label') || [...e.childNodes].filter(n => n.nodeType == 3 || n.tagName == 'SPAN').map(n => n.textContent).join('')).filter(Boolean)")))
@@ -173,6 +177,7 @@ class Page:
             v = [x for x in await self.video() if x['at'] > after + seconds and x['wide'] == (wide or x['wide']) and not x['still']]
             if v: return v[0]
             await self.g.wait_for_timeout(100)
+        await self.snap('missing')
         raise AssertionError(f'nothing plays: {await self.video()}')
 
     async def snap(self, name):

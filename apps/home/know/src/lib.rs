@@ -9,8 +9,8 @@
 //! - Wikidata (<https://www.wikidata.org/wiki/Wikidata:Licensing>): CC0, nothing is asked for; it is named all the same.
 //! - Wikimedia Commons (<https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia>): each file has its own licence; `credit` of the picture has the maker and
 //!   the licence and has to be shown with it. Only public domain, CC0, CC BY and CC BY-SA are taken.
-//! - All of Wikimedia (<https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits>, <https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy>): a name and
-//!   an address of who asks, at most 200 questions a minute, and a pause when told so.
+//! - All of Wikimedia (<https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits>, <https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy>): the name of
+//!   the program (and an address to complain to, which is not sent: that is for its owner to decide), at most 200 questions a minute, and a pause when told so.
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, HashMap};

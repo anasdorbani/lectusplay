@@ -1,6 +1,6 @@
 //! What the library has. Readers get a [`Shelf`]: everything as it was at one moment, which never changes under them.
 
-use lectusplay_convert::Inside;
+use lectusplay_convert::{Chapter, Inside};
 use lectusplay_know::{Facts, Sort};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -110,16 +110,18 @@ pub struct Item {
     pub extra: String,
     /// The items of a collection; the albums of an artist, and the songs of theirs on other albums or on none.
     pub members: Vec<String>,
-    /// What only music has.
+    /// What only music, photos and audiobooks have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub more: Option<Box<More>>,
 }
 
-/// What songs and albums have beside the facts of all.
+/// What songs, albums, photos and audiobooks have beside the facts of all.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct More {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub artists: Vec<Named>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub album_artists: Vec<Named>,
     /// The name of the album of a song; its number is `parent`.
     pub album: String,
@@ -128,6 +130,42 @@ pub struct More {
     pub album_gain: Option<f32>,
     /// Whether there are words to a song.
     pub words: bool,
+    /// The files of an audiobook in several, the first one, too. Each is a chapter.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
+    /// What the camera wrote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photo: Option<Box<Shot>>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Part {
+    /// The number of the file.
+    pub id: String,
+    pub name: String,
+    pub ms: u64,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shot {
+    /// "2021-05-01T14:03:00" by the clock of the camera, or "".
+    pub taken: String,
+    /// The right way up.
+    pub wide: u32,
+    pub high: u32,
+    /// How it lies in the file, as EXIF counts: 1 to 8.
+    pub turn: u8,
+    pub maker: String,
+    pub model: String,
+    pub lens: String,
+    /// Seconds.
+    pub exposure: Option<f32>,
+    pub aperture: Option<f32>,
+    /// Millimetres.
+    pub focal: Option<f32>,
+    pub iso: Option<u32>,
+    /// The file says where it was taken: [`crate::Library::photo_place`].
+    pub place: bool,
 }
 /// An artist and their number.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -227,6 +265,25 @@ impl Shelf {
 }
 
 impl Item {
+    /// Chapters: those in the file, or one for each file of an audiobook.
+    pub fn chapters(&self) -> Vec<Chapter> {
+        let parts = self.more.as_ref().map_or(&[][..], |m| &m.parts);
+        if parts.is_empty() {
+            return self.files.first().map(|f| f.inside.chapters.clone()).unwrap_or_default();
+        }
+        let mut at = 0;
+        let mut one = |p: &Part| {
+            let c = Chapter { ms: at, name: p.name.clone() };
+            at += p.ms;
+            c
+        };
+        parts.iter().map(&mut one).collect()
+    }
+    /// How long all of it is.
+    pub fn ms(&self) -> u64 {
+        let parts = self.more.as_ref().map_or(0, |m| m.parts.iter().map(|p| p.ms).sum());
+        if parts > 0 { parts } else { self.files.first().map_or(0, |f| f.inside.ms) }
+    }
     /// The folder one of its files lies in.
     pub fn folder_of<'a>(&'a self, f: &'a File) -> &'a str {
         if f.folder.is_empty() { &self.folder } else { &f.folder }

@@ -1,9 +1,9 @@
 //! A show and an episode that lie in two folders, for somebody who may only see one of them.
 
-use super::tests::{At, ask, film, id, items, picture, stock};
+use super::tests::{At, ask, film, id, item, items, picture, stock};
 use super::*;
 use lectusplay_library::File;
-use lectusplay_library::know::Look;
+use lectusplay_library::know::{Look, Sort};
 
 /// 1x1 and one file of 1x2 lie in "films", which Ada may not see; the rest in "0a1b2c3d".
 fn spread() -> At {
@@ -84,6 +84,19 @@ fn only_their_folders() {
         (show["RecursiveItemCount"].as_i64(), show["ChildCount"].as_i64(), show["UserData"]["UnplayedItemCount"].as_i64(), show["LectusFolder"].as_str()),
         (Some(2), Some(2), Some(2), Some("0a1b2c3d"))
     );
+    // A device of the whole home gets all folders of a title and of each version, and leaves out by itself what is not for who watches.
+    let l = |q: &str, t: &str| h.get(q, t)["Items"].as_array().unwrap().clone();
+    let shows = "/Items?recursive=true&includeItemTypes=Series";
+    assert_eq!((l(shows, &all)[0]["LectusFolders"].clone(), l(shows, &ada)[0]["LectusFolders"].clone()), (json!(["films", "0a1b2c3d"]), json!(["0a1b2c3d"])));
+    let of = |t: &str| {
+        l("/Shows/lanterns/Episodes?fields=MediaSources", t).iter().find(|e| e["Name"] == "Part 1.2").unwrap()["MediaSources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["LectusFolder"].clone())
+            .collect::<Value>()
+    };
+    assert_eq!((of(&all), of(&ada)), (json!(["films", "0a1b2c3d"]), json!(["0a1b2c3d"])));
     let counts = h.get("/Items/Counts", &ada);
     assert_eq!((counts["EpisodeCount"].as_i64(), counts["MovieCount"].as_i64()), (Some(2), Some(0)));
     assert_eq!(h.get("/Items/lanterns", &all)["RecursiveItemCount"], 4);
@@ -130,4 +143,56 @@ fn only_their_folders() {
     // Marking all of the show writes only about what they see.
     assert_eq!(h.send("POST", "/UserPlayedItems/lanterns", Value::Null, &ada).1["UnplayedItemCount"], 0);
     assert_eq!((h.record(&format!("seen|8|{sid}:2:lanterns|1x1")), h.record(&format!("seen|8|{sid}:2:lanterns|1x2"))["done"].as_bool()), (Value::Null, Some(true)));
+}
+
+/// An artist has no folder: whoever may hear one of their songs sees them, and nobody else.
+#[test]
+fn artists_are_where_their_songs_are() {
+    let h = At::with("artists", |d| {
+        let mut l = vec![];
+        for (artist, name, folder) in [("Ida Marsh", "Low Tide", "films"), ("Ida Marsh", "High Tide", "0a1b2c3d"), ("Tom Reed", "Night Bus", "films")] {
+            let (mut album, mut song) = (item(Sort::Album, name, folder), item(Sort::Song, &format!("{name} Song"), folder));
+            (album.parent, song.parent) = (id(artist), album.id.clone());
+            song.files = vec![File { folder: folder.into(), ..film(&format!("{name}.flac")) }];
+            let at = d.join(if folder == "films" { "films" } else { "shows" });
+            let cover = picture(Look::Poster, &format!("in:{}", at.join(format!("{name}.flac")).display()));
+            if !l.iter().any(|i: &lectusplay_library::Item| i.id == id(artist)) {
+                l.push(item(Sort::Artist, artist, ""));
+            }
+            let who = l.iter_mut().find(|i| i.id == id(artist)).unwrap();
+            who.members.push(album.id.clone());
+            who.facts.pictures.push(cover);
+            l.extend([album, song]);
+        }
+        stock(d, l, false)
+    });
+    let k = &h.home.keep;
+    let all = k.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
+    h.put("person|0", r#"{"name":"Mia","admin":true}"#);
+    h.put("person|8", r#"{"name":"Ada"}"#);
+    let limit = |mode: &str, folder: &str| h.put("limit|8", &format!(r#"{{"groups":{{"{}:1":{{"mode":"{mode}","ids":["{folder}"]}}}}}}"#, crate::web::watch::sid(&k.id)));
+    let ada = k.all().let_in("ffffffffffffffff", "Tablet", "tablet", "8").unwrap();
+    let artists = "/Items?recursive=true&includeItemTypes=MusicArtist&sortBy=SortName";
+    let count = |t: &str| {
+        let c = h.get("/Items/Counts", t);
+        (c["ArtistCount"].as_i64(), c["AlbumCount"].as_i64(), c["SongCount"].as_i64())
+    };
+    assert_eq!((h.names(artists, &all), count(&all)), ("Ida Marsh,Tom Reed".into(), (Some(2), Some(3), Some(3))));
+    // Both ways to say it.
+    for (mode, folder) in [("not", "films"), ("only", "0a1b2c3d")] {
+        limit(mode, folder);
+        assert_eq!((h.names(artists, &ada), count(&ada)), ("Ida Marsh".into(), (Some(1), Some(1), Some(1))), "{mode}");
+        assert_eq!(h.names("/Items?recursive=true&searchTerm=tom", &ada), "");
+        for q in [format!("/Items/{}", id("Tom Reed")), format!("/Items/{}/Images/Primary", id("Tom Reed")), format!("/Items/{}/Similar", id("Tom Reed"))] {
+            assert_eq!(h.raw(&q, &ada).0, 404, "{q}");
+        }
+        let one = h.get(&format!("/Items/{}", id("Ida Marsh")), &ada);
+        assert_eq!((one["ChildCount"].as_i64(), &one["LectusFolders"]), (Some(1), &json!(["0a1b2c3d"])));
+        // The picture out of the hidden song is not theirs either.
+        let whole = h.get(&format!("/Items/{}", id("Ida Marsh")), &all);
+        assert_ne!(one["ImageTags"]["Primary"], whole["ImageTags"]["Primary"], "{mode}");
+        assert_eq!(whole["LectusFolders"], json!(["films", "0a1b2c3d"]));
+    }
+    limit("only", "nothing");
+    assert_eq!((h.names(artists, &ada), count(&ada)), (String::new(), (Some(0), Some(0), Some(0))));
 }

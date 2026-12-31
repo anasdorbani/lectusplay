@@ -15,18 +15,22 @@ Choices, also for install:
   --data FOLDER    where it keeps its data   (HOME_DATA)
   --port NUMBER    18333 is where devices look for it   (HOME_PORT)
   --name NAME      what devices call it   (HOME_NAME)
-  --films FOLDER   films for all devices   (HOME_FILMS)";
+  --films FOLDER   films for all devices, as often as there are folders
+                   (HOME_FILMS, with : between them, on Windows ;)";
 
 fn main() {
     let mut who = String::new();
-    let (mut what, mut port, mut data, mut name, mut films) = (String::new(), None, None, None, None);
+    let (mut what, mut port, mut data, mut name, mut films) = (String::new(), None, None, None, vec![]);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let to = match a.as_str() {
             "--port" => &mut port,
             "--data" => &mut data,
             "--name" => &mut name,
-            "--films" => &mut films,
+            "--films" => {
+                films.push(more(&mut args, &a));
+                continue;
+            }
             "help" | "--help" | "-h" => return println!("{HELP}"),
             "--version" => return println!("{}", env!("CARGO_PKG_VERSION")),
             _ if what.is_empty() && !a.starts_with('-') => {
@@ -39,7 +43,7 @@ fn main() {
             }
             _ => fail(&format!("{a} is not known.\n\n{HELP}")),
         };
-        *to = Some(args.next().unwrap_or_else(|| fail(&format!("{a} needs something after it."))));
+        *to = Some(more(&mut args, &a));
     }
     let of = |given: Option<String>, k: &str| given.or_else(|| std::env::var(k).ok()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let port = of(port, "HOME_PORT").map_or(PORT, |p| p.parse().unwrap_or_else(|_| fail("The port is not a number up to 65535.")));
@@ -47,7 +51,7 @@ fn main() {
         data: of(data, "HOME_DATA").map_or_else(data_folder, PathBuf::from),
         port,
         name: of(name, "HOME_NAME").unwrap_or_else(|| NAME.into()),
-        films: of(films, "HOME_FILMS").map(PathBuf::from),
+        films: if films.is_empty() { several(std::env::var_os("HOME_FILMS").unwrap_or_default()) } else { films.iter().map(|f| f.trim()).filter(|f| !f.is_empty()).map(PathBuf::from).collect() },
     };
     match what.as_str() {
         "" => {
@@ -82,6 +86,17 @@ fn main() {
         "behind" => said(service::behind(&o)),
         _ => fail(&format!("{what} is not known.\n\n{HELP}")),
     }
+}
+
+/// Several folders as the system writes them. One whose name has such a sign in it is still one.
+fn several(l: std::ffi::OsString) -> Vec<PathBuf> {
+    let whole = PathBuf::from(l.to_string_lossy().trim());
+    let all = if whole.is_dir() { vec![whole] } else { std::env::split_paths(&l).collect() };
+    all.into_iter().filter(|p| !p.as_os_str().is_empty()).collect()
+}
+
+fn more(args: &mut impl Iterator<Item = String>, a: &str) -> String {
+    args.next().unwrap_or_else(|| fail(&format!("{a} needs something after it.")))
 }
 
 fn said(r: Result<String, String>) {

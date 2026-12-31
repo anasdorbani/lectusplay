@@ -50,7 +50,7 @@ fn words(o: &Options) -> Vec<String> {
     if o.name != NAME {
         l.extend(["--name".into(), o.name.clone()]);
     }
-    if let Some(f) = &o.films {
+    for f in &o.films {
         l.extend(["--films".into(), whole(f)]);
     }
     l
@@ -224,14 +224,14 @@ mod tests {
 
     #[test]
     fn the_files_for_the_system() {
-        let o = Options { data: "/srv/my data".into(), port: 9, name: "Anna's 100% <Home>".into(), films: Some("/films/$x".into()) };
+        let o = Options { data: "/srv/my data".into(), port: 9, name: "Anna's 100% <Home>".into(), films: vec!["/films/$x".into(), "/more".into()] };
         let w = words(&o);
-        assert_eq!(w.len(), 8);
+        assert_eq!(w.len(), 10);
         let u = systemd(Path::new("/home/anna b/x"), &w);
-        assert!(u.contains("ExecStart=\"/home/anna b/x\" \"--data\" \"/srv/my data\" \"--port\" \"9\" \"--name\" \"Anna's 100%% <Home>\" \"--films\" \"/films/$$x\"\n"), "{u}");
+        assert!(u.contains("ExecStart=\"/home/anna b/x\" \"--data\" \"/srv/my data\" \"--port\" \"9\" \"--name\" \"Anna's 100%% <Home>\" \"--films\" \"/films/$$x\" \"--films\" \"/more\"\n"), "{u}");
         let p = plist(Path::new("/A & B/x"), &w);
         assert!(p.contains("<array><string>/A &amp; B/x</string><string>--data</string>") && p.contains("100% &lt;Home&gt;"), "{p}");
         assert_eq!([r"C:\a b\", r#"say "x\""#, "x"].map(windows_word), [r#""C:\a b\\""#, r#""say \"x\\\"""#, r#""x""#]);
-        assert!(words(&Options { data: data_folder(), port: PORT, name: NAME.into(), films: None }).is_empty());
+        assert!(words(&Options { data: data_folder(), port: PORT, name: NAME.into(), films: vec![] }).is_empty());
     }
 }

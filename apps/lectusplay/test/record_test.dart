@@ -86,7 +86,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     HttpOverrides.global = null;
-    var d = Directory.current;
+    var d = Directory(Platform.environment['LECTUSPLAY_ROOT'] ?? Directory.current.path);
     while (!File('${d.path}/tests/fake_tv.py').existsSync()) { d = d.parent; }
     await RustLib.init(externalLibrary: ExternalLibrary.open(Platform.environment['LECTUSPLAY_BRIDGE'] ?? '${d.path}/apps/lectusplay/rust/target/release/liblectusplay_bridge.so'));
     final s = await ServerSocket.bind('127.0.0.1', 0); port = s.port; await s.close();

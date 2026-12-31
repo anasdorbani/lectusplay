@@ -5,13 +5,14 @@ use crate::data::Thing;
 use crate::item::{Item, age_property};
 use crate::keep::MONTH;
 use crate::tidy::large;
-use crate::{Facts, Job, Know, Picture, Role, Sort};
+use crate::{Award, Facts, Job, Know, Mark, Picture, Role, Sort};
 use lectusplay_core::age_of;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// Said of films as if they were genres: made after a book, silent, with sound, in black and white.
 const NO_GENRE: [&str; 8] = ["Q1257444", "Q52162262", "Q52207399", "Q226730", "Q848512", "Q838368", "Q24862", "Q24869"];
+const AWARDS: usize = 20;
 /// Few read further, and each needs a picture.
 const CAST: usize = 24;
 
@@ -54,12 +55,50 @@ fn age(name: &str) -> String {
     if s.len() < 12 && age_of(s).is_some() { s.into() } else { String::new() }
 }
 
+/// What it won and was named for: the number, the year, and whether it won.
+fn awards(i: &Item) -> Vec<(&str, i32, bool)> {
+    let mut l: Vec<(&str, i32, bool)> = vec![];
+    for (p, won) in [("P166", true), ("P1411", false)] {
+        for c in i.every(p) {
+            let a = (c.value.as_str(), c.when.get(..4).and_then(|y| y.parse().ok()).unwrap_or(0));
+            if !l.iter().any(|x| (x.0, x.1) == a) {
+                l.push((a.0, a.1, won));
+            }
+        }
+    }
+    l.sort_by_key(|a| (!a.2, std::cmp::Reverse(a.1)));
+    l.truncate(AWARDS);
+    l
+}
+/// The newest mark of each place, only when it says out of how many.
+fn given(i: &Item) -> Vec<Mark> {
+    let mut l: Vec<(&str, Mark)> = vec![];
+    for c in i.every("P444") {
+        let v = c.value.replace(' ', "").replace(',', ".");
+        let (from, end, of) = match c.part.as_str() {
+            "Q105584" => ("Rotten Tomatoes", "%", 100.0),
+            "Q150248" => ("Metacritic", "/100", 100.0),
+            "Q37312" => ("IMDb", "/10", 10.0),
+            _ => continue,
+        };
+        let Some(mark) = v.strip_suffix(end).and_then(|n| n.parse::<f32>().ok()).filter(|n| (0.0..=of).contains(n)) else { continue };
+        let new = Mark { from: from.into(), mark, of, votes: 0 };
+        match l.iter_mut().find(|x| x.1.from == from) {
+            Some(x) if x.0 < c.when.as_str() => *x = (&c.when, new),
+            Some(_) => {}
+            None => l.push((&c.when, new)),
+        }
+    }
+    l.into_iter().map(|x| x.1).collect()
+}
+
 /// Which items its names have to be fetched of.
 fn parts(i: &Item) -> Vec<String> {
     let mut l: Vec<&str> = vec![];
     for (p, most) in [("P57", 5), ("P170", 5), ("P58", 5), ("P162", 3), ("P1431", 3), ("P86", 3), ("P136", 10), ("P495", 5), ("P272", 4), ("P449", 2), ("P750", 2), ("P179", 2)] {
         l.extend(i.all(p).into_iter().take(most).map(|c| c.value.as_str()));
     }
+    l.extend(awards(i).into_iter().map(|a| a.0));
     l.extend(cast(i).into_iter().flat_map(|c| [c.value.as_str(), c.part.as_str()]));
     l.into_iter().filter(|v| v.starts_with('Q') && v[1..].bytes().all(|b| b.is_ascii_digit()) && v.len() > 1).map(String::from).collect()
 }
@@ -137,6 +176,8 @@ fn facts(sort: Sort, i: &Item, a: &Around, pictures: Vec<Picture>, story: String
         ended: if show { i.all("P582").iter().map(|c| c.value.clone()).max() } else { None },
         minutes: i.one("P2047").and_then(|m| m.parse().ok()),
         age: marks(i, a.ages).filter_map(|q| a.marks.get(q)).map(|t| age(&t.name)).find(|n| !n.is_empty()),
+        marks: given(i),
+        awards: awards(i).into_iter().filter_map(|(q, year, won)| Some(Award { name: name(q)?, year, won })).collect(),
         genres,
         studios,
         countries: names("P495", 5),
@@ -153,7 +194,7 @@ fn facts(sort: Sort, i: &Item, a: &Around, pictures: Vec<Picture>, story: String
 impl Know {
     fn open_key(&self, sort: Sort, key: &str) -> String {
         let (l, c) = self.place();
-        format!("open/facts/{sort:?}/{key}/{l}/{c}")
+        format!("open/facts2/{sort:?}/{key}/{l}/{c}")
     }
 
     /// Everything about these items, with as few questions as can be. What is kept is not asked again.
@@ -174,8 +215,8 @@ impl Know {
         let items: Vec<(&String, &Arc<Item>)> = ask.iter().filter_map(|k| Some((k, had.get(k)?))).collect();
         let ages = age_property(&country);
         let things = self.things(&language, &items.iter().flat_map(|(_, i)| parts(i)).collect::<Vec<_>>())?;
-        let given: Vec<String> = items.iter().flat_map(|(_, i)| marks(i, ages)).map(String::from).collect();
-        let marks = self.things("en", &given)?;
+        let rated: Vec<String> = items.iter().flat_map(|(_, i)| marks(i, ages)).map(String::from).collect();
+        let marks = self.things("en", &rated)?;
         let people = items.iter().flat_map(|(_, i)| {
             let l = ["P57", "P170", "P58", "P162", "P1431", "P86"].into_iter().flat_map(|p| i.all(p).into_iter().take(5));
             l.chain(cast(i)).filter_map(|c| things.get(&c.value)).map(|t| t.file.clone()).filter(|f| !f.is_empty()).collect::<Vec<_>>()

@@ -35,7 +35,9 @@ fn serve(rules: Vec<(&'static str, String)>) -> (String, Log) {
                     None => ("404".into(), String::new()),
                 };
                 seen.lock().unwrap().push(q);
-                let _ = write!(s, "HTTP/1.1 {code} X\r\nContent-Length: {}\r\n\r\n{t}", t.len());
+                // "!429 1": and come back in a second.
+                let more = said.and_then(|r| r.1.strip_prefix("!429 ")).map_or(String::new(), |n| format!("Retry-After: {n}\r\n"));
+                let _ = write!(s, "HTTP/1.1 {code} X\r\n{more}Content-Length: {}\r\n\r\n{t}", t.len());
             });
         }
     });
@@ -254,6 +256,329 @@ fn what_home_shows() {
     let p = |t: &str, start: i64, minutes: i64| (0, Programme { channel: "x".into(), start: start * 60_000, stop: (start + minutes) * 60_000, title: t.into(), text: None });
     let on = [p("Metropolis", 50, 150), p("Nosferatu (1922)", 20, 95), p("Nosferatu", 0, 30), p("Metropolis", 10, 150), p("Evening News", 5, 90)];
     assert_eq!(films_on(&c, &on).into_iter().map(|(i, k)| (i, name(&k))).collect::<Vec<_>>(), [(3, "Metropolis".into()), (1, "Nosferatu".into())]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Fog Signal of 1931: two seasons, the second still going on. TMDB counts episodes 2 and 3 the other way round.
+fn deep_rules() -> Vec<(&'static str, String)> {
+    let e = "http://www.wikidata.org/entity/";
+    let rows = |l: &[&[(&str, &str)]]| {
+        let row = |r: &&[(&str, &str)]| format!("{{{}}}", r.iter().map(|(k, v)| format!(r#""{k}":{{"value":"{}"}}"#, v.replace("Q:", e))).collect::<Vec<_>>().join(","));
+        format!(r#"{{"results":{{"bindings":[{}]}}}}"#, l.iter().map(row).collect::<Vec<_>>().join(","))
+    };
+    let episodes = r#"[{"id":1,"season":1,"number":1,"name":"First Light","airdate":"1931-04-02","runtime":30,"rating":{"average":8.1},"image":{"original":"https://p.test/e1.jpg"},"summary":"<p>The lamp is lit.</p>",
+        "_embedded":{"guestcast":[{"person":{"name":"Eve Guest","image":{"original":"https://p.test/eve.jpg"}},"character":{"name":"A Sailor"}},{"person":null}],"guestcrew":[{"guestCrewType":"Director","person":{"name":"Finn Lens"}},{"guestCrewType":"Writer","person":{"name":"Cora Ink"}}]}},
+        {"id":2,"season":1,"number":2,"name":"Rocks","airdate":"1931-04-09","rating":{"average":7.0}},
+        {"id":3,"season":1,"number":3,"name":"Another Order","airdate":"1931-04-16","rating":{"average":null},"image":null,"summary":null},
+        {"id":4,"season":1,"number":null,"name":"How it was made","rating":{"average":9.9}}]"#;
+    let work = |q: &'static str, name: &'static str, j: &'static str, n: &'static str, d: &'static str, is: &'static str, part: &'static str| {
+        [("w", q), ("wLabel", name), ("j", j), ("n", n), ("d", d), ("isLabel", is), ("part", part)]
+    };
+    vec![
+        ("/tvmaze/search/shows", r#"[{"show":{"id":6,"name":"Fog Signal","premiered":"1985-01-01"}},{"show":{"id":5,"name":"Fog Signal","premiered":"1931-04-02"}}]"#.into()),
+        ("/tvmaze/shows/5/episodes", episodes.into()),
+        ("/tvmaze/shows/5?", r#"{"id":5,"name":"Fog Signal","status":"Running","externals":{"imdb":"tt0000005"},"_embedded":{"seasons":[{"id":51,"number":1,"name":"","premiereDate":"1931-04-02","endDate":"1931-06-01","image":{"original":"https://p.test/s1.jpg"},"summary":"<p>A keeper waits.</p>"},{"id":52,"number":2,"name":"Storm","premiereDate":"1932-04-02","endDate":null}],
+            "nextepisode":{"season":2,"number":3,"name":"High Water","airdate":"2099-01-02"},"cast":[{"person":{"name":"Ann Pilot","birthday":"1901-02-03"}}]}}"#.into()),
+        ("/tvmaze/seasons/51/episodes", episodes.into()),
+        ("/tvmaze/seasons/52/episodes", r#"[{"season":2,"number":1,"name":"Gale","airdate":"1932-04-02","rating":{"average":6.5}}]"#.into()),
+        ("/tmdb/3/find/tt0000005", r#"{"tv_results":[{"id":77}]}"#.into()),
+        ("/tmdb/3/tv/77/season/1/episode/1/images", r#"{"stills":[{"file_path":"/a.jpg"},{"file_path":"/b.jpg"},{"file_path":null}]}"#.into()),
+        ("/tmdb/3/tv/77/season/1?", r#"{"name":"Season 1","overview":"Other words.","poster_path":"/p.jpg","vote_average":7.5,"episodes":[
+            {"episode_number":1,"name":"First light","air_date":"1931-04-02","vote_average":8.4,"vote_count":20,"still_path":"/a.jpg","guest_stars":[{"name":"Eve Guest","character":"Sailor"},{"name":"Max Extra","character":"Cook","profile_path":"/m.jpg"}],"crew":[{"job":"Director","name":"Finn Lens"}]},
+            {"episode_number":2,"name":"Another Order","air_date":"1931-04-16","vote_average":6.0,"vote_count":4},
+            {"episode_number":3,"name":"Rocks","air_date":"1931-04-09","vote_average":5.0,"vote_count":0,"episode_type":"finale"}]}"#.into()),
+        ("/tmdb/3/tv/77?", r#"{"seasons":[{"season_number":0,"name":"Specials","vote_average":9.0},{"season_number":1,"name":"Season 1","vote_average":7.5}]}"#.into()),
+        ("&Season=1&", r#"{"Episodes":[{"Title":"First Light","Released":"1931-04-02","Episode":"1","imdbRating":"8.8"},{"Title":"Rocks","Released":"1931-04-09","Episode":"2","imdbRating":"N/A"}]}"#.into()),
+        ("/trakt/shows/tt0000005/seasons/1/episodes/1/comments", r#"[{"comment":"A quiet start that I liked a lot.","user":{"username":"dee"},"user_stats":{"rating":8}},{"comment":"The keeper did it, the keeper did it.","spoiler":true},{"comment":"Well played by everybody. [spoiler]The keeper did it.[/spoiler]"}]"#.into()),
+        ("/trakt/shows/tt0000005/seasons/1?", r#"[{"number":1,"title":"First Light","first_aired":"1931-04-03T01:00:00.000Z","rating":7.93,"votes":50},{"number":3,"title":"Another Order","rating":7.0,"votes":9,"episode_type":"season_finale"}]"#.into()),
+        ("/trakt/shows/tt0000005/seasons?", r#"[{"number":1,"rating":8.12,"votes":70},{"number":2,"rating":0,"votes":0}]"#.into()),
+        // Wikidata, by a word that only this question has.
+        ("P1545", rows(&[&[("n", "1"), ("v", "91%"), ("b", "Q:Q105584"), ("d", "2024")], &[("n", "1"), ("v", "100"), ("b", "Q:Q150248")], &[("n", "x"), ("v", "5%"), ("b", "Q:Q105584")]])),
+        ("P915", rows(&[
+            &[("k", "language"), ("vLabel", "English")], &[("k", "country"), ("vLabel", "Canada")], &[("k", "place"), ("vLabel", "Halifax")], &[("k", "place"), ("vLabel", "Halifax")], &[("k", "after"), ("vLabel", "Q123")],
+            &[("k", "music"), ("vLabel", "Thea Note")], &[("k", "company"), ("vLabel", "Radio Tower")], &[("k", "budget"), ("a", "8000"), ("c", "USD"), ("uLabel", "United States dollar")],
+            &[("k", "income"), ("a", "21000.5"), ("uLabel", "old crown"), ("pl", "Q:Q13780930"), ("plLabel", "worldwide")], &[("k", "income"), ("a", "many")],
+        ])),
+        ("P2453", rows(&[
+            &[("k", "named"), ("vLabel", "Golden Lamp"), ("t", "1932-01-01T00:00:00Z")], &[("k", "won"), ("vLabel", "Golden Lamp"), ("t", "1932-01-01T00:00:00Z")],
+            &[("k", "won"), ("vLabel", "Best Keeper"), ("t", "1933-01-01T00:00:00Z"), ("wLabel", "Ann Pilot")], &[("k", "named"), ("vLabel", "Silver Lamp")], &[("k", "won"), ("vLabel", "Q77")],
+        ])),
+        ("Q10800557", rows(&[&[("p", "Q:Q31"), ("b", "1950-01-01T00:00:00Z")], &[("p", "Q:Q30"), ("b", "1901-02-03T00:00:00Z")]])),
+        ("P569", rows(&[
+            &[("k", "born"), ("v", "1901-02-03T00:00:00Z"), ("x", "11")], &[("k", "died"), ("v", "1980-01-01T00:00:00Z"), ("x", "9")], &[("k", "bornin"), ("vLabel", "Halifax")], &[("k", "job"), ("vLabel", "actor")],
+            &[("k", "picture"), ("v", "http://commons.wikimedia.org/wiki/Special:FilePath/Ann%20Pilot.jpg")], &[("k", "page"), ("v", "Ann Pilot")], &[("k", "name"), ("v", "Ann Pilot")],
+            &[("k", "won"), ("vLabel", "Best Keeper"), ("t", "1933-01-01T00:00:00Z"), ("wLabel", "Fog Signal")],
+        ])),
+        ("P4633", rows(&[
+            &work("Q:Q1", "Metropolis", "x/P161", "68", "1930-11-18T00:00:00Z", "film", "Maria"), &work("Q:Q1", "Metropolis", "x/P161", "68", "1927-01-10T00:00:00Z", "silent film", ""), &work("Q:Q1", "Metropolis", "x/P57", "68", "", "film", ""),
+            &work("Q:Q5", "Fog Signal", "x/P161", "6", "1931-04-02T00:00:00Z", "television series", ""), &work("Q:Q6", "A Play", "x/P161", "99", "", "play", ""), &work("Q:Q7", "First Light", "x/P161", "2", "", "television series episode", ""),
+        ])),
+        ("altLabel", rows(&[&[("p", "Q:Q19504"), ("l", "Fritz Lang")], &[("p", "Q:Q30"), ("l", "Brigitte Helm")], &[("p", "Q:Q30"), ("l", "B. Helm")]])),
+        ("titles=File:Ann%20Pilot.jpg", r#"{"query":{"pages":[{"imageinfo":[{"thumburl":"https://p.test/ann.jpg?utm_source=x","extmetadata":{"Artist":{"value":"<a href='x'>A. Maker</a>"},"LicenseShortName":{"value":"CC BY-SA 4.0"}}}]}]}}"#.into()),
+        ("exintro=1", r#"{"query":{"pages":[{"extract":"Ann Pilot was an actor.\nShe kept lamps."}]}}"#.into()),
+    ]
+}
+fn said(l: &[Mark]) -> String {
+    l.iter().map(|m| format!("{} {}{}", m.from, m.mark, if m.votes > 0 { format!(" ({})", m.votes) } else { String::new() })).collect::<Vec<_>>().join(", ")
+}
+fn with(first: Vec<(&'static str, String)>) -> Vec<(&'static str, String)> {
+    first.into_iter().chain(deep_rules()).chain(rules()).collect()
+}
+
+#[test]
+fn seasons_and_episodes_without_a_key() {
+    let (at, log) = serve(with(vec![]));
+    let dir = folder("season");
+    let d = Discover::open(&dir, &at);
+    let s = d.season("Fog Signal", 1931, 1);
+    assert_eq!((s.number, s.about.as_str(), s.picture.as_str(), s.date.as_str(), s.ended.as_str()), (1, "A keeper waits.", "https://p.test/s1.jpg", "1931-04-02", "1931-06-01"));
+    assert_eq!(said(&s.marks), "Rotten Tomatoes 91%, Mean of 2 episodes at TVmaze 7.6", "the 100 without a scale is not taken");
+    assert_eq!(s.episodes.iter().map(|e| (e.number, said(&e.marks))).collect::<Vec<_>>(), [(1, "TVmaze 8.1".into()), (2, "TVmaze 7.0".into()), (3, String::new())], "no special, and nothing made up");
+    assert_eq!((s.episodes[0].marks[0].value, s.episodes[0].marks[0].of), (8.1, 10.0));
+    assert_eq!(s.episodes.iter().map(|e| e.finale.as_str()).collect::<Vec<_>>(), ["", "", "season"]);
+    assert_eq!(s.from, ["TVmaze (CC BY-SA)", "Wikidata"]);
+    let e = d.episode("Fog Signal", 1931, 1, 1).unwrap();
+    assert_eq!((e.name.as_str(), e.about.as_str(), e.minutes, e.still.as_str(), e.stills.len()), ("First Light", "The lamp is lit.", 30, "https://p.test/e1.jpg", 1));
+    assert_eq!((e.director.join(","), e.writer.join(","), e.reviews.len()), ("Finn Lens".into(), "Cora Ink".into(), 0));
+    assert_eq!(e.guests, [Played { name: "Eve Guest".into(), part: "A Sailor".into(), picture: "https://p.test/eve.jpg".into() }]);
+    assert!(d.episode("Fog Signal", 1931, 1, 9).is_none() && d.episode("Fog Signal", 1950, 1, 1).is_none(), "another number, another show");
+    assert_eq!(d.season("Fog Signal", 1931, 2).episodes[0].finale, "", "it goes on");
+    let l = d.seasons("Fog Signal", 1931);
+    assert_eq!(
+        l.iter().map(|s| (s.number, s.name.as_str(), said(&s.marks))).collect::<Vec<_>>(),
+        [(1, "", "Rotten Tomatoes 91%, Mean of 2 episodes at TVmaze 7.6".into()), (2, "Storm", String::new())]
+    );
+    let count = |w: &str| log.lock().unwrap().iter().filter(|q| q.contains(w)).count();
+    assert_eq!((count("/tvmaze/seasons/51/"), count("/tvmaze/seasons/52/"), count("/trakt/"), count("/tmdb/"), count("/omdb/")), (1, 1, 0, 0, 0), "one question for a season");
+
+    // Two days later: only what goes on is asked again. After forty all of it.
+    let later = |days: u64| {
+        for f in std::fs::read_dir(&dir).unwrap().flatten() {
+            std::fs::File::options().write(true).open(f.path()).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86400)).unwrap();
+        }
+        (d.season("Fog Signal", 1931, 1), d.season("Fog Signal", 1931, 2))
+    };
+    assert_eq!(later(2).0, s);
+    assert_eq!((count("/tvmaze/seasons/51/"), count("/tvmaze/seasons/52/")), (1, 2));
+    later(40);
+    assert_eq!((count("/tvmaze/seasons/51/"), count("/tvmaze/seasons/52/")), (2, 3));
+    for q in log.lock().unwrap().iter() {
+        assert!(q.contains("User-Agent: LectusPlay/1.0 (TV app)\r\n") && !q.contains("Referer") && !q.contains("Cookie"), "{q}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn seasons_and_episodes_with_keys() {
+    let (at, log) = serve(with(vec![]));
+    let dir = folder("season-keys");
+    let d = Discover::open(&dir, &at);
+    d.set_keys(Keys { tmdb: "K".into(), omdb: "O".into(), trakt: "C".into() });
+    let s = d.season("Fog Signal", 1931, 1);
+    assert_eq!(said(&s.marks), "Rotten Tomatoes 91%, TMDB 75%, Trakt 81% (70), Mean of 2 episodes at TVmaze 7.6");
+    assert_eq!(
+        s.episodes.iter().map(|e| (e.name.as_str(), said(&e.marks))).collect::<Vec<_>>(),
+        [("First Light", "IMDb 8.8, TMDB 84% (20), TVmaze 8.1, Trakt 79% (50)".into()), ("Rocks", "TVmaze 7.0".into()), ("Another Order", "TMDB 60% (4), Trakt 70% (9)".into())],
+        "each mark at its own episode, however it is counted there, and none that nobody voted for"
+    );
+    let e = d.episode("Fog Signal", 1931, 1, 1).unwrap();
+    assert_eq!(e.guests.iter().map(|g| (g.name.as_str(), g.part.as_str())).collect::<Vec<_>>(), [("Eve Guest", "A Sailor"), ("Max Extra", "Cook")]);
+    assert_eq!(e.reviews.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["A quiet start that I liked a lot.", "Well played by everybody."]);
+    assert!(e.stills.len() == 3 && e.stills[1].ends_with("/t/p/original/a.jpg"), "{:?}", e.stills);
+    assert_eq!(e.from, ["TVmaze (CC BY-SA)", "TMDB", "Trakt", "OMDb (CC BY-NC)"]);
+    let count = |w: &str| log.lock().unwrap().iter().filter(|q| q.contains(w)).count();
+    assert_eq!((count("/omdb/"), count("/tmdb/3/tv/77/season/1?"), count("/trakt/shows/tt0000005/seasons/1?")), (1, 1, 1));
+    for f in std::fs::read_dir(&dir).unwrap() {
+        let s = std::fs::read_to_string(f.unwrap().path()).unwrap();
+        assert!(!s.contains("api_key") && !s.contains("apikey"));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn people_and_more() {
+    let (at, _) = serve(with(vec![]));
+    let dir = folder("people");
+    let d = Discover::open(&dir, &at);
+    // Named in the film itself.
+    let p = d.person("Brigitte Helm", Kind::Movie, "Metropolis", 1927).unwrap();
+    assert!(p.sure);
+    // Two of this name: the one with the day of birth that TVmaze has for this show.
+    let p = d.person("Ann Pilot", Kind::Series, "Fog Signal", 1931).unwrap();
+    assert!(p.sure);
+    assert_eq!((p.born.as_str(), p.born_in.as_str(), p.died.as_str(), p.about.as_str()), ("1901-02-03", "Halifax", "1980", "Ann Pilot was an actor.\n\nShe kept lamps."));
+    assert_eq!((p.picture.as_str(), p.credit.as_str()), ("https://p.test/ann.jpg", "A. Maker, CC BY-SA 4.0, Wikimedia Commons"));
+    assert_eq!(p.awards, [Award { name: "Best Keeper".into(), year: 1933, won: true, of: "Fog Signal".into() }]);
+    let works = |p: &PersonTold| p.works.iter().map(|w| format!("{} {} {} {}: {}", w.name, w.year, w.part, w.jobs.join("+"), said(&w.marks))).collect::<Vec<_>>();
+    assert_eq!(works(&p), ["Metropolis 1927 Maria Actor+Director: ", "Fog Signal 1931  Actor: "]);
+    assert_eq!(p.from, ["Wikidata", "Wikipedia (CC BY-SA)", "Wikimedia Commons"]);
+    // Marks that are there already are shown, and none is asked for.
+    d.told(Kind::Movie, "Metropolis", 1927);
+    assert_eq!(works(&d.person("Ann Pilot", Kind::Series, "Fog Signal", 1931).unwrap())[0], "Metropolis 1927 Maria Actor+Director: Rotten Tomatoes 97%");
+    // Two of this name, and nothing that says which.
+    assert!(d.person("Ann Pilot", Kind::Movie, "Metropolis", 1927).is_none());
+
+    let m = d.more(Kind::Series, "Fog Signal", 1931);
+    assert_eq!(
+        (m.languages.join(","), m.countries.join(","), m.places.join(","), m.after.len(), m.music.join(","), m.companies.join(",")),
+        ("English".into(), "Canada".into(), "Halifax".into(), 0, "Thea Note".into(), "Radio Tower".into())
+    );
+    assert_eq!(m.budget, [Money { amount: 8000, currency: "USD".into(), place: "".into() }]);
+    assert_eq!(m.income, [Money { amount: 21000, currency: "old crown".into(), place: "worldwide".into() }]);
+    assert_eq!(
+        m.awards.iter().map(|a| (a.name.as_str(), a.year, a.won, a.of.as_str())).collect::<Vec<_>>(),
+        [("Best Keeper", 1933, true, "Ann Pilot"), ("Golden Lamp", 1932, true, ""), ("Silver Lamp", 0, false, "")]
+    );
+    assert_eq!((m.state.as_str(), m.next), ("Running", Some(NextEpisode { season: 2, number: 3, name: "High Water".into(), date: "2099-01-02".into() })));
+    assert_eq!(m.from, ["TVmaze (CC BY-SA)", "Wikidata"]);
+    let m = d.more(Kind::Movie, "Metropolis", 1927);
+    assert!(m.state.is_empty() && m.next.is_none() && m.awards.len() == 3);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn strange_and_silent_places() {
+    // Whatever comes, nothing breaks.
+    for t in [
+        "[]",
+        "{}",
+        "null",
+        "5",
+        "\"x\"",
+        "{",
+        "[null,[],{\"number\":\"x\"}]",
+        r#"{"id":5,"_embedded":[1],"seasons":{},"episodes":[{"episode_number":-1},{"episode_number":2147483647}],"results":{"bindings":[{},5]},"query":{"pages":[{}]}}"#,
+    ] {
+        let (at, _) = serve(vec![("GET", t.to_string())]);
+        let dir = folder("strange");
+        let d = Discover::open(&dir, &at);
+        d.set_keys(Keys { tmdb: "K".into(), omdb: "O".into(), trakt: "C".into() });
+        d.season("Fog Signal", 1931, i32::MAX);
+        d.seasons("\"\\ é", i32::MIN / 2);
+        d.episode("Fog Signal", 0, 1, 1);
+        assert!(d.person("Ann \"Pilot\\", Kind::Movie, "Metropolis", 1927).is_none());
+        d.more(Kind::Series, "", 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    // Too much: left alone as long as it says, and asked again when that is short.
+    for (said, asked) in [("!429", 1), ("!429 600", 1), ("!429 1", 2)] {
+        let (at, log) = serve(with(vec![("generator=search", said.into())]));
+        let dir = folder("too-much");
+        let d = Discover::open(&dir, &at);
+        for _ in 0..3 {
+            assert!(d.person("Brigitte Helm", Kind::Movie, "Metropolis", 1927).is_none());
+            if said == "!429 1" {
+                break;
+            }
+        }
+        assert_eq!(log.lock().unwrap().iter().filter(|q| q.contains("/wiki/")).count(), asked, "{said}");
+        assert_eq!(d.season("Fog Signal", 1931, 1).episodes.len(), 3, "the others are still asked");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    // Too busy is not "nobody knows it": it is not kept, and asked again.
+    let dir = folder("busy");
+    let (at, _) = serve(with(vec![("generator=search", r#"{"error":{"code":"cirrussearch-too-busy-error"}}"#.into())]));
+    assert!(Discover::open(&dir, &at).person("Brigitte Helm", Kind::Movie, "Metropolis", 1927).is_none());
+    let (at, _) = serve(with(vec![]));
+    assert!(Discover::open(&dir, &at).person("Brigitte Helm", Kind::Movie, "Metropolis", 1927).is_some());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// How much there is without any key, asked slowly: cargo test --test discover -- --ignored --nocapture how_much
+#[test]
+#[ignore]
+fn how_much_there_is() {
+    let dir = folder("how-much");
+    let d = Discover::open(&dir, "");
+    let rest = |s| std::thread::sleep(std::time::Duration::from_secs(s));
+    let shows = [
+        ("Breaking Bad", 2008),
+        ("The Sopranos", 1999),
+        ("The Wire", 2002),
+        ("Friends", 1994),
+        ("Doctor Who", 2005),
+        ("Stranger Things", 2016),
+        ("The Crown", 2016),
+        ("Dark", 2017),
+        ("Seinfeld", 1989),
+        ("The Twilight Zone", 1959),
+    ];
+    for (n, y) in shows {
+        let l = d.seasons(n, y);
+        rest(2);
+        let s = d.season(n, y, 1);
+        rest(2);
+        let marked = s.episodes.iter().filter(|e| e.marks.iter().any(|m| m.from == "TVmaze")).count();
+        println!(
+            "{n}: {} seasons; season 1: {marked} of {} episodes marked, {} with a still, {} with guests, last is {:?}",
+            l.len(),
+            s.episodes.len(),
+            s.episodes.iter().filter(|e| !e.still.is_empty()).count(),
+            s.episodes.iter().filter(|e| !e.guests.is_empty()).count(),
+            s.episodes.last().map(|e| &e.finale)
+        );
+        println!("    {}", l.iter().map(|s| format!("{}: {}", s.number, said(&s.marks))).collect::<Vec<_>>().join(" | "));
+    }
+    for (who, kind, n, y) in [
+        ("Brigitte Helm", Kind::Movie, "Metropolis", 1927),
+        ("John Ford", Kind::Movie, "Stagecoach", 1939),
+        ("Bryan Cranston", Kind::Series, "Breaking Bad", 2008),
+        ("Max Schreck", Kind::Movie, "Nosferatu", 1922),
+    ] {
+        let p = d.person(who, kind, n, y);
+        rest(3);
+        println!(
+            "{who}: {:?}",
+            p.map(|p| (
+                p.sure,
+                p.born,
+                p.born_in,
+                p.died,
+                p.died_in,
+                p.jobs,
+                p.awards.len(),
+                p.works.len(),
+                p.works.into_iter().take(4).collect::<Vec<_>>(),
+                p.picture,
+                p.credit,
+                p.about.chars().take(90).collect::<String>()
+            ))
+        );
+    }
+    for (kind, n, y) in [(Kind::Movie, "Metropolis", 1927), (Kind::Movie, "Casablanca", 1942), (Kind::Series, "Breaking Bad", 2008)] {
+        let mut m = d.more(kind, n, y);
+        rest(3);
+        println!("{n}: {} awards ({} won)", m.awards.len(), m.awards.iter().filter(|a| a.won).count());
+        m.awards.truncate(3);
+        println!("    {m:?}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// People alone, with what each place answered.
+#[test]
+#[ignore]
+fn real_people() {
+    let dir = folder("real-people");
+    let d = Discover::open(&dir, "");
+    for (who, kind, n, y) in [("Max Schreck", Kind::Movie, "Nosferatu", 1922), ("Brigitte Helm", Kind::Movie, "Metropolis", 1927), ("Bryan Cranston", Kind::Series, "Breaking Bad", 2008)] {
+        let p = d.person(who, kind, n, y).unwrap();
+        println!(
+            "{who}: {} letters, picture {:?}, credit {:?}, from {:?}, {} of {} works with a part: {:?}",
+            p.about.len(),
+            p.picture,
+            p.credit,
+            p.from,
+            p.works.iter().filter(|w| !w.part.is_empty()).count(),
+            p.works.len(),
+            p.works.iter().filter(|w| !w.part.is_empty()).take(4).map(|w| (&w.name, &w.part)).collect::<Vec<_>>()
+        );
+        std::thread::sleep(std::time::Duration::from_secs(4));
+    }
+    for f in std::fs::read_dir(&dir).unwrap().flatten() {
+        let s = std::fs::read_to_string(f.path()).unwrap();
+        println!("{} {} bytes", s.lines().next().unwrap(), s.len());
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 

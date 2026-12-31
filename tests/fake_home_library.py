@@ -4,22 +4,51 @@
 
 People go by their numbers here: 0 is ada, the admin, 1 is bo.
   /test/library?on=0       a Home of 0.3.0: only /v1/films        /test/changed        the library has a new number
+  /test/late?n=2           each picture answers 404 so often before it is there: Home still fetches it
   /test/only?who=1         the key belongs to that person, who may name nobody else"""
-import json, os, re, threading, time
+import hashlib, json, os, re, struct, threading, time, zlib
 os.environ['HOME'], os.environ['UDP'] = '1', '0'
 import fake_jellyfin as base, fake_tv
 
 for n, x in enumerate(base.items.values()):
     if x['Type'] in ('Movie', 'Series'): x['ProviderIds'] = {'Tmdb': str(100 + n)}
     if x['Type'] == 'Movie': x.update({k: x['MediaSources'][0]['MediaStreams'][0][k] for k in ('Width', 'Height')})
+# People with parts, trailers and extras, a collection, a drawn name, and who made the pictures.
+def num(s): return hashlib.sha256(s.encode()).hexdigest()[:32]
+PARTS = {'Brigitte Helm': 'Maria', 'Ada Marsh': 'The keeper', 'Tom Reed': 'The harbour master', 'Buster Keaton': 'Johnnie Gray', 'Alfred Abel': 'Joh Fredersen'}
+for x in list(base.items.values()):
+    for r in x.get('People', []): r['Role'] = PARTS.get(r['Name'], '') if r['Type'] == 'Actor' else ''
+metropolis = base.items[base.by('Metropolis')]
+metropolis['People'] += [dict(Name=n, Id=hashlib.md5(n.encode()).hexdigest(), Type='Actor', Role=p) for n, p in (('Gustav Froehlich', 'Freder'), ('Rudolf Klein-Rogge', 'Rotwang'))]
+metropolis['People'][0]['PrimaryImageTag'] = 'p1'
+metropolis['ImageTags']['Logo'] = 'l1'
+metropolis.update(OfficialRating='PG-13', OriginalTitle='Metropolis, 1927', ProductionLocations=['Germany'], Studios=[dict(Name='Ufa')], LectusFrom=['Wikidata', 'TVmaze'], LectusCredits=['Poster: A. Painter, public domain'])
+extras = {'Metropolis': [('Trailer', 'Trailer', 95), ('How the city was built', 'BehindTheScenes', 840), ('A scene that was cut', 'DeletedScene', 240)]}
+for name, l in extras.items():
+    for k, (n, kind, secs) in enumerate(l):
+        i = num(f'extra{name}{k}')
+        base.items[i] = dict(Id=i, ServerId=base.SERVER, Type='Trailer' if kind == 'Trailer' else 'Video', ExtraType=kind, MediaType='Video', Name=n, RunTimeTicks=secs * base.TICK, Container='mp4', LocationType='FileSystem', ImageTags={'Primary': 'p1'}, BackdropImageTags=[], Chapters=[], of=name,
+            LectusFolder='films', MediaSourceCount=1, MediaSources=[base.source(i, n, 1, container='mp4')], art=f'show-50{k}.jpg')
+sets = {num('set0'): dict(Name='Silent cities', Overview='Two of them, long ago.', films=['The General', 'Metropolis'])}
+people = {r['Id']: r['Name'] for x in base.items.values() for r in x.get('People', [])}
+
+def drawn(w=760, h=130):
+    """A name that somebody drew: white bars on nothing."""
+    rows = b''.join(b'\0' + bytes(v for x in range(w) for v in ((255, 255, 255, 255) if x % 95 < 14 or y < 14 and x % 95 < 80 else (0, 0, 0, 0))) for y in range(h))
+    part = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+    return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
+LOGO = drawn()
 news = threading.Condition()
-now = dict(library=True, rev=7, only=None)
+now = dict(library=True, rev=7, only=None, late=0)
+missed = {}
 
 class H(base.H):
     def answer(self):
         path, q = self.path.split('?')[0], dict(p.split('=', 1) for p in self.path.split('?')[-1].split('&') if '=' in p)
-        if path == '/test/reset': now.update(library=True, rev=7, only=None)
+        if path == '/test/reset': now.update(library=True, rev=7, only=None, late=0); missed.clear()
         if path == '/test/library': now['library'] = q['on'] == '1'; return self.reply({})
+        if path == '/test/late': now['late'] = int(q['n']); missed.clear(); return self.reply({})
+        if path == '/test/missed': return self.reply(missed)
         if path == '/test/only': now['only'] = q['who']; return self.reply({})
         if path == '/test/changed':
             with news: now['rev'] += 1; news.notify_all()
@@ -33,6 +62,9 @@ class H(base.H):
             return self.reply({'why': 'path'}, 404)
         if path.startswith('/media/'):
             if not now['library']: return self.reply({'why': 'path'}, 404)
+            if '/Images/' in path and now['late']:
+                with news: missed[path] = n = missed.get(path, 0) + 1
+                if n <= now['late']: return self.reply({'why': 'picture'}, 404)
             who = q.get('userId') or None
             if who and now['only'] not in (None, who): return self.reply({'why': 'own'}, 403)
             names = {'0': 'ada', '1': 'bo'}
@@ -40,7 +72,27 @@ class H(base.H):
             # The one behind this asks for the person's own key.
             base.state['tokens'][base.KEY] = names[who or now['only'] or '0']
             self.path = re.sub(r'userId=\d*', 'userId=' + base.user_id(base.state['tokens'][base.KEY]), self.path)
+            if self.more(path.lower(), {k.lower(): v for k, v in q.items()}): return
         return super().answer()
+
+    def more(self, low, q):
+        """What the server behind this has no answer for."""
+        user = base.state['tokens'][base.KEY]
+        if m := re.match(r'/media/items/(\w+)/images/logo', low): self.reply(LOGO, kind='image/png'); return True
+        if m := re.match(r'/media/items/(\w+)/images/primary', low):
+            if m[1] in people: self.path = self.path.replace(m[1], base.by('Nosferatu')); return False
+        if base.KEY not in self.headers.get('Authorization', '') + self.headers.get('X-Emby-Token', ''): return False
+        page = lambda l: self.reply(dict(Items=l, TotalRecordCount=len(l), StartIndex=0)) or True
+        if m := re.match(r'/media/items/(\w+)/(localtrailers|specialfeatures)$', low):
+            name = base.items.get(base.whole(m[1]), {}).get('Name')
+            self.reply([{k: v for k, v in x.items() if k not in ('of', 'art')} for x in base.items.values() if x.get('of') == name and (x['ExtraType'] == 'Trailer') == (m[2] == 'localtrailers')]); return True
+        if m := re.match(r'/media/items/(\w+)$', low):
+            if m[1] in people: self.reply(dict(Id=m[1], Type='Person', Name=people[m[1]], Overview='Was on the stage at four, and never left it.', PremiereDate='1906-03-17T00:00:00.0000000Z', ImageTags={'Primary': 'p1'})); return True
+        if low == '/media/items' and q.get('includeitemtypes') == 'BoxSet': return page([dict(Id=i, Type='BoxSet', Name=x['Name'], Overview=x['Overview']) for i, x in sets.items()])
+        if low == '/media/items' and q.get('parentid') in sets: return page([base.shown(user, base.by(n), set()) for n in sets[q['parentid']]['films']])
+        if low == '/media/items' and q.get('personids'):
+            return page([base.shown(user, i, {'People'}) for i, x in base.items.items() if x['Type'] in ('Movie', 'Series') and base.may(user, x) and any(r['Id'] == q['personids'] for r in x['People'])])
+        return False
 
     def wait(self, q):
         end = time.time() + 20

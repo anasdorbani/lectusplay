@@ -17,7 +17,7 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, RwLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Nothing about the viewer or the device.
 const AGENT: &str = "LectusPlay/1.0 (TV app)";
@@ -126,11 +126,21 @@ pub struct Discover {
     keys: RwLock<Keys>,
     stop: Cancel,
     files: Mutex<()>,
+    /// Places that said it is too much, and until when nobody asks them.
+    resting: Mutex<HashMap<String, Instant>>,
 }
 
 mod ages;
+mod episodes;
 mod first;
+mod mark;
+mod more;
+mod person;
+pub use episodes::{EpisodeTold, Played, SeasonTold};
 pub use first::{First, Hero, Soon, arrived, films_on};
+pub use mark::Mark;
+pub use more::{Award, Money, MoreTold, NextEpisode};
+pub use person::{PersonTold, Work};
 
 type Got<T> = Result<T, Fail>;
 
@@ -412,7 +422,7 @@ impl Discover {
                 let _ = fs::remove_file(f.path());
             }
         }
-        Discover { dir, region: RwLock::new("US".into()), base: base.into(), keys: RwLock::default(), stop: Cancel::new(), files: Mutex::default() }
+        Discover { dir, region: RwLock::new("US".into()), base: base.into(), keys: RwLock::default(), stop: Cancel::new(), files: Mutex::default(), resting: Mutex::default() }
     }
 
     pub fn set_keys(&self, k: Keys) {
@@ -482,13 +492,54 @@ impl Discover {
         Ask { agent: AGENT, headers: None, connect: Duration::from_secs(15), wait: Duration::from_secs(seconds), cancel: &self.stop }
     }
     fn text(&self, url: &str, seconds: u64) -> Got<String> {
-        net::text(url, &self.ask(seconds), 8 << 20).map(|b| String::from_utf8_lossy(&b).into_owned())
-    }
-    fn with(&self, url: &str, method: &str, headers: &[(&str, &str)], body: &str) -> Got<String> {
-        match net::send(url, &self.ask(20), &Post { method, headers, body }, 8 << 20)? {
-            (200..300, b) => Ok(String::from_utf8_lossy(&b).into_owned()),
+        match self.polite(url, seconds, &Post { method: "GET", headers: &[], body: "" })? {
+            // It is somewhere else now.
+            (300..400, _) => net::text(url, &self.ask(seconds), 8 << 20).map(|b| String::from_utf8_lossy(&b).into_owned()),
+            (200..300, b) => Ok(b),
             (code, _) => Err(Fail::Refused(code)),
         }
+    }
+    fn with(&self, url: &str, method: &str, headers: &[(&str, &str)], body: &str) -> Got<String> {
+        match self.polite(url, 20, &Post { method, headers, body })? {
+            (200..300, b) => Ok(b),
+            (code, _) => Err(Fail::Refused(code)),
+        }
+    }
+    /// A place that says it is too much is left alone as long as it wants, or a minute. A few seconds are waited for.
+    fn polite(&self, url: &str, seconds: u64, p: &Post) -> Got<(u16, String)> {
+        let ask = || net::send_all(url, &self.ask(seconds), p, 8 << 20);
+        let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
+        if p.method != "GET" {
+            return ask().map(|(code, _, b)| (code, text(b)));
+        }
+        let place = match url.strip_prefix(&self.base).filter(|_| !self.base.is_empty()) {
+            Some(rest) => rest.split('/').nth(1),
+            None => url.split('/').nth(2),
+        };
+        let place = place.unwrap_or("").to_string();
+        let resting = |new: Option<Instant>| {
+            let mut l = self.resting.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(t) = new {
+                l.insert(place.clone(), t);
+            }
+            l.get(&place).is_some_and(|t| *t > Instant::now())
+        };
+        for last in [false, true] {
+            if resting(None) {
+                return Err(Fail::Refused(429));
+            }
+            let (code, wait, b) = ask()?;
+            if code != 429 && !(code == 503 && wait.is_some()) {
+                return Ok((code, text(b)));
+            }
+            let wait = wait.unwrap_or(60).min(24 * HOUR);
+            if last || wait > 5 {
+                resting(Some(Instant::now() + Duration::from_secs(wait)));
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(wait));
+        }
+        Err(Fail::Refused(429))
     }
     fn sparql(&self, q: &str) -> Got<Json> {
         read(&self.text(&format!("{}/sparql?format=json&query={}", self.at("wikidata", "https://query.wikidata.org"), enc(q)), 70)?)
@@ -796,7 +847,7 @@ impl Discover {
         KINDS.iter().filter(|k| k.0 == genre && theirs(k, kind) != 0).flat_map(ask).collect()
     }
     /// What fits the time of year: its name, Wikidata's number, and a word its story must begin with.
-    fn season() -> Option<(&'static str, &'static str, &'static str)> {
+    fn time_of_year() -> Option<(&'static str, &'static str, &'static str)> {
         let d = day(0);
         match (d.month(), d.day()) {
             (12, _) => Some(("Christmas movies", "Q28026639", "Christmas")),
@@ -817,7 +868,7 @@ impl Discover {
                 }
             }
         }
-        if let Some((_, q, _)) = Self::season() {
+        if let Some((_, q, _)) = Self::time_of_year() {
             work.push(Box::new(move || self.about(q, true).is_ok_and(|l| !l.is_empty())));
         }
         work.reverse();
@@ -886,7 +937,7 @@ impl Discover {
             home.push(out);
         }
         let mut first = vec![];
-        if let Some((name, q, word)) = Self::season().filter(|_| outside)
+        if let Some((name, q, word)) = Self::time_of_year().filter(|_| outside)
             && let Ok(mut s) = self.about(q, false)
         {
             c.find_cards(&mut s);
@@ -1094,13 +1145,7 @@ impl Discover {
         if v > 0.0 {
             m.insert("Trakt".into(), format!("{}%", (v * 10.0).round()));
         }
-        for x in list(j.get("said")).iter().filter(|x| x.text("spoiler") != "true") {
-            let text = tidy(&x.text("comment"));
-            if text.chars().count() > 20 {
-                let who = x.get("user").map(|u| u.text("username")).filter(|w| !w.is_empty()).unwrap_or_else(|| "Someone".into());
-                out.push(Review { who, from: "Trakt".into(), day: first(&x.text("created_at"), 10).into(), text, mark: x.get("user_stats").map_or(0, |u| u.int("rating", 0)) });
-            }
-        }
+        out.extend(trakt_reviews(j.get("said")));
         Ok(())
     }
 
@@ -1163,14 +1208,23 @@ impl Discover {
         static SHOW_NAME: LazyLock<Regex> = LazyLock::new(|| words(r"\((?:.* )?(TV series|miniseries|series)\)"));
         static FILM_NAME: LazyLock<Regex> = LazyLock::new(|| words(r"\((?:.* )?film\)"));
         let look = format!("{name}{}{}", if y > 0 { format!(" {y}") } else { String::new() }, if kind == Kind::Movie { " film" } else { " television series" });
-        let j = read(&self.text(
-            &format!(
-                "{}/w/api.php?action=query&format=json&formatversion=2&prop=description%7Cpageprops&ppprop=wikibase_item&redirects=1&generator=search&gsrlimit=8&gsrsearch={}",
-                self.wiki(),
-                enc(&look)
-            ),
-            20,
-        )?)?;
+        let url = format!(
+            "{}/w/api.php?action=query&format=json&formatversion=2&prop=description%7Cpageprops&ppprop=wikibase_item&redirects=1&generator=search&gsrlimit=8&gsrsearch={}",
+            self.wiki(),
+            enc(&look)
+        );
+        // About one time in ten the search is too busy. It says so with a 200, and that is not "nobody knows it".
+        let mut j = read(&self.text(&url, 20)?)?;
+        for wait in if self.base.is_empty() { [3000, 5000] } else { [1, 1] } {
+            if j.get("error").is_none() || self.stop.is_cancelled() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(wait));
+            j = read(&self.text(&url, 20)?)?;
+        }
+        if j.get("error").is_some() {
+            return Err(Fail::Bad);
+        }
         let mut best: (i32, Option<(String, String)>) = (0, None);
         for o in list(j.get("query").and_then(|q| q.get("pages"))) {
             let (t, d) = (o.text("title"), o.text("description"));
@@ -1244,6 +1298,16 @@ impl Discover {
     }
 }
 
+/// What people wrote there, without what gives the story away.
+fn trakt_reviews(said: Option<&Json>) -> Vec<Review> {
+    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| words(r"(?is)\[spoiler\].*?(\[/spoiler\]|$)"));
+    let one = |x: &Json| {
+        let text = tidy(&HIDDEN.replace_all(&x.text("comment"), ""));
+        let who = x.get("user").map(|u| u.text("username")).filter(|w| !w.is_empty()).unwrap_or_else(|| "Someone".into());
+        (text.chars().count() > 20).then(|| Review { who, from: "Trakt".into(), day: first(&x.text("created_at"), 10).into(), text, mark: x.get("user_stats").map_or(0, |u| u.int("rating", 0)) })
+    };
+    list(said).iter().filter(|x| x.text("spoiler") != "true").filter_map(one).collect()
+}
 fn trakt_head(id: &str) -> [(&'static str, &str); 3] {
     [("trakt-api-version", "2"), ("trakt-api-key", id), ("Content-Type", "application/json")]
 }

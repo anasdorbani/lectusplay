@@ -112,8 +112,8 @@ abstract final class Glow {
 
   static Future<ui.Image?> of(String url, String name, bool tall) async {
     if (url.isEmpty && name.isEmpty) return null;
-    final Uint8List p = url.isEmpty ? _plain(tone(name)) : await _read(url) ?? _plain(tone(name));
-    final i = await _make(_shine(p, tall));
+    final read = url.isEmpty ? null : await _read(url), i = await _make(_shine(read ?? _plain(tone(name)), tall));
+    if (read == null && url.isNotEmpty) return i; // the picture may come later
     _kept[_key(url, name, tall)] = i;
     if (_kept.length > 80) _kept.remove(_kept.keys.first);
     return i;

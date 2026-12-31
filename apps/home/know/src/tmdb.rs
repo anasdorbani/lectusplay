@@ -5,7 +5,7 @@ use crate::keep::{DAY, MONTH, WEEK};
 use crate::maze::{above, list, some, text, year};
 use crate::sure::{Candidate, is_sure, judge};
 use crate::tidy::enc;
-use crate::{Facts, Found, Job, Know, Look, Picture, Role, Sort};
+use crate::{Facts, Found, Job, Know, Look, Mark, Picture, Role, Sort};
 use serde_json::Value;
 
 /// So many of one look are enough to choose from.
@@ -57,6 +57,10 @@ fn jobs(l: &[Value]) -> Vec<(Job, &Value)> {
         }
     }
     o
+}
+
+fn tmdb_mark(j: &Value) -> Vec<Mark> {
+    Mark::ten("TMDB", above(&j["vote_average"]).map(|r| r as f32), above(&j["vote_count"]).unwrap_or(0.0) as u32)
 }
 
 impl Know {
@@ -273,6 +277,7 @@ impl Know {
             minutes: minutes.map(|m| m as u32),
             rating: above(&j["vote_average"]).map(|r| r as f32),
             votes: above(&j["vote_count"]).map(|n| n as u32),
+            marks: tmdb_mark(&j),
             age: self.tmdb_age(&j),
             genres: names("genres"),
             studios: [names("networks"), names("production_companies")].concat().into_iter().take(6).collect(),
@@ -308,6 +313,7 @@ impl Know {
         f.date = some(text(&j, "air_date"));
         f.year = Some(year(text(&j, "air_date"))).filter(|y| *y > 0);
         f.rating = above(&j["vote_average"]).map(|r| r as f32);
+        f.marks = tmdb_mark(&j);
         f.pictures = self.tmdb_pictures(&j);
         f.ids.extend(some(id(&j)).map(|i| ("tmdb".to_string(), i)));
         Ok((f, l.iter().map(|e| self.tmdb_episode(e, list(&english, "episodes").iter().find(|x| x["episode_number"] == e["episode_number"]), n)).collect()))
@@ -327,6 +333,7 @@ impl Know {
             minutes: above(&j["runtime"]).map(|m| m as u32),
             rating: above(&j["vote_average"]).map(|r| r as f32),
             votes: above(&j["vote_count"]).map(|n| n as u32),
+            marks: tmdb_mark(j),
             season: Some(season),
             number,
             people,

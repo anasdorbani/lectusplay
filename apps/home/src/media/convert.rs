@@ -50,7 +50,8 @@ impl Convert {
         let file = dir.join("converter.json");
         let set = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let work = dir.join("work");
-        let all = Converter::open(work.clone(), set);
+        // <data>/tools, where the library looks too.
+        let all = Converter::open(work.clone(), dir.with_file_name("tools"), set);
         Convert {
             all,
             file,

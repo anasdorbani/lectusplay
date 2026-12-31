@@ -131,7 +131,7 @@ const fn entry(q: &'static str, is: &'static str, names: &'static [(&'static str
 }
 const FILM: &str = "Q11424";
 const SHOW: &str = "Q5398426";
-const ENTRIES: [Entry; 34] = [
+const ENTRIES: [Entry; 36] = [
     entry(
         "Q151599",
         FILM,
@@ -158,6 +158,14 @@ const ENTRIES: [Entry; 34] = [
             ("P154", "Metropolis logo.svg"),
             ("P179", "Q90"),
             ("P1651", "abc_1"),
+            ("P1411", "Q80/2001"),
+            ("P1411", "Q80/2002"),
+            ("P1411", "Q81/2003"),
+            ("P166", "Q80/2002"),
+            ("P444", "97%/Q105584/2024"),
+            ("P444", "90%/Q105584/2010"),
+            ("P444", "98/Q150248/2024"),
+            ("P444", "8.3∕10/Q37312/2024"),
             ("wiki", "en/Metropolis (1927 film)"),
             ("wiki", "fr/Metropolis (film, 1927)"),
         ],
@@ -192,6 +200,8 @@ const ENTRIES: [Entry; 34] = [
     entry("Q226730", "", &[("en", "silent film")], "", 0, &[]),
     entry("Q183", "", &[("en", "Germany"), ("fr", "Allemagne")], "", 0, &[]),
     entry("Q41468", "", &[("en", "UFA")], "", 0, &[]),
+    entry("Q80", "", &[("en", "Golden Lamp")], "", 0, &[]),
+    entry("Q81", "", &[("en", "Silver Lamp")], "", 0, &[]),
     entry("Q12", "", &[("en", "FSK 6")], "", 0, &[]),
     entry("Q13", "", &[("en", "PG")], "", 0, &[]),
     entry("Q0", "", &[("en", "no age restriction"), ("fr", "tous publics")], "", 0, &[]),
@@ -220,6 +230,13 @@ fn statement(p: &str, v: &str) -> Value {
         "P1651" => {
             let mut s = snak(json!(v));
             s["qualifiers"] = json!({"P3831": [{"snaktype": "value", "datavalue": {"value": item("Q622550")}}]});
+            s
+        }
+        // Given in a year, and a mark by somebody.
+        "P166" | "P1411" | "P444" => {
+            let mut s = snak(if p == "P444" { json!(v.replace('∕', "/")) } else { item(v) });
+            let (by, year) = part.split_once('/').unwrap_or(("", part));
+            s["qualifiers"] = json!({"P585": [{"snaktype": "value", "datavalue": {"value": {"time": format!("+{year}-00-00T00:00:00Z"), "precision": 9}}}], "P447": [{"snaktype": "value", "datavalue": {"value": item(by)}}]});
             s
         }
         _ if v.starts_with('Q') => {

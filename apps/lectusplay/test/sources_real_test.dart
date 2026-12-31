@@ -70,7 +70,7 @@ Future<Item> film(Real l, String name) async => l.item((await l.find(name)).movi
 
 void main() {
   setUpAll(() async {
-    var d = Directory.current;
+    var d = Directory(Platform.environment['LECTUSPLAY_ROOT'] ?? Directory.current.path);
     while (!File('${d.path}/tests/fake_tv.py').existsSync()) { d = d.parent; }
     root = d.path;
     await RustLib.init(externalLibrary: ExternalLibrary.open(Platform.environment['LECTUSPLAY_BRIDGE'] ?? '$root/apps/lectusplay/rust/target/release/liblectusplay_bridge.so'));

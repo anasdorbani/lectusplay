@@ -23,7 +23,7 @@ pub fn source(i: &Item, f: &File) -> Value {
     let sounds: Vec<&Stream> = f.inside.of(What::Audio).collect();
     let mut o = Made::default();
     o.put("Protocol", "File").put("Id", f.id.as_str()).put("Type", "Default").put("Path", name).put("Container", end_of(&f.way)).put("Size", f.size);
-    o.put("Name", name.rsplit_once('.').map_or(name, |x| x.0)).word("LectusEdition", &f.edition).put("ETag", format!("{:x}{:x}", f.changed, f.size));
+    o.put("Name", name.rsplit_once('.').map_or(name, |x| x.0)).word("LectusEdition", &f.edition).word("LectusFolder", i.folder_of(f)).put("ETag", format!("{:x}{:x}", f.changed, f.size));
     let long = if f.inside.ms == 0 { super::item::ticks(i) } else { f.inside.ms.min(1 << 40) as i64 * 10_000 };
     o.some("RunTimeTicks", Some(long).filter(|t| *t > 0));
     o.some("Bitrate", Some(f.inside.bitrate.min(MOST)).filter(|b| *b > 0));

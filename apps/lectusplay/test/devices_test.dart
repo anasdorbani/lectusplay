@@ -78,7 +78,7 @@ const key = '00112233445566778899aabbccddeeff';
 void main() {
   // What an address may be is decided in the core: apps/r.sh lectusplay/rust cargo build --release
   setUpAll(() async {
-    var d = Directory.current;
+    var d = Directory(Platform.environment['LECTUSPLAY_ROOT'] ?? Directory.current.path);
     while (!File('${d.path}/tests/fake_tv.py').existsSync()) { d = d.parent; }
     await RustLib.init(externalLibrary: ExternalLibrary.open(Platform.environment['LECTUSPLAY_BRIDGE'] ?? '${d.path}/apps/lectusplay/rust/target/release/liblectusplay_bridge.so'));
   });

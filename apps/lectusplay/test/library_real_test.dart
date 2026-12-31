@@ -2,64 +2,16 @@
 @Timeout(Duration(seconds: 90))
 library;
 
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
 import 'package:lectusplay/real.dart';
-import 'package:lectusplay/rust/frb_generated.dart';
 
-import 'clean_up.dart';
+import 'home_library.dart';
 
-// The library of LectusPlay Home with the real app and the real core. Home is tests/fake_home_library.py; this device has joined it already.
-late final Process server;
-late final String at;
-final _dirs = <Directory>[];
-
-Future<dynamic> tell(String path) async {
-  final c = HttpClient();
-  try { return jsonDecode(await (await (await c.getUrl(Uri.parse('http://$at/test/$path'))).close()).transform(utf8.decoder).join()); } finally { c.close(force: true); }
-}
-Future<(int, String)> get(String url, [Map<String, String> headers = const {}]) async {
-  final c = HttpClient();
-  try {
-    final q = await c.getUrl(Uri.parse(url));
-    headers.forEach(q.headers.set);
-    final r = await q.close();
-    unawaited(r.drain<void>().catchError((_) {}));
-    return (r.statusCode, '${r.headers.contentType}');
-  } finally { c.close(force: true); }
-}
-
-Future<Directory> joined() async {
-  final d = Directory.systemTemp.createTempSync('lectusplay-library');
-  _dirs.add(d);
-  final c = HttpClient();
-  final hello = jsonDecode(await (await (await c.getUrl(Uri.parse('http://$at/v1/hello'))).close()).transform(utf8.decoder).join()) as Map;
-  c.close(force: true);
-  File('${d.path}/home.jsonl').writeAsStringSync('${jsonEncode({'me': 'a1a1a1a1a1a1a1a1', 'token': 'home-key', 'home': hello['id'], 'name': hello['name'], 'addresses': [at], 'since': 0, 'ahead': 0, 'same': 1, 'off': ['set'], 'removed': false})}\n');
-  return d;
-}
-
-Future<Item> film(Real l, String name) async => l.item((await l.find(name)).movies.firstWhere((i) => i.name == name).id);
-
+// The library of LectusPlay Home with the real app and the real core.
 void main() {
-  setUpAll(() async {
-    // LECTUSPLAY_ROOT: the repository, when the tests run in a copy that lies in another one.
-    var d = Directory(Platform.environment['LECTUSPLAY_ROOT'] ?? Directory.current.path);
-    while (!File('${d.path}/tests/fake_tv.py').existsSync()) { d = d.parent; }
-    await RustLib.init(externalLibrary: ExternalLibrary.open(Platform.environment['LECTUSPLAY_BRIDGE'] ?? '${d.path}/apps/lectusplay/rust/target/release/liblectusplay_bridge.so'));
-    final s = await ServerSocket.bind('127.0.0.1', 0), port = s.port;
-    await s.close();
-    server = await Process.start('python3', ['${d.path}/tests/fake_home_library.py'], environment: {'PORT': '$port'});
-    unawaited(server.stderr.drain<void>());
-    await server.stdout.transform(utf8.decoder).firstWhere((l) => l.contains('ready'));
-    at = '127.0.0.1:$port';
-  });
-  tearDownAll(() { server.kill(ProcessSignal.sigkill); for (final d in _dirs) { cleanUp(d); } });
+  setUpAll(begin);
+  tearDownAll(end);
   setUp(() => tell('reset'));
 
   test('films and shows of Home have posters, stories and wide pictures', () async {
@@ -89,6 +41,41 @@ void main() {
     expect(p.url.contains('home-key'), false);
     expect((await get(p.url, p.headers)).$1, 200);
     expect((await get((await l.open(item: show, episode: e.first)).url, p.headers)).$1, 200);
+  });
+
+  test('new films of Home appear by themselves', () async {
+    final l = await Real.start(await joined());
+    await tell('hide?name=Detour');
+    await l.signIn(SignIn.other(Source.home(l.homeName))).toList();
+    expect((await l.find('Detour')).movies, isEmpty);
+    l.home.front(true);
+    addTearDown(() => l.home.front(false));
+    Future<void> comes(int n) async {
+      for (var i = 0; i < 100 && (await l.find('Detour')).movies.length != n; i++) { await Future<void>.delayed(const Duration(milliseconds: 100)); }
+      expect((await l.find('Detour')).movies, hasLength(n));
+    }
+    await tell('hide');
+    await tell('changed');
+    await comes(1);
+    await tell('hide?name=Detour');
+    await tell('changed');
+    await comes(0);
+  });
+
+  test('Home hears who watches', () async {
+    final l = await Real.start(await joined());
+    await l.signIn(SignIn.other(Source.home(l.homeName))).toList();
+    final m = await film(l, 'Metropolis'), show = (await l.find('Keeper')).shows.single, second = (await l.episodes(show, 1))[1];
+    await tell('limit?who=1&name=Metropolis');
+    await tell('limit?who=1&name=${Uri.encodeQueryComponent(second.name)}');
+    Future<bool> plays(Future<Playing> f) async { try { await f; return true; } catch (_) { return false; } }
+    Future<List<bool>> may() async => [(await l.episodes(show, 1)).any((e) => e.name == second.name), await plays(l.open(item: show, episode: second)), await plays(l.open(item: m))];
+    expect(await may(), [true, true, true]);
+    l.savePerson(const Person(id: '1', name: 'Bo', face: 'popcorn'));
+    l.become('1');
+    expect(await may(), [false, false, false]);
+    l.become('0');
+    expect(await may(), [true, true, true]);
   });
 
   test('a place from before Home had a library is found again', () async {

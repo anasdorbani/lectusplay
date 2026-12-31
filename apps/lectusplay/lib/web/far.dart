@@ -155,6 +155,7 @@ class FarApi extends FarCalls {
     switch (l) {
       case ['news', final num _, final List<dynamic> asks]: link.heard(news: true, away: false, asks: [for (final a in asks) FarLink.guest(a as Map)]);
       case ['came', final List<dynamic> l]: link.heard(came: [for (final c in l) if (c is Map) CameOut(name: '${c['name']}', kind: '${c['kind']}')]);
+      case ['library', final num n]: link.heard(shelf: n.toInt());
       case ['gone']: gone();
       case [final int n, final int how, final x]:
         final q = _open[n];
@@ -187,8 +188,8 @@ class FarApi extends FarCalls {
   String? _was;
   /// Home knows the limits of everybody; it only has to know who watches.
   @override
-  Future<void> crateApiLibraryCoreSetLimits({required Core that, LimitsIn? limits}) async {
-    final now = who();
+  Future<void> crateApiLibraryCoreSetLimits({required Core that, LimitsIn? limits, required String who}) async {
+    final now = this.who();
     if (now == null || now == _was) return;
     _was = now;
     await ask('home_be', [now]);

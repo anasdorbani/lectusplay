@@ -1,15 +1,17 @@
 //! `/v1/library` and `/v1/converter`: what the admin does with the library (docs/library.md). A device asks it over HTTP, a browser over its line; both end here, and here it is decided whether they may.
 
 mod item;
+mod moving;
 
 use super::{Home, No};
 use lectusplay_library::know::Look;
 use lectusplay_library::{FolderKind, Library};
+pub(super) use moving::Moves;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// `path` may have a "?" with more behind it.
-pub(super) fn answer(home: &Home, admin: bool, method: &str, path: &str, body: &Value) -> Result<Value, No> {
+/// `path` may have a "?" with more behind it; `at` is where the one who asks reaches this Home.
+pub(super) fn answer(home: &Home, admin: bool, at: &str, method: &str, path: &str, body: &Value) -> Result<Value, No> {
     if !admin {
         return Err((403, "own").into());
     }
@@ -25,6 +27,9 @@ pub(super) fn answer(home: &Home, admin: bool, method: &str, path: &str, body: &
             _ => return Err((404, "path").into()),
         }
         return Ok(v.state());
+    }
+    if let Some(rest) = path.strip_prefix("/v1/moving").filter(|r| r.is_empty() || r.starts_with('/')) {
+        return home.moves.get().ok_or((404, "path"))?.answer(at, method, rest, body);
     }
     let l = stock.library().ok_or((404, "path"))?;
     let q = super::media::Q::of(query);
@@ -122,6 +127,16 @@ fn from_base64(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn to_base64(b: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(b.len().div_ceil(3) * 4);
+    for c in b.chunks(3) {
+        let n = c.iter().fold(0, |n, b| n << 8 | *b as u32) << (8 * (3 - c.len()));
+        (0..4).for_each(|i| s.push(if i > c.len() { '=' } else { ABC[(n >> (18 - 6 * i) & 63) as usize] as char }));
+    }
+    s
+}
+
 /// For a browser: addresses of pictures become some that only Home can read.
 pub(super) fn hide(j: &mut Value, to: &dyn Fn(&str) -> String) {
     match j {
@@ -149,6 +164,7 @@ mod tests {
     fn base64() {
         let b = |s| from_base64(s).map(|b| String::from_utf8_lossy(&b).into_owned());
         assert_eq!((b("aGVsbG8="), b("data:image/png;base64,aGVs\nbG8h"), b(""), b("a*b")), (Some("hello".into()), Some("hello!".into()), Some("".into()), None));
+        assert_eq!([&b"hello"[..], b"hello!", b"", &[0xff]].map(to_base64), ["aGVsbG8=", "aGVsbG8h", "", "/w=="]);
     }
 
     /// Over the network with the real library: who may, and what is no question at all.
@@ -158,7 +174,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("lp-admin-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("films")).unwrap();
-        let r = crate::start(crate::Options { data: d.join("data"), port: 0, name: "x".into(), films: Some(d.join("films")) }).unwrap();
+        let r = crate::start(crate::Options { data: d.join("data"), port: 0, name: "x".into(), films: vec![d.join("films")] }).unwrap();
         let k = &r.home.keep;
         let admin = k.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
         let mut a = k.all();

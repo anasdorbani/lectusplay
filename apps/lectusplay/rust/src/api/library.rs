@@ -253,9 +253,9 @@ impl Service {
         dir.join(format!("{}-{what}", self.info.id))
     }
     /// Whom to ask about this title: a media server, or Home when it has a library. A list from before that names its files itself.
-    fn server(&self, t: &core::Title) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
+    fn server(&self, t: &core::Title, who: &str) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
         let old = || t.url.is_some() || self.lists().iter().any(|l| !l.episodes(&t.id).is_empty());
-        self.other.as_ref().filter(|o| !matches!(***o, Other::Home(_)) || !old())?.server(self.info.id)
+        self.other.as_ref().filter(|o| !matches!(***o, Other::Home(_)) || !old())?.server(self.info.id, who)
     }
     fn lists(&self) -> Vec<Arc<List>> {
         self.kept.lists.lock().unwrap().iter().map(|l| l.1.clone()).collect()
@@ -344,13 +344,13 @@ impl Core {
     /// The same services for somebody else, with limits and wishes of their own, for the web app of Home: the lists are there only once.
     /// `on` are the services this one uses.
     #[frb(ignore)]
-    pub fn beside(&self, on: &[u16], limits: Option<LimitsIn>, wants: Wants) -> Core {
+    pub fn beside(&self, on: &[u16], limits: Option<LimitsIn>, wants: Wants, who: &str) -> Core {
         let one = |s: &Arc<Service>| {
             let info = ServiceIn { on: on.contains(&s.info.id), ..s.info.clone() };
             Arc::new(Service { info, client: s.client.clone(), other: s.other.clone(), kept: s.kept.clone() })
         };
         let services = self.services.read().unwrap().iter().filter(|s| limits.as_ref().and_then(|l| l.services.as_ref()).is_none_or(|l| l.contains(&s.info.id))).map(one).collect();
-        let c = Core { services: RwLock::new(services), wants: Mutex::new(wants), limits: self.limits.beside(limits), ..Core::empty(self.dir.clone()) };
+        let c = Core { services: RwLock::new(services), wants: Mutex::new(wants), limits: self.limits.beside(limits, who), ..Core::empty(self.dir.clone()) };
         c.join();
         c
     }
@@ -714,7 +714,7 @@ impl Core {
 
     pub fn details(&self, key: String) -> Result<DetailsOut, String> {
         let (s, t) = self.place(&key)?;
-        let d = match (&s.client, s.server(&t)) {
+        let d = match (&s.client, s.server(&t, &self.who())) {
             (Some(c), _) if t.kind == Kind::Movie => c.movie(&t, &Cancel::new()),
             (_, Some(m)) => m.map_err(words)?.details(&t.id, &Cancel::new()),
             _ => return Err("Nothing more is known about it.".into()),
@@ -740,15 +740,19 @@ impl Core {
 
     pub(crate) fn episode_list(&self, key: &str) -> Result<Arc<Vec<core::Episode>>, String> {
         let (s, t) = self.place(key)?;
-        if let Some(l) = s.kept.episodes.lock().unwrap().get(key) {
+        // Home gives each person only what they may see, and that may change any time.
+        let keep = !s.other.as_ref().is_some_and(|o| matches!(**o, Other::Home(_)));
+        if let Some(l) = s.kept.episodes.lock().unwrap().get(key).filter(|_| keep) {
             return Ok(l.clone());
         }
         let l = Arc::new(match &s.client {
             Some(c) => c.episodes(&t, &Cancel::new()).map_err(words)?,
-            None if let Some(m) = s.server(&t) => m.map_err(words)?.episodes(&t.id, &Cancel::new()).map_err(words)?,
+            None if let Some(m) = s.server(&t, &self.who()) => m.map_err(words)?.episodes(&t.id, &Cancel::new()).map_err(words)?,
             None => s.lists().iter().flat_map(|l| l.episodes(&t.id)).map(|e| core::Episode { id: e.id, season: e.season, number: e.number, title: e.title, ..Default::default() }).collect(),
         });
-        s.kept.episodes.lock().unwrap().insert(key.into(), l.clone());
+        if keep {
+            s.kept.episodes.lock().unwrap().insert(key.into(), l.clone());
+        }
         Ok(l)
     }
 
@@ -782,7 +786,7 @@ impl Core {
     pub fn play(&self, key: String) -> Result<PlayOut, String> {
         let (s, t) = self.place(&key)?;
         if let Some(o) = s.other.as_ref().filter(|o| !matches!(***o, Other::File(_))) {
-            return o.play(s.info.id, &t.id, t.url.as_deref().unwrap_or(""), sources::low(&key).1, t.kind == Kind::Live).map_err(words);
+            return o.play(s.info.id, &t.id, t.url.as_deref().unwrap_or(""), sources::low(&key).1, t.kind == Kind::Live, &self.who()).map_err(words);
         }
         let url = match &s.client {
             Some(c) => c.play_url(&t, false),
@@ -795,7 +799,7 @@ impl Core {
         let (s, t) = self.place(&key)?;
         if let Some(o) = s.other.as_ref().filter(|o| !matches!(***o, Other::File(_))) {
             let url = s.lists().iter().flat_map(|l| l.episodes(&t.id)).find(|e| e.id == episode).map(|e| e.url).unwrap_or_default();
-            return o.play(s.info.id, &episode, &url, sources::low(&key).1, false).map_err(words);
+            return o.play(s.info.id, &episode, &url, sources::low(&key).1, false, &self.who()).map_err(words);
         }
         let url = match &s.client {
             Some(c) => {

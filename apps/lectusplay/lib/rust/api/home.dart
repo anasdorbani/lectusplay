@@ -456,6 +456,9 @@ class LiveOut {
   final List<GuestOut> asks;
   final List<CameOut> came;
 
+  /// The number of its library when it is another one now, else 0.
+  final PlatformInt64 shelf;
+
   /// Home does not answer at the moment.
   final bool away;
   final bool gone;
@@ -464,6 +467,7 @@ class LiveOut {
     required this.news,
     required this.asks,
     required this.came,
+    required this.shelf,
     required this.away,
     required this.gone,
   });
@@ -473,6 +477,7 @@ class LiveOut {
       news.hashCode ^
       asks.hashCode ^
       came.hashCode ^
+      shelf.hashCode ^
       away.hashCode ^
       gone.hashCode;
 
@@ -484,6 +489,7 @@ class LiveOut {
           news == other.news &&
           asks == other.asks &&
           came == other.came &&
+          shelf == other.shelf &&
           away == other.away &&
           gone == other.gone;
 }

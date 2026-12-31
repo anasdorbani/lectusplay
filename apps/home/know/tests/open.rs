@@ -121,6 +121,11 @@ fn a_film() {
     assert_eq!((f.ids["imdb"].as_str(), f.ids["tmdb"].as_str(), f.ids["wikidata"].as_str()), ("tt0017136", "19", "Q151599"));
     assert_eq!(f.from, ["Wikidata", "Wikipedia (CC BY-SA)", "Wikimedia Commons"]);
 
+    let marks: Vec<_> = f.marks.iter().map(|m| (m.from.as_str(), m.mark, m.of)).collect();
+    assert_eq!(marks, [("Rotten Tomatoes", 97.0, 100.0), ("IMDb", 8.3, 10.0)], "the newest one, and none without its scale");
+    let awards: Vec<_> = f.awards.iter().map(|a| (a.name.as_str(), a.year, a.won)).collect();
+    assert_eq!(awards, [("Golden Lamp", 2002, true), ("Silver Lamp", 2003, false), ("Golden Lamp", 2001, false)]);
+
     // The picture itself, and nothing from elsewhere.
     assert!(f.pictures[0].at.ends_with("/pictures/thumb/960px-Metropolis_poster.jpg"), "{}", f.pictures[0].at);
     assert!(k.picture(&f.pictures[0].at, 1000).unwrap().starts_with(b"\xff\xd8"));
@@ -153,7 +158,7 @@ fn a_film() {
     assert!(k.facts(Sort::Movie, "elsewhere", "1").is_err());
 
     for (_, heads) in s.log.lock().unwrap().iter() {
-        assert!(heads.contains("User-Agent: LectusPlay/") && heads.contains("(https://github.com/anasdorbani/lectusplay)"), "{heads}");
+        assert!(heads.contains("User-Agent: LectusPlay/") && heads.contains(" (home server)\r\n"), "{heads}");
         assert!(!heads.contains("Cookie") && !heads.contains("Referer"));
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -185,6 +190,7 @@ fn a_show() {
         (2, Some("First Light"), Some("The lamp is lit."), Some(30), Some(8.1), Some(1), Some(1))
     );
     assert_eq!(l[0].people.iter().map(|p| (p.name.as_str(), p.job, p.part.as_str())).collect::<Vec<_>>(), [("Finn Lens", Job::Director, ""), ("Eve Guest", Job::Guest, "A Sailor")]);
+    assert_eq!((l[0].marks[0].from.as_str(), l[0].marks[0].mark, l[1].marks.len(), f.marks.len()), ("TVmaze", 8.1, 0, 0), "one mark is no mean");
     assert!(l[0].pictures[0].at.ends_with("e1.jpg") && l[1].pictures.is_empty() && l[1].about.is_none());
     assert_eq!(k.season("tvmaze", "900", 2).unwrap().0.name.as_deref(), Some("Storm"));
     assert_eq!(k.season("tvmaze", "900", 9).unwrap().1.len(), 0);

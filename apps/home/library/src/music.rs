@@ -41,7 +41,7 @@ pub fn shape(tree: &Tree, unit: &str) -> Vec<One> {
 }
 
 /// The folder of an album without the one of its disc, and which disc that is.
-fn base(dir: &str) -> (String, i32) {
+pub fn base(dir: &str) -> (String, i32) {
     let (above, last) = split(dir);
     if let Some(n) = names::part_folder(last) {
         return (above.into(), n as i32);
@@ -54,7 +54,7 @@ fn base(dir: &str) -> (String, i32) {
 }
 
 /// "Ada Example - Songs of the Pier (1999) [FLAC]": who, what and when.
-fn folder_says(base: &str) -> (Option<String>, String, i32) {
+pub fn folder_says(base: &str) -> (Option<String>, String, i32) {
     let (above, last) = split(base);
     let mut name = BRACKETS.replace_all(last, "").to_string();
     let mut year = 0;
@@ -179,7 +179,16 @@ impl<'a> Builder<'a> {
             }
             albums.extend(whole.into_iter().map(|(base, _, l)| (folder, format!("{album}\n{by}"), base, l)));
         }
-        let ids = self.album_numbers(&albums);
+        let ids = {
+            let wants = |(folder, name, base, l): &(usize, String, String, Vec<Song<'a>>)| {
+                let first = format!("album\n{}\n{name}", self.folders[*folder].id);
+                let more = format!("{first}\n{base}");
+                (vec![first, more], l.iter().map(|s| s.id.clone()).collect::<Vec<_>>())
+            };
+            let wants: Vec<(Vec<String>, Vec<String>)> = albums.iter().map(wants).collect();
+            let wants: Vec<(Vec<String>, Vec<&str>)> = wants.iter().map(|(w, l)| (w.clone(), l.iter().map(String::as_str).collect())).collect();
+            self.numbers(&wants)
+        };
         for ((folder, _, _, l), id) in albums.into_iter().zip(ids) {
             self.album(id, folder, l, &mut artists);
         }
@@ -193,32 +202,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// An album keeps its number with most of its songs, also under another name.
-    fn album_numbers(&mut self, l: &[(usize, String, String, Vec<Song>)]) -> Vec<String> {
-        let mut had: Vec<(usize, usize, &str)> = vec![];
-        for (n, (.., songs)) in l.iter().enumerate() {
-            let mut votes: BTreeMap<&str, usize> = BTreeMap::new();
-            for k in songs.iter().filter_map(|s| self.was(&s.id)).filter(|k| k.item.sort == Sort::Song && !k.item.parent.is_empty()) {
-                *votes.entry(&k.item.parent).or_default() += 1;
-            }
-            had.extend(votes.into_iter().map(|(id, v)| (v, n, id)));
-        }
-        had.sort_by_key(|x| (std::cmp::Reverse(x.0), x.1));
-        let mut out: Vec<Option<String>> = vec![None; l.len()];
-        for (_, n, id) in had {
-            if out[n].is_none() && self.taken.insert(id.into()) {
-                out[n] = Some(id.into());
-            }
-        }
-        for ((folder, name, base, _), o) in l.iter().zip(&mut out).filter(|x| x.1.is_none()) {
-            let first = format!("album\n{}\n{name}", self.folders[*folder].id);
-            let more = (0..).map(|n| if n == 0 { format!("{first}\n{base}") } else { format!("{first}\n{base}\n{n}") });
-            *o = [first.clone()].into_iter().chain(more).map(|i| hex(&crate::known::number(&i))).find(|i| self.taken.insert(i.clone()));
-        }
-        out.into_iter().flatten().collect()
-    }
-
-    fn path(&self, a: &At) -> String {
+    pub(crate) fn path(&self, a: &At) -> String {
         beside::at(Path::new(&self.folders[a.folder].path), &a.one.way)
     }
 
@@ -369,7 +353,7 @@ impl<'a> Builder<'a> {
         };
         let lrc = format!("{}.lrc", s.at.stem());
         let words = t.words || self.tree(s.at.folder).get(s.at.dir()).is_some_and(|d| d.starting(s.at.stem()).any(|e| e.name.eq_ignore_ascii_case(&lrc)));
-        let more = More { artists: named(&s.artists), album_artists: named(&s.album_artists), album: album_name.into(), gain: t.gain, album_gain, words };
+        let more = More { artists: named(&s.artists), album_artists: named(&s.album_artists), album: album_name.into(), gain: t.gain, album_gain, words, ..More::default() };
         let mut file = self.file(&s.at, s.at.folder);
         file.beside.clear();
         let item = Item {
@@ -404,7 +388,7 @@ impl<'a> Builder<'a> {
     }
 }
 
-fn inner(file: &str) -> Picture {
+pub fn inner(file: &str) -> Picture {
     Picture { look: Look::Poster, at: format!("in:{}", file.trim_start_matches("file:")), ..Picture::default() }
 }
 

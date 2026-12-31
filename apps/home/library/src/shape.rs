@@ -32,6 +32,15 @@ pub enum Says {
         title: String,
         date: Option<String>,
     },
+    Photo {
+        title: String,
+        day: Option<String>,
+    },
+    Book,
+    AudioBook {
+        /// The folder of a book in several files.
+        base: String,
+    },
     /// What the name says, for files without tags.
     Song {
         title: String,
@@ -54,11 +63,11 @@ pub fn unit_of(dir: &str) -> &str {
 
 /// The titles of one folder at the top and all below it ("" for only the files at the top itself).
 pub fn shape(tree: &Tree, kind: FolderKind, unit: &str) -> Vec<One> {
-    if kind == FolderKind::Music {
-        return crate::music::shape(tree, unit);
-    }
-    if matches!(kind, FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks) {
-        return vec![];
+    match kind {
+        FolderKind::Music => return crate::music::shape(tree, unit),
+        FolderKind::Photos => return crate::photos::shape(tree, unit),
+        FolderKind::Books | FolderKind::AudioBooks => return crate::books::shape(tree, unit),
+        _ => {}
     }
     let mut l = vec![];
     let dirs: Vec<&str> = if unit.is_empty() { vec![""] } else { below(tree, unit).map(|x| x.0.as_str()).collect() };
@@ -308,6 +317,7 @@ mod tests {
                     Says::Video { title, date } => format!("video {title} {}", date.unwrap_or_default()).trim_end().into(),
                     Says::Song { title, disc, number } => format!("song {title} {disc}-{number}"),
                     Says::Extra { kind, title, owner, begins } => format!("{kind} {title} of {owner}:{begins}"),
+                    x => format!("{x:?}"),
                 }
             })
             .collect()

@@ -180,12 +180,50 @@ mixin _Sources on Library {
     for (final s in [..._lib._services]) {
       final id = s['id'] as int;
       if (s['on'] != true || _lib._running.contains(id)) continue;
-      if (const {'folder', 'home'}.contains(_kindOf(s))) {
-        if (await src.lookAgain(core: _lib._core, service: id)) { s['updated'] = now.millisecondsSinceEpoch; await _lib._again(); _lib._keep(); }
+      if (_kindOf(s) == 'home') {
+        // It says by itself when films came; without a library it cannot.
+        if (!kIsWeb && (s['shelf'] == null || _shelf != 0 && s['shelf'] != _shelf)) await _readAgain(s);
+      } else if (_kindOf(s) == 'folder') {
+        await _readAgain(s);
       } else if (_isMedia(s)) {
         await _fetchPlaces(s, all: !_asked.containsKey(id));
       }
     }
+  }
+
+  /// Its list again, without a word. False when it cannot be read now.
+  Future<bool> _readAgain(Map<String, dynamic> s) async {
+    final number = _kindOf(s) == 'home' ? _shelf : 0;
+    final bool other;
+    try { other = await src.lookAgain(core: _lib._core, service: s['id'] as int); } catch (_) { return false; }
+    if (number != 0) s['shelf'] = number;
+    if (other) { s['updated'] = now.millisecondsSinceEpoch; await _lib._again(); }
+    if (other || number != 0) _lib._keep();
+    return true;
+  }
+
+  /// The number of the library of LectusPlay Home, as it said last, and whether its list is being read.
+  int _shelf = 0;
+  bool _reading = false;
+
+  /// Films came or went at Home, or are known better. While it looks through its folders that is all the time, so the list is read now and then.
+  Future<void> _films(int number) async {
+    _shelf = number;
+    if (_reading) return;
+    _reading = true;
+    try {
+      while (true) {
+        final read = _shelf;
+        var waits = false;
+        for (final s in [..._lib._services]) {
+          if (s['on'] != true || _kindOf(s) != 'home' || s['shelf'] == read) continue;
+          if (kIsWeb) { await _lib._again(); continue; } // Home has read it itself
+          if (_lib._running.contains(s['id'])) { waits = true; } else if (s['updated'] != null) { await _readAgain(s); }
+        }
+        if (!waits && _shelf == read) return;
+        await Future<void>.delayed(const Duration(seconds: 5));
+      }
+    } finally { _reading = false; }
   }
 
   /// With [all] what is not there any more goes away here as well.

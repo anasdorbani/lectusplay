@@ -5,8 +5,8 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Says who asks and where to complain, as Wikimedia wants it. Nothing about the owner.
-const AGENT: &str = concat!("LectusPlay/", env!("CARGO_PKG_VERSION"), " (https://github.com/anasdorbani/lectusplay)");
+/// Says which program asks, and nothing about the owner. Wikimedia would like an address to complain to as well.
+const AGENT: &str = concat!("LectusPlay/", env!("CARGO_PKG_VERSION"), " (home server)");
 /// Longer than this nobody waits; the place is left alone meanwhile.
 const PATIENCE: u32 = 30;
 

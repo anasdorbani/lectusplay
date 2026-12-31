@@ -28,6 +28,8 @@ None of it is in the small Home of a phone or a TV. A device that is the home wi
 
 Four layers, the first that knows something wins: `hand` (what somebody typed), `nfo`, `outside` (know), `name` (the file). They are kept apart, so a change by hand can be taken back, and looking outside again never touches what a person wrote. Pictures: `hand`, beside the file, outside, a still of the film.
 
+`Facts.marks` are the marks of a title, season or episode, each with its place and scale (`{from,mark,of,votes}`), and `Facts.awards` what it won or was named for (`{name,year,won}`, 20 at most). A place that gave none is not there; the mean of a season's episodes says so in `from`.
+
 Nothing is sent outside but a name and a year, or the number a title has at IMDb and the like. A folder of the kind `home` never asks outside. The owner can switch it off for all.
 
 - **How sure.** Below 0.75 nothing of what was found is used, and the title is in `unsure`. Nobody knows it: asked again after a week, everything else after a month.
@@ -49,23 +51,27 @@ Fetched once and then files. Posters and wide pictures come ahead of time in the
 
 ## Music, photos and books
 
-In the same shelf, but only from folders of the kinds `music`, `photos`, `books` and `audiobooks`; in all others nothing changes. Nothing about them is asked outside. An item has the fields below in `more`, films have none. What the file itself says stands in the layer `name`, before what folders and names say. Music is built; photos and books come next.
+In the same shelf, but only from folders of the kinds `music`, `photos`, `books` and `audiobooks`; in all others nothing changes. Nothing about them is asked outside. An item has the fields below in `more`, films have none. What the file itself says stands in the layer `name`, before what folders and names say.
 
 | Item | Made of | Belongs to | Beside the usual facts |
 |---|---|---|---|
 | Song | one sound file | its album, or nothing when it has none | `season` is the disc, `number` the track, composers in `people`; `more`: `artists` and `album_artists` (`{name, id}`), `album`, loudness (`gain`, `album_gain` in dB for -18 LUFS), `words` |
 | Album | songs with the same album and album artist; without tags, a folder (`CD1`, `Disc 2` in it are its discs) | its first album artist | year, genres, `more` with `artists`, `album_artists` and `gain`; its songs are `within` it by disc and track. The same songs twice, such as FLAC and MP3, are two albums |
 | Artist | every name that songs or albums give | none, and no folder | number made of the name, so the same in every folder; story from `artist.nfo`; albums `within` them; `members`: these albums, and songs of theirs elsewhere |
-| Photo | one picture (a video among them is a `Video`) | its folder | day and time, size, camera, place, from EXIF; shown the right way up |
-| Photo album | a folder with photos | the folder above it | |
-| Book | EPUB, PDF, CBZ | none | author in `people`, series and number in `more`; cover from the file |
-| Audiobook | an M4B, or a folder of sound files as one item with parts | none | author, reader, chapters: those of the file, or one for each part |
+| Photo | one picture: JPEG, PNG, WebP, GIF, HEIC, AVIF, TIFF, BMP (a video among them is a `Video`) | its folder | the day in `date`; `more.photo`: `taken` (by the clock of the camera), `wide` and `high` the right way up, `turn` as EXIF counts, `maker`, `model`, `lens`, `exposure`, `aperture`, `focal`, `iso`, and `place`, which only says that there is one |
+| Photo album | a folder with photos, or with albums | the folder above it | the day of its first photo, which is its picture, too. `within` it: albums, then photos by their time |
+| Book | EPUB, PDF, CBZ; the same name as EPUB and PDF is one book with two files | none | authors in `people` (`part` is `Author`), series in `collection` and its number in `number`, publisher in `studios`; cover from the file |
+| Audiobook | one sound file such as M4B, or a folder of numbered ones (`CD1` in it, too) as one item | none | `people` with the parts `Author` and `Reader`; `Item::chapters()` and `Item::ms()`; `more.parts` (`{id, name, ms}`) are the files of one in several, each to be played by its `id` |
 
 - Tags are read by Home itself (`lofty`), which takes less than a thousandth of a second for each; only what that cannot read, such as WMA, goes through ffprobe. Until a song is read it stands in no album and has no `more`. Films are always read first.
 - **Cover** of an album: `cover`, `folder`, `front` or `album` beside the songs, then the one in the first song that has one. An artist has `artist` or `folder` in their own folder, otherwise the cover of the first album.
 - **Words** of a song: `.lrc` with the same name, then the tag. `Library::words` reads them when somebody asks; they are not in the index.
 - Songs keep their number when they get other tags or another name, or when a FLAC takes the place of the MP3 of the same name. An album keeps its number with most of its songs.
 - An album without an album artist whose songs are by several people belongs to "Various Artists".
+- **Where a photo was taken** is read out of the file when somebody asks (`Library::photo_place`), and is in no index, no log and no smaller picture. Whoever calls it has to look first whether this person may see the photo. Nobody outside is ever asked for the name of a place. The file itself has it, of course, so a download has it, too. A picture never does, in any size: an address of a picture opens without a login, so one with something from a camera in it is always made anew.
+- **Photos no browser opens** (HEIC, AVIF, TIFF, BMP) become a JPEG of at most 2560 points by ffmpeg, the first time somebody asks. HEIC of phones is made of tiles: ffmpeg 8 puts them together, for 7.1 Home does; older ones cannot, and then there is no picture. Pictures made out of files are kept up to 3 GB.
+- **Books**: an `.opf` of the same name or `metadata.opf` (Calibre) beside it counts more than the book itself, as an `.nfo` does, and `cover.jpg` more than the cover in it.
+- `Event::Added` tells new albums, books and audiobooks once, when all that came was read. One more song in an album that was there is no news, nor is a photo.
 
 What clients ask for these kinds, as with Jellyfin:
 
@@ -109,7 +115,7 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 
 | Call | What |
 |---|---|
-| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key) |
+| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,photos,books,audiobooks,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key) |
 | `GET /v1/library/places?path=` | `{path, up, folders:[{name,path}]}`: folders of the computer, to choose from |
 | `POST /v1/library/folders` `{name,path,kind}` | adds one. `kind`: `films`, `shows`, `mixed`, `home`, `music`, `photos`, `books`, `audiobooks` |
 | `PUT`, `DELETE /v1/library/folders/<id>` | changes or takes away; no file is ever touched |
@@ -131,7 +137,7 @@ For the admin, as `/v1/library`; also as `home_ask`.
 | Call | What |
 |---|---|
 | `GET /v1/converter` | `{tools:{version,probe}, settings, report, testing, getting:{on,part,words}, going:[...]}`: which ffmpeg (null for none), what the last test found, whether one is fetched now and how far (0 to 1), and what is converted now |
-| `PUT /v1/converter` | any of the settings: `hardware`, `device`, `most_at_once`, `most_away`, `software_threads`, `tone_map`, `hevc`, `draw_styled`, `quality` |
+| `PUT /v1/converter` | any of the settings: `hardware`, `device`, `most_at_once`, `most_away`, `software_threads`, `tone_map`, `hevc`, `draw_styled`, `quality`; and for what is made ahead of time `later` (`night`, `quiet`, `never`), `timelines`, `chapters`, `marks`, `later_gb`; `loads_gb` is the room for smaller files for downloads |
 | `POST /v1/converter/test` | tries what this computer can do; `testing` is false when it is over |
 | `POST /v1/converter/get` | fetches ffmpeg |
 
@@ -146,6 +152,47 @@ For the admin, as `/v1/library`; also as `home_ask`. The calls, one after the ot
 - Records keep the time of the old server, so what is newer wins, whichever side it is from.
 - After every new shelf, at most once a minute, Home looks whether something that was missing is here now. It does not need the old server for that.
 - The address, the name, the password and the token stay in memory. What is kept in `<data>/moving` is what came and what is missing.
+
+## Made ahead of time
+
+While nothing is converted for anybody, `Later` (`apps/home/convert`) makes small pictures for the timeline (320 wide, one for every ten seconds, 100 on a sheet), one for each chapter (480 wide), and finds intros and credits. One file at a time, with what others leave over; it begins after a quiet minute, stops at once when somebody plays, and goes on where it was, also after a restart. What was added in the last two days is done whenever it is quiet, everything older only from one to six at night by the clock of the computer (`TZ` in Docker), so that a large library does not make a home server loud for days (`night`, the default). `quiet`: all of it whenever it is quiet. `never`: nothing. Pictures end at `later_gb` (10), marks do not. What did not work is tried again after a day, a week, and then each month; a file that is not there, after an hour.
+
+It is all in `library/later/<first two>/<number of the file>/` and can be made again: `kept.json`, `0.jpg`, `1.jpg`, ... (sheets), `c0.jpg`, ... (chapters), `heard` (the sound of the beginning and the end in few bits, so a new episode does not mean hearing the whole season again).
+
+To be wired in `apps/home/src` (not done yet):
+
+1. **Open** it beside the `Converter`: `Later::open(converter, <data>/library/later, busy, told)`. `busy` is any further reason to wait, such as a first look through the folders. Call `stop()` when Home ends; it waits until its ffmpeg is gone.
+2. **The list**: `want(groups)` after the start and after a new shelf, at most once a minute. A group is one season with its episodes in order, or one film or video alone; the newest first. Every file with a picture is a `Film`: `key` is `File.id`, `size`, `changed` and `added` those of the `File`, `path` from the shelf, `marked` when its marks already have one `by` "found". No music, photos or extras. Always the whole list: what is missing in it is thrown away after a week.
+3. **`Told::Marks(file, l)`**: `Library::set_marks(file, l)` with `what` from `kind` and `by: "found"`. The list is never empty, so what a person set is never taken back.
+4. **`Told::Pictures(file)`**: nothing has to be done, but an item may be sent again.
+5. **What apps ask**, as with Jellyfin. All of it only for files the person may see:
+   - on an item with `fields=Trickplay`: `"Trickplay": {"<file>": {"320": {"Width", "Height", "TileWidth": columns, "TileHeight": rows, "ThumbnailCount": count, "Interval": every_ms, "Bandwidth"}}}` from `tiles(file)`;
+   - `GET /Videos/<id>/Trickplay/320/<n>.jpg?mediaSourceId=<file>`: `sheet(file, n)`. When `tiles` has none: 404 and `soon(file)`;
+   - `Chapters[n].ImageTag` when `chapter(file, n)` is there, and `GET /Items/<id>/Images/Chapter/<n>` gives that file.
+6. **For the admin**: `"later": doing()` in `GET /v1/converter`: `{key, what, left, waits, bytes}`. `what` is `marks` or `pictures`; `waits` says why nothing happens: `never`, `night`, `busy`, `ffmpeg`, `full`, or `""`.
+
+## `/v1/downloads`: films to take along
+
+Three sizes, asked once: `best` is the film as it is at home, `good` looks the same on a phone (1080 lines, some 4 GB for two hours), `small` is for a long trip (720 lines, some 1.4 GB). When the device plays the file itself nothing is made for `best`, and nothing for the others either when the file is hardly larger. Everything else becomes one mp4 that begins at once, with all sounds and all subtitles that are text; subtitles that are pictures are drawn into it when they are chosen.
+
+Home makes one after the other, each once however many devices want it. While something is converted for somebody who watches, it stands still and then goes on. When Home ends in the middle that file begins anew. It is thrown away three days after every device has it, two weeks when nobody fetched it, and earlier when `loads_gb` (50) is full, but never before those who wait have it. While its last step runs a file needs its room twice.
+
+These calls are a suggestion for `apps/home/src` (not wired yet). They are for every signed-in device, for itself only, and only for files the person may see; not in a browser.
+
+| Call | What |
+|---|---|
+| `POST /v1/downloads/sizes` `{item, file?, profile}` | `{sizes:[{size,bytes,same}]}`, always all three; `bytes` is about so many; `same`: the file of the library itself. `profile` is the `DeviceProfile` of `PlaybackInfo` |
+| `POST /v1/downloads` `{item, file?, size, profile, sound?, subtitle?}` | asks for one and gives it, as below. Asking again for the same gives the same; one that failed begins anew |
+| `GET /v1/downloads` | `{list:[{id,key,size,state,part,before,waits,bytes,words}]}` of this device, in their order |
+| `GET /v1/downloads/<id>/file` | the mp4, with `Range` and an `ETag` (the `id`), so a broken download goes on |
+| `POST /v1/downloads/<id>/had` | the device has all of it |
+| `DELETE /v1/downloads/<id>` | the device does not want it any more |
+
+- `state`: `waits`, `making`, `ready`, `failed` (`words` says why). `part` is 0 to 1, `before` how many come first. `waits` says why it stands still: `busy` (somebody plays), `full`, `away` (the film is not there, tried again every ten minutes), `ffmpeg`, or `""`.
+- An empty `id` with `ready`: take the file of the library itself, `GET /Items/<item>/Download?mediaSourceId=<file>`.
+- 400 `{"why":"..."}` with the words of Home when there is no room for it at all or too many wait.
+
+For the wiring: `Loads::open(converter, <data>/library/loads, told)` beside `Later`, and `stop()` when Home ends. `offers(&order, &settings)`, `ask(device, order)`, `of(device)`, `file(device, id)`, `had(device, id)`, `stop_one(device, id)`, `everything()` for the admin. `Order.film` is the same `Film` as for `Later`. `told` gets each one that is ready or failed, and the devices that wanted it. A device that is removed: `stop_one` for each of `of(device)`. `Later` waits by itself while a file is made.
 
 ## What `folder|` limits mean
 

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// JSON, strict. Names are sorted, so equal things have equal texts.
@@ -280,15 +280,30 @@ fn private(o: &mut OpenOptions) -> &mut OpenOptions {
 
 impl Log {
     pub fn open(path: &Path) -> io::Result<(Log, Vec<Json>)> {
-        let mut file = private(OpenOptions::new().read(true).append(true).create(true)).open(path)?;
-        let mut all = vec![];
-        file.read_to_end(&mut all)?;
-        let l = all.split(|&b| b == b'\n').filter_map(|l| Json::read(std::str::from_utf8(l).ok()?)).collect();
-        if all.last().is_some_and(|&b| b != b'\n') {
-            file.write_all(b"\n")?;
+        let mut l = vec![];
+        Ok((Log::each(path, &mut |j| l.push(j))?, l))
+    }
+    /// Gives one line after the other, so that a large file is never in memory as a whole.
+    pub fn each(path: &Path, give: &mut dyn FnMut(Json)) -> io::Result<Log> {
+        let file = private(OpenOptions::new().read(true).append(true).create(true)).open(path)?;
+        let (mut from, mut line) = (io::BufReader::new(file), vec![]);
+        loop {
+            line.clear();
+            if io::BufRead::read_until(&mut from, b'\n', &mut line)? == 0 {
+                break;
+            }
+            let whole = line.pop_if(|b| *b == b'\n').is_some();
+            if let Some(j) = std::str::from_utf8(&line).ok().and_then(Json::read) {
+                give(j);
+            }
+            if !whole {
+                from.get_mut().write_all(b"\n")?;
+                break;
+            }
         }
+        let mut file = from.into_inner();
         let bytes = file.seek(SeekFrom::End(0))?;
-        Ok((Log { path: path.into(), file, bytes, small: 0 }, l))
+        Ok(Log { path: path.into(), file, bytes, small: 0 })
     }
 
     pub fn add(&mut self, lines: &str) -> io::Result<()> {

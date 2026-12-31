@@ -31,9 +31,9 @@ pub enum Quality {
 #[serde(rename_all = "lowercase")]
 pub enum When {
     /// Whenever nothing is converted for somebody.
-    #[default]
     Quiet,
-    /// The same, but only from one to six in the morning.
+    /// The same for what came in the last two days; all that is older only from one to six in the morning, so that a large library does not make a computer loud for days.
+    #[default]
     Night,
     Never,
 }
@@ -64,6 +64,8 @@ pub struct Settings {
     pub marks: bool,
     /// How much of the disk these pictures may take, in GB. A film of two hours needs some MB.
     pub later_gb: u32,
+    /// How much of the disk smaller files for downloads may take, in GB.
+    pub loads_gb: u32,
 }
 
 impl Default for Settings {
@@ -78,11 +80,12 @@ impl Default for Settings {
             hevc: false,
             draw_styled: true,
             quality: Quality::Good,
-            later: When::Quiet,
+            later: When::Night,
             timelines: true,
             chapters: true,
             marks: true,
             later_gb: 10,
+            loads_gb: 50,
         }
     }
 }

@@ -23,6 +23,8 @@ For the tests, no login needed:
   /test/set?user=ada&id=<item>&pos=<seconds>&played=0|1    as if somebody watched elsewhere, now
   /test/revoke     no token is good any more           /test/quick?on=0     Quick Connect is switched off
   /test/slow?s=1   every answer later                  /test/break?code=503 every answer but /test is this; code=0 ends it
+  /test/hide?name=Detour   that film is not there yet; without a name all are
+  /test/limit?who=1&name=Detour   Home does not let person 1 see a film or an episode of this name; the persons are 0 (ada) and 1 (bo)
   /test/reset      everything as at the start
 UDP 7359 (UDP=<port>, UDP=0 for none) answers "Who is JellyfinServer?" or "who is EmbyServer?"."""
 import hashlib, json, os, re, socket, sys, threading, time
@@ -119,13 +121,14 @@ def whole(i):
     """The item of any of the numbers Home takes: all of it, its first half, with hyphens, of one of its files, or the LectusId."""
     k = i.replace('-', '').lower()
     return next((n for n, x in items.items() if k in (n, n[:16], x.get('LectusId')) or any(k in (s['Id'], s['Id'][:16]) for s in x.get('MediaSources', []))), i) if HOME else i
+def may(user, x): return x['Name'] not in state['limits'].get(user, [])
 def marker(name): return {'MarkerType': {'Opening': 'IntroStart', 'Chapter 1': 'IntroEnd', 'End Credits': 'CreditsStart'}.get(name, 'Chapter')} if EMBY else {}
 
 items = build()
 def by(name): return next(i for i, x in items.items() if x['Name'] == name)
 def start():
     now = time.time(); log = [i for i, x in items.items() if x['Type'] == 'Episode' and x['SeriesName'] == "The Keeper's Log" and x['ParentIndexNumber'] == 1]
-    return dict(tokens={KEY: 'ada'} if HOME else {}, codes={}, sessions={}, quick=True, slow=0, broken=0, opened={},
+    return dict(tokens={KEY: 'ada'} if HOME else {}, codes={}, sessions={}, quick=True, slow=0, broken=0, opened={}, hidden='', limits={},
         data={u: {} for u in USERS} | {'ada': {by('Nosferatu'): dict(pos=1800, played=False, at=now - 7200), by('Safety Last!'): dict(pos=0, played=True, at=now - 90000), log[0]: dict(pos=0, played=True, at=now - 5000), log[1]: dict(pos=720, played=False, at=now - 3600)}})
 state, asked = start(), []
 
@@ -244,7 +247,9 @@ class H(BaseHTTPRequestHandler):
         if low == '/userimage': return self.picture(q.get('userid', ''), 'primary')
         if m := re.match(r'/videos/([0-9a-f]+)/([0-9a-f]+)/subtitles/(\d+)/(?:\d+/)?stream\.(\w+)', low): return self.words(m[1], int(m[3]), m[4])
         if not user: return self.reply(None, 401)
+        if HOME and q.get('userid') in ('0', '1'): user = ('ada', 'bo')[int(q['userid'])]; q['userid'] = user_id(user)
         me = user_id(user)
+        if (m := re.match(r'/(?:items|shows|videos)/(\w+)', low)) and m[1] in items and not may(user, items[m[1]]): return self.reply({'why': 'item'}, 404)
         if m := re.match(r'/videos/([0-9a-f]+)/stream', low): return self.video(m[1], q)
         if m := re.match(r'/videos/([0-9a-f]+)/(?:master|main|live)\.m3u8', low): return self.converted(q)
         if m := re.match(r'/videos/([0-9a-f]+)/hls1/main/(\d+)\.ts', low): return self.file(f'{MEDIA}/hls/low{m[2]}.ts', 'video/mp2t')
@@ -267,7 +272,7 @@ class H(BaseHTTPRequestHandler):
         if low == '/shows/nextup': return self.reply(self.page([shown(user, i, self.fields(q)) for i in self.nextup(user) if q.get('seriesid', items[i]['SeriesId']) == items[i]['SeriesId']], q))
         if m := re.match(r'/shows/(\w+)/episodes$', low):
             if m[1] not in items: return self.reply({'title': 'Not Found'}, 404)
-            return self.reply(self.page([shown(user, i, self.fields(q)) for i, x in items.items() if x['Type'] == 'Episode' and x['SeriesId'] == m[1] and q.get('seasonid', x['SeasonId']) == x['SeasonId'] and int(q.get('season', x['ParentIndexNumber'])) == x['ParentIndexNumber']], q))
+            return self.reply(self.page([shown(user, i, self.fields(q)) for i, x in items.items() if x['Type'] == 'Episode' and x['SeriesId'] == m[1] and may(user, x) and q.get('seasonid', x['SeasonId']) == x['SeasonId'] and int(q.get('season', x['ParentIndexNumber'])) == x['ParentIndexNumber']], q))
         if m := re.match(r'/mediasegments/(\w+)$', low):
             x = items.get(m[1])
             if not x: return self.reply({'title': 'Not Found'}, 404)
@@ -307,7 +312,7 @@ class H(BaseHTTPRequestHandler):
         a = int(q.get('startindex', 0)); n = int(q.get('limit', 0)); return dict(Items=l[a:a + n] if n else l[a:], TotalRecordCount=len(l), StartIndex=a)
     def wanted(self, user, q):
         kinds = q.get('includeitemtypes', '').split(','); ids = q.get('ids', '').split(','); mine = state['data'][user]
-        l = [i for i, x in items.items() if (x['Type'] in kinds if kinds != [''] else x['Type'] in ('Movie', 'Series')) and (ids == [''] or i in ids)]
+        l = [i for i, x in items.items() if (x['Type'] in kinds if kinds != [''] else x['Type'] in ('Movie', 'Series')) and (ids == [''] or i in ids) and x['Name'] != state['hidden'] and may(user, x)]
         for f in q.get('filters', '').split(','):
             if f == 'IsPlayed': l = [i for i in l if mine.get(i, {}).get('played')]
             if f == 'IsUnplayed': l = [i for i in l if not mine.get(i, {}).get('played')]
@@ -381,6 +386,8 @@ class H(BaseHTTPRequestHandler):
             if what == 'quick': state['quick'] = q.get('on') != '0'; return self.reply({})
             if what == 'slow': state['slow'] = float(q.get('s', 0)); return self.reply({})
             if what == 'break': state['broken'] = int(q.get('code', 0)); return self.reply({})
+            if what == 'hide': state['hidden'] = q.get('name', ''); return self.reply({})
+            if what == 'limit': state['limits'].setdefault({'0': 'ada', '1': 'bo'}[q['who']], []).append(q['name']); return self.reply({})
             if what == 'reset': state = start(); asked.clear(); return self.reply({})
             if what == 'approve':
                 c = next((c for c in state['codes'].values() if c['Code'] == q.get('code')), None)

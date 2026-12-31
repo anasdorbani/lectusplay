@@ -3,6 +3,7 @@
 
 mod ahead;
 mod beside;
+mod books;
 mod build;
 mod edit;
 mod hand;
@@ -16,10 +17,14 @@ mod names;
 #[cfg(test)]
 mod names_test;
 mod nfo;
+mod pages;
+mod photos;
 mod pictures;
+mod reads;
 mod sets;
 mod settings;
 mod shape;
+mod still;
 mod tags;
 mod tree;
 mod types;
@@ -28,6 +33,7 @@ mod words;
 mod work;
 mod write;
 mod xml;
+mod zip;
 pub use item::*;
 pub use lectusplay_convert as convert;
 pub use lectusplay_know as know;
@@ -58,6 +64,8 @@ pub struct Probe {
     pub ready: Box<dyn Fn() -> bool + Send + Sync>,
     #[allow(clippy::type_complexity)]
     pub read: Box<dyn Fn(&Path) -> Result<Inside, String> + Send + Sync>,
+    /// A photo as JPEG that this program cannot open itself.
+    pub still: pictures::Still,
 }
 
 pub struct Library {
@@ -68,6 +76,8 @@ pub struct Library {
     /// Folders where no NFO files can be written.
     no_nfo: Mutex<HashSet<String>>,
     probe: Probe,
+    /// New songs and books nobody was told of yet, by their files.
+    fresh: Mutex<HashSet<String>>,
     set: Mutex<Set>,
     known: Mutex<Known>,
     shelf: RwLock<Arc<Shelf>>,
@@ -111,6 +121,8 @@ impl Library {
         let own = o.dir.parent().unwrap_or(&o.dir).join("tools");
         let tools: Arc<Mutex<Option<convert::Tools>>> = Arc::default();
         let t = tools.clone();
+        let still = tools.clone();
+        let still = move |p: &Path| still::jpeg(&lock(&still).clone()?, p);
         let ready = move || {
             let mut t = lock(&t);
             if t.is_none() {
@@ -122,7 +134,7 @@ impl Library {
             let t = lock(&tools).clone().ok_or("There is no ffmpeg.")?;
             convert::probe(&t, p)
         };
-        Self::open_with(o, Probe { ready: Box::new(ready), read: Box::new(read) }, 5)
+        Self::open_with(o, Probe { ready: Box::new(ready), read: Box::new(read), still: Arc::new(still) }, 5)
     }
 
     #[doc(hidden)]
@@ -150,7 +162,7 @@ impl Library {
         known.new_shape = true;
         let shelf = known.shelf(&Shelf::default());
         Ok(Arc::new(Library {
-            images: Pictures::open(o.dir.join("pictures"))?,
+            images: Pictures::open(o.dir.join("pictures"), probe.still.clone())?,
             quick: !o.outside.is_empty(),
             no_nfo: Mutex::default(),
             dir: o.dir,
@@ -170,6 +182,7 @@ impl Library {
             does: Mutex::default(),
             last: Mutex::default(),
             faces: Mutex::default(),
+            fresh: Mutex::default(),
             settle,
             over: AtomicBool::new(false),
             threads: Mutex::default(),
@@ -237,7 +250,7 @@ impl Library {
         }
     }
 
-    fn publish(&self) {
+    pub(crate) fn publish(&self) {
         let rev = {
             let mut k = lock(&self.known);
             if !k.is_new() {
@@ -297,7 +310,7 @@ impl Library {
     pub fn folder_states(&self) -> Vec<FolderState> {
         let s = self.shelf();
         let mut n: HashMap<&str, usize> = HashMap::new();
-        for i in s.items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Video | Sort::Song)) {
+        for i in s.items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Video | Sort::Song | Sort::Photo | Sort::Book | Sort::AudioBook)) {
             *n.entry(&i.folder).or_default() += 1;
         }
         let away = lock(&self.known).away.clone();
@@ -316,6 +329,9 @@ impl Library {
                 Sort::Artist => c.artists += 1,
                 Sort::Album => c.albums += 1,
                 Sort::Song => c.songs += 1,
+                Sort::Photo => c.photos += 1,
+                Sort::Book => c.books += 1,
+                Sort::AudioBook => c.audiobooks += 1,
                 _ => {}
             }
         }
@@ -480,6 +496,12 @@ impl Library {
         let first = l.next()?;
         let until = self.patience();
         self.images.shown(&first.at, wide, high, until).or_else(|| if index == 0 { l.find_map(|p| self.images.shown(&p.at, wide, high, until)) } else { None })
+    }
+    /// Where a photo was taken, north and east in degrees. It is read out of the file each time and kept nowhere. Whoever asks has to make sure that the person may see the photo.
+    pub fn photo_place(&self, id: &str) -> Option<(f64, f64)> {
+        let s = self.shelf();
+        let i = s.find(id).filter(|i| i.sort == Sort::Photo)?;
+        photos::place(&s.path(i, i.files.first()?)?)
     }
     /// The words of a song: from the LRC file beside it, or out of the file itself.
     pub fn words(&self, id: &str) -> Option<Words> {

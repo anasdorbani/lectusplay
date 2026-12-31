@@ -57,12 +57,15 @@ pub(crate) fn whole_by(
         SoundDo::Copy { index } | SoundDo::To { index, .. } => Some(*index),
         SoundDo::None => None,
     };
+    let small = matches!(plan.video, VideoDo::To(_));
     let mut sounds: Vec<&Stream> = i.of(What::Audio).collect();
     sounds.sort_by_key(|s| Some(s.index) != chosen);
     let sounds: Vec<SoundDo> = sounds
         .iter()
         .map(|s| match s.codec.as_str() {
             _ if Some(s.index) == chosen => plan.sound.clone(),
+            // In a smaller file the other sounds are small, too.
+            _ if small && s.bitrate > 200_000 => SoundDo::To { index: s.index, codec: "aac".into(), channels: s.channels.clamp(1, 2), bits: 128_000 },
             "aac" | "mp3" => SoundDo::Copy { index: s.index },
             "ac3" | "eac3" if s.bitrate <= 700_000 => SoundDo::Copy { index: s.index },
             _ => SoundDo::To { index: s.index, codec: "aac".into(), channels: s.channels.clamp(1, 2), bits: 160_000 },
@@ -123,7 +126,7 @@ pub(crate) fn whole_by(
     }
     // Its list of places goes to the front, so that it begins at once and jumps anywhere.
     let end = Half::of(&to.with_extension("end"));
-    let mut c = ffmpeg(t, false);
+    let mut c = ffmpeg(t, true);
     c.args(["-y"]).args(input(&half.0)).args(["-map", "0", "-c", "copy", "-strict", "-2", "-movflags", "+faststart", "-f", "mp4"]).arg(&end.0);
     run(&mut c, DAY, 1 << 20, cancel)?;
     end.done(to)?;

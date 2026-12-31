@@ -14,7 +14,7 @@ use std::sync::atomic::AtomicBool;
 pub fn id(n: &str) -> String {
     named("test", n)
 }
-fn item(sort: Sort, name: &str, folder: &str) -> Item {
+pub fn item(sort: Sort, name: &str, folder: &str) -> Item {
     Item { id: id(name), sort, folder: folder.into(), facts: Facts { name: Some(name.into()), ..Facts::default() }, added: 1_700_000_000, ..Item::default() }
 }
 pub fn film(way: &str) -> File {

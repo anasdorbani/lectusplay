@@ -12,7 +12,7 @@ fn here() -> MutexGuard<'static, Option<Running>> {
 pub fn start(data: PathBuf, port: u16, name: String) -> Result<(), (&'static str, String)> {
     let mut h = here();
     if h.is_none() {
-        *h = Some(begin(Options { data, port, name, films: None }).map_err(|e| (if matches!(e, Fault::Taken(_)) { "port" } else { "failed" }, e.to_string()))?);
+        *h = Some(begin(Options { data, port, name, films: vec![] }).map_err(|e| (if matches!(e, Fault::Taken(_)) { "port" } else { "failed" }, e.to_string()))?);
     }
     Ok(())
 }

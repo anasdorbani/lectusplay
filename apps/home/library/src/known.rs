@@ -3,7 +3,7 @@
 use crate::hand::{Hand, Of};
 use crate::shape::{self, One, unit_of};
 use crate::tags::Tags;
-use crate::tree::{Entry, Id, NO_ID, Tree, hex, is_sound, is_video, join, split};
+use crate::tree::{Entry, Id, NO_ID, Tree, hex, is_title, is_video, join, split};
 use crate::{Folder, FolderKind, Item, Layer, Shelf, merge, names};
 use lectusplay_core::folder::{same, split_name};
 use lectusplay_know::Sort;
@@ -114,7 +114,7 @@ impl Known {
             if old.get(dir).is_some_and(|o| Arc::ptr_eq(o, d)) {
                 continue;
             }
-            fresh.extend(d.files.iter().filter(|e| e.id == NO_ID && (is_video(&e.name) || is_sound(&e.name))).map(|e| (dir.clone(), e.name.clone())));
+            fresh.extend(d.files.iter().filter(|e| e.id == NO_ID && is_title(kind, &e.name)).map(|e| (dir.clone(), e.name.clone())));
         }
         let mut new = vec![];
         if !fresh.is_empty() {
@@ -286,7 +286,7 @@ impl Known {
                 let i = o.files.iter().find_map(|f| by_file.get(f.as_str()))?;
                 let id = match o.sort {
                     Sort::Show => &i.show,
-                    Sort::Season | Sort::Album => &i.parent,
+                    Sort::Season | Sort::Album | Sort::PhotoAlbum => &i.parent,
                     _ => &i.id,
                 };
                 let id = self.items.get(id).filter(|k| k.item.sort == o.sort)?.item.id.clone();
@@ -332,7 +332,8 @@ impl Known {
         let order = merge::finish(&mut item);
         self.new_shape |= order != k.order || item.files.len() != k.item.files.len()
             // Songs stand by disc and track.
-            || item.sort == Sort::Song && (item.facts.season, item.facts.number) != (k.item.facts.season, k.item.facts.number);
+            || item.sort == Sort::Song && (item.facts.season, item.facts.number) != (k.item.facts.season, k.item.facts.number)
+            || item.sort == Sort::Photo && item.more != k.item.more;
         self.dirty_sets |= item.facts.collection != k.item.facts.collection || item.sort != Sort::Collection && !same_pictures(&item, &k.item);
         k.order = order;
         if item != *k.item {
@@ -394,13 +395,21 @@ impl Known {
         for (n, i) in items.iter().enumerate().filter(|(_, i)| !i.parent.is_empty()) {
             inside.entry(i.parent.clone()).or_default().push(n);
         }
-        // Seasons by number with the specials last, then episodes by number, and extras by name as they are.
+        // Seasons by number with the specials last, then episodes by number, photos by their time behind the albums, and extras by name as they are.
         let place = |n: &usize| {
             let i = &items[*n];
             let s = i.facts.season.unwrap_or(0);
-            (i.sort == Sort::Extra, if s == 0 { i32::MAX } else { s }, i.facts.number.unwrap_or(0), *n)
+            let taken = match i.sort {
+                Sort::Photo | Sort::Video => {
+                    let own = i.more.as_ref().and_then(|m| m.photo.as_ref()).map(|p| p.taken.as_str()).filter(|t| !t.is_empty());
+                    // One without a day stands last.
+                    own.or(i.facts.date.as_deref()).unwrap_or("~")
+                }
+                _ => "",
+            };
+            (i.sort == Sort::Extra, i.sort != Sort::PhotoAlbum, if s == 0 { i32::MAX } else { s }, i.facts.number.unwrap_or(0), taken, *n)
         };
-        inside.values_mut().for_each(|l| l.sort_by_key(place));
+        inside.values_mut().for_each(|l| l.sort_by(|a, b| place(a).cmp(&place(b))));
         Shelf { rev: self.rev, folders: self.folders.clone(), items, by_id: Arc::new(by_id), inside: Arc::new(inside) }
     }
 }
@@ -426,8 +435,11 @@ fn again(g: &Gone, folder: &str, kind: FolderKind, way: &str, e: &Entry, now: i6
     // A better copy of the same film or episode in its place: only when both names say plainly that it is the same.
     let (a, b) = (split(&g.way), split(way));
     // A song as FLAC in the place of the MP3.
-    if kind == FolderKind::Music {
-        return (g.folder == folder && a.0 == b.0 && split_name(a.1).0 == split_name(b.1).0 && is_sound(way)).then_some(3);
+    if matches!(kind, FolderKind::Music | FolderKind::Books | FolderKind::AudioBooks) {
+        return (g.folder == folder && a.0 == b.0 && split_name(a.1).0 == split_name(b.1).0).then_some(3);
+    }
+    if kind == FolderKind::Photos {
+        return None;
     }
     if g.folder != folder || a.0 != b.0 || a.0.is_empty() || !is_video(way) {
         return None;

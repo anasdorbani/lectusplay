@@ -27,6 +27,7 @@ pub(super) use item::{LOOKS, round, tag_of};
 use lectusplay_library::{FolderKind, Shown};
 pub(super) use near::found;
 use places::{Pen, Places};
+pub(super) use places::{icon, sid_of as home_service};
 use serde_json::{Value, json};
 pub use shelf::Stock;
 use shelf::{Index, named};
@@ -88,6 +89,7 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
         }
         Err(No::Why(code, w)) => say(s, code, JSON, "", &why(w), with),
         Err(No::Said(code, w)) => say(s, code, JSON, "", &why(&w), with),
+        Err(No::Problem(w, _)) => say(s, 400, JSON, "", &why(&w), with),
         Err(No::Wait(n)) => say(s, 429, JSON, "", &map([("wait", number(n)), ("why", text("many"))]).text(), with),
     };
     Some(r)

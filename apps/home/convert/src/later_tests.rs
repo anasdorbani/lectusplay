@@ -8,14 +8,15 @@ const SOON: Duration = Duration::from_secs(90);
 
 fn film(key: &str, (path, inside): (PathBuf, Inside)) -> Film {
     let m = fs::metadata(&path).unwrap();
-    Film { key: key.into(), path, inside, size: m.len(), changed: 7, marked: false }
+    Film { key: key.into(), path, inside, size: m.len(), changed: 7, added: 0, marked: false }
 }
 fn open(d: &Dir, busy: &Arc<AtomicBool>, set: Settings) -> (Arc<Later>, Receiver<Told>) {
-    let all = Converter::open(d.0.join("work"), d.0.join("tools"), Settings { hardware: Hardware::Off, ..set });
+    let all = Converter::open(d.0.join("work"), d.0.join("tools"), Settings { hardware: Hardware::Off, later: if set.later == When::Night { When::Quiet } else { set.later }, ..set });
     let (busy, (tell, told)) = (busy.clone(), channel());
     let tell = Mutex::new(tell);
+    let clock = Box::new(|| (time(), 12));
     let told_to = Box::new(move |t| drop(lock(&tell).send(t)));
-    (Later::open_with(all, d.0.join("later"), Box::new(move || busy.load(Ordering::SeqCst)), told_to, Duration::from_millis(200)), told)
+    (Later::open_with(all, d.0.join("later"), Box::new(move || busy.load(Ordering::SeqCst)), told_to, clock, Duration::from_millis(200)), told)
 }
 /// Waits until there is nothing left to do.
 fn done(l: &Later, films: usize) {
@@ -130,11 +131,59 @@ fn pictures_ahead_of_time() {
     assert_eq!(told.recv_timeout(SOON).unwrap(), Told::Pictures(a.clone()));
     // No room, and switched off.
     done(&later, 1);
-    later.all.set_settings(Settings { later_gb: 0, ..Settings::default() });
+    later.all.set_settings(Settings { later_gb: 0, later: When::Quiet, ..Settings::default() });
     later.want(vec![vec![Film { changed: 9, ..good.clone() }]]);
     done(&later, 1);
     assert!(later.tiles(&a).is_none());
     later.all.set_settings(Settings { later: When::Never, ..Settings::default() });
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!((later.doing().waits, later.doing().left), ("never", 1));
+}
+
+/// Old films wait for the night, new ones only until it is quiet.
+#[test]
+fn by_night() {
+    let d = dir("night");
+    let to = d.0.join("a.mkv");
+    ff(&format!("-f lavfi -i testsrc2=s=320x180:r=25:d=20 -c:v mpeg4 {}", to.display()));
+    let i = probe(&tools(), &to).unwrap();
+    let day = 1_000 * DAY;
+    let one = |c: &str, added: i64| Film { added, ..film(&c.repeat(32), (to.clone(), i.clone())) };
+    let clock = Arc::new(Mutex::new((day, 12i8)));
+    let (tell, told) = channel();
+    let (tell, own) = (Mutex::new(tell), clock.clone());
+    let all = Converter::open(d.0.join("work"), d.0.join("tools"), Settings { hardware: Hardware::Off, ..Settings::default() });
+    assert_eq!(all.settings().later, When::Night);
+    let later = Later::open_with(all, d.0.join("later"), Box::new(|| false), Box::new(move |t| drop(lock(&tell).send(t))), Box::new(move || *lock(&own)), Duration::from_millis(100));
+    let is = |c: &str| assert_eq!(told.recv_timeout(SOON).unwrap(), Told::Pictures(c.repeat(32)));
+    let none = |left: usize| {
+        assert!(told.recv_timeout(Duration::from_millis(1500)).is_err());
+        assert_eq!((later.doing().waits, later.doing().left), ("night", left));
+    };
+    later.want(vec![vec![one("a", 0)], vec![one("b", day - DAY)], vec![one("c", day - 3 * DAY)]]);
+    is("b");
+    later.soon(&"c".repeat(32));
+    none(2);
+    // At one the old ones begin, what somebody asked for first.
+    *lock(&clock) = (day, 0);
+    none(2);
+    *lock(&clock) = (day, 1);
+    is("c");
+    is("a");
+    // At six it is over.
+    *lock(&clock) = (day, 6);
+    later.want(vec![vec![one("d", 0)]]);
+    none(1);
+    // A season is only heard by day when all of it is new, or was heard before.
+    let l = |k: &[Option<i64>]| (0..k.len()).map(|n| Film { added: k[n].unwrap_or(0), ..one(&n.to_string(), 0) }).collect::<Vec<_>>();
+    let may = |l: Vec<Film>| {
+        lock(&later.now).films = Arc::new(vec![l]);
+        matches!(later.next().0, Some(Job::Marks(..)))
+    };
+    assert!(may(l(&[Some(day), Some(day)])) && !may(l(&[None, Some(day)])) && !may(l(&[None, None])));
+    lock(&later.now).kept.insert("0".repeat(32), Kept { with: Some(1), ..Kept::default() });
+    assert!(may(l(&[None, Some(day)])) && !may(l(&[None, None])));
+    // By choice always.
+    later.all.set_settings(Settings { later: When::Quiet, ..later.all.settings() });
+    assert!(may(l(&[None, None])));
 }

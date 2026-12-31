@@ -338,7 +338,7 @@ fn speak(s: &mut TcpStream, home: &Home, a: &Ask, r: Rights) -> io::Result<()> {
 fn plainly(n: super::No) -> String {
     match n {
         super::No::Why(_, w) => w.into(),
-        super::No::Said(_, w) => w,
+        super::No::Said(_, w) | super::No::Problem(_, w) => w,
         super::No::Wait(_) => "many".into(),
     }
 }
@@ -425,8 +425,9 @@ impl Speaker<'_> {
 
     /// The limits of who watches, as they are now.
     fn look(&self) {
-        let (l, kids) = limit(&self.home.keep, &held(&self.who));
-        self.view.limit(&l, kids);
+        let who = held(&self.who).clone();
+        let (l, kids) = limit(&self.home.keep, &who);
+        self.view.limit(&who, &l, kids);
     }
 
     /// `[number, "what", …]` gives `[number, 0, answer]` or `[number, 1, "why not"]`, and before that any number of `[number, 2, answer]`.
@@ -482,7 +483,7 @@ impl Speaker<'_> {
                 if (word(0), word(1)) == ("POST", "/v1/quick") {
                     return super::media::quick(self.home, &self.r.who, &b).map(|()| "{}".to_string()).map_err(plainly);
                 }
-                let mut j = super::admin::answer(self.home, self.r.admin, word(0), word(1), &b).map_err(plainly)?;
+                let mut j = super::admin::answer(self.home, self.r.admin, &self.at(), word(0), word(1), &b).map_err(plainly)?;
                 super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id, who: String::new() }.picture(u));
                 return Ok(j.to_string());
             }

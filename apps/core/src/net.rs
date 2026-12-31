@@ -275,10 +275,14 @@ pub(crate) struct Post<'a> {
 
 /// All of a short answer and its code, whatever that is. Goes nowhere else, as the headers may hold a key.
 pub(crate) fn send(url: &str, a: &Ask, p: &Post, most: u64) -> Result<(u16, Vec<u8>), Fail> {
-    let (code, _, body) = say(&Url::parse(url).ok_or(Fail::Bad)?, a, p)?;
+    send_all(url, a, p, most).map(|(code, _, b)| (code, b))
+}
+/// The same, and how many seconds to leave the place alone when it says so.
+pub(crate) fn send_all(url: &str, a: &Ask, p: &Post, most: u64) -> Result<(u16, Option<u64>, Vec<u8>), Fail> {
+    let (code, heads, body) = raw(&Url::parse(url).ok_or(Fail::Bad)?, a, p, "gzip", None)?;
     let mut o = Vec::new();
     unpack(body)?.take(most).read_to_end(&mut o).map_err(|e| if a.cancel.is_cancelled() { Fail::Cancelled } else { Fail::of(&e) })?;
-    Ok((code, o))
+    Ok((code, heads.iter().find(|h| h.0 == "retry-after").and_then(|h| h.1.trim().parse().ok()), o))
 }
 
 fn once(u: &Url, a: &Ask) -> Result<(u16, Option<String>, Body), Fail> {
@@ -437,6 +441,7 @@ fn unpack(b: Body) -> Result<Answer, Fail> {
 }
 
 /// A small question to a place outside, whole: the code and what came. Nothing of the address is in the words of a failure.
+#[allow(clippy::too_many_arguments)]
 pub fn fetch(url: &str, agent: &str, method: &str, headers: &[(&str, &str)], body: &str, seconds: u64, most: u64, cancel: &Cancel) -> Result<(u16, Vec<u8>), Problem> {
     fetch_all(url, agent, method, headers, body, seconds, most, cancel).map(|(code, _, b)| (code, b))
 }

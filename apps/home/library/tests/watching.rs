@@ -8,7 +8,7 @@ fn films(l: &Lib) -> Vec<String> {
     v.sort();
     v
 }
-fn added(l: &Lib) -> Vec<usize> {
+fn how_many(l: &Lib) -> Vec<usize> {
     l.told.lock().unwrap().iter().filter_map(|e| if let Event::Added(l) = e { Some(l.len()) } else { None }).collect()
 }
 
@@ -27,7 +27,7 @@ fn new_files_by_themselves() {
     }
     until("the season", || l.counts().episodes == 6);
     std::thread::sleep(Duration::from_millis(1500));
-    assert_eq!(added(&l), [5]);
+    assert_eq!(how_many(&l), [5]);
     fs::rename(d.films().join("Lamps (2010).mkv"), d.films().join("Lamps (2011).mkv")).unwrap();
     until("the new name", || named(&l, Sort::Movie, "Lamps").facts.year == Some(2011));
     fs::remove_dir_all(d.films().join("Log")).unwrap();

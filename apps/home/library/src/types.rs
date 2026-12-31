@@ -19,7 +19,7 @@ pub struct Open {
 pub enum Event {
     /// There is a new shelf, with this number.
     Changed(u64),
-    /// These films and episodes came into a folder that was known already.
+    /// These films, episodes, albums, books and audiobooks came into a folder that was known already. Albums and books are told when they were read.
     Added(Vec<String>),
     Scan(State),
 }
@@ -53,6 +53,9 @@ pub struct Counts {
     pub artists: usize,
     pub albums: usize,
     pub songs: usize,
+    pub photos: usize,
+    pub books: usize,
+    pub audiobooks: usize,
     pub unsure: usize,
 }
 
@@ -109,7 +112,7 @@ pub struct FolderState {
     pub fixed: bool,
     /// Whether its disk is there.
     pub there: bool,
-    /// How many films, shows, videos and songs are in it.
+    /// How many films, shows, videos, songs, photos and books are in it.
     pub count: usize,
 }
 

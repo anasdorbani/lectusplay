@@ -16,6 +16,7 @@ unicode-normalization = "0.1"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 lectusplay-lists = { path = "lists" }
 lectusplay-library = { path = "library" }
+lectusplay-moving = { path = "moving" }
 serde_json = "1"
 
 [profile.release]
@@ -24,4 +25,4 @@ strip = true
 panic = "unwind"
 
 [workspace]
-exclude = ["lists", "library", "know", "convert"]
+exclude = ["lists", "library", "know", "convert", "moving"]

@@ -100,7 +100,7 @@ pub fn counts(c: &Call) -> Reply {
     }
     let of = |k: &str| n.get(k).copied().unwrap_or(0);
     Reply::Json(
-        json!({"MovieCount": of("Movie"), "SeriesCount": of("Series"), "EpisodeCount": of("Episode"), "ArtistCount": 0, "ProgramCount": 0, "TrailerCount": 0, "SongCount": of("Audio"), "AlbumCount": of("MusicAlbum"), "MusicVideoCount": 0, "BoxSetCount": of("BoxSet"), "BookCount": of("Book"), "ItemCount": n.values().sum::<u64>()}),
+        json!({"MovieCount": of("Movie"), "SeriesCount": of("Series"), "EpisodeCount": of("Episode"), "ArtistCount": of("MusicArtist"), "ProgramCount": 0, "TrailerCount": 0, "SongCount": of("Audio"), "AlbumCount": of("MusicAlbum"), "MusicVideoCount": 0, "BoxSetCount": of("BoxSet"), "BookCount": of("Book"), "ItemCount": n.values().sum::<u64>()}),
     )
 }
 

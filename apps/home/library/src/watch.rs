@@ -79,7 +79,6 @@ impl Library {
     }
 
     fn watch(&self, folders: &[Folder], on: &mut HashMap<String, Watched>, tell: &Sender<(String, String)>) {
-        let folders: Vec<&Folder> = folders.iter().filter(|f| !matches!(f.kind, FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks)).collect();
         on.retain(|id, _| folders.iter().any(|f| f.id == *id));
         let mounts = mounts();
         for f in folders {
@@ -117,9 +116,9 @@ impl Library {
 fn hear(f: &Folder, tell: Sender<(String, String)>) -> Option<RecommendedWatcher> {
     let root = PathBuf::from(&f.path);
     let real = fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
-    let id = f.id.clone();
+    let (id, kind) = (f.id.clone(), f.kind);
     let mut w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
-        for d in dirs(e, &root, &real) {
+        for d in dirs(e, kind, &root, &real) {
             let _ = tell.send((id.clone(), d));
         }
     })
@@ -139,7 +138,7 @@ fn hear(f: &Folder, tell: Sender<(String, String)>) -> Option<RecommendedWatcher
 }
 
 /// The folders to read again after an event, by their ways.
-fn dirs(e: notify::Result<notify::Event>, root: &Path, real: &Path) -> Vec<String> {
+fn dirs(e: notify::Result<notify::Event>, kind: FolderKind, root: &Path, real: &Path) -> Vec<String> {
     let Ok(e) = e else { return vec![ALL.into()] };
     if e.need_rescan() {
         return vec![ALL.into()];
@@ -156,7 +155,7 @@ fn dirs(e: notify::Result<notify::Event>, root: &Path, real: &Path) -> Vec<Strin
         let l = l?;
         let name = l.last().copied().unwrap_or("");
         let own = [".ignore", ".nomedia"].contains(&name);
-        if l.iter().any(|n| n.starts_with('.')) && !own || !names && !own && !tree::wanted(name) {
+        if l.iter().any(|n| n.starts_with('.')) && !own || !names && !own && !tree::wanted(kind, name) {
             return None;
         }
         Some(l[..l.len().saturating_sub(1)].join("/"))
@@ -205,14 +204,14 @@ mod tests {
 
     #[test]
     fn what_to_read_again() {
-        let ask = |kind, p: &str| dirs(Ok(Event::new(kind).add_path(p.into())), Path::new("/films"), Path::new("/disk/films"));
+        let ask = |kind, p: &str| dirs(Ok(Event::new(kind).add_path(p.into())), FolderKind::Mixed, Path::new("/films"), Path::new("/disk/films"));
         let (new, data) = (EventKind::Create(CreateKind::Any), EventKind::Modify(ModifyKind::Data(DataChange::Any)));
         assert_eq!(ask(new, "/films/a/b.mkv"), ["a"]);
         assert_eq!(ask(new, "/disk/films/a/A film 2010"), ["a"]);
         assert_eq!(ask(new, "/films/x.mkv"), [""]);
         assert_eq!((ask(data, "/films/a/b.mkv.part").len(), ask(data, "/films/a/b.mkv").len(), ask(new, "/films/.trash/b.mkv").len(), ask(new, "/films/a/.ignore").len()), (0, 1, 0, 1));
         assert!(ask(EventKind::Access(AccessKind::Open(AccessMode::Any)), "/films/a/b.mkv").is_empty());
-        assert_eq!(dirs(Err(notify::Error::generic("x")), Path::new("/"), Path::new("/")), [ALL]);
+        assert_eq!(dirs(Err(notify::Error::generic("x")), FolderKind::Mixed, Path::new("/"), Path::new("/")), [ALL]);
     }
 
     #[test]

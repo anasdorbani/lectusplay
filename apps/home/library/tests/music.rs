@@ -2,48 +2,13 @@
 
 mod home;
 use home::*;
-use lofty::config::WriteOptions;
-use lofty::picture::{MimeType, Picture as Cover, PictureType};
-use lofty::tag::{ItemKey, Tag, TagExt, TagType};
+use lofty::tag::ItemKey;
 
-/// A second of silence.
-pub fn mp3() -> Vec<u8> {
-    let mut frame = vec![0u8; 417];
-    frame[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0x64]);
-    frame.repeat(40)
-}
-fn song(d: &Dir, way: &str, tags: &[(ItemKey, &str)], cover: Option<Vec<u8>>) {
-    d.put(way, mp3());
-    tag(d, way, tags, cover);
-}
-fn tag(d: &Dir, way: &str, tags: &[(ItemKey, &str)], cover: Option<Vec<u8>>) {
-    let mut t = Tag::new(TagType::Id3v2);
-    for (k, v) in tags {
-        t.insert_text(*k, v.to_string());
-    }
-    if let Some(c) = cover {
-        t.push_picture(Cover::unchecked(c).pic_type(PictureType::CoverFront).mime_type(MimeType::Jpeg).build());
-    }
-    t.save_to_path(d.films().join(way), WriteOptions::default()).unwrap();
-}
 use ItemKey::{AlbumArtist, AlbumTitle, DiscNumber, Genre, RecordingDate, TrackArtist, TrackNumber, TrackTitle, UnsyncLyrics};
 
-/// A library where the folder is one for music.
 fn music(d: &Dir) -> Lib {
-    let l = open(d, "");
-    l.change_folder("films", None, None, Some(FolderKind::Music)).unwrap();
-    l.begin();
-    settled(&l);
-    until("albums", || l.state().words.is_empty() && !l.state().on && l.shelf().items.iter().all(|i| i.sort != Sort::Song || i.more.is_some()));
-    l
+    begun_as(d, FolderKind::Music, "")
 }
-fn within(l: &Lib, i: &Item) -> Vec<String> {
-    l.shelf().within(&i.id).map(|x| x.name().to_string()).collect()
-}
-fn names(l: &Lib, s: Sort) -> Vec<String> {
-    l.shelf().items.iter().filter(|i| i.sort == s).map(|i| i.name().to_string()).collect()
-}
-
 #[test]
 fn albums_and_artists() {
     let d = Dir::new();
@@ -160,4 +125,59 @@ fn numbers_stay() {
     fs::remove_dir_all(d.films().join("A/Lamps")).unwrap();
     looked(&l);
     assert_eq!((names(&l, Sort::Album), l.counts().songs), (vec!["Fog".to_string()], 2));
+}
+
+#[test]
+fn better_copies_and_a_lost_index() {
+    let d = Dir::new();
+    let t = |title: &'static str, n: &'static str| vec![(TrackTitle, title), (TrackNumber, n), (AlbumTitle, "Fog"), (AlbumArtist, "Ada Example"), (TrackArtist, "Ada Example")];
+    song(&d, "A/Fog/1 One.mp3", &t("One", "1"), None);
+    song(&d, "A/Fog/2 Two.mp3", &t("Two", "2"), None);
+    let l = music(&d);
+    let (one, two, album) = (named(&l, Sort::Song, "One"), named(&l, Sort::Song, "Two"), named(&l, Sort::Album, "Fog"));
+    l.hand(&album.id, serde_json::json!({"about": "Mine."})).unwrap();
+    // A FLAC in the place of the MP3: the same song.
+    fs::remove_file(d.films().join("A/Fog/1 One.mp3")).unwrap();
+    d.put("A/Fog/1 One.flac", flac());
+    looked(&l);
+    read_all(&l);
+    let i = l.shelf().find(&one.id).unwrap().clone();
+    assert_eq!((i.sort, i.files[0].way.as_str(), i.files[0].inside.container.as_str(), i.parent.as_str()), (Sort::Song, "A/Fog/1 One.flac", "flac", album.id.as_str()));
+    // Another song in that folder is another one.
+    song(&d, "A/Fog/3 Three.mp3", &t("Three", "3"), None);
+    looked(&l);
+    read_all(&l);
+    assert!(![&one.id, &two.id].contains(&&named(&l, Sort::Song, "Three").id));
+    l.stop();
+    drop(l);
+
+    // Without the index everything is read again, and has the numbers it had.
+    fs::remove_file(d.0.join("data/library/index")).unwrap();
+    let l = music(&d);
+    let s = l.shelf();
+    assert_eq!((s.find(&one.id).unwrap().files[0].way.as_str(), s.find(&two.id).unwrap().name()), ("A/Fog/1 One.flac", "Two"));
+    let again = named(&l, Sort::Album, "Fog");
+    assert_eq!((again.id.as_str(), again.facts.about.as_deref()), (album.id.as_str(), Some("Mine.")));
+    assert_eq!(within(&l, &again).len(), 3);
+}
+
+#[test]
+fn new_albums_are_told() {
+    let d = Dir::new();
+    let t = |title: &'static str, n: &'static str, album: &'static str| vec![(TrackTitle, title), (TrackNumber, n), (AlbumTitle, album), (AlbumArtist, "Ada Example")];
+    song(&d, "Fog/1.mp3", &t("One", "1", "Fog"), None);
+    let l = music(&d);
+    assert_eq!(added(&l), Vec::<Vec<String>>::new());
+    song(&d, "Lamps/1.mp3", &t("Lamp", "1", "Lamps"), None);
+    song(&d, "Lamps/2.mp3", &t("Lamp again", "2", "Lamps"), None);
+    // One more song does not make an album new.
+    song(&d, "Fog/2.mp3", &t("Two", "2", "Fog"), None);
+    looked(&l);
+    until("the news", || !added(&l).is_empty());
+    assert_eq!(added(&l), [[named(&l, Sort::Album, "Lamps").id.clone()]]);
+    // Another name for a folder is no news.
+    fs::rename(d.films().join("Lamps"), d.films().join("Lamps again")).unwrap();
+    looked(&l);
+    read_all(&l);
+    assert_eq!(added(&l).len(), 1);
 }

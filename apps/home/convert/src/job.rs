@@ -36,7 +36,7 @@ impl Job<'_> {
     /// Pieces from `first` on, to its output.
     pub fn pieces(&self, bounds: &Bounds, first: u32, step: i64) -> Command {
         let start = bounds.start(first);
-        let mut c = self.open(start, matches!(self.plan.video, VideoDo::Copy));
+        let mut c = self.open(start, matches!(self.plan.video, VideoDo::Copy), false);
         self.picture(&mut c, start, Some(step));
         self.sound(&mut c, start);
         c.args(["-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-strict", "-2", "-avoid_negative_ts", "disabled", "-video_track_timescale", "90000"]);
@@ -45,9 +45,9 @@ impl Job<'_> {
         c
     }
 
-    /// The film, and a file with words when there is one to draw.
-    fn open(&self, start: i64, copied: bool) -> Command {
-        let mut c = ffmpeg(self.tools, false);
+    /// The film, and a file with words when there is one to draw. `gently`: nobody waits for it.
+    fn open(&self, start: i64, copied: bool, gently: bool) -> Command {
+        let mut c = ffmpeg(self.tools, gently);
         if matches!(self.plan.video, VideoDo::To(_)) {
             c.args(self.way.before(&self.set.device, self.threads)).arg("-noautorotate");
             if self.threads > 0 {
@@ -125,7 +125,7 @@ impl Job<'_> {
 
     /// The whole film for a file, with all its sounds and its words as text. `subtitles`: their numbers.
     pub fn whole(&self, sounds: &[SoundDo], subtitles: &[u32]) -> Command {
-        let mut c = self.open(0, matches!(self.plan.video, VideoDo::Copy));
+        let mut c = self.open(0, matches!(self.plan.video, VideoDo::Copy), true);
         self.picture(&mut c, 0, None);
         for (n, s) in sounds.iter().enumerate() {
             match s {

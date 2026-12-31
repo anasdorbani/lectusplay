@@ -39,18 +39,24 @@ def folder(at):
 
 
 class Home:
-    def __init__(self, program, at, outside):
-        self.at = at
-        with socket.socket() as s: s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
+    """The program with its data and films in `at`. `films` are its folders, `more` is what else is in its environment."""
+    def __init__(self, program, at, outside, films=None, more={}, log=None):
+        self.at, self.program, self.log = at, program, log
+        with socket.socket() as s: s.bind(('127.0.0.1', 0)); self.port = s.getsockname()[1]
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.bind(('127.0.0.1', 0)); self.found = s.getsockname()[1]
-        self.url = f'http://127.0.0.1:{port}'
-        env = {**{k: v for k, v in os.environ.items() if not k.startswith('HOME_')}, 'HOME_OUTSIDE': outside, 'HOME_FOUND_PORT': str(self.found)}
-        self.run = subprocess.Popen([program, '--data', str(at / 'data'), '--port', str(port), '--films', str(at / 'films')], stdout=subprocess.DEVNULL, env=env)
+        self.url = f'http://127.0.0.1:{self.port}'
+        self.films = [at / 'films'] if films is None else films
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith('HOME_')}, 'HOME_OUTSIDE': outside, 'HOME_FOUND_PORT': str(self.found), **more}
+        self.start()
+    def start(self):
+        self.run = subprocess.Popen([self.program, '--data', str(self.at / 'data'), '--port', str(self.port), *(x for f in self.films for x in ('--films', str(f)))], stdout=open(self.log, 'ab') if self.log else subprocess.DEVNULL, stderr=subprocess.STDOUT if self.log else None, env=self.env)
         for _ in range(200):
             assert self.run.poll() is None, 'it ended at once'
             try: self.hello = self.json('/v1/hello'); return
             except OSError: time.sleep(.05)
         raise SystemExit('it does not answer')
+    def stop(self): self.run.kill(); self.run.wait()
+    def again(self): self.stop(); self.start()
     def ask(self, path, token='', body=None, head={}, method=None):
         q = urllib.request.Request(self.url + path, json.dumps(body).encode() if body is not None else None, {**({'Authorization': 'Bearer ' + token} if token else {}), **head}, method=method)
         try:
@@ -73,6 +79,9 @@ def test(h):
     assert pub['LectusPlay'] and pub['ProductName'] == 'LectusPlay Home' and len(pub['Id']) == 32, pub
     t = h.json('/v1/join', body=dict(device=dict(id='00112233aabbccdd', name='TV', kind='tv')))['token']
     media = lambda p: h.json('/media' + p, t)
+    # Its films are a service on every device that joins, without a step.
+    own = [x for x in h.json('/v1/sync', t, dict(since=0, set=[]))['set'] if x['k'].startswith('service|')]
+    assert [x['k'] for x in own] == ['service|' + hashlib.sha256(f"folder\n{h.hello['id']}".encode()).hexdigest()[:16]] and own[0]['v'] == dict(addresses=[], guide='', name=h.hello['name'], on=True, url='', user='', type='folder', **{'pass': ''}), own
 
     # The library fills while a device waits for it.
     rev, end = 0, time.time() + 90
@@ -299,7 +308,7 @@ def main(program):
         h = Home(os.path.abspath(program), at, f'http://127.0.0.1:{out.server_port}')
         test(h)
     finally:
-        if h: h.run.kill(); h.run.wait()
+        if h: h.stop()
         out.shutdown(); shutil.rmtree(at, ignore_errors=True)
     print('good')
 

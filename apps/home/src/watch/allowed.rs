@@ -75,7 +75,7 @@ pub fn out(r: &Rights, k: &str, v: Option<&str>, limit: Option<&str>, numbers: &
             m.insert("n".into(), Json::Number(numbers.get(of)?.to_string()));
             Some(Some(Json::Map(m).text()))
         }
-        "person" | "limit" | "used" | "more" | "last" | "bell" if mine => Some(v.map(String::from)),
+        "person" | "limit" | "used" | "more" | "last" | "bell" | "play" if mine => Some(v.map(String::from)),
         "pin" if r.admin => Some(v.map(String::from)),
         "seen" | "list" if mine => Some(v.map(|v| icon(v, &|u| if u.starts_with("http") || u.starts_with("home:/") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None }))),
         "set" => Some(v.map(String::from)),
@@ -105,7 +105,7 @@ pub fn brought(r: &Rights, k: &str, v: Option<&str>, had: Option<&str>, seal: &S
     let had = had.and_then(Json::read);
     match kind {
         "seen" | "list" if mine => Some(v.map(|v| icon(v, &|u| seal.open("p", u.strip_prefix(PICTURE)?)))),
-        "last" | "bell" if mine => Some(v.map(String::from)),
+        "last" | "bell" | "play" if mine => Some(v.map(String::from)),
         // What this browser counts itself, and never less than it said before: nobody gets back time that way.
         "used" if mine && p.get(3) == Some(&r.id.as_str()) => {
             let min = |j: Option<&Json>| j.and_then(|j| j.int("min")).unwrap_or(0);
@@ -195,13 +195,14 @@ mod tests {
         let (s, n) = (Seal::new(&[3; 32]), HashMap::new());
         let (child, admin) = (who("5", false), who("0", true));
         let v = Some(r#"{"min":10}"#);
-        for k in ["person|0", "limit|6", "pin|5", "pin|0", "seen|0|t", "list|6|t", "last|0", "used|0|2027-01-01|ab", "more|6|x", "bell|0|1", "device|1", "login|0", "", "x"] {
+        for k in ["person|0", "play|6|a", "limit|6", "pin|5", "pin|0", "seen|0|t", "list|6|t", "last|0", "used|0|2027-01-01|ab", "more|6|x", "bell|0|1", "device|1", "login|0", "", "x"] {
             assert!(out(&child, k, v, None, &n, &s).is_none(), "{k}");
             assert!(brought(&child, k, v, None, &s).is_none(), "{k}");
         }
-        for k in ["person|5", "limit|5", "seen|5|t", "list|5|t", "last|5", "used|5|2027-01-01|ab", "more|5|x", "bell|5|1", "set|language"] {
+        for k in ["person|5", "limit|5", "seen|5|t", "list|5|t", "last|5", "used|5|2027-01-01|ab", "more|5|x", "bell|5|1", "play|5|a", "set|language"] {
             assert!(out(&child, k, v, None, &n, &s).is_some(), "{k}");
         }
+        assert!(brought(&child, "play|5|a", v, None, &s).is_some() && brought(&child, "play|5|a", None, v, &s).is_some());
         // No limits taken off, no minutes given, no time counted for another device or taken back.
         let mine = format!("used|5|2027-01-01|{}", child.id);
         for (k, new, had) in [("limit|5", None, v), ("limit|5", v, None), ("more|5|2027-01-01", v, None), ("used|5|2027-01-01|other", v, None), (&mine, Some(r#"{"min":3}"#), v), (&mine, None, v)] {

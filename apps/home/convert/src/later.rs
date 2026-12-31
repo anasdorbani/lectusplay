@@ -3,7 +3,7 @@
 use crate::kept::{DAY, Fail, Kept, folder, read_heard, size, write_heard};
 use crate::marks::find_more;
 use crate::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -14,7 +14,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// One file with a picture.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Film {
     /// Its number: small hex.
     pub key: String,
@@ -22,6 +23,8 @@ pub struct Film {
     pub inside: Inside,
     pub size: u64,
     pub changed: i64,
+    /// Seconds since 1970, when it came.
+    pub added: i64,
     /// Whoever gets the marks has those of this file already.
     pub marked: bool,
 }
@@ -51,6 +54,10 @@ pub struct Doing {
 const WIDE: u32 = 320;
 const EVERY: u64 = 10_000;
 const CHAPTER: u32 = 480;
+/// Seconds since 1970, and the hour of the day here.
+type Clock = Box<dyn Fn() -> (i64, i8) + Send + Sync>;
+/// So long something is new, in seconds.
+const NEW: i64 = 2 * DAY;
 /// So long nobody may watch before it begins.
 const REST: Duration = Duration::from_secs(60);
 /// A film that is not there may be on a disk that is off.
@@ -73,6 +80,7 @@ pub struct Later {
     dir: PathBuf,
     busy: Box<dyn Fn() -> bool + Send + Sync>,
     told: Box<dyn Fn(Told) + Send + Sync>,
+    clock: Clock,
     rest: Duration,
     now: Mutex<Now>,
     bell: Condvar,
@@ -101,10 +109,10 @@ fn sum(l: &[Film]) -> u64 {
 impl Later {
     /// `dir` is only for this. `busy` says when it may not work, beside what [`Converter`] knows itself. `told` is called from its thread.
     pub fn open(all: Arc<Converter>, dir: PathBuf, busy: Box<dyn Fn() -> bool + Send + Sync>, told: Box<dyn Fn(Told) + Send + Sync>) -> Arc<Later> {
-        Later::open_with(all, dir, busy, told, REST)
+        Later::open_with(all, dir, busy, told, Box::new(|| (time(), jiff::Zoned::now().hour())), REST)
     }
-    pub(crate) fn open_with(all: Arc<Converter>, dir: PathBuf, busy: Box<dyn Fn() -> bool + Send + Sync>, told: Box<dyn Fn(Told) + Send + Sync>, rest: Duration) -> Arc<Later> {
-        let l = Arc::new(Later { all, dir, busy, told, rest, now: Mutex::default(), bell: Condvar::new(), over: AtomicBool::new(false), thread: Mutex::default() });
+    pub(crate) fn open_with(all: Arc<Converter>, dir: PathBuf, busy: Box<dyn Fn() -> bool + Send + Sync>, told: Box<dyn Fn(Told) + Send + Sync>, clock: Clock, rest: Duration) -> Arc<Later> {
+        let l = Arc::new(Later { all, dir, busy, told, clock, rest, now: Mutex::default(), bell: Condvar::new(), over: AtomicBool::new(false), thread: Mutex::default() });
         let me = Arc::downgrade(&l);
         let work = move || {
             let mut quiet = Instant::now();
@@ -185,13 +193,15 @@ impl Later {
 
     /// Why nothing may be done now.
     fn waits(&self) -> &'static str {
-        let s = self.all.settings();
-        match s.later {
+        match self.all.settings().later {
             When::Never => "never",
-            When::Night if !(1..6).contains(&jiff::Zoned::now().hour()) => "night",
-            _ if self.all.busy() || (self.busy)() => "busy",
+            _ if self.all.busy() || self.all.making.load(Ordering::SeqCst) || (self.busy)() => "busy",
             _ => "",
         }
+    }
+    /// Whether what is old may be done now, too.
+    fn all_of_it(&self) -> bool {
+        self.all.settings().later != When::Night || (1..6).contains(&(self.clock)().1)
     }
 
     fn round(self: &Arc<Self>, quiet: &mut Instant) {
@@ -199,7 +209,7 @@ impl Later {
         if fresh {
             self.look_over();
         }
-        let (job, left, full) = self.next();
+        let (job, by_day, left, full) = self.next();
         let mut waits = self.waits();
         if waits == "busy" {
             *quiet = Instant::now();
@@ -209,6 +219,9 @@ impl Later {
         let tools = self.all.tools();
         if waits.is_empty() && tools.is_none() {
             waits = "ffmpeg";
+        }
+        if waits.is_empty() && job.is_none() && left > 0 {
+            waits = "night";
         }
         let bytes = {
             let mut n = lock(&self.now);
@@ -229,19 +242,18 @@ impl Later {
         };
         lock(&self.now).doing = Doing { key, what: what.into(), left, waits: "", bytes };
         // Also when only this thread still knows of it.
-        let cancel = || self.over.load(Ordering::SeqCst) || Arc::strong_count(self) == 1 || !self.waits().is_empty();
+        let cancel = || self.over.load(Ordering::SeqCst) || Arc::strong_count(self) == 1 || !self.waits().is_empty() || !(by_day || self.all_of_it());
         match job {
             Job::Marks(l, with) => self.find(&t, &l, with, &cancel),
             Job::Pictures(f) => self.draw(&t, &f, &cancel),
         }
     }
 
-    /// What has to be done first, how many files are left, and whether there is no room for more pictures.
-    fn next(&self) -> (Option<Job>, usize, bool) {
-        let s = self.all.settings();
+    /// What has to be done first and may be done now, whether also by day, how many files are left in all, and whether there is no room for more pictures.
+    fn next(&self) -> (Option<Job>, bool, usize, bool) {
+        let (s, any, now) = (self.all.settings(), self.all_of_it(), (self.clock)().0);
         let mut n = lock(&self.now);
         n.away.retain(|_, t| t.elapsed() < AWAY);
-        let now = time();
         let full = n.kept.values().map(|k| k.bytes).sum::<u64>() >= s.later_gb as u64 * 1_000_000_000;
         let nothing = Kept::default();
         let of = |f: &Film| n.kept.get(&f.key).unwrap_or(&nothing);
@@ -251,23 +263,29 @@ impl Later {
             let less = (s.timelines && k.tiles.is_none()) || (s.chapters && k.chapters.is_none() && !f.inside.chapters.is_empty());
             less && !full && f.inside.picture().is_some() && f.inside.ms > 0 && k.no_pictures.again <= now && there(f)
         };
+        let new = |f: &Film| f.added > now - NEW;
         let (mut job, mut left) = (None, HashSet::new());
         for l in n.films.iter() {
             if s.marks {
                 let with = sum(l);
                 let open: Vec<&Film> = l.iter().filter(|f| of(f).with != Some(with) && of(f).no_marks.again <= now && there(f)).collect();
-                if !open.is_empty() && job.is_none() {
-                    job = Some(Job::Marks(l.clone(), with));
+                // Those that were compared once were heard already, so a new episode costs little.
+                let by_day = open.iter().any(|f| new(f)) && open.iter().all(|f| new(f) || of(f).with.is_some());
+                if !open.is_empty() && job.is_none() && (by_day || any) {
+                    job = Some((Job::Marks(l.clone(), with), by_day));
                 }
                 left.extend(open.iter().map(|f| f.key.as_str()));
             }
             for f in l.iter().filter(|f| draw(f)) {
                 left.insert(&f.key);
-                job.get_or_insert_with(|| Job::Pictures(f.clone()));
+                if new(f) || any {
+                    job.get_or_insert_with(|| (Job::Pictures(f.clone()), new(f)));
+                }
             }
         }
-        let first = n.soon.iter().find_map(|k| n.films.iter().flatten().find(|f| f.key == *k && draw(f)));
-        (first.map(|f| Job::Pictures(f.clone())).or(job), left.len(), full)
+        let first = n.soon.iter().find_map(|k| n.films.iter().flatten().find(|f| f.key == *k && draw(f) && (new(f) || any)));
+        let (job, by_day) = first.map(|f| (Job::Pictures(f.clone()), new(f))).or(job).map_or((None, false), |(j, d)| (Some(j), d));
+        (job, by_day, left.len(), full)
     }
 
     /// The list is new: what was made of other films in the same places is thrown away, and what nobody knows any more a week later.

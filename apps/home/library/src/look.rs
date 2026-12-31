@@ -107,12 +107,8 @@ impl Library {
             let Some(f) = k.folders.iter().find(|f| f.id == id).cloned() else { return };
             (f, k.trees.get(id).cloned().unwrap_or_default())
         };
-        // Those come later.
-        if matches!(folder.kind, FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks) {
-            return;
-        }
         let since = now();
-        let of = old.values().map(|d| d.files.iter().filter(|e| crate::tree::is_title(&e.name)).count() as u64).sum();
+        let of = old.values().map(|d| d.files.iter().filter(|e| crate::tree::is_title(folder.kind, &e.name)).count() as u64).sum();
         let state = |done| State { on: true, folder: id.into(), done, of, since, last: 0, words: LOOK_WORDS.into() };
         // A few folders are read in no time: nothing to tell.
         let shown = !matches!(want, Want::Dirs(_));
@@ -140,6 +136,7 @@ impl Library {
         };
         let w = Walk {
             root: Path::new(&folder.path),
+            kind: folder.kind,
             old: &old,
             mode,
             now: since,
@@ -201,6 +198,10 @@ impl Library {
                     let r = k.put(id, tree, since);
                     k.build(since);
                     if !first {
+                        // Albums and books are told when somebody has read what they are.
+                        if matches!(folder.kind, FolderKind::Music | FolderKind::Books | FolderKind::AudioBooks) {
+                            lock(&self.fresh).extend(r.iter().map(hex));
+                        }
                         let came: HashSet<String> = r.iter().map(hex).collect();
                         new = k.items.values().filter(|x| matches!(x.item.sort, Sort::Movie | Sort::Episode) && x.item.files.iter().all(|f| came.contains(&f.id))).map(|x| x.item.id.clone()).collect();
                     }

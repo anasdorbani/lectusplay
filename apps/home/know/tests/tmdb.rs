@@ -169,6 +169,7 @@ fn with_a_key() {
     assert_eq!(people, [("Cora Ink", Job::Creator, ""), ("Finn Lens", Job::Director, ""), ("Ann Pilot", Job::Actor, "The Keeper"), ("Finn Lens", Job::Producer, "")]);
     let (f, l) = k.season("tmdb", "77", 1).unwrap();
     assert_eq!((f.name.as_deref(), f.pictures.len(), l.len()), (Some("Saison 1"), 1, 2));
+    assert_eq!((l[0].marks[0].from.as_str(), l[0].marks[0].mark, l[0].marks[0].votes), ("TMDB", 7.0, 3));
     assert_eq!((l[0].name.as_deref(), l[0].about.as_deref()), (Some("Première lueur"), Some("La lampe.")));
     assert_eq!((l[1].name.as_deref(), l[1].about.as_deref(), l[1].number), (Some("Rocks"), Some("The rocks."), Some(2)), "not translated: the English ones");
     assert_eq!(l[0].people.iter().map(|p| (p.name.as_str(), p.job)).collect::<Vec<_>>(), [("Finn Lens", Job::Director), ("Eve Guest", Job::Guest)]);
