@@ -33,8 +33,30 @@ final class Pics {
     private boolean bad(String url) { Long until = bad.get(url); return until != null && until > android.os.SystemClock.elapsedRealtime(); }
     private void bad(String url, boolean gone) { bad.put(url, android.os.SystemClock.elapsedRealtime() + (gone ? 6 * 3600000L : 20000)); }
     /** Another network may reach what this one did not. */
-    void forgive() { bad.clear(); }
-    private final ThreadPoolExecutor pool, calm;
+    void forgive() { bad.clear(); tries.clear(); }
+
+    /** How often a picture of LectusPlay Home was not there yet: it fetches them from outside when they are asked for, and says 404 until it has them (docs/library.md). */
+    private final Map<String, Integer> tries = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int TRIES = 5;
+    private static boolean home(String url) { return url.contains("/media/Items/") && url.contains("/Images/"); }
+    /** Asked again after 4 seconds, then 8, 16 and so on; then only when the title is shown again after half an hour. */
+    private synchronized void later(String url) {
+        if (bad(url)) return;                                       // two places asked at once: that is one try
+        Integer had = tries.get(url);
+        int n = had == null ? 1 : had + 1;
+        tries.put(url, n);
+        bad.put(url, android.os.SystemClock.elapsedRealtime() + (n <= TRIES ? 4000L << n - 1 : 30 * 60000L));
+    }
+    /** Does it when the picture may be there, if it can still come and the view still wants it. */
+    private void again(android.view.View v, String url, Runnable r) {
+        Integer n = url == null ? null : tries.get(url);
+        Long until = n == null || n > TRIES ? null : bad.get(url);
+        if (until != null) main.postDelayed(() -> { if (url.equals(v.getTag(R.id.picture))) r.run(); }, Math.max(0, until - android.os.SystemClock.elapsedRealtime()) + 50);
+    }
+
+    /** `slowly`: for what was not there before, since Home lets each of them wait for some seconds. The others go past them. */
+    private final ThreadPoolExecutor pool, calm, slowly;
+    private ThreadPoolExecutor line(String url) { return file(url).exists() ? pool : slow(url) ? calm : tries.containsKey(url) ? slowly : pool; }
     private long last;
     private volatile int fetched;
 
@@ -48,6 +70,9 @@ final class Pics {
         calm = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, new LinkedBlockingDeque<Runnable>() {
             @Override public boolean offer(Runnable r) { return super.offerFirst(r); }
         });
+        slowly = new ThreadPoolExecutor(2, 2, 10, TimeUnit.SECONDS, new LinkedBlockingDeque<>());
+        slowly.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        slowly.allowCoreThreadTimeOut(true);
         // A picture asked for after the screen has closed is simply not fetched.
         pool.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
         calm.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
@@ -56,6 +81,7 @@ final class Pics {
         java.util.concurrent.ThreadFactory low = r -> new Thread(() -> { android.os.Process.setThreadPriority(4); r.run(); }, "pics");      // after the thread that draws
         pool.setThreadFactory(low);
         calm.setThreadFactory(low);
+        slowly.setThreadFactory(low);
         pool.execute(this::tidy);
     }
 
@@ -65,14 +91,14 @@ final class Pics {
         v.setImageBitmap(null);
         v.animate().cancel();
         v.setAlpha(1f);
-        if (url == null || !url.startsWith("http") || bad(url)) { if (also != null) also.none(); return; }
+        if (url == null || !url.startsWith("http") || bad(url)) { if (also != null) also.none(); again(v, url, () -> into(v, url, width, also)); return; }
         String key = url + "@" + (width > 400 ? 2 : 1);
         Bitmap b = memory.get(key);
         if (b != null) { v.setImageBitmap(b); if (also != null) also.on(b); return; }
-        (slow(url) && !file(url).exists() ? calm : pool).execute(() -> {
+        line(url).execute(() -> {
             if (!url.equals(v.getTag(R.id.picture))) return;
             Bitmap got = read(url, width);
-            if (got == null) { main.post(() -> { if (also != null && url.equals(v.getTag(R.id.picture))) also.none(); }); return; }
+            if (got == null) { main.post(() -> { if (!url.equals(v.getTag(R.id.picture))) return; if (also != null) also.none(); again(v, url, () -> into(v, url, width, also)); }); return; }
             memory.put(key, got);
             got.prepareToDraw();                                    // to the graphics chip now, not in the frame that first shows it
             hand(() -> {
@@ -102,10 +128,10 @@ final class Pics {
     /** A picture for the background of a page, made ready off the main thread. Asked for again by url, the last request wins. */
     void behind(Backdrop v, String url, Large then) {
         v.setTag(R.id.picture, url);
-        if (url == null || !url.startsWith("http") || bad(url)) { then.on(null, false); return; }
+        if (url == null || !url.startsWith("http") || bad(url)) { then.on(null, false); again(v, url, () -> behind(v, url, then)); return; }
         Backdrop.Art had = large.get(url);
         if (had != null) { then.on(had, true); return; }
-        (slow(url) && !file(url).exists() ? calm : pool).execute(() -> {
+        line(url).execute(() -> {
             if (!url.equals(v.getTag(R.id.picture))) return;
             Backdrop.Art a = null;
             Bitmap b = read(url, 1280, true);
@@ -123,12 +149,13 @@ final class Pics {
             } catch (RuntimeException | OutOfMemoryError e) { Tv.log("large picture", null); }
             if (a != null) large.put(url, a);
             final Backdrop.Art got = a;
-            main.post(() -> { if (url.equals(v.getTag(R.id.picture))) then.on(got, false); });
+            main.post(() -> { if (!url.equals(v.getTag(R.id.picture))) return; then.on(got, false); if (got == null) again(v, url, () -> behind(v, url, then)); });
         });
     }
 
     /** Brings a picture onto the disk before it is needed. */
-    void ahead(String url) { if (url.startsWith("http") && !bad(url) && !file(url).exists()) (slow(url) ? calm : pool).execute(() -> { try { fetch(url); } catch (IOException | RuntimeException e) { Tv.log("ahead", null); } }); }
+    void ahead(String url) { if (url.startsWith("http") && !bad(url) && !file(url).exists()) line(url).execute(() -> { try { fetch(url); } catch (IOException | RuntimeException e) { if (notYet(url, e)) later(url); Tv.log("ahead", null); } }); }
+    private static boolean notYet(String url, Throwable e) { return home(url) && e instanceof Http.Refused && ((Http.Refused) e).code == 404; }
 
     private File file(String url) { return new File(dir, Integer.toHexString(url.hashCode()) + Integer.toHexString((url + "x").hashCode())); }
 
@@ -144,6 +171,7 @@ final class Pics {
             for (int n; (n = in.read(b)) > 0; o.write(b, 0, n)) if ((all += n) > 10 << 20) throw new IOException("too large");
         } catch (IOException | RuntimeException e) { t.delete(); throw e; }
         if (!t.renameTo(f)) t.delete();
+        tries.remove(url);
         if (++fetched % 400 == 0) tidy();                      // the app may stay open for weeks
         return f;
     }
@@ -178,7 +206,8 @@ final class Pics {
             if (b == null) bad(url, true);
             return b;
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
-            bad(url, e instanceof Http.Refused && ((Http.Refused) e).code < 500 && ((Http.Refused) e).code != 429);
+            if (notYet(url, e)) later(url);
+            else bad(url, e instanceof Http.Refused && ((Http.Refused) e).code < 500 && ((Http.Refused) e).code != 429);
             Tv.log("picture " + url, e instanceof Exception ? (Exception) e : null);
             return null;
         }
@@ -213,5 +242,5 @@ final class Pics {
     }
 
     void trim() { memory.evictAll(); large.evictAll(); }
-    void close() { pool.shutdownNow(); calm.shutdownNow(); }
+    void close() { pool.shutdownNow(); calm.shutdownNow(); slowly.shutdownNow(); }
 }

@@ -218,6 +218,47 @@ public class LibraryTest {
 
     // ---------------------------------------------------------------- what is seen
 
+    private static int times(String url) throws Exception { return new JSONObject(Http.text(HOME + "/test/missed")).optInt(android.net.Uri.parse(url).getPath()); }
+    private void seconds(int n) throws Exception { for (int i = 0; i < n * 4; i++) { Thread.sleep(20); ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS); } }
+    private Poster poster(Item t) { Poster p = new Poster(app, 213, 317); p.set(t, app.tv.db.more(t.id)[0]); return p; }
+
+    /** Home says 404 while it still fetches a picture: its name stands there until it comes, and it is asked for again by itself. */
+    @Test public void aPictureThatComesLater() throws Exception {
+        open();
+        add();
+        Item t = film("Safety Last!");
+        String url = app.tv.db.more(t.id)[0], wide = Jellyfin.wide(app.tv, film("Metropolis"));
+        app.showSettings("Your devices"); seconds(10);                 // the first page has all of its own by now, and asks for nothing more
+        for (File f : new File(app.getCacheDir(), "pics").listFiles()) f.delete();
+        app.pics.trim(); app.pics.forgive();
+        Http.text(HOME + "/test/late?n=2");
+        assertNotNull(wide);
+        Poster p = poster(t);
+        Backdrop.Art[] art = {null};
+        Backdrop back = new Backdrop(app, false);
+        app.pics.behind(back, wide, (a, atOnce) -> art[0] = a);
+        until("the name for now", () -> words(p).contains("Safety Last!") && times(url) == 1);
+        assertNull(art[0]);
+        seconds(2);
+        assertEquals("not at once", 1, times(url));
+        until("the picture", () -> times(url) == 3 && !words(p).contains("Safety Last!"));
+        until("the wide one too", () -> art[0] != null);
+        // One that never comes is asked for a few times only, also when it is shown again.
+        Http.text(HOME + "/test/late?n=1000");
+        Item other = film("Charade");
+        String none = app.tv.db.more(other.id)[0];
+        Poster q = poster(other);
+        seconds(200);
+        assertEquals(6, times(none)); assertTrue(words(q).contains("Charade"));
+        poster(other); seconds(5);
+        assertEquals(6, times(none));
+        // Much later it is there, and shown when somebody comes back to it.
+        Http.text(HOME + "/test/late?n=0");
+        ShadowLooper.idleMainLooper(31, TimeUnit.MINUTES);
+        Poster r = poster(other);
+        until("there at last", () -> !words(r).contains("Charade"));
+    }
+
     @Test public void postersAndStories() throws Exception {
         open();
         add();
