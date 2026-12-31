@@ -316,7 +316,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             rate = mark(play.item.rating);
             facts = Tv.kinds(play.item);
             coming = play.now() != null && play.now().service.tells();
-            String had = coming ? tv.db.info(play.now().item.key(), 30 * 86400000L) : null;
+            String had = coming ? tv.db.info(HomeFilms.card(play.now().service, play.now().item), 30 * 86400000L) : null;
             if (had != null) try {
                 org.json.JSONObject o = new org.json.JSONObject(had).optJSONObject("info");
                 if (o != null) {

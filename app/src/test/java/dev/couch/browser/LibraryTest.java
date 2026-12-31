@@ -235,5 +235,7 @@ public class LibraryTest {
         assertTrue(shows("A new lighthouse keeper"));
         picture("library_show");
         press(KeyEvent.KEYCODE_BACK);
+        app.showBrowse(Item.MOVIE); idle(); rest(); picture("library_movies");
+        app.showBrowse(Item.SERIES); idle(); rest(); picture("library_shows");
     }
 }

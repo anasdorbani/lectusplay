@@ -81,6 +81,7 @@ final class Tv {
         db.me = this::who;
         HomeFilms.who = this::who;
         HomeFilms.admin = this::admin;
+        HomeFilms.limited = n -> limits(n).any();
         db.tongues = () -> new int[]{spoken(), Titles.spoken(java.util.Locale.getDefault().getLanguage()), 1};
         prefs = c.getSharedPreferences("tv", Context.MODE_PRIVATE);
         Faces.start(c);                                             // before anybody is asked for: people have faces
@@ -615,7 +616,8 @@ final class Tv {
 
     private final ThreadLocal<Integer> as = new ThreadLocal<>();
     /** Does something as if this person sat here, such as making their Home ready while they are only highlighted. On this thread alone, and nothing is stored. */
-    <T> T as(Person p, java.util.function.Supplier<T> w) { as.set(p.id); try { return w.get(); } finally { as.remove(); } }
+    <T> T as(Person p, java.util.function.Supplier<T> w) { return as(p.id, w); }
+    <T> T as(int id, java.util.function.Supplier<T> w) { as.set(id); try { return w.get(); } finally { as.remove(); } }
     /** Whoever is asked for now is the one who sits here. */
     boolean seated() { return as.get() == null || as.get() == here(); }
     int who() { Integer a = as.get(); return a != null ? a : here(); }

@@ -24,4 +24,23 @@ final class Ages {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:^|[^0-9])(\\d{1,2})(?:[^0-9]|$)").matcher(t);
         return m.find() && Integer.parseInt(m.group(1)) <= 21 ? Integer.valueOf(Math.min(18, Integer.parseInt(m.group(1)))) : null;
     }
+
+    /** The same as LectusPlay Home counts it (apps/core/src/limits.rs): "PG-13" is 13 there. So nothing of its library is in the lists here that it would refuse. */
+    static Integer home(String s) {
+        if (s == null) return null;
+        String up = s.trim().toUpperCase(Locale.ROOT), m = up;
+        java.util.regex.Matcher d = java.util.regex.Pattern.compile("[0-9]+").matcher(up);
+        if (d.find() && d.group().length() < 10) return Math.min(18, Integer.parseInt(d.group()));
+        boolean tv = up.startsWith("TV-");
+        if (tv) m = up.substring(3); else if (up.matches("(?!NC)..[-:/].+")) m = up.substring(3);
+        while (m.startsWith("TV-")) m = m.substring(3);
+        switch (m) {
+            case "G": case "Y": case "U": case "AL": case "L": case "TP": case "T": case "ALL": case "A": case "E": case "TOUS PUBLICS": return 0;
+            case "PG": case "GP": return 7;
+            case "M": return tv ? null : Integer.valueOf(16);
+            case "R": return 16;
+            case "MA": case "X": case "XXX": return 18;
+            default: return null;
+        }
+    }
 }

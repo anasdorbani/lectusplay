@@ -72,7 +72,8 @@ final class Playing {
     }
 
     /** Convert: in any case; most: the height nothing may be above, or 0. */
-    static Playing open(TvDb.Service s, String id, String file, boolean live, boolean convert, int most) throws IOException {
+    static Playing open(TvDb.Service of, String id, String file, boolean live, boolean convert, int most) throws IOException {
+        final TvDb.Service s = HomeFilms.as(of);
         JSONObject o = ask(s, id, file, live, convert, convert ? most : 0), m = pick(s, o, id, file);
         if (m == null) throw new Http.Refused(404, "");
         JSONObject v = Jellyfin.picture(m);
@@ -82,7 +83,7 @@ final class Playing {
         if (made.isEmpty() && !m.optBoolean("SupportsDirectPlay") && !m.optBoolean("SupportsDirectStream")) throw new Http.Refused(404, "");       // nothing it could give us
         String url = !direct ? Keys.bare(whole(s, made)) : Jellyfin.base(s) + "/Videos/" + id + "/stream?static=true&mediaSourceId=" + Http.enc(source) + "&playSessionId=" + Http.enc(session) + "&deviceId=" + Keys.device
                 + (line.isEmpty() ? "" : "&liveStreamId=" + Http.enc(line)) + (m.optString("ETag").isEmpty() ? "" : "&tag=" + Http.enc(m.optString("ETag")));
-        Playing g = new Playing(s, url, !direct, id, source, session, line);
+        Playing g = new Playing(s, HomeFilms.by(s, url), !direct, id, source, session, line);
         JSONArray l = m.optJSONArray("MediaStreams");
         for (int i = 0; l != null && i < l.length(); i++) {
             JSONObject t = l.optJSONObject(i);
@@ -91,7 +92,7 @@ final class Playing {
             if (kind == null) continue;                              // pictures of words can't come alone
             String at = "External".equals(t.optString("DeliveryMethod")) && !t.optString("DeliveryUrl").isEmpty() ? Keys.bare(whole(s, t.optString("DeliveryUrl"))) : Jellyfin.base(s) + "/Videos/" + id + "/" + source + "/Subtitles/" + t.optInt("Index") + "/0/Stream." + kind;
             String path = String.valueOf(Uri.parse(at).getPath()).toLowerCase(Locale.ROOT), lang = t.isNull("Language") ? "und" : t.optString("Language", "und");
-            g.subtitles.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(at)).setMimeType(path.endsWith("vtt") ? MimeTypes.TEXT_VTT : path.matches(".*\\.(ass|ssa)") ? MimeTypes.TEXT_SSA : MimeTypes.APPLICATION_SUBRIP)
+            g.subtitles.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(HomeFilms.by(s, at))).setMimeType(path.endsWith("vtt") ? MimeTypes.TEXT_VTT : path.matches(".*\\.(ass|ssa)") ? MimeTypes.TEXT_SSA : MimeTypes.APPLICATION_SUBRIP)
                     .setLanguage(lang).setLabel(t.isNull("Title") || t.optString("Title").isEmpty() ? null : t.optString("Title")).setRoleFlags(t.optBoolean("IsHearingImpaired") ? C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND : 0).setId("beside" + i).build());
         }
         return g;
@@ -188,7 +189,7 @@ final class Playing {
         if (over) return;
         over = true;
         if (told) say("/Sessions/Playing/Stopped", ms, false);
-        if (converted) line.execute(() -> { try { Jellyfin.send(service, "DELETE", "/Videos/ActiveEncodings?deviceId=" + Keys.device + "&playSessionId=" + Http.enc(session), null); } catch (IOException e) { Tv.log("not told", e); } });
+        if (converted) line.execute(() -> { try { Jellyfin.send(service, "DELETE", HomeFilms.by(service, "/Videos/ActiveEncodings?deviceId=" + Keys.device + "&playSessionId=" + Http.enc(session)), null); } catch (IOException e) { Tv.log("not told", e); } });
         if (!live.isEmpty() && !told) line.execute(() -> { try { Jellyfin.send(service, "POST", "/LiveStreams/Close?liveStreamId=" + Http.enc(live), null); } catch (IOException e) { Tv.log("not told", e); } });
     }
 
@@ -197,7 +198,7 @@ final class Playing {
             try {
                 JSONObject o = new JSONObject().put("ItemId", item).put("MediaSourceId", source).put("PlaySessionId", session).put("PositionTicks", live.isEmpty() ? ms * 10000 : 0).put("IsPaused", paused).put("CanSeek", live.isEmpty()).put("PlayMethod", converted ? "Transcode" : "DirectPlay");
                 if (!live.isEmpty()) o.put("LiveStreamId", live);
-                Jellyfin.send(service, "POST", path, o);
+                Jellyfin.send(service, "POST", HomeFilms.by(service, path), o);
             } catch (IOException | JSONException e) { Tv.log("not told", e); }
         });
     }

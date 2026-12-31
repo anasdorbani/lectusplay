@@ -1021,6 +1021,7 @@ public class HomeTest {
         String at = fake();
         Other phone = new Other(at, "ffeeddccbbaa0011", "Phone", "phone");
         phone.join("");
+        until("the test before has ended", () -> threads() == 0);       // its last thread may sleep for a second
         launch(at);
         assertEquals("alone, it does nothing", 0, threads());
         Home.Found f = app.tv.home.look(at);

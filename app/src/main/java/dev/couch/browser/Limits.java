@@ -123,6 +123,9 @@ final class Limits {
             int cut = e.getKey().lastIndexOf(':');
             b.append(" AND NOT (+kind=").append(e.getKey().substring(cut + 1)).append(" AND +service IN (SELECT id FROM service WHERE ").append(SID).append("='").append(e.getKey().substring(0, cut).replace("'", "''"))
                     .append("') AND ifnull(cat,'') ").append(g.only ? "NOT IN " : "IN ").append(list(g.ids)).append(')');
+            // A folder of the library that is hidden for films is hidden for shows too (docs/library.md).
+            if (e.getKey().endsWith(":" + Item.MOVIE)) b.append(" AND NOT (+kind=2 AND +service IN (SELECT id FROM service WHERE ").append(SID).append("='").append(e.getKey().substring(0, cut).replace("'", "''"))
+                    .append("' AND kind='folder' AND ids LIKE '%library') AND ifnull(cat,'') ").append(g.only ? "NOT IN " : "IN ").append(list(g.ids)).append(')');
         }
         if (young()) b.append(" AND +adult=0");
         if (age >= 0) b.append(" AND (+kind=0 OR age IS NULL OR age<=").append(age).append(')');
@@ -140,7 +143,9 @@ final class Limits {
     /** A group in the lists. */
     boolean sees(TvDb.Service s, TvDb.Cat c) {
         Group g = groups.get(sid(s) + ":" + c.kind);
-        return sees(s) && !(c.adult && young()) && (g == null || g.ids.contains(c.id) == g.only);
+        if (g != null && g.ids.contains(c.id) != g.only) return false;
+        if (s.library() && c.kind == Item.SERIES && (g = groups.get(sid(s) + ":" + Item.MOVIE)) != null && g.ids.contains(c.id) != g.only) return false;
+        return sees(s) && !(c.adult && young());
     }
 
     // ---------------------------------------------------------------- how long

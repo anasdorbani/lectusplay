@@ -601,7 +601,7 @@ final class Home {
                 try {
                     StringBuilder known = new StringBuilder();
                     for (Ask a : asks) known.append(known.length() > 0 ? "," : "").append(a.id);
-                    JSONObject o = ask(waits, at(), "GET", "/v1/wait?since=" + rev + "&came=" + (last > 0 ? last : "") + "&known=" + known + "&library=" + shelf, null, 40000);
+                    JSONObject o = ask(waits, at(), "GET", "/v1/wait?since=" + rev + "&came=" + (last > 0 ? last : "") + "&library=" + shelf + "&known=" + known, null, 40000);
                     if (over) return;
                     if (o.optLong("library") > 0) HomeFilms.changed(tv, o.optLong("library"));
                     asked(o.optJSONArray("asks"));

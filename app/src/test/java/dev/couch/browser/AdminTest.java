@@ -275,6 +275,9 @@ public class AdminTest {
     @Test public void ages() throws Exception {
         Object[][] l = {{"PG-13", 12}, {"TV-MA", 18}, {"FSK 16", 16}, {"12+", 12}, {"GB-15", 15}, {"DE-6", 6}, {"G", 0}, {"R", 16}, {"tv-14", 12}, {"US:R", 16}, {"XXX", 18}, {"21", 18}, {"Not Rated", null}, {"", null}, {null, null}, {"NR", null}, {"1994", null}};
         for (Object[] x : l) assertEquals("" + x[0], x[1], Ages.of((String) x[0]));
+        // Titles of Home's library: the numbers of apps/core/src/limits.rs.
+        Object[][] h = {{"PG-13", 13}, {"FSK-16", 16}, {"DE-6", 6}, {"12A", 12}, {"TV-14", 14}, {"TV-Y7", 7}, {"NC-17", 17}, {"G", 0}, {"U", 0}, {"US-PG", 7}, {"CA-R", 16}, {"TV-MA", 18}, {"TV-PG", 7}, {"21", 18}, {"NR", null}, {"", null}, {"Unrated", null}, {null, null}, {"99999999999", null}};
+        for (Object[] x : h) assertEquals("" + x[0], x[1], Ages.home((String) x[0]));
         user(FOUR);
         Tv tv = app.tv;
         for (Item v = any("Nosferatu"); v != null; v = v.next) tv.db.age(v, 16);

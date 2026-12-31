@@ -41,7 +41,7 @@ final class News {
         }
     }
     interface Got { void on(New n); }
-    private static final class Job { Item t; final List<Got> then = new ArrayList<>(); }
+    private static final class Job { Item t; int who; final List<Got> then = new ArrayList<>(); }
 
     private final Tv tv;
     final Map<String, New> known = Collections.synchronizedMap(new HashMap<>());
@@ -54,10 +54,16 @@ final class News {
     /** With the time of the change in it: a newer change is another question. */
     static String key(Item t) { return "new:" + t.key() + ":" + t.added; }
 
+    /** Of a library not everybody sees the same episodes. */
+    private String mine(Item t) {
+        for (Item v = t; v != null; v = v.next) { TvDb.Service s = tv.service(v.service); if (s != null && s.library()) return key(t) + "@" + tv.who(); }
+        return key(t);
+    }
+
     /** What is known already, or null. */
     New of(Item t) {
         if (t == null || t.kind != Item.SERIES) return null;
-        String k = key(t);
+        String k = mine(t);
         New n = known.get(k);
         if (n != null) return n;
         String had = tv.db.info(k, Long.MAX_VALUE / 2);
@@ -80,12 +86,13 @@ final class News {
     void ahead(Collection<Item> l) { for (Item t : l) if (t != null && t.kind == Item.SERIES && of(t) == null) add(t, null); }
 
     private void add(Item t, Got then) {
-        Long bad = failed.get(key(t));
+        Long bad = failed.get(mine(t));
         if (bad != null && System.currentTimeMillis() - bad < 600000) return;
         synchronized (jobs) {
             Job j = null;
-            for (Job x : jobs) if (x.t == t) j = x;
-            if (j == null) { j = new Job(); j.t = t; if (then == null) jobs.addLast(j); }
+            int who = tv.who();
+            for (Job x : jobs) if (x.t == t && x.who == who) j = x;
+            if (j == null) { j = new Job(); j.t = t; j.who = who; if (then == null) jobs.addLast(j); }
             if (then != null) { j.then.add(then); jobs.remove(j); jobs.addFirst(j); }
             while (jobs.size() > 160) jobs.removeLast();
             if (worker != null) return;
@@ -99,15 +106,20 @@ final class News {
         while (true) {
             Job j;
             synchronized (jobs) { j = jobs.pollFirst(); if (j == null) { worker = null; return; } }
-            New n = of(j.t);
-            if (n == null) try {
-                n = ask(j.t);
-                if (n != null) Tv.log("news: " + n.brief() + ", " + n.dates(), null);
-                if (n != null) { known.put(key(j.t), n); tv.db.info(key(j.t), n.json()); } else failed.put(key(j.t), System.currentTimeMillis());
-            } catch (Exception e) { failed.put(key(j.t), System.currentTimeMillis()); Tv.log("news", e); }
-            final New got = n;
+            final New got = tv.as(j.who, () -> find(j.t));
             if (got != null && !j.then.isEmpty()) tv.main.post(() -> { for (Got g : j.then) g.on(got); });
         }
+    }
+
+    private New find(Item t) {
+        New n = of(t);
+        String k = mine(t);
+        if (n == null) try {
+            n = ask(t);
+            if (n != null) Tv.log("news: " + n.brief() + ", " + n.dates(), null);
+            if (n != null) { known.put(k, n); tv.db.info(k, n.json()); } else failed.put(k, System.currentTimeMillis());
+        } catch (Exception e) { failed.put(k, System.currentTimeMillis()); Tv.log("news", e); }
+        return n;
     }
 
     private New ask(Item t) throws Exception {

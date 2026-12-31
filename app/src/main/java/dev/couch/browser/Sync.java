@@ -898,20 +898,22 @@ final class Sync {
 
     /** The episodes of a show that nobody opened: read, but not kept. */
     JSONObject series(TvDb.Service s, Item t) throws IOException, JSONException {
-        String had = db.info(t.key(), age(t));
-        if (s.speaks()) return had != null ? new JSONObject(had) : Jellyfin.info(s, t);
+        final TvDb.Service one = HomeFilms.as(s);
+        String had = db.info(HomeFilms.card(one, t), age(t));
+        if (s.speaks()) return had != null ? new JSONObject(had) : Jellyfin.info(one, t);
         JSONObject o = new JSONObject(had != null ? had : text(s, "get_series_info&series_id=" + Http.enc(t.xid)));
         if (o.has("user_info") && !o.has("episodes")) throw new IOException("not the episodes");
         return o;
     }
 
     JSONObject info(TvDb.Service s, Item t) throws IOException, JSONException {
-        String key = t.key(), had = db.info(key, s.speaks() ? t.kind == Item.SERIES ? 60000 : 86400000L : t.kind == Item.SERIES ? age(t) : 30 * 86400000L);
+        final TvDb.Service one = HomeFilms.as(s);
+        String key = HomeFilms.card(one, t), had = db.info(key, s.speaks() ? t.kind == Item.SERIES ? 60000 : 86400000L : t.kind == Item.SERIES ? age(t) : 30 * 86400000L);
         if (had != null) return new JSONObject(had);
         if (!s.tells()) return new JSONObject();
         try {
             if (s.speaks()) {
-                JSONObject o = Jellyfin.info(s, t);
+                JSONObject o = Jellyfin.info(one, t);
                 String all = o.toString();
                 if (all.length() < 600000) db.info(key, all);
                 if (t.kind == Item.SERIES && s.jellyfin()) marks.show(s, t, o);
@@ -925,6 +927,7 @@ final class Sync {
             if (got.length() < 600000) db.info(key, got);              // a larger row cannot be read back
             return o;
         } catch (IOException | JSONException e) {
+            if (s.library() && e instanceof Http.Refused && ((Http.Refused) e).code < 500) throw e;      // not for this person any more
             had = db.info(key, Long.MAX_VALUE / 2);
             if (had != null) return new JSONObject(had);
             throw e;
@@ -934,7 +937,7 @@ final class Sync {
     // ---------------------------------------------------------------- where things play
 
     static String play(TvDb.Service s, Item t, String ext, String url, boolean hls) {
-        if (s.speaks()) return Jellyfin.base(s) + "/Videos/" + Jellyfin.film(s, t.xid) + "/stream?static=true" + (Jellyfin.file(s, t.xid).isEmpty() ? "" : "&mediaSourceId=" + Jellyfin.file(s, t.xid));      // Playing asks for the real one
+        if (s.speaks()) return HomeFilms.by(s, Jellyfin.base(s) + "/Videos/" + Jellyfin.film(s, t.xid) + "/stream?static=true" + (Jellyfin.file(s, t.xid).isEmpty() ? "" : "&mediaSourceId=" + Jellyfin.file(s, t.xid)));      // Playing asks for the real one
         if (s.folder()) return s.server + url;
         if (!s.xtream()) return url;
         if (url != null && url.startsWith("http")) return url;
@@ -944,7 +947,7 @@ final class Sync {
     }
 
     static String episode(TvDb.Service s, String id, String ext) {
-        if (s.speaks()) return Jellyfin.base(s) + "/Videos/" + id + "/stream?static=true";
+        if (s.speaks()) return HomeFilms.by(s, Jellyfin.base(s) + "/Videos/" + id + "/stream?static=true");
         return s.server + "/series/" + Http.enc(s.user) + "/" + Http.enc(s.pass) + "/" + id + "." + (ext == null || ext.isEmpty() ? "mp4" : ext);
     }
 

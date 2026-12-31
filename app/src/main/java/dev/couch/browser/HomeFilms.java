@@ -45,19 +45,43 @@ final class HomeFilms {
     static final String NONE = "There are no films on LectusPlay Home yet. Start it with the folder they are in.";
     /** Whose limits count; set by the app. */
     static volatile java.util.function.IntSupplier who = () -> 0, admin = () -> 0;
+    /** Whether the admin set limits for this person. */
+    static volatile java.util.function.IntPredicate limited = n -> false;
+    /** In place of a name: nobody is told, and Home takes whose device this is. */
+    private static final String NOBODY = "-";
 
     /** The number of the Home a service belongs to. */
     static String home(TvDb.Service s) { return s.ids.split("\n")[0]; }
-    /** The person it is asked for: who watches, or the one that the copy of `whole` names. "" lets Home say who, on a TV that may only name one. */
-    static String me(TvDb.Service s) { return s.ids.contains("\nown\n") ? "" : s.user.isEmpty() ? "" + who.getAsInt() : s.user; }
+    /** The person it is asked for: who watches, or the one a copy names. "" lets Home say who, on a TV that may only name one; but somebody with limits is named there too, and then rather gets nothing than too much. */
+    static String me(TvDb.Service s) {
+        if (!s.user.isEmpty()) return s.user.equals(NOBODY) ? "" : s.user;
+        int n = who.getAsInt();
+        return s.ids.contains("\nown\n") && !limited.test(n) ? "" : "" + n;
+    }
+    /** A copy that stays with who watches now, for several questions that belong together. */
+    static TvDb.Service as(TvDb.Service s) {
+        if (!s.library()) return s;
+        TvDb.Service a = s.copy();
+        String me = me(s);
+        a.user = me.isEmpty() ? NOBODY : me;
+        return a;
+    }
+    /** An address of Home with who asks in it: Home itself looks at what they may see. */
+    static String by(TvDb.Service s, String url) {
+        String me = s.library() ? me(s) : "";
+        return me.isEmpty() || url.contains("userId=") ? url : url + (url.contains("?") ? "&" : "?") + "userId=" + me;
+    }
+    /** What the details of a title are kept under. Home does not tell everybody the same. */
+    static String card(TvDb.Service s, Item t) { return s.library() ? t.key() + "@" + me(s) : t.key(); }
 
     /** The lists here are for everybody, and each sees what is theirs. So they are asked for as the admin, if this TV may. */
     static TvDb.Service whole(TvDb.Service s) throws IOException {
         TvDb.Service a = s.copy();
         a.user = "" + admin.getAsInt();
         try { Jellyfin.shelves(a); return a; } catch (Http.Refused e) { if (e.code != 403) throw e; }
-        s.ids = home(s) + "\nown\nlibrary";
-        return s;
+        a.ids = s.ids = home(s) + "\nown\nlibrary";
+        a.user = NOBODY;
+        return a;
     }
 
     /** Whether this Home has a library, asked before each update: it can get one, or move to a phone that has none. */

@@ -393,7 +393,7 @@ final class Jellyfin {
                 float stars = 0;
                 try { if (rating != null) stars = Float.parseFloat(rating); } catch (NumberFormatException ignored) { }
                 if (kind == Item.MOVIE && number(r.get("MediaSourceCount")) > 1) { more.add(id); of.put(id, new String[]{n.title, "" + n.year, x.folder, image(s, r), "" + stars, "" + added, r.get("Genres"), about, adult ? "1" : "", r.get("OfficialRating"), wide(s, r), r.get("ProviderIds.Tmdb")}); }      // it says later which is which
-                else { w.age = Ages.of(r.get("OfficialRating")); w.work = work(r.get("ProviderIds.Tmdb")); edition(n, r.get("LectusEdition")); w.put(kind, called(s, r, kind), n, x.folder, image(s, r), stars, added, adult, 0, 0, null, r.get("Genres"), r.get("Container"), wide(s, r), about); }
+                else { w.age = age(s, r.get("OfficialRating")); w.work = work(r.get("ProviderIds.Tmdb")); edition(n, r.get("LectusEdition")); w.put(kind, called(s, r, kind), n, x.folder, image(s, r), stars, added, adult, 0, 0, null, r.get("Genres"), r.get("Container"), wide(s, r), about); }
                 if (places != null && kind == Item.MOVIE && ("1".equals(r.get("UserData.Played")) || ticks(r.get("UserData.PlaybackPositionTicks")) > 0)) places.add(place(r));
                 p.count(w.count + more.size() - from);
             });
@@ -413,6 +413,7 @@ final class Jellyfin {
         }
     }
 
+    private static Integer age(TvDb.Service s, String mark) { return s.library() ? Ages.home(mark) : Ages.of(mark); }
     private static Integer work(String tmdb) { int n = number(tmdb); return n > 0 ? n : null; }
     /** "Director's cut": always told, whatever else sets the versions apart. */
     private static void edition(Titles.Name n, String name) { if (name != null && !name.isEmpty()) { n.tag = name; n.extra |= Titles.EDITION; } }
@@ -445,7 +446,7 @@ final class Jellyfin {
             n.tag = said.tag;
             edition(n, file.optString("LectusEdition"));
         }
-        w.age = Ages.of(f[9]);
+        w.age = age(s, f[9]);
         w.work = work(f[11]);
         w.put(Item.MOVIE, first && (file == null || !s.library()) ? brief(s, id) : s.library() ? brief(s, file.optString("Id")) : id + "." + file.optString("Id"), n, f[2], f[3], Float.parseFloat(f[4]), Long.parseLong(f[5]), !f[8].isEmpty(), 0, 0, null, f[6], file == null ? null : file.optString("Container"), f[10], f[7]);
     }
