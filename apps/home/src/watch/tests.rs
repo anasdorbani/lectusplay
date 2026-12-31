@@ -183,6 +183,7 @@ fn browsers() {
         last = x;
     }
     assert_eq!(last, "[\"gone\"]");
+    assert!(held(&home.watch.tickets).is_empty(), "what it played is over");
     assert_eq!(say("GET", &t, &format!("Cookie: {leo}\r\n")).0, 401);
     let out = say("POST", "/web/out", &format!("Cookie: {mia}\r\n"));
     assert!(out.0 == 200 && out.1.contains("Max-Age=0"));

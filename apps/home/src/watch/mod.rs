@@ -321,6 +321,7 @@ impl Speaker<'_> {
             }
             let Some(keep::News { rev, asks, came, last: to }) = n else {
                 self.say("[\"gone\"]");
+                stream::gone(&self.home.watch, &self.r.id);
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             };
             last = to;

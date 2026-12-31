@@ -1,7 +1,7 @@
 name: lectusplay
 description: LectusPlay, a TV player for your own service, on phones, tablets and computers.
 publish_to: none
-version: 0.3.0+7
+version: 0.3.1+8
 
 environment:
   sdk: ^3.14.4

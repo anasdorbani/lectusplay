@@ -3,7 +3,7 @@
 use crate::films::{self, Films};
 use crate::keep::{Asked, BYTES, Came, Keep, MOST, Said, Why, now};
 use crate::records::{Json, map, number, text};
-use crate::{Fault, page};
+use crate::{Fault, page, rights};
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
@@ -269,7 +269,7 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
             return say(&mut s, 302, json, &format!("Location: {}{name}\r\n", page::NEWEST), "{}", with);
         }
         let sort = if name.ends_with(".apk") { "application/vnd.android.package-archive" } else { "application/octet-stream" };
-        return file(&mut s, home, &at, sort, &format!("Content-Disposition: attachment; filename=\"{name}\"\r\n"), &a.range, with);
+        return file(&mut s, home, &at, sort, &format!("Content-Disposition: attachment; filename=\"{name}\"\r\n"), &a, with);
     }
     if let ("/j" | "/a", true) = (a.path.as_str(), get) {
         let nonce = crate::keep::hash(&format!("{}{}", home.keep.id, now()));
@@ -389,6 +389,10 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let itself = false;
     let device = if itself { String::new() } else { k.who(&a.token).ok_or((401, "token"))? };
+    let who = k.limited(&device);
+    if who.is_some() && rights::whole(&a.method, &a.path, &device) {
+        return Err((403, "own").into());
+    }
     if let Some(who) = a.path.strip_prefix("/v1/logins/") {
         if put {
             k.set_login(&device, who, &body()?)?;
@@ -415,7 +419,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             let (code, key) = k.code();
             map([("code", text(&code)), ("key", text(&key)), ("at", text(&reachable(a)))]).text()
         }
-        "/v1/logins" if get => Json::List(k.logins().iter().map(|(who, name)| map([("who", text(who)), ("name", text(name))])).collect()).text(),
+        "/v1/logins" if get => Json::List(k.logins().iter().filter(|x| who.as_ref().is_none_or(|w| *w == x.0)).map(|(who, name)| map([("who", text(who)), ("name", text(name))])).collect()).text(),
         "/v1/devices" if get => {
             Json::List(k.devices().into_iter().map(|(id, d)| map([("id", text(&id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("seen", number(d.seen))])).collect()).text()
         }
@@ -424,7 +428,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             if b.list("set").len() > MOST {
                 return Err(No::Why(413, "many"));
             }
-            k.sync(b.int("since").unwrap_or(0).max(0) as u64, b.list("set"))?
+            k.sync_of(&device, b.int("since").unwrap_or(0).max(0) as u64, b.list("set"))?
         }
         "/v1/wait" if get => {
             let since = part_of(&a.query, "since").and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -437,8 +441,9 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             }
             map([rev, asks, ("came", Json::List(n.came.iter().map(joined).collect())), ("last", number(n.last))]).text()
         }
-        "/v1/films" if get => films::json(&home.films.as_ref().map(|f| f.all()).unwrap_or_default()),
-        p if p.starts_with("/v1/film/") && get => return Ok(None),
+        // Not for whom the limit does not have them among the services.
+        "/v1/films" if get => films::json(&home.films.as_ref().filter(|_| who.is_none_or(|w| k.films_for(&w))).map(|f| f.all()).unwrap_or_default()),
+        p if p.starts_with("/v1/film/") && get => return if who.is_none_or(|w| k.films_for(&w)) { Ok(None) } else { Err((404, "film").into()) },
         p => match p.strip_prefix("/v1/devices/") {
             Some(id) if delete => {
                 if !k.let_go(id)? {
@@ -523,15 +528,15 @@ fn film(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> io::Result<()> {
         _ => None,
     };
     let Some(path) = path else { return say(s, 404, "application/json", "", &why("film"), with) };
-    file(s, home, path, films::sort_of(&path.extension().unwrap_or_default().to_string_lossy().to_lowercase()), "", &a.range, with)
+    file(s, home, path, films::sort_of(&path.extension().unwrap_or_default().to_string_lossy().to_lowercase()), "", a, with)
 }
 
 /// A file, or the part of it that was asked for.
-fn file(s: &mut TcpStream, home: &Home, path: &std::path::Path, sort: &str, more: &str, asked: &str, with: bool) -> io::Result<()> {
+fn file(s: &mut TcpStream, home: &Home, path: &std::path::Path, sort: &str, more: &str, a: &Ask, with: bool) -> io::Result<()> {
     let json = "application/json";
     let Ok(mut file) = File::open(path) else { return say(s, 404, json, "", &why("file"), with) };
     let size = file.metadata()?.len();
-    let (code, from, to) = match range(asked, size) {
+    let (code, from, to) = match range(&a.range, size) {
         Ok(None) => (200, 0, size),
         Ok(Some((a, b))) => (206, a, b),
         Err(()) => return say(s, 416, json, &format!("Content-Range: bytes */{size}\r\n"), "", with),
@@ -547,8 +552,9 @@ fn file(s: &mut TcpStream, home: &Home, path: &std::path::Path, sort: &str, more
         // A player that is paused reads nothing for a long time.
         s.set_write_timeout(Some(Duration::from_secs(4 * 3600)))?;
         file.seek(SeekFrom::Start(from))?;
-        let mut left = to - from;
-        while left > 0 && !home.keep.all().over {
+        let (mut left, known) = (to - from, home.keep.who(&a.token).is_some());
+        // It ends for a device that is let go.
+        while left > 0 && !home.keep.all().over && (!known || home.keep.who(&a.token).is_some()) {
             let n = io::copy(&mut (&mut file).take(left.min(1 << 20)), s)?;
             if n == 0 {
                 break;
@@ -755,6 +761,56 @@ pub mod tests {
             let b = ask(port, &format!("GET {p} HTTP/1.1\r\nHost: x\r\n\r\n")).1;
             assert!(b.contains(has) && b.contains("script-src 'nonce-"), "{b}");
         }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn who_may_ask_for_what() {
+        let d = std::env::temp_dir().join(format!("lp-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("films")).unwrap();
+        std::fs::write(d.join("films/Nosferatu.mkv"), "0123456789").unwrap();
+        let keep = Keep::open(&d.join("data"), "x").unwrap();
+        let tv = keep.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
+        for (k, v) in [("person|0", r#"{"admin":true,"name":"Mia"}"#), ("person|5", r#"{"kids":true,"name":"Leo"}"#)] {
+            keep.all().put(k, &Json::read(v).unwrap()).unwrap();
+        }
+        for (who, name) in [("0", "Mia"), ("5", "Leo")] {
+            keep.set_login("00112233aabbccdd", who, &crate::logins::tests::made(name, "secret-1")).unwrap();
+        }
+        let mia = keep.all().let_in("aaaaaaaaaaaaaaaa", "Mac", "computer", "0").unwrap();
+        let leo = keep.all().let_in("bbbbbbbbbbbbbbbb", "Phone", "phone", "5").unwrap();
+        let l = listen(0).unwrap();
+        let port = l.local_addr().unwrap().port();
+        let home = Arc::new(Home::new(keep, Some(Films::new(d.join("films"))), &d.join("data")));
+        let h = home.clone();
+        std::thread::spawn(move || serve(l, h, &AtomicBool::new(false)));
+        let say = |method: &str, path: &str, token: &str, body: &str| {
+            ask(port, &format!("{method} {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{body}", body.len()))
+        };
+        let q = say("POST", "/v1/ask", "", r#"{"device":{"id":"ffffffffffffffff","name":"New","kind":"tv"}}"#).1;
+        let q = format!("/v1/ask/{}", Json::read(q.split("\r\n\r\n").nth(1).unwrap()).unwrap().str("ask"));
+        // Letting devices in and out is for the whole home and the admin; the others do not even hear who asks.
+        for (method, path) in [("POST", "/v1/code"), ("GET", "/v1/devices"), ("DELETE", "/v1/devices/00112233aabbccdd"), ("GET", &q), ("POST", &q)] {
+            let r = say(method, path, &leo, r#"{"ok":true}"#);
+            assert!(r.0 == 403 && r.1.ends_with(r#"{"why":"own"}"#), "{method} {path} {}", r.1);
+        }
+        assert!(say("GET", "/v1/wait?since=0", &leo, "").1.contains(r#""asks":[]"#));
+        for t in [&tv, &mia] {
+            assert_eq!([say("POST", "/v1/code", t, "").0, say("GET", "/v1/devices", t, "").0, say("GET", &q, t, "").0], [200; 3]);
+            assert!(!say("GET", "/v1/wait?since=0", t, "").1.contains(r#""asks":[]"#) && say("GET", "/v1/logins", t, "").1.contains("Mia"));
+        }
+        assert!(say("GET", "/v1/logins", &leo, "").1.ends_with(r#"[{"name":"Leo","who":"5"}]"#));
+        // The films of Home are a service like any other.
+        let films = |t: &str| say("GET", "/v1/films", t, "").1.contains("Nosferatu");
+        let film = format!("/v1/film/{}", home.films.as_ref().unwrap().all()[0].id);
+        let own = &crate::keep::hash(&format!("folder\n{}", home.keep.id))[..16];
+        for (limit, may) in [(String::from(r#"{"age":12}"#), true), (r#"{"services":["aa"]}"#.into(), false), (format!(r#"{{"services":["{own}"]}}"#), true)] {
+            home.keep.all().put("limit|5", &Json::read(&limit).unwrap()).unwrap();
+            assert_eq!((films(&leo), say("GET", &film, &leo, "").0 == 200, films(&tv), films(&mia)), (may, may, true, true), "{limit}");
+        }
+        // Itself every device may let go.
+        assert_eq!([say("DELETE", "/v1/devices/bbbbbbbbbbbbbbbb", &leo, "").0, say("GET", "/v1/films", &leo, "").0], [200, 401]);
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

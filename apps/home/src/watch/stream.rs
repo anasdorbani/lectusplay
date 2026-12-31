@@ -66,6 +66,12 @@ pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool) -> PlayOut {
     p
 }
 
+/// What a browser was playing that may do nothing any more.
+pub fn gone(w: &Watch, device: &str) {
+    held(&w.tickets).extract_if(|_, t| t.device == device).for_each(|(_, t)| held(&t.plays).cancel());
+    held(&w.works).gone(device);
+}
+
 /// An address that everybody in the world could ask as well.
 fn outside(ip: IpAddr) -> bool {
     let other = match ip.to_canonical() {

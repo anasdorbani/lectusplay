@@ -82,6 +82,9 @@ impl Works {
         self.0.push((device.into(), ticket.into(), turn, new.clone()));
         Some(new)
     }
+    pub fn gone(&mut self, device: &str) {
+        self.0.iter().filter(|x| x.0 == device).for_each(|x| x.3.stop());
+    }
 }
 
 struct Counted;
