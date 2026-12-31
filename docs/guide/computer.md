@@ -40,5 +40,5 @@ LectusPlay opens and shows **Get started** and **Sign in to my home**.
 ## Good to know
 
 - The app opens a [folder of films](your-films.md) on this computer, without a server.
-- It records while it is open.
+- It records while it is open, and [takes films along](downloads.md).
 - The app itself can be the home for your other devices, while it is open: Settings, Your devices, **Use this computer as the home**. For films on every device at any time, use [LectusPlay Home](home.md) as a program of its own.

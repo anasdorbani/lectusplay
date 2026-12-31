@@ -13,7 +13,7 @@ There is an [unsigned file](https://github.com/anasdorbani/lectusplay/releases/l
 
 ## Limits of the app on an iPhone
 
-- No recording, because the system stops apps in the background.
+- It does not record itself, because the system stops apps in the background. LectusPlay Home can record.
 - It can be the home for other devices only while LectusPlay is open.
-- Films cannot be saved on the iPhone for a trip without internet.
+- To [take a film along](downloads.md), keep LectusPlay open until it is there.
 - Notifications of other devices stop within seconds when you leave the app, unless sound is playing.

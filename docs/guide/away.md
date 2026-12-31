@@ -6,16 +6,18 @@ At the end you play the films on your computer at home from another place, such 
 
 - [LectusPlay Home](home-setup.md), running at home on a computer that stays on.
 - Tailscale on that computer and on the device you take along, signed in to the same account there. LectusPlay does not install it for you.
-- Internet at home that can send as fast as your films need. Home sends a film at its full size.
+- LectusPlay Home and the apps in version 0.4 or later.
 
 ## Steps
 
-1. Install Tailscale on the computer with LectusPlay Home and sign in.
-2. Install Tailscale on the phone, tablet or laptop, sign in to the same account, and turn it on.
-3. In Tailscale, look up the address of the computer at home. It begins with `100.`, such as `100.64.0.5`.
-4. In LectusPlay on the device, choose **Sign in to my home**, then **Type an address** (on a TV: **Type its address**), and type that address. Sign in with your name and password.
+1. As the admin, open Settings, **Away from home**. It says how far you are, and what the next step is.
+2. Install Tailscale on the computer with LectusPlay Home and sign in.
+3. Install Tailscale on the phone, tablet or laptop, sign in to the same account, and turn it on.
+4. Open LectusPlay there once while you are at home.
 
-**Has the device joined at home already?** Then it knows only the address at home. The admin opens Settings, Your devices, **Leave**, and signs in again with the Tailscale address. What is on the device stays. That address works at home too, as long as Tailscale is on.
+A device that has joined learns the new address by itself. At home it uses the near way, away the other one. You change nothing.
+
+**A new device, away from home:** choose **Sign in to my home**, then **Type an address** (on a TV: **Type its address**). The address begins with `100.`, such as `100.64.0.5`. Tailscale shows it.
 
 **In a browser** you need no app: open `http://100.64.0.5:18333`, with your own address in it.
 
@@ -25,10 +27,21 @@ Turn off the Wi-Fi on the phone and open a film with its mobile internet. It pla
 
 ## Limits
 
-- Films play over the internet. They cannot be saved for a flight.
-- Home does not make a smaller stream for a slow connection. If a film stops to load, choose a smaller version if you have one.
+- Your internet at home has to send the film. Is it slow? The admin sets the largest size away from home in Settings, Library, or you choose a smaller **Quality** in the player.
+- For a flight, [take the film along](downloads.md).
+- We tried the way through Tailscale in tests, not yet from a real mobile network.
 - Phones run one VPN at a time. While another VPN is on, Tailscale is off.
 - Not every TV has Tailscale.
+
+## An address of your own
+
+Do you have a domain and a reverse proxy, such as Caddy, nginx or Traefik? Then LectusPlay Home can answer at an address like `https://films.example.org`, without Tailscale. It is off at first.
+
+1. Set up the proxy with [one of these files](../../apps/home/proxy/README.md).
+2. In Settings, Away from home, **An address of your own**, type the address and switch it on.
+3. Give everybody a good password. This door is open to the whole internet.
+
+Links for [guests](together.md#a-link-for-a-guest) elsewhere need such an address.
 
 ## Do not open the port
 

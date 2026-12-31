@@ -13,15 +13,18 @@ At the end you watch in a browser, on any computer in the house, with nothing in
 
 ## What a browser plays
 
-Most films and channels play as they are. Two things depend on the browser:
+Most films and channels play as they are. For the others:
 
-- **The sound.** Browsers cannot play Dolby and DTS. The server changes the sound while you watch and leaves the picture as it is. The Docker image has what it needs for that. The program without Docker, and the app, use `ffmpeg` when it is installed on that computer. Without it you see the picture and a line that says so.
-- **The picture.** The server does not convert it. 4K films are often H.265, which plays only where the browser and the computer know it. Very old kinds, such as AVI and MPEG-2, do not play in a browser. LectusPlay tells you, and the app plays them.
+- **Your own films** are converted by LectusPlay Home while you watch, picture and sound. On a weak computer without a graphics chip a 4K film can be too much. See [Converting](look-after.md#converting).
+- **Channels and films of a TV service:** only the sound is changed, such as Dolby. A picture that the browser does not know, often H.265, plays in the app.
+
+The Docker image has what it needs. Without Docker, LectusPlay Home gets `ffmpeg` when you allow it in Settings, Library.
 
 ## Only in the app
 
 - The subtitles inside a film. Subtitle files beside it do work.
-- Recording, and Play on the TV.
+- Recording on the device itself, and Play on the TV. Recording on LectusPlay Home works.
+- [Taking films along](downloads.md).
 - Opening a folder or a playlist file on the computer itself.
 
 ## Good to know

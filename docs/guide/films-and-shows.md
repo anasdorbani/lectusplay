@@ -24,7 +24,9 @@ A title appears **once**, even if you have it in several languages and qualities
 
 ## The page of a title
 
-It also has a trailer, the heart for My list, the marks of critics, reviews, and more like this. How much is there depends on the title.
+It also has a trailer, the heart for My list, the marks of critics, reviews, extras, and more like this. How much is there depends on the title.
+
+Seasons, episodes and people have pages of their own. The end of an episode's story stays hidden until you have seen it.
 
 ![The page of a show](../../site/pictures/desk-show.webp)
 

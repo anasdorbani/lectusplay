@@ -1,8 +1,8 @@
 # LectusPlay Home
 
-A small program for a computer at home. It keeps your TV, laptop, tablet and phone together: stop a film on one and go on with it on another, at the same place. Your list, favourite channels and TV services are the same everywhere too. Nothing leaves your house and there is no account anywhere else.
+A small program for a computer at home. It gives your films, shows, music, photos and books to every device, and keeps your TV, laptop, tablet and phone together: stop a film on one and go on with it on another, at the same place. Your list, favourite channels and TV services are the same everywhere too. Nothing leaves your house and there is no account anywhere else.
 
-LectusPlay works without it. It is for homes with more than one device.
+LectusPlay works without it. It is for your own files, and for homes with more than one device.
 
 ## Start it
 
@@ -55,7 +55,7 @@ Open LectusPlay, Settings, Your devices. It finds the computer by itself. Sign i
 - **TV or computer:** it shows a code for your phone, or press "Let it in" in the notification on any device where LectusPlay is open.
 - **Six digits:** a device that has joined shows them under "Type a code".
 
-Away from home it works over Tailscale: type the computer's Tailscale address in the same place.
+Away from home it works over Tailscale: Settings, Away from home shows the next step, and your devices find it by themselves.
 
 ## Choices
 
@@ -65,14 +65,14 @@ After the command, also after `install`, or as a variable (in Docker with `-e`):
 | --- | --- | --- | --- |
 | `--name` | `HOME_NAME` | the name devices see | LectusPlay Home |
 | `--port` | `HOME_PORT` | the port | 18333. Devices only find it by themselves there |
-| `--films` | `HOME_FILMS` | a folder with films, for watching them on every device | no films |
+| `--films` | `HOME_FILMS` | a folder with films. Give it several times for several folders, in Docker with `:` between them. More are added in Settings, Library | no films |
 | `--data` | `HOME_DATA` | the folder for its data | `/data` in Docker, otherwise a folder of your own user |
 
 A subtitle file next to a film counts when it has the same name: `Nosferatu.mkv` and `Nosferatu.en.srt`.
 
 ## Good to know
 
-- Everything is in one file, `home.jsonl`, in the folder for its data. The logins of your TV services are in it, so only this program may read it. Copy it to keep a copy.
+- Everything is in the folder for its data. The logins of your TV services are in it, so only this program may read it. A copy is made each week: Settings, Home itself, Backup.
 - It never gets your password, only something to check it with.
 - It only answers devices of your home network and Tailscale. Don't open its port to the internet: it speaks plain HTTP.
 - In a browser some films have a sound that browsers cannot play. The Docker image converts it by itself. Elsewhere Home does when `ffmpeg` is installed on the computer. More in the [guide](../../docs/guide/browser.md#what-a-browser-plays).

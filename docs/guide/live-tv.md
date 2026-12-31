@@ -23,17 +23,35 @@ The calendar opens the programmes along the time. On a TV, Right from a channel 
 
 | You want to | Do this |
 |---|---|
-| Record | More choices on a channel or a programme, then Record. Also for later ones |
+| Record | More choices on a channel or a programme, then Record. Also for later ones, and for a whole series |
 | Be told when it starts | More choices on a later programme, Remind me |
 | Watch something from earlier | Go back in the programmes and open it. Your service must keep past programmes |
 | Start a programme again | More choices, From the start. In the player on a TV: More, Start over |
 | Pause, or go back a little | As in a film. How far depends on the free room on the device |
 | Keep a channel at hand | More choices, Add to favourites |
+| Hide a channel, give it another name, or put it into a group of your own | More choices on the channel |
+| Give a channel the right guide, or move its guide by some hours | More choices on the channel |
 | See 2 or 4 channels at once | More choices, then watch 2 or 4 channels. Your service must allow that many screens |
+
+## Record on LectusPlay Home
+
+With [LectusPlay Home](home.md) 0.4 or later your server records, also while all your devices are off. Everybody finds the recording in Live TV, **Recordings**, on every device and in the browser.
+
+- **A programme, a time on any channel, or a whole series.** For a series you choose only new episodes, and how many to keep.
+- **Not everything fits?** Your service allows only so many screens. LectusPlay says which recording loses, and when it is on again.
+- **When the connection breaks**, the recording goes on afterwards and says what is missing.
+- **Adverts** can be found, with a button to skip them. This does not always work.
+- **Room, adverts, folder** in Recordings sets how much space it may take.
+- **A tuner at home** (HDHomeRun) is found by itself, in the same place.
+
+We tried all this with made channels. Try one recording of your own service before you count on it.
+
+## Record on the device
+
+Without LectusPlay Home a Fire TV, an Android device or a computer records by itself. LectusPlay must be open, and a Fire TV must stay plugged in. An iPhone, an iPad and a browser cannot do this.
 
 ## Limits of recording
 
-- LectusPlay must be open while it records, and a Fire TV must stay plugged in.
 - Protected streams cannot be recorded.
-- There is no recording on iPhone and iPad, and none in a browser.
 - A recording uses one screen of your service.
+- A person may record only when the admin allows it, and only what they may see.

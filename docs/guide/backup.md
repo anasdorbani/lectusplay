@@ -11,7 +11,7 @@ At the end you have a copy of your services, lists, places and settings, or the 
 
 ## Save the server
 
-With LectusPlay Home you need a backup less, since your things are on two devices already. To save the server itself, copy its file `home.jsonl` from the folder for its data.
+LectusPlay Home makes a copy of its data every week, and one before a new version starts. You can take one along as a file, and put one back: Settings, Home itself, Backup. More in [Look after your server](look-after.md#copies).
 
 ## Move to another device
 
@@ -24,6 +24,8 @@ LectusPlay looks for a new version once a day and says so on Home, with what is 
 Your services, lists and places stay. Do not remove the app before an update: that deletes them.
 
 ## Update the server
+
+**Update LectusPlay Home first, then the apps.** From 0.3 to 0.4 it keeps a copy that the old version can still read.
 
 With `compose.yaml`: `docker compose pull`, then `docker compose up -d`. With the Docker command:
 

@@ -13,8 +13,10 @@ On a new device choose **Sign in to my home** at the first start, or Settings, Y
 
 - **Name and password.** The device opens as you.
 - **A phone or tablet scans.** Open Settings, Your devices on a device that has joined, and point the phone's camera at the code there.
-- **A TV or computer is scanned.** It shows a code. On a computer it is behind **Use my phone**, in a browser behind **Use another device**. Point the camera of a phone that has joined at it. Or press **Let it in** in the small notification on any device where LectusPlay is open. The same two digits stand on both.
-- **Six digits.** A device that has joined shows them under Type a code. They are good for 5 minutes.
+- **A TV or computer is scanned.** It shows a code. On a computer it is behind **Use my phone**, in a browser behind **Use another device**. Point the camera of a phone that has joined at it. Or press **Let it in** in the small notification on a device of the admin, or on one that belongs to the whole home. The same two digits stand on both.
+- **Six digits.** The admin's device shows them under Type a code. They are good for 5 minutes.
+
+**A device belongs to whoever signed in on it.** For a TV that everybody uses, take a code instead of a password.
 
 ![Another device asks to come in, with the same two digits on both](../../site/pictures/desk-allow.webp)
 
@@ -38,7 +40,7 @@ A device that wants to join, or has just joined, shows as a small notification a
 
 ## Use a device you have as the home
 
-In LectusPlay on a computer, TV, tablet or phone, open Settings, Your devices, and turn on **Use this computer as the home**. It keeps the others in step while it is on. On a computer, an iPhone and an iPad LectusPlay must be open there. A folder of films for every device needs LectusPlay Home itself.
+In LectusPlay on a computer, TV, tablet or phone, open Settings, Your devices, and turn on **Use this computer as the home**. It keeps the others in step while it is on. On a computer, an iPhone and an iPad LectusPlay must be open there. Your films on every device, converting and recording need LectusPlay Home itself.
 
 ## The apps, from your own server
 

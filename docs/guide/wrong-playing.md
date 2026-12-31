@@ -4,15 +4,15 @@ Look for what you see.
 
 ## It stops to load
 
-Open More, **Network and picture** in the player. If the speed is below what the film needs, choose a smaller version. On a TV you can also set Settings, Player, Loading ahead, to More. Away from home, the internet at home has to send the film at its full size.
+Open More, **Network and picture** in the player. If the speed is below what the film needs, choose a smaller version. On a TV you can also set Settings, Player, Loading ahead, to More. For your own films, **Quality** in More makes it smaller (on a TV under Picture).
 
 ## The picture is there, but no sound, in a browser
 
-The film has Dolby or DTS sound. LectusPlay Home changes it with `ffmpeg`. The Docker image has it. Without Docker, install `ffmpeg` on the computer of the server. The app plays the sound as it is.
+The film has Dolby or DTS sound. LectusPlay Home changes it with `ffmpeg`. The Docker image has it. Without Docker, open Settings, Library, and let LectusPlay Home get it. The app plays the sound as it is.
 
 ## No picture in a browser
 
-The film may be H.265 or a very old kind. Open it in the app. More under [What a browser plays](browser.md#what-a-browser-plays).
+LectusPlay Home converts your own films. Settings, Library has a **Test** that says whether it can. Films and channels of a TV service are not converted: open them in the app. More under [What a browser plays](browser.md#what-a-browser-plays).
 
 ## Sound but a broken picture, on a TV
 

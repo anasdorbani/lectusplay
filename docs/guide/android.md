@@ -18,8 +18,8 @@ LectusPlay opens and shows **Get started** and **Sign in to my home**. If you ha
 
 ## What is different on a phone
 
-- Your films come from [LectusPlay Home](your-films.md). The app does not open a folder on the phone, and it cannot save a film for a trip without internet.
+- Your films come from [LectusPlay Home](your-films.md). The app does not open a folder on the phone. For a trip without internet you can [take films along](downloads.md).
 - A playlist can be a link or a file.
 - **Small window** keeps a film in a corner while you do something else.
-- Recording works while the app is open.
+- The phone itself records while the app is open. LectusPlay Home records at any time.
 - The phone is also a [remote for your TV](phone-remote.md), and More, **Play on the TV** sends what you watch there.

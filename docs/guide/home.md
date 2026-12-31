@@ -19,25 +19,27 @@ You can begin without it. When you add it later, your account, services, people 
 
 ## What it does
 
-- Gives the films in one folder to every device, with the subtitle files beside them.
+- Gives your [films and shows](your-films.md) to every device, with posters, stories and subtitles, from as many folders as you like.
+- Has your [music, photos, books and podcasts](music-photos-books.md), too.
+- **Converts** what a device cannot play, or makes it smaller for a slow connection.
+- Makes films ready to [take along](downloads.md) without internet.
+- [Records](live-tv.md#record-on-lectusplay-home) channels, also while all your devices are off.
 - Keeps your place, My list, favourites, people and services the same everywhere.
-- Opens LectusPlay in any browser at home.
+- Opens LectusPlay in any browser at home, also on [LG and Samsung TVs](lg-samsung.md).
 - Has the apps for your devices, at its address with `/get` behind it.
 
 ## What it does not do
 
-- It takes **one folder** of films. Folders inside it are fine.
-- It does not convert the picture. Films go out as they are, at their full size. Only the sound is changed, and only for browsers.
-- It does not send posters. A film from it shows its name on a colour.
-- It does not save films on a phone for a trip without internet.
-- It has no music and no photos.
+- It has no plug-ins.
+- It does not open itself to the internet. [Away from home](away.md) is a step that you take.
+- It cannot find every poster without help. Newer films need a free key. See [Pictures and stories](your-films.md#pictures-and-stories).
 
-If you need these, [another server may fit you better](compare.md).
+[The comparison](compare.md) says where another server fits you better.
 
 ## Where it runs
 
-A computer that is always on is best: a server, a NAS or a Raspberry Pi with a 64-bit system. A laptop works while it is on. When the server is off, your other sources work as before, and the devices catch up when it is back.
+A computer that is always on is best: a server, a NAS or a Raspberry Pi with a 64-bit system. Converting films needs a strong processor or a graphics chip; playing them as they are does not. A laptop works while it is on. When the server is off, your other sources work as before, and the devices catch up when it is back.
 
-**Without the server program**, a computer, TV, tablet or phone with LectusPlay can keep the others in step: Settings, Your devices, **Use this computer as the home**. To share a folder of films you need LectusPlay Home itself.
+**Without the server program**, a computer, TV, tablet or phone with LectusPlay can keep the others in step: Settings, Your devices, **Use this computer as the home**. To share your films you need LectusPlay Home itself.
 
 Next: [Set up LectusPlay Home](home-setup.md).

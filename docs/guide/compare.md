@@ -4,40 +4,40 @@ LectusPlay beside other good programs, so that you can choose the right one. Loo
 
 ## Who is better served elsewhere
 
-- **You want posters and music without work, or have many kinds of device:** Jellyfin, Emby or Plex. They have done this for years. LectusPlay is new.
-- **Your devices are weak or your internet is slow:** also one of these. They convert the picture, LectusPlay does not.
-- **You want an easy way in from outside, without a VPN:** Emby, or Plex with a paid pass.
+- **It has to work without surprises today, on many kinds of device:** Jellyfin, Emby or Plex. They have done this for years. Much of LectusPlay is new, and some of it we could not try on real devices yet.
+- **You want music on your Fire TV or Android TV, or plug-ins:** also one of these.
+- **You want an easy way in from outside, without a VPN or a domain:** Emby, or Plex with a paid pass.
 - **You have only Android TV and only live TV:** look at TiviMate too.
-- **You have an iPhone or an Apple TV:** UHF, or the apps of Jellyfin, Emby and Plex.
+- **You have an iPhone, an Apple TV or a Roku:** the apps of Jellyfin, Emby and Plex, or UHF on Apple devices.
 - **You love to change everything, on one computer beside the TV:** Kodi.
 
-LectusPlay fits when you want your own films and your live TV in one calm app, on TV, Android and computers, with your place kept at home. It also works as the player for a Jellyfin or Emby server.
+LectusPlay fits when you want your own films and your live TV in one calm app, on TV, Android and computers, with everything kept at home and nothing to pay. It also works as the player for a Jellyfin or Emby server.
 
 ## Media servers
 
-| | LectusPlay 0.3.0 | Jellyfin 12.4 | Emby 4.10 | Plex |
+| | LectusPlay 0.4.0 | Jellyfin 12.4 | Emby 4.10 | Plex |
 |---|---|---|---|---|
 | Films and shows from your disk | Yes | Yes | Yes | Yes |
-| Several libraries | No, one folder | Yes | Yes | Yes |
-| Posters found for you | No. Only pictures beside the file, in a folder on a computer | Yes | Yes | Yes |
-| Converts the picture | No. Only sound, for browsers | Yes | Yes. With the graphics chip: Premiere | Yes. With the graphics chip: Plex Pass |
-| Downloads for offline | No | In other makers' apps. In its own: not confirmed | Premiere | Plex Pass |
-| Away from home | Free, over Tailscale | Free, over a VPN or proxy you set up | Yes, with Emby Connect | Plex Pass or Remote Watch Pass |
-| Music | No | Yes | Yes | Yes |
-| Photos | No | Yes | Not confirmed | In an app of their own |
-| Skip intro | From chapters, or marked by you | With a plug-in | Premiere | Plex Pass |
-| People | Up to 6 | Yes | Yes | Yes |
+| Several libraries | Yes | Yes | Yes | Yes |
+| Posters found for you | Yes. For newer films with your own free TMDB key | Yes | Yes | Yes |
+| Converts the picture | Yes, also with the graphics chip. Tried on Intel only | Yes | Yes. With the graphics chip: Premiere | Yes. With the graphics chip: Plex Pass |
+| Downloads for offline | Yes, on phones, tablets and computers | In other makers' apps. In its own: not confirmed | Premiere | Plex Pass |
+| Away from home | Free, over Tailscale or a proxy you set up | Free, over a VPN or proxy you set up | Yes, with Emby Connect | Plex Pass or Remote Watch Pass |
+| Music | Yes, not on Fire TV and Android TV yet | Yes | Yes | Yes |
+| Photos | Yes, not on Fire TV and Android TV yet | Yes | Not confirmed | In an app of their own |
+| Skip intro | Found by itself, from chapters, or marked by you | With a plug-in | Premiere | Plex Pass |
+| People | Yes | Yes | Yes | Yes |
 | Limits for children | Yes | Yes | Yes | Plex Pass |
-| Watch together | No | Yes | Not official | In the web app |
+| Watch together | Yes, not on Fire TV and Android TV yet | Yes | Not official | In the web app |
 | Plug-ins | No | Yes | Yes | No longer |
 | Live TV from a playlist | Yes | Yes | Premiere | Not confirmed |
-| Recording | While the app is open | On the server | Premiere | Plex Pass |
+| Recording | On the server | On the server | Premiere | Plex Pass |
 | Fire TV, Android TV | Yes | Yes | Yes, up to 5 TVs without Premiere | Yes |
 | Fire TV with Vega OS | No | Not confirmed | Yes | Yes, with fewer functions |
 | Android phone | Yes, not in Google Play yet | Yes | One minute a video without Premiere or a paid unlock | Yes |
 | iPhone in the App Store | Not yet | Yes | One minute a video without Premiere or a paid unlock | Yes |
 | Apple TV | No | Yes, marked beta | Yes | Yes |
-| LG and Samsung TVs | No | Yes. Samsung from about 2021 | Yes | Yes |
+| LG and Samsung TVs | In the browser of the TV. New, not tried on a real one | Yes. Samsung from about 2021 | Yes | Yes |
 | Roku | No | Yes | Yes | Yes |
 | Open source | Yes | Yes | No | No |
 | Price | Free | Free | Free. Premiere: 4.99 a month, 54 a year, 119 once | Free. Plex Pass: 6.99 a month, 69.99 a year, 749.99 once. Remote Watch Pass: 2.99 a month |
@@ -53,17 +53,17 @@ We could not confirm the exact version of Plex Media Server, so it is not in the
 
 ## Players
 
-| | LectusPlay 0.3.0 | TiviMate 6.0 | UHF 2.14 | Kodi 21.3 |
+| | LectusPlay 0.4.0 | TiviMate 6.0 | UHF 2.14 | Kodi 21.3 |
 |---|---|---|---|---|
 | Your own film files | Yes | Not stated | Not stated | Yes |
 | Jellyfin and Emby | Yes | Not stated | Yes, and Plex | Jellyfin, with an add-on |
 | Runs on | Fire TV, Android TV, Android, Windows, Mac, Linux, browser | Android TV, Google TV, Fire TV | iPhone, iPad, Apple TV, newer Macs | Android, computers and more |
 | Xtream login and M3U | Yes | Yes, also Stalker | Yes | With an add-on |
 | Past programmes | Yes | Paid | Yes | If the source has them |
-| Recording | While the app is open | Paid | With UHF Server on a computer | Needs a TV server |
+| Recording | On the server, or while the app is open | Paid | With UHF Server on a computer | Needs a TV server |
 | Channels at once | Up to 4 | Yes | Up to 4 | Not stated |
 | Same place on every device | Yes, with LectusPlay Home | Not found. Backup to Google Drive | Paid | Not confirmed |
-| People and limits | Up to 6, with age and time | Lock, paid | PIN and profiles | Not checked |
+| People and limits | Yes, with age and time | Lock, paid | PIN and profiles | Not checked |
 | Open source | Yes | No | No | Yes |
 | Price | Free | Free. Paid parts: 9.99 a year or 33.99 once, says a review | Free. Paid parts: 1.99 a month, 17.99 a year, 49.99 once | Free |
 

@@ -14,7 +14,7 @@ With another port than 18333, devices never find it by themselves. Type the addr
 
 ## It does not work away from home
 
-A device that joined at home knows only the address at home. See the steps in [Away from home](away.md#steps).
+As the admin, open Settings, **Away from home**: it says what is missing. The device has to be opened once at home after Tailscale is on, so that it learns the address. See [Away from home](away.md#steps).
 
 ## The phone cannot open the remote
 

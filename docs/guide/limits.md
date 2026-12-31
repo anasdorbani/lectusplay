@@ -14,16 +14,18 @@ In Settings, People, the admin chooses a person:
 
 | Setting | What it does |
 |---|---|
-| TV services | Which services they see, your folder of films too |
+| TV services | Which services they see |
 | What they see | Which groups of channels, movies and shows. **New groups** says what happens with groups that come later |
 | Age | The highest age: 0, 7, 12, 16 or 18. You choose whether titles of unknown age are shown |
 | Time | Time a day, and the hour when watching ends |
 | PIN to come in | Asked whenever the app is opened as them |
 | Recording, May change settings | On or off |
 
+**Folders of LectusPlay Home** are set in another place: Settings, Library, press the folder, then **Who sees it**. That counts for films, music and photos alike.
+
 The first limit asks the admin for a PIN. Without one, everybody could come in as the admin.
 
-**The age of films in a folder** is often not known. Decide what happens with titles of unknown age before you give a tablet to a child.
+**The age of your own films** is not always known. You can set it on the page of a film: More, Change. Decide what happens with titles of unknown age before you give a tablet to a child.
 
 ## It worked when
 
