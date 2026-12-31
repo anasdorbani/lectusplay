@@ -6,7 +6,7 @@ Please update the device that is your LectusPlay Home. If Home is the app on a T
 
 - **A device belongs to whoever signed in on it.** With a password it belongs to that person. Only the admin, and devices that belong to the whole home, can let others in or change limits.
 - When a person is removed, all their devices leave the home with them.
-- Is a TV for everybody? Let it join with a code instead of a password. Where somebody signed in with a password, leave the home on that TV and choose "Type a code".
+- **Is a TV for everybody?** Let it join with a code instead of a password. On that TV: Settings, Your devices, "Leave", then "Connect your devices", press the name of your home and choose "Type a code". The code is on the admin's device under Settings, Your devices, "Type a code".
 
 ## 0.3.0
 
