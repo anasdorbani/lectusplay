@@ -214,7 +214,7 @@ fn browsers() {
     assert_eq!(say("GET", &own("/v1/devices"), &format!("Cookie: {leo}\r\n")).0, 401);
     // Its picture, whatever address of Home it was named with; without the right tag there is none.
     let tag = media::tests::poster(&home, &gate);
-    let show = |url: &str| say("GET", &For { watch: &home.watch, device: "" }.picture(url), &format!("Cookie: {leo}\r\n"));
+    let show = |url: &str| say("GET", &For { watch: &home.watch, device: "", who: String::new() }.picture(url), &format!("Cookie: {leo}\r\n"));
     for at in [format!("http://127.0.0.1:{port}/media"), "http://nas.lan:18333/media".into(), "home:".into()] {
         let p = show(&format!("{at}/Items/{gate}/Images/Primary?tag={tag}&ApiKey={}", home.watch.own));
         assert!(p.0 == 200 && p.1.contains("image/jpeg"), "{at} {}", p.1);

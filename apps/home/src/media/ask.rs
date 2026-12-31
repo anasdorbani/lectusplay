@@ -30,7 +30,7 @@ pub fn safe(s: &str) -> String {
 }
 
 /// What stands behind the "?". Big and small letters in the names are the same; a name may come several times.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Q(HashMap<String, Vec<String>>);
 impl Q {
     pub fn of(query: &str) -> Q {
@@ -41,6 +41,17 @@ impl Q {
             m.entry(plain(k).trim_end_matches("[]").to_lowercase()).or_default().push(plain(v));
         }
         Q(m)
+    }
+    /// The same question with one thing said otherwise.
+    pub fn with(&self, k: &str, v: &str) -> Q {
+        let mut q = self.clone();
+        q.0.insert(k.into(), vec![v.into()]);
+        q
+    }
+    pub fn without(&self, l: &[&str]) -> Q {
+        let mut q = self.clone();
+        q.0.retain(|k, _| !l.contains(&k.as_str()));
+        q
     }
     /// The first that is not empty. `k` in small letters.
     pub fn get(&self, k: &str) -> Option<&str> {
@@ -98,7 +109,6 @@ pub fn yes(j: &Value, k: &str) -> Option<bool> {
     v.as_bool().or_else(|| v.as_str()?.to_lowercase().parse().ok())
 }
 /// A list, or one text with commas.
-#[allow(dead_code)] // the reports of players will need it
 pub fn words(j: &Value, k: &str) -> Vec<String> {
     match field(j, k) {
         Value::Array(l) => l.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect(),

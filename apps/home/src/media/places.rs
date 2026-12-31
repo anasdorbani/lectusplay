@@ -3,6 +3,7 @@
 use super::ask::{Made, TICKS, iso};
 use super::item::{is_folder, tag_of, ticks};
 use super::shelf::Index;
+use super::who::May;
 use super::{Home, No};
 use crate::records::{Json, number, text};
 use crate::web::watch::sid;
@@ -34,13 +35,17 @@ pub struct Place {
 /// All of one person, by the numbers of the items.
 #[derive(Default)]
 pub struct Places {
+    /// What they may see: only that is counted.
+    pub may: May,
     pub seen: HashMap<String, Place>,
     pub loved: HashMap<String, String>,
 }
 
 /// The last ones that were worked out: apps ask many times for the same.
 #[derive(Default)]
-pub struct Known(Mutex<HashMap<String, (u64, Arc<Index>, Arc<Places>)>>);
+pub struct Known(Mutex<HashMap<String, Kept>>);
+/// Of which records and which shelf they are.
+type Kept = (u64, Arc<Index>, Arc<Places>);
 impl Known {
     pub fn of(&self, home: &Home, x: &Arc<Index>, who: &str) -> Arc<Places> {
         if who.is_empty() {
@@ -62,11 +67,11 @@ impl Known {
 }
 
 /// "1x5" of an episode.
-fn part(e: &Item) -> String {
+pub fn part(e: &Item) -> String {
     format!("{}x{}", e.facts.season.unwrap_or(1), e.facts.number.unwrap_or(0))
 }
 /// What the records call a film or a show.
-fn title(home: &Home, i: &Item) -> String {
+pub fn title(home: &Home, i: &Item) -> String {
     let sid = sid(&home.keep.id);
     match i.sort {
         Sort::Show if !i.old.is_empty() => format!("{sid}:2:{}", i.old),
@@ -80,7 +85,7 @@ fn short(id: &str) -> &str {
 
 impl Places {
     fn read(home: &Home, x: &Index, who: &str) -> Places {
-        let (mut p, own) = (Places::default(), format!("{}:", sid(&home.keep.id)));
+        let (mut p, own) = (Places { may: May::of(home, who), ..Places::default() }, format!("{}:", sid(&home.keep.id)));
         let (seen, list) = (format!("seen|{who}|{own}"), format!("list|{who}|{own}"));
         let mut l = vec![];
         home.keep.newer(0, &mut |k, t, v| {
@@ -117,10 +122,14 @@ impl Places {
         p
     }
 
+    /// Of a show or a season, as far as they may see them.
+    fn episodes<'a>(&self, x: &'a Index, i: &Item) -> Vec<&'a Arc<Item>> {
+        episodes(x, i).into_iter().filter(|e| self.may.sees(x, e)).collect()
+    }
     pub fn done(&self, x: &Index, i: &Item) -> bool {
         match i.sort {
             Sort::Show | Sort::Season => {
-                let l = episodes(x, i);
+                let l = self.episodes(x, i);
                 !l.is_empty() && l.iter().all(|e| self.seen.get(&e.id).is_some_and(|p| p.done))
             }
             _ => self.seen.get(&i.id).is_some_and(|p| p.done),
@@ -133,7 +142,7 @@ impl Places {
     /// The last time something of it was played.
     pub fn last(&self, x: &Index, i: &Item) -> i64 {
         let of = |id: &str| self.seen.get(id).map_or(0, |p| p.when);
-        if matches!(i.sort, Sort::Show | Sort::Season) { episodes(x, i).iter().map(|e| of(&e.id)).max().unwrap_or(0) } else { of(&i.id) }
+        if matches!(i.sort, Sort::Show | Sort::Season) { self.episodes(x, i).iter().map(|e| of(&e.id)).max().unwrap_or(0) } else { of(&i.id) }
     }
 
     pub fn tell(&self, x: &Index, i: &Item) -> Value {
@@ -144,7 +153,7 @@ impl Places {
         o.put("Key", i.id.as_str()).put("ItemId", i.id.as_str());
         o.some("LastPlayedDate", Some(self.last(x, i)).filter(|t| *t > 0).map(iso));
         if matches!(i.sort, Sort::Show | Sort::Season) {
-            let l = episodes(x, i);
+            let l = self.episodes(x, i);
             let left = l.iter().filter(|e| !self.seen.get(&e.id).is_some_and(|p| p.done)).count();
             o.put("UnplayedItemCount", left);
             if !l.is_empty() {
@@ -176,7 +185,8 @@ pub struct Pen<'a> {
 }
 impl Pen<'_> {
     fn card(&self, i: &Item) -> Vec<(&'static str, Json)> {
-        let icon = tag_of(self.home, i, Look::Poster, 0).map_or(String::new(), |t| format!("http://{}/media/Items/{}/Images/Primary?tag={t}&maxHeight=720&quality=90", self.at, i.id));
+        let icon = tag_of(self.home, &self.places.may.cut(self.x, i), Look::Poster, 0)
+            .map_or(String::new(), |t| format!("http://{}/media/Items/{}/Images/Primary?tag={t}&maxHeight=720&quality=90", self.at, i.id));
         vec![("icon", text(&icon)), ("name", text(i.name())), ("year", number(i.facts.year.unwrap_or(0).max(0)))]
     }
     fn seen(&self, i: &Item, file: &str, pos: i64, len: i64, done: bool) -> Option<(String, Json)> {
@@ -212,7 +222,7 @@ impl Pen<'_> {
     }
     /// Seen, or not: a film, an episode, or all of a season or a show.
     pub fn mark(&self, i: &Item, done: bool) -> Result<(), No> {
-        let all: Vec<&Item> = if is_folder(i) { episodes(self.x, i).into_iter().map(|e| &**e).collect() } else { vec![i] };
+        let all: Vec<&Item> = if is_folder(i) { self.places.episodes(self.x, i).into_iter().map(|e| &**e).collect() } else { vec![i] };
         let l = all.into_iter().filter(|e| self.places.seen.get(&e.id).is_some_and(|p| p.done) != done || !done && self.places.seen.contains_key(&e.id));
         self.write(
             l.filter_map(|e| match done {

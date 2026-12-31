@@ -2,8 +2,9 @@
 
 use super::ask::{Made, TICKS, iso, moment};
 use super::places::Places;
-use super::shelf::{Index, named};
+use super::shelf::{Index, named, sort_of};
 use super::source::{end_of, source, streams};
+use super::who::May;
 use super::{Home, server};
 use lectusplay_library::know::{Facts, Job, Look, Sort};
 use lectusplay_library::{Item, Mark};
@@ -70,16 +71,18 @@ pub struct Teller<'a> {
     pub full: bool,
     /// Of the person it is told to; none for nobody.
     pub places: Option<&'a Places>,
+    may: &'a May,
 }
 impl<'a> Teller<'a> {
-    pub fn new(home: &'a Home, x: &'a Index, fields: Vec<String>, full: bool, places: Option<&'a Places>) -> Teller<'a> {
-        Teller { home, x, server: server(home), fields: fields.into_iter().collect(), full, places }
+    pub fn new(home: &'a Home, x: &'a Index, fields: Vec<String>, full: bool, places: Option<&'a Places>, may: &'a May) -> Teller<'a> {
+        Teller { home, x, server: server(home), fields: fields.into_iter().collect(), full, places, may }
     }
     fn wants(&self, k: &str) -> bool {
         self.full || self.fields.contains(k)
     }
 
     pub fn tell(&self, i: &Item) -> Value {
+        let i = &*self.may.cut(self.x, i);
         let (f, file) = (&i.facts, i.files.first());
         let mut o = Made::default();
         o.put("Name", i.name()).put("ServerId", self.server.as_str()).put("Id", i.id.as_str()).put("Type", kind(i)).put("MediaType", media(i));
@@ -125,7 +128,7 @@ impl<'a> Teller<'a> {
             o.some("OriginalTitle", f.original.as_deref());
         }
         if self.wants("sortname") {
-            o.put("SortName", f.sort.as_deref().unwrap_or(i.name()).to_lowercase());
+            o.put("SortName", sort_of(i));
         }
         if self.wants("etag") {
             o.put("Etag", self.home.watch.mark(&["item", &i.id, &self.x.shelf.rev.to_string()]));
@@ -163,7 +166,7 @@ impl<'a> Teller<'a> {
             self.counts(&mut o, i);
         }
         if self.full {
-            let extras = |t: bool| self.x.shelf.within(&i.id).filter(|e| e.sort == Sort::Extra && (e.extra == "trailer") == t).count();
+            let extras = |t: bool| self.x.shelf.within(&i.id).filter(|e| self.may.sees(self.x, e) && e.sort == Sort::Extra && (e.extra == "trailer") == t).count();
             o.put("LocalTrailerCount", extras(true)).put("SpecialFeatureCount", extras(false)).put("PlayAccess", "Full").put("LockData", false).put("EnableMediaSourceDisplay", true);
         }
         if i.sort == Sort::Show {
@@ -197,7 +200,8 @@ impl<'a> Teller<'a> {
                 },
             );
         }
-        let Some(show) = self.x.show(i) else { return };
+        let Some(show) = self.x.show(i).map(|s| self.may.cut(self.x, s)) else { return };
+        let show = &*show;
         o.some("SeriesPrimaryImageTag", tag_of(self.home, show, Look::Poster, 0)).some("SeriesThumbImageTag", tag_of(self.home, show, Look::Thumb, 0));
         for (look, name) in [(Look::Logo, "Logo"), (Look::Thumb, "Thumb")] {
             if let Some(t) = tag_of(self.home, show, look, 0) {
@@ -235,15 +239,18 @@ impl<'a> Teller<'a> {
     }
 
     fn counts(&self, o: &mut Made, i: &Item) {
-        let within = |id: &str, s: Sort| self.x.shelf.within(id).filter(|c| c.sort == s).count();
+        let within = |id: &str, s: Sort| self.x.shelf.within(id).filter(|c| c.sort == s && self.may.sees(self.x, c)).count();
         match i.sort {
             Sort::Show => {
-                let seasons: Vec<_> = self.x.shelf.within(&i.id).filter(|c| c.sort == Sort::Season).collect();
+                let seasons: Vec<_> = self.x.shelf.within(&i.id).filter(|c| c.sort == Sort::Season && self.may.sees(self.x, c)).collect();
                 o.put("ChildCount", seasons.len()).put("RecursiveItemCount", seasons.iter().map(|s| within(&s.id, Sort::Episode)).sum::<usize>() + within(&i.id, Sort::Episode));
             }
             Sort::Season => drop(o.put("ChildCount", within(&i.id, Sort::Episode)).put("RecursiveItemCount", within(&i.id, Sort::Episode))),
-            Sort::Collection => drop(o.put("ChildCount", i.members.len()).put("RecursiveItemCount", i.members.len())),
-            Sort::Artist | Sort::Album | Sort::PhotoAlbum => drop(o.put("ChildCount", self.x.shelf.within(&i.id).count())),
+            Sort::Collection => {
+                let n = i.members.iter().filter_map(|m| self.x.shelf.find(m)).filter(|m| self.may.sees(self.x, m)).count();
+                o.put("ChildCount", n).put("RecursiveItemCount", n);
+            }
+            Sort::Artist | Sort::Album | Sort::PhotoAlbum => drop(o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count())),
             _ => {}
         }
     }
@@ -264,6 +271,7 @@ impl<'a> Teller<'a> {
             };
             // The picture is the same in every film, so its tag must be too.
             let picture = self.x.people().get(&id).map_or("", |p| p.picture.as_str());
+            let picture = if self.may.picture(self.x, false, picture) { picture } else { "" };
             let tag = Some(picture).filter(|p| !p.is_empty()).map(|p| tag(self.home, &id, Look::Poster, 0, p));
             o.put("Name", r.name.trim()).put("Id", id).put("Role", r.part.as_str()).put("Type", job).some("PrimaryImageTag", tag);
             o.done()
@@ -273,7 +281,7 @@ impl<'a> Teller<'a> {
     /// Somebody, as an item.
     pub fn person(&self, id: &str) -> Option<Value> {
         let p = self.x.people().get(id)?;
-        let tags = if p.picture.is_empty() { json!({}) } else { json!({"Primary": tag(self.home, id, Look::Poster, 0, &p.picture)}) };
+        let tags = if p.picture.is_empty() || !self.may.picture(self.x, false, &p.picture) { json!({}) } else { json!({"Primary": tag(self.home, id, Look::Poster, 0, &p.picture)}) };
         Some(
             json!({"Name": p.name, "ServerId": self.server, "Id": id, "Type": "Person", "MediaType": "Unknown", "IsFolder": false, "LocationType": "FileSystem", "ImageTags": tags, "BackdropImageTags": [], "ImageBlurHashes": {}}),
         )

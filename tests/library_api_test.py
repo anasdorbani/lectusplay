@@ -42,8 +42,9 @@ class Home:
     def __init__(self, program, at, outside):
         self.at = at
         with socket.socket() as s: s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.bind(('127.0.0.1', 0)); self.found = s.getsockname()[1]
         self.url = f'http://127.0.0.1:{port}'
-        env = {**{k: v for k, v in os.environ.items() if not k.startswith('HOME_')}, 'HOME_OUTSIDE': outside}
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith('HOME_')}, 'HOME_OUTSIDE': outside, 'HOME_FOUND_PORT': str(self.found)}
         self.run = subprocess.Popen([program, '--data', str(at / 'data'), '--port', str(port), '--films', str(at / 'films')], stdout=subprocess.DEVNULL, env=env)
         for _ in range(200):
             assert self.run.poll() is None, 'it ended at once'
@@ -85,8 +86,10 @@ def test(h):
 
     views = media('/UserViews')['Items']
     assert [v['LectusFolder'] for v in views] == ['films'] and names(media('/Items')) == [views[0]['Name']]
-    assert names(l) == ['A Quiet River', 'The Copper Gate'], names(l)
-    gate = l['Items'][1]
+    # In order without "The" and "A".
+    assert names(l) == ['The Copper Gate', 'A Quiet River'], names(l)
+    assert names(media(films + '&nameStartsWith=C')) == ['The Copper Gate']
+    gate = l['Items'][0]
     assert gate['Overview'] == 'A gate nobody opens.' and gate['ProductionYear'] == 1994 and gate['OfficialRating'] == 'PG-13' and gate['Genres'] == ['Drama']
     assert {p['Name']: p['Type'] for p in gate['People']} == {'Ann Ode': 'Actor', 'Bo Lind': 'Director'}
     # The number that 0.3.0 gave the same file.
@@ -136,19 +139,155 @@ def test(h):
     # A child sees nothing above 12, by whatever way it asks.
     h.put(t, {'person|0': dict(name='Mia', admin=True), 'person|7': dict(name='Leo', kids=True)})
     child = lambda q: names(media(q + ('&' if '?' in q else '?') + 'userId=7'))
-    assert child('/Items?recursive=true&includeItemTypes=Movie,Series') == ['A Quiet River', 'Lantern Street']
+    assert child('/Items?recursive=true&includeItemTypes=Movie,Series') == ['Lantern Street', 'A Quiet River']
     assert h.ask(f"/media/Items/{gate['Id']}?userId=7", t)[0] == 404 and h.ask(f"/media/Videos/{gate['Id']}/stream?userId=7", t)[0] == 404
     print('  what a child may see')
 
-    # Somebody adds a film: whoever waits hears of it.
+    # Somebody adds a film and has Home look at once: whoever waits hears of it.
     rev = h.json(f'/v1/wait?since=0&library=0', t)['library']
     shutil.copy(h.at / 'made.mkv', h.at / 'films/The Paper Moonship (2020).mkv')
+    # Copied long ago: one that is still being written is left alone for a while.
+    os.utime(h.at / 'films/The Paper Moonship (2020).mkv', (time.time() - 3600,) * 2)
+    assert h.ask('/v1/library/scan', t, {})[0] == 200
     end = time.time() + 90
     while 'The Paper Moonship' not in names(media(films)):
         assert time.time() < end, 'the new film does not come'
         r = h.json('/v1/wait?since=0', t)['rev']
         rev = h.json(f'/v1/wait?since={r}&library={rev}', t)['library']
     print('  a new film is news')
+    places(h, t, gate, episodes)
+    converted(h, t, gate)
+    admin(h, t)
+    two_folders(h, t, sid)
+    others(h, t, gate)
+
+
+def wait(what, why, secs=90):
+    end = time.time() + secs
+    while not (x := what()):
+        assert time.time() < end, why
+        time.sleep(.2)
+    return x
+
+def places(h, t, gate, episodes):
+    """Marks and places are the records that LectusPlay itself writes and reads."""
+    sid = hashlib.sha256(('folder\n' + h.hello['id']).encode()).hexdigest()[:16]
+    media = lambda p: h.json('/media' + p, t)
+    key = f"seen|0|{sid}:1:{gate['Id'][:16]}"
+    h.put(t, {key: dict(name='The Copper Gate', year=1994, icon='', ver=key.split('|')[2], pos=2, len=4, done=False)})
+    assert names(media('/UserItems/Resume?userId=0')) == ['The Copper Gate']
+    assert media(f"/Items/{gate['Id']}?userId=0")['UserData']['PlaybackPositionTicks'] == 20_000_000
+    assert h.json(f"/media/UserPlayedItems/{episodes[0]['Id']}?userId=0", t, {})['Played'] is True
+    assert names(media('/Shows/NextUp?userId=0')) == [episodes[1]['Name']]
+    code, b, _ = h.ask(f"/media/UserPlayedItems/{gate['Id']}?userId=0", t, method='DELETE')
+    assert code == 200 and json.loads(b)['PlaybackPositionTicks'] == 0 and names(media('/UserItems/Resume?userId=0')) == []
+    assert media('/Items/Latest?limit=1&includeItemTypes=Movie')[0]['Name'] == 'The Paper Moonship'
+    print('  places, next up, newest')
+
+def probe(h, b, name):
+    p = h.at / name; p.write_bytes(b)
+    return subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', str(p)], capture_output=True, text=True, check=True).stdout.split()
+
+def converted(h, t, gate):
+    """A device that plays none of it in one file, and one that only takes another picture."""
+    def profile(video): return dict(DirectPlayProfiles=[dict(Type='Video', Container='webm', VideoCodec='vp9', AudioCodec='opus')], TranscodingProfiles=[dict(Type='Video', Container='mp4', Protocol='hls', VideoCodec=video, AudioCodec='aac')], SubtitleProfiles=[dict(Format='vtt', Method='External')])
+    for video, high in (('h264', None), ('h264', 200_000)):
+        p = h.json(f"/media/Items/{gate['Id']}/PlaybackInfo", t, dict(DeviceProfile=profile(video), StartTimeTicks=20_000_000, **({'MaxStreamingBitrate': high} if high else {})))
+        s = p['MediaSources'][0]
+        assert s['SupportsDirectPlay'] is False and s['SupportsTranscoding'] is True and s['TranscodingSubProtocol'] == 'hls', s
+        code, b, _ = h.ask('/media' + s['TranscodingUrl'])
+        assert code == 200 and b.startswith(b'#EXTM3U'), (code, b)
+        base = '/media' + s['TranscodingUrl'].split('master.m3u8')[0]
+        lines = lambda b: [l for l in b.decode().splitlines() if l and not l.startswith('#')]
+        l = h.ask(base + lines(b)[0])[1]
+        first = l.decode().split('URI="')[1].split('"')[0]
+        code, last, _ = h.ask(base + lines(l)[-1])
+        assert code == 200 and probe(h, h.ask(base + first)[1] + last, 'piece.mp4') == ['h264', 'aac'], (code, last[:200])
+        key = base.strip('/').split('/')[-1]
+        assert any(g['key'] == key for g in h.json('/v1/converter', t)['going']) and h.ask(f'/media/Videos/ActiveEncodings?playSessionId={key}', t, method='DELETE')[0] == 204
+        assert h.ask(base + lines(l)[0])[0] == 404
+    print('  packed anew and converted, in pieces')
+
+def admin(h, t):
+    j = h.json('/v1/library', t)
+    assert [(f['id'], f['there'], f['fixed']) for f in j['folders']] == [('films', True, True)] and j['counts']['movies'] == 3 and j['counts']['episodes'] == 2 and j['settings']['others'] is False, j
+    c = h.json('/v1/converter', t)
+    assert c['tools']['version'] and c['settings']['hardware'] == 'auto', c
+    assert h.ask('/v1/converter', t, dict(quality='best'), method='PUT')[0] == 200 and h.json('/v1/converter', t)['settings']['quality'] == 'best'
+    assert h.ask('/v1/converter', t, dict(device='/etc/passwd'), method='PUT')[0] == 400
+    assert h.json('/v1/library/places?path=' + urllib.request.quote(str(h.at)), t)['folders'], 'folders to choose from'
+    print('  what the admin sees')
+
+def two_folders(h, t, show):
+    """The same show in a second folder, which a child may not see; one of its files has the name of one in the first."""
+    more = h.at / 'more/Lantern Street/Season 1'; more.mkdir(parents=True)
+    for n in ('Lantern Street S01E02.mkv', 'Lantern Street S01E03.mkv'):
+        shutil.copy(h.at / 'made.mkv', more / n)
+        with open(more / n, 'ab') as x: x.write(os.urandom(200))
+    f = h.json('/v1/library/folders', t, dict(name='More', path=str(h.at / 'more'), kind='shows'))
+    sid = hashlib.sha256(('folder\n' + h.hello['id']).encode()).hexdigest()[:16]
+    h.put(t, {'limit|7': dict(age=12, groups={f'{sid}:1': dict(mode='not', ids=[f['id']])})})
+    q = f'/Shows/{urllib.request.quote(show)}/Episodes?fields=MediaSources'
+    all_of = lambda who: h.json(f'/media{q}&userId={who}', t)['Items']
+    l = wait(lambda: (l := all_of(0)) and len(l) == 3 and all(s.get('RunTimeTicks') for e in l for s in e['MediaSources']) and l, 'the second folder does not come')
+    assert [len(e['MediaSources']) for e in l] == [1, 2, 1], l
+    child = all_of(7)
+    assert [e['IndexNumber'] for e in child] == [1, 2] and [len(e['MediaSources']) for e in child] == [1, 1]
+    stream = lambda e, s, who: h.ask(f"/media/Videos/{e['Id']}/stream?mediaSourceId={s}&userId={who}", t)
+    first = (h.at / 'films/Lantern Street/Season 1/Lantern Street S01E02.mkv').read_bytes()
+    second = (more / 'Lantern Street S01E02.mkv').read_bytes()
+    both = {s['Id'] for s in l[1]['MediaSources']}; own = child[1]['MediaSources'][0]['Id']
+    hidden = (both - {own}).pop()
+    assert stream(l[1], own, 0)[1] == first and stream(l[1], hidden, 0)[1] == second, 'each file from its own folder'
+    assert stream(l[1], own, 7)[1] == first and stream(l[1], hidden, 7)[1] != second
+    assert stream(l[2], l[2]['MediaSources'][0]['Id'], 7)[0] == 404
+    s = h.json(f'/media/Items/{urllib.request.quote(show)}?userId=7', t)
+    assert s['RecursiveItemCount'] == 2 and names(h.json('/media/UserViews?userId=7', t)) != names(h.json('/media/UserViews?userId=0', t))
+    assert h.ask(f"/media/Items?parentId={f['id']}&recursive=true&userId=7", t)[0] == 404
+    print('  a show in two folders, one of them not for a child')
+
+def others(h, t, gate):
+    """Apps made for Jellyfin: nothing until the admin wants them, then by six digits."""
+    head = {'Authorization': 'MediaBrowser Client="Test", Device="Box", DeviceId="abc", Version="1"'}
+    assert h.ask('/media/Users/AuthenticateByName', body=dict(Username='Mia', Pw='x'), head=head)[0] == 403
+    assert h.ask('/media/QuickConnect/Initiate', body={}, head=head)[0] in (401, 403)
+    assert h.ask('/v1/library/settings', t, dict(others=True), method='PUT')[0] == 200
+    assert h.json('/media/System/Info/Public')['ProductName'] == 'Jellyfin Server'
+    # Found on the network, only now.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(.5)
+        def there():
+            s.sendto(b'Who is JellyfinServer?', ('127.0.0.1', h.found))
+            try: return json.loads(s.recv(2000))
+            except OSError: return None
+        assert wait(there, 'nobody answers')['Address'] == h.url + '/media'
+    q = json.loads(h.ask('/media/QuickConnect/Initiate', body={}, head=head)[1])
+    known = lambda: h.json('/media/QuickConnect/Connect?secret=' + q['Secret'])['Authenticated']
+    assert len(q['Code']) == 6 and known() is False
+    assert h.ask('/v1/quick', t, dict(code='000000' if q['Code'] != '000000' else '000001'))[0] == 404
+    assert h.ask('/v1/quick', t, dict(code=q['Code'], who='0'))[0] == 200 and known() is True
+    a = h.json('/media/Users/AuthenticateWithQuickConnect', body=dict(Secret=q['Secret']))
+    token = a['AccessToken']
+    assert a['User']['Name'] == 'Mia' and a['User']['Policy']['IsAdministrator'] is True
+    assert h.ask('/media/Users/AuthenticateWithQuickConnect', body=dict(Secret=q['Secret']))[0] == 401, 'only once'
+    # The line it keeps open.
+    with socket.create_connection(('127.0.0.1', int(h.url.rsplit(':')[-1])), 5) as s:
+        s.sendall(f'GET /media/socket?api_key={token}&deviceId=abc HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n'.encode())
+        got = b''
+        while b'ForceKeepAlive' not in got: assert (x := s.recv(4000)), got; got += x
+        say = json.dumps(dict(MessageType='KeepAlive')).encode()
+        s.sendall(bytes([0x81, 0x80 | len(say), 0, 0, 0, 0]) + say)
+        while b'"KeepAlive"' not in got: assert (x := s.recv(4000)), got; got += x
+        assert b' 101 ' in got and b's3pPLMBiTxaQ9kYGzzhZRbK+xOo=' in got and b'ForceKeepAlive' in got
+    # It tells a place the way Jellyfin is told, and LectusPlay finds it in its records.
+    u = a['User']['Id']
+    assert len(names(h.json(f'/media/Users/{u}/Items?recursive=true&includeItemTypes=Movie', token))) == 3
+    assert h.ask('/v1/devices', token)[0] == 401 and h.ask('/v1/library', token)[0] == 401
+    assert h.ask('/media/Sessions/Playing/Stopped', token, dict(ItemId=gate['Id'], PositionTicks=20 * 10_000_000))[0] == 204
+    seen = [x['v'] for x in h.json('/v1/sync', t, dict(since=0, set=[]))['set'] if x['k'].startswith('seen|0|') and x['k'].endswith(gate['Id'][:16])]
+    assert seen and seen[0]['pos'] == 20 and seen[0]['name'] == 'The Copper Gate', seen
+    assert h.ask('/v1/library/settings', t, dict(others=False), method='PUT')[0] == 200 and h.ask('/media/UserViews', token)[0] == 401
+    print('  another app, let in with six digits')
 
 
 def main(program):

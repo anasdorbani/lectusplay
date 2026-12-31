@@ -7,7 +7,7 @@ mod allowed;
 mod convert;
 mod files;
 mod inside;
-mod line;
+pub(in crate::web) mod line;
 mod seal;
 mod stream;
 
@@ -106,6 +106,10 @@ impl Watch {
     /// Whether this token is the key of Home itself, from this very computer.
     pub(super) fn is_own(&self, a: &Ask, token: &str) -> bool {
         a.from.is_loopback() && token == self.own
+    }
+    #[cfg(test)]
+    pub(super) fn key(&self) -> &str {
+        &self.own
     }
     /// 32 hex that only Home can make of these words.
     pub(super) fn mark(&self, words: &[&str]) -> String {
@@ -260,12 +264,22 @@ fn cookie(v: &str, seconds: u32) -> String {
 struct For<'a> {
     watch: &'a Watch,
     device: &'a str,
+    /// Who watches.
+    who: String,
 }
 impl Host for For<'_> {
     fn picture(&self, url: &str) -> String {
         format!("{}{}", allowed::PICTURE, self.watch.seal.close("p", &stream::plain_picture(self.watch, url)))
     }
-    fn play(&self, p: PlayOut, live: bool) -> PlayOut {
+    fn play(&self, mut p: PlayOut, live: bool) -> PlayOut {
+        // Home gives a film of its own only to whom may see it: it asks itself as who watches.
+        let key = &self.watch.own;
+        let itself = p.more.as_ref().is_some_and(|m| m.headers.iter().any(|h| h.1.contains(key)));
+        let own = |u: &str, itself: bool| if itself || u.contains(key) { super::media::asked_as(&self.who, u) } else { u.into() };
+        if !self.who.is_empty() {
+            p.url = own(&p.url, itself);
+            p.more.iter_mut().flat_map(|m| &mut m.subtitles).for_each(|s| s.url = own(&s.url, false));
+        }
         stream::ticket(self.watch, self.device, p, live)
     }
 }
@@ -313,11 +327,20 @@ fn speak(s: &mut TcpStream, home: &Home, a: &Ask, r: Rights) -> io::Result<()> {
         }
         one.over.store(true, Ordering::SeqCst);
         let _ = held(&one.out).shutdown(std::net::Shutdown::Both);
-        let _ = one.view.answer("door_stop", &Json::List(vec![]), &For { watch: w, device: &one.r.id }, Arc::new(|_| {}));
+        let _ = one.view.answer("door_stop", &Json::List(vec![]), &For { watch: w, device: &one.r.id, who: String::new() }, Arc::new(|_| {}));
         one.lists.leave(&one.r.id);
         k.news.notify_all();
         Ok(())
     })
+}
+
+/// Why not, for the browser.
+fn plainly(n: super::No) -> String {
+    match n {
+        super::No::Why(_, w) => w.into(),
+        super::No::Said(_, w) => w,
+        super::No::Wait(_) => "many".into(),
+    }
 }
 
 struct Speaker<'a> {
@@ -431,7 +454,7 @@ impl Speaker<'_> {
             let tx = Mutex::new(tx);
             let r = match what.strip_prefix("home_") {
                 Some(w) => self.home(w, &args),
-                None => self.view.answer(&what, &args, &For { watch: &self.home.watch, device: &self.r.id }, Arc::new(move |x| drop(held(&tx).send(x)))),
+                None => self.view.answer(&what, &args, &For { watch: &self.home.watch, device: &self.r.id, who: held(&self.who).clone() }, Arc::new(move |x| drop(held(&tx).send(x)))),
             };
             Ends(self, n, r)
         })
@@ -456,12 +479,11 @@ impl Speaker<'_> {
             "sync" => return self.sync(l),
             "ask" => {
                 let b = l.get(2).and_then(|b| serde_json::from_str(&b.text()).ok()).unwrap_or(serde_json::Value::Null);
-                let mut j = super::admin::answer(self.home, self.r.admin, word(0), word(1), &b).map_err(|n| match n {
-                    super::No::Why(_, w) => w.to_string(),
-                    super::No::Said(_, w) => w,
-                    super::No::Wait(_) => "many".into(),
-                })?;
-                super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id }.picture(u));
+                if (word(0), word(1)) == ("POST", "/v1/quick") {
+                    return super::media::quick(self.home, &self.r.who, &b).map(|()| "{}".to_string()).map_err(plainly);
+                }
+                let mut j = super::admin::answer(self.home, self.r.admin, word(0), word(1), &b).map_err(plainly)?;
+                super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id, who: String::new() }.picture(u));
                 return Ok(j.to_string());
             }
             // Somebody else watches in this browser. Whoever has a password of their own stays who they are.

@@ -17,7 +17,7 @@ pub fn id(n: &str) -> String {
 fn item(sort: Sort, name: &str, folder: &str) -> Item {
     Item { id: id(name), sort, folder: folder.into(), facts: Facts { name: Some(name.into()), ..Facts::default() }, added: 1_700_000_000, ..Item::default() }
 }
-fn film(way: &str) -> File {
+pub fn film(way: &str) -> File {
     let video = Stream { index: 0, what: What::Video, codec: "hevc".into(), wide: 3840, high: 1600, fps: 24., bits: 10, range: Range::Hdr10, shape: 1., default: true, ..Stream::default() };
     let sound = |index, language: &str, default| Stream {
         index,
@@ -42,7 +42,7 @@ fn film(way: &str) -> File {
     };
     File { id: id(way), way: way.into(), size: 9, changed: 1_700_000_000, inside, ..File::default() }
 }
-fn picture(look: Look, at: &str) -> Picture {
+pub fn picture(look: Look, at: &str) -> Picture {
     Picture { look, at: at.into(), wide: 200, high: 300, ..Picture::default() }
 }
 
@@ -77,7 +77,8 @@ pub fn stock(d: &std::path::Path, items: Vec<Item>, others: bool) -> Stock {
     for (f, b) in all.into_iter().filter(|x| !d.join("films").join(x.0).exists()) {
         std::fs::write(d.join("films").join(f), b).unwrap();
     }
-    let folder = |id: &str, kind| Folder { id: id.into(), name: format!("The {id}"), path: d.join("films").to_string_lossy().into(), kind, fixed: false };
+    let folder = |id: &str, kind| Folder { id: id.into(), name: format!("The {id}"), path: d.join(if id == "films" { "films" } else { "shows" }).to_string_lossy().into(), kind, fixed: false };
+    std::fs::create_dir_all(d.join("shows")).unwrap();
     Stock::by_hand(shelf(items, vec![folder("films", FolderKind::Mixed), folder("0a1b2c3d", FolderKind::Shows)]), Some(d.join("films/p.jpg")), others)
 }
 
@@ -274,7 +275,7 @@ fn lists() {
     assert_eq!(n("includeItemTypes=Movie,Video&sortBy=DateCreated,SortName&sortOrder=Descending"), "Birthday,Élan of a River,The Copper Gate");
     assert_eq!(n("includeItemTypes=Episode&sortBy=SeriesSortName,ParentIndexNumber,IndexNumber"), "Part 1.1,Part 1.2,Part 2.1,Part 0.1");
     assert_eq!(
-        (n("searchTerm=elan"), n("searchTerm=GATE&includeItemTypes=Movie,BoxSet"), n("nameStartsWith=the")),
+        (n("searchTerm=elan"), n("searchTerm=GATE&includeItemTypes=Movie,BoxSet"), n("nameStartsWith=C&includeItemTypes=Movie")),
         ("Élan of a River".into(), "Gates,The Copper Gate".into(), "The Copper Gate".into())
     );
     assert_eq!(

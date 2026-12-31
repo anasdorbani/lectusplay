@@ -46,7 +46,7 @@ impl Home {
 
 /// Without it (a disk that cannot be written) Home still does everything else.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Option<PathBuf>) {
+pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Option<PathBuf>, port: u16) {
     use lectusplay_library::{Event, Library, Open};
     let h = Arc::downgrade(home);
     let told = Box::new(move |e: Event| {
@@ -59,6 +59,7 @@ pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Option<Path
             home.keep.library_is(l.shelf().rev);
             let _ = home.library.set(media::Stock::new(l.clone()).converts(&data.join("library")));
             l.begin();
+            media::found(home, port);
         }
         Err(e) => eprintln!("The library cannot be opened: {e}"),
     }
@@ -450,6 +451,12 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         let all = !itself && k.rules(&device);
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
         return admin::answer(home, all, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if a.path == "/v1/quick" && a.method == "POST" && !itself {
+        let of = k.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.who).unwrap_or_default();
+        media::quick(home, &of, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?)?;
+        return Ok(Some("{}".into()));
     }
     if let Some(who) = a.path.strip_prefix("/v1/logins/") {
         if put {

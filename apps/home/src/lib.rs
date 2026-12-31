@@ -66,7 +66,7 @@ pub fn start(o: Options) -> Result<Running, Fault> {
     let keep = keep::Keep::open(&o.data, &o.name).map_err(|e| Fault::Data(o.data.clone(), e.to_string()))?;
     let home = Arc::new(web::Home::new(keep, o.films.clone().map(films::Films::new), &o.data));
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    web::open_library(&home, &o.data, o.films);
+    web::open_library(&home, &o.data, o.films, port);
     let over = Arc::new(AtomicBool::new(false));
     let (h, stop) = (home.clone(), over.clone());
     let thread = std::thread::Builder::new().name("home".into()).spawn(move || web::serve(l, h, &stop)).map_err(|e| Fault::Port(port, e.to_string()))?;

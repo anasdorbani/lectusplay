@@ -4,7 +4,7 @@ use super::ask::{self, Q, when};
 use super::item::{Teller, is_folder, kind, media, ticks};
 use super::places::Places;
 use super::shelf::{Index, fold, named};
-use super::who::May;
+use super::who::{May, folders};
 use super::{No, Reply};
 use lectusplay_library::Item;
 use lectusplay_library::know::Sort;
@@ -114,8 +114,9 @@ impl Filter {
         if self.words.is_empty() && self.starts.is_empty() && self.from.is_empty() && self.before.is_empty() {
             return true;
         }
-        let w = x.words(n);
-        self.words.split_whitespace().all(|t| w.contains(t)) && w.starts_with(&self.starts) && w >= self.from.as_str() && (self.before.is_empty() || w < self.before.as_str())
+        // An app that jumps to a letter means the one it is in order by.
+        let (all, w) = (x.words(n), x.sorted(n));
+        self.words.split_whitespace().all(|t| all.contains(t)) && w.starts_with(&self.starts) && w >= self.from.as_str() && (self.before.is_empty() || w < self.before.as_str())
     }
 }
 
@@ -133,7 +134,8 @@ pub fn found(q: &Q, x: &Index, may: &May, places: &Places) -> Result<Vec<u32>, N
         Some(ids.iter().take(PAGE).filter_map(|i| x.place(&ask::id(i))).collect())
     } else {
         match q.get("parentid").map(ask::id) {
-            Some(p) if folder_of(x, &p).is_none() => {
+            // A folder that is not for them is not there at all.
+            Some(p) if folder_of(x, &p).is_none_or(|f| !may.folder(&f)) => {
                 let n = x.place(&p).ok_or((404, "item"))?;
                 if !may.sees(x, x.at(n)) {
                     return Err((404, "item").into());
@@ -149,7 +151,7 @@ pub fn found(q: &Q, x: &Index, may: &May, places: &Places) -> Result<Vec<u32>, N
     let top = |i: &Item| deep || !f.kinds.is_empty() || !f.words.is_empty() || i.parent.is_empty();
     let fits = |n: &u32| {
         let i = x.at(*n);
-        (all || folder.as_ref().is_none_or(|f| i.folder == *f) && (some.is_some() || top(i)) && f.fits(x, places, *n, i)) && may.sees(x, i)
+        (all || folder.as_ref().is_none_or(|f| folders(x, i).contains(&f.as_str())) && (some.is_some() || top(i)) && f.fits(x, places, *n, i)) && may.sees(x, i)
     };
     let mut l: Vec<u32> = match &some {
         Some(l) => l.iter().copied().filter(fits).collect(),

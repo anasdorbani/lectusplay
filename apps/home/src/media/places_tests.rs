@@ -8,7 +8,6 @@ use serde_json::json;
 
 const TV: &str = "00112233aabbccdd";
 
-
 #[test]
 fn from_another_app() {
     let h = At::open("places", items(), true);
@@ -20,7 +19,9 @@ fn from_another_app() {
     let sid = crate::web::watch::sid(&k.id);
     let (gate, cut) = (id("gate.mkv"), id("sub/gate cut.mkv"));
     let film = format!("seen|0|{sid}:1:{}", &gate[..16]);
-    let tell = |what: &str, item: &str, file: &str, secs: i64| h.send("POST", &format!("/Sessions/Playing{what}"), json!({"ItemId": item, "MediaSourceId": file, "PositionTicks": secs * 10_000_000, "PlaySessionId": "s1"}), &kodi).0;
+    let tell = |what: &str, item: &str, file: &str, secs: i64| {
+        h.send("POST", &format!("/Sessions/Playing{what}"), json!({"ItemId": item, "MediaSourceId": file, "PositionTicks": secs * 10_000_000, "PlaySessionId": "s1"}), &kodi).0
+    };
 
     // The first seconds are no place yet.
     assert_eq!((tell("", &gate, &cut, 0), tell("/Progress", &gate, &cut, 5)), (204, 204));
@@ -72,7 +73,10 @@ fn of_lectusplay() {
     assert_eq!((one["UserData"]["UnplayedItemCount"].as_i64(), one["UserData"]["Played"].as_bool(), one["UserData"]["PlayedPercentage"].as_f64()), (Some(0), Some(true), Some(100.)));
     // Begun ones are in both, unless somebody does not want that.
     h.put(&show("2x1"), r#"{"len":90,"pos":30,"done":false}"#);
-    assert_eq!((h.names("/UserItems/Resume?userId=0", &tv), h.names("/Shows/NextUp?userId=0", &tv), h.names("/Shows/NextUp?userId=0&enableResumable=false", &tv)), ("Part 2.1".into(), "Part 2.1".into(), "".into()));
+    assert_eq!(
+        (h.names("/UserItems/Resume?userId=0", &tv), h.names("/Shows/NextUp?userId=0", &tv), h.names("/Shows/NextUp?userId=0&enableResumable=false", &tv)),
+        ("Part 2.1".into(), "Part 2.1".into(), "".into())
+    );
     // Finished more than a year ago: nobody waits for the next one.
     let old = At::open("old", items(), false);
     let t = old.home.keep.join("", "", TV, "TV", "tv").unwrap();
@@ -146,7 +150,10 @@ fn what_plays() {
     assert_eq!(h.send("POST", "/Sessions/Playing", json!({"ItemId": id("gate.mkv"), "PositionTicks": 0, "PlayMethod": "strange"}), &kodi).0, 204);
     let l = h.get("/Sessions", &tv);
     let s = l.as_array().unwrap().iter().find(|s| s["Id"] == "eeeeeeeeeeeeeeee").expect("the admin sees who plays");
-    assert_eq!((s["NowPlayingItem"]["Name"].as_str(), s["Client"].as_str(), s["ApplicationVersion"].as_str(), s["UserName"].as_str(), s["PlayState"]["PlayMethod"].as_str()), (Some("The Copper Gate"), Some("Kodi"), Some("21"), Some("Mia"), Some("DirectPlay")));
+    assert_eq!(
+        (s["NowPlayingItem"]["Name"].as_str(), s["Client"].as_str(), s["ApplicationVersion"].as_str(), s["UserName"].as_str(), s["PlayState"]["PlayMethod"].as_str()),
+        (Some("The Copper Gate"), Some("Kodi"), Some("21"), Some("Mia"), Some("DirectPlay"))
+    );
     let own = h.get("/Sessions", &child);
     assert_eq!((own.as_array().unwrap().len(), own[0]["Id"].as_str()), (1, Some("ffffffffffffffff")), "a child sees only its own device");
     assert_eq!((h.send("POST", "/Sessions/Capabilities/Full", json!({}), &kodi).0, h.send("POST", "/Sessions/Logout", Value::Null, &kodi).0, h.raw("/UserViews", &kodi).0), (204, 204, 401));

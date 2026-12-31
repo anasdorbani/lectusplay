@@ -2,6 +2,7 @@
 
 use super::ask;
 use super::query::{inside, page};
+use super::who::folders;
 use super::{Call, No, Reply};
 use lectusplay_library::Item;
 use lectusplay_library::know::Sort;
@@ -67,7 +68,7 @@ pub fn resume(c: &Call) -> Result<Reply, No> {
     let kinds = c.q.small("includeitemtypes");
     let media = c.q.small("mediatypes");
     let within = match c.q.get("parentid").map(ask::id) {
-        Some(p) => Some(super::query::folder_of(&c.x, &p).ok_or((404, "item"))?),
+        Some(p) => Some(c.folder(&p)?),
         None => None,
     };
     let mut l: Vec<(i64, u32)> = c.places.seen.iter().filter_map(|(id, p)| Some((p.when, c.x.place(id)?))).collect();
@@ -75,7 +76,7 @@ pub fn resume(c: &Call) -> Result<Reply, No> {
     let fits = |n: &u32| {
         let i = c.x.at(*n);
         let of = |l: &[String], k: &str| l.is_empty() || l.iter().any(|x| x.eq_ignore_ascii_case(k));
-        c.places.begun(i) && of(&kinds, super::item::kind(i)) && of(&media, super::item::media(i)) && within.as_ref().is_none_or(|f| *f == i.folder) && c.may.sees(&c.x, i)
+        c.places.begun(i) && of(&kinds, super::item::kind(i)) && of(&media, super::item::media(i)) && within.as_ref().is_none_or(|f| folders(&c.x, i).contains(&f.as_str())) && c.may.sees(&c.x, i)
     };
     let l: Vec<u32> = l.into_iter().map(|x| x.1).filter(fits).collect();
     Ok(page(&c.teller(false), c.q, &l))
@@ -88,7 +89,10 @@ pub fn next_up(c: &Call) -> Result<Reply, No> {
         Some(id) => Some(show(c, id)?),
         None => None,
     };
-    let within = c.q.get("parentid").and_then(|p| super::query::folder_of(&c.x, &ask::id(p)));
+    let within = match c.q.get("parentid") {
+        Some(p) => Some(c.folder(p)?),
+        None => None,
+    };
     let begun_too = c.q.yes("enableresumable").unwrap_or(true);
     let mut shows: Vec<std::sync::Arc<Item>> = vec![];
     match &one {
@@ -103,7 +107,7 @@ pub fn next_up(c: &Call) -> Result<Reply, No> {
         }
     }
     let mut l: Vec<(i64, u32)> = vec![];
-    for s in shows.iter().filter(|s| c.may.sees(&c.x, s) && within.as_ref().is_none_or(|f| *f == s.folder)) {
+    for s in shows.iter().filter(|s| c.may.sees(&c.x, s) && within.as_ref().is_none_or(|f| folders(&c.x, s).contains(&f.as_str()))) {
         // Without the specials: they belong nowhere in the order.
         let all: Vec<u32> = self::within(c, s, Sort::Episode).into_iter().filter(|n| c.x.at(*n).facts.season != Some(0)).collect();
         let place = |n: &u32| c.places.seen.get(&c.x.at(*n).id);
@@ -125,14 +129,17 @@ pub fn next_up(c: &Call) -> Result<Reply, No> {
 /// What came last. Several new episodes of one show are that show.
 pub fn latest(c: &Call) -> Result<Reply, No> {
     let q = c.q;
-    let folder = q.get("parentid").and_then(|p| super::query::folder_of(&c.x, &ask::id(p)));
+    let folder = match q.get("parentid") {
+        Some(p) => Some(c.folder(p)?),
+        None => None,
+    };
     let (kinds, most, together) = (q.small("includeitemtypes"), q.size("limit").unwrap_or(20).min(500), q.yes("groupitems").unwrap_or(true));
     let mut all: Vec<(i64, u32)> = vec![];
     for (n, i) in c.x.shelf.items.iter().enumerate() {
         let plays = matches!(i.sort, Sort::Movie | Sort::Episode | Sort::Video | Sort::Album | Sort::Photo | Sort::Book | Sort::AudioBook);
         let kind = super::item::kind(i);
         let asked = kinds.is_empty() || kinds.iter().any(|k| k.eq_ignore_ascii_case(kind) || k == "series" && i.sort == Sort::Episode);
-        if plays && asked && folder.as_ref().is_none_or(|f| *f == i.folder) {
+        if plays && asked && folder.as_ref().is_none_or(|f| folders(&c.x, i).contains(&f.as_str())) {
             all.push((i.added, n as u32));
         }
     }

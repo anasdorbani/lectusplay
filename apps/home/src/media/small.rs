@@ -47,7 +47,9 @@ pub fn answer(c: &Call, p: &[&str]) -> Option<Result<Reply, No>> {
             j
         }
         (["system", "endpoint"], true) => json!({"IsLocal": c.a.from.is_loopback(), "IsInNetwork": true}),
-        (["system", "configuration"], true) => json!({"ServerName": c.home.keep.name, "PreferredMetadataLanguage": "en", "MetadataCountryCode": "US", "MinResumePct": 0, "MaxResumePct": 92, "QuickConnectAvailable": c.stock.others(), "IsStartupWizardCompleted": true}),
+        (["system", "configuration"], true) => {
+            json!({"ServerName": c.home.keep.name, "PreferredMetadataLanguage": "en", "MetadataCountryCode": "US", "MinResumePct": 0, "MaxResumePct": 92, "QuickConnectAvailable": c.stock.others(), "IsStartupWizardCompleted": true})
+        }
         (["getutctime"], true) => json!({"RequestReceptionTime": ask::iso(now()), "ResponseTransmissionTime": ask::iso(now())}),
         (["displaypreferences", id], true) => page(c, id),
         (["displaypreferences", id], false) => return Some(leave(c, id)),
@@ -91,7 +93,9 @@ fn cultures() -> Value {
         ("Turkish", "tr", "tur"),
         ("Hindi", "hi", "hin"),
     ];
-    l.iter().map(|(name, two, three)| json!({"Name": name, "DisplayName": name, "TwoLetterISOLanguageName": two, "ThreeLetterISOLanguageName": three, "ThreeLetterISOLanguageNames": [three]})).collect()
+    l.iter()
+        .map(|(name, two, three)| json!({"Name": name, "DisplayName": name, "TwoLetterISOLanguageName": two, "ThreeLetterISOLanguageName": three, "ThreeLetterISOLanguageNames": [three]}))
+        .collect()
 }
 
 fn key(c: &Call, id: &str) -> String {

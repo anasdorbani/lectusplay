@@ -84,6 +84,7 @@ A title is `<sid>:<kind>:<xid>`, kind 0 channel, 1 film, 2 show, exactly as `ser
 | `seen|<who>|<title>` | film: `{name, year, icon, pos, len, done, ver}`; seconds, `ver` is the title of the version played |
 | `seen|<who>|<title>|<season>x<number>` | episode: the same, with `name`, `year` and `icon` of the show, and `{show, ep, sub}`: the title of the show, the service's own number of the episode, its name without "S1 E2" |
 | `list|<who>|<title>` | My list and favourite channels: `{name, year, icon}` |
+| `play|<who>|<id>` | a playlist: `{name, items, t}`; `items` are titles in their order, an episode as `<title>\|<season>x<number>`; `t` is when it was made |
 | `bell|<who>|<tmdb id>` | a film that is not in any list yet and the person wants to be told about: `{name, date}`, the date as `2027-01-16`; `v: null` when the bell is off or the film was seen to have come. Belongs to "my list" |
 | `last|<who>` | the last channel: `{title, name}` |
 | `set|<name>` | a setting that means the same everywhere: `{v}`, a text |

@@ -4,8 +4,10 @@ use super::No;
 use super::convert::Convert;
 use super::places::Known;
 use super::sessions::Playing;
+use super::small::Left;
+use super::users::Quick;
 use lectusplay_library::know::{Look, Role, Sort};
-use lectusplay_library::{Item, Library, Shelf, Shown};
+use lectusplay_library::{Item, Library, Shelf, Shown, sort_name};
 use lectusplay_lists::core::age_of;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -22,6 +24,8 @@ pub struct Stock {
     index: Mutex<Option<Arc<Index>>>,
     pub places: Known,
     pub playing: Playing,
+    pub quick: Quick,
+    pub left: Left,
     convert: OnceLock<Arc<Convert>>,
 }
 enum From {
@@ -35,14 +39,23 @@ enum From {
 }
 impl Stock {
     pub fn new(l: Arc<Library>) -> Stock {
-        Stock { from: From::Library(l), index: Mutex::default(), places: Known::default(), playing: Playing::default(), convert: OnceLock::new() }
+        Stock { from: From::Library(l), index: Mutex::default(), places: Known::default(), playing: Playing::default(), quick: Quick::default(), left: Left::default(), convert: OnceLock::new() }
     }
     #[cfg(test)]
     pub fn by_hand(shelf: Shelf, picture: Option<std::path::PathBuf>, others: bool) -> Stock {
-        Stock { from: From::Hand { shelf: Arc::new(shelf), picture, others }, index: Mutex::default(), places: Known::default(), playing: Playing::default(), convert: OnceLock::new() }
+        Stock {
+            from: From::Hand { shelf: Arc::new(shelf), picture, others },
+            index: Mutex::default(),
+            places: Known::default(),
+            playing: Playing::default(),
+            quick: Quick::default(),
+            left: Left::default(),
+            convert: OnceLock::new(),
+        }
     }
     /// Converting begins with the folder where its pieces lie.
     pub fn converts(self, dir: &std::path::Path) -> Stock {
+        self.left.at(dir.join("apps.json"));
         let _ = self.convert.set(Arc::new(Convert::open(dir)));
         self
     }
@@ -115,6 +128,7 @@ pub struct Someone {
 pub struct Index {
     pub shelf: Arc<Shelf>,
     words: OnceLock<Vec<String>>,
+    sorted: OnceLock<Vec<String>>,
     ages: OnceLock<HashMap<String, u8>>,
     people: OnceLock<HashMap<String, Someone>>,
     orders: Mutex<HashMap<String, Arc<Vec<u32>>>>,
@@ -125,6 +139,9 @@ pub fn named(what: &str, name: &str) -> String {
     let h = Sha256::digest(format!("{what}\n{}", name.trim().to_lowercase()));
     h.iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
+pub fn sort_of(i: &Item) -> String {
+    sort_name(i.facts.sort.as_deref().unwrap_or(i.name()))
+}
 /// Small letters without accents.
 pub fn fold(s: &str) -> String {
     s.nfkd().filter(|c| !is_combining_mark(*c)).flat_map(char::to_lowercase).collect()
@@ -132,7 +149,7 @@ pub fn fold(s: &str) -> String {
 
 impl Index {
     pub fn new(shelf: Arc<Shelf>) -> Index {
-        Index { shelf, words: OnceLock::new(), ages: OnceLock::new(), people: OnceLock::new(), orders: Mutex::default() }
+        Index { shelf, words: OnceLock::new(), sorted: OnceLock::new(), ages: OnceLock::new(), people: OnceLock::new(), orders: Mutex::default() }
     }
     pub fn at(&self, i: u32) -> &Arc<Item> {
         &self.shelf.items[i as usize]
@@ -159,6 +176,10 @@ impl Index {
     /// The name of an item to search in.
     pub fn words(&self, i: u32) -> &str {
         &self.words.get_or_init(|| self.shelf.items.iter().map(|i| fold(&format!("{}\n{}", i.name(), i.facts.original.as_deref().unwrap_or("")))).collect())[i as usize]
+    }
+    /// What it is put in order by: without "The" in front.
+    pub fn sorted(&self, i: u32) -> &str {
+        &self.sorted.get_or_init(|| self.shelf.items.iter().map(|i| sort_of(i)).collect())[i as usize]
     }
     pub fn people(&self) -> &HashMap<String, Someone> {
         self.people.get_or_init(|| {

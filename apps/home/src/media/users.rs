@@ -3,8 +3,8 @@
 use super::ask::{field, iso, plain, word};
 use super::who::{name_of, person_id, person_of};
 use super::{Ask, Home, No, Reply, Stock, server};
-use crate::keep::{hex, now, random};
-use crate::logins::Why;
+use crate::keep::{Why, hex, now, random};
+
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
@@ -69,7 +69,7 @@ impl Quick {
         l
     }
     /// Somebody who is signed in lets the app with these digits in, as this person.
-    pub fn yes(&self, code: &str, who: &str) -> Result<(), No> {
+    pub(in crate::web) fn yes(&self, code: &str, who: &str) -> Result<(), No> {
         let code: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
         let mut l = self.all();
         let w = l.iter_mut().find(|w| w.code == code && w.who.is_none()).ok_or((404, "code"))?;
@@ -148,7 +148,7 @@ fn let_in(home: &Home, app: &App, who: &str) -> Result<Reply, No> {
     let client = if app.client.trim().is_empty() { "App" } else { app.client.trim() };
     let version = if app.version.trim().is_empty() { "0" } else { app.version.trim() };
     let token = home.keep.all().let_app_in(&id, name, app.kind(), who, &format!("{client} {}", version.replace(' ', "_")))?;
-    home.keep.told();
+
     let session = json!({"Id": id, "UserId": person_id(who), "UserName": name_of(home, who), "Client": client, "DeviceId": app.id, "DeviceName": name, "ApplicationVersion": version, "ServerId": server(home),
         "PlayState": {"CanSeek": false, "IsPaused": false, "IsMuted": false, "RepeatMode": "RepeatNone", "PlaybackOrder": "Default"}, "AdditionalUsers": [], "NowPlayingQueue": [], "PlayableMediaTypes": ["Video", "Audio"], "SupportedCommands": [],
         "LastActivityDate": iso(now()), "LastPlaybackCheckIn": iso(0), "IsActive": true, "SupportsMediaControl": false, "SupportsRemoteControl": false, "HasCustomDeviceName": false});

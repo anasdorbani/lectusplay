@@ -3,15 +3,20 @@
 mod ask;
 mod convert;
 mod item;
+mod names;
+mod near;
 mod pictures;
 mod places;
 mod play;
+mod playlists;
 mod profile;
 mod query;
 mod sessions;
 mod shelf;
 mod shows;
+mod small;
 mod source;
+mod users;
 mod who;
 
 use super::{Ask, Home, No, file, say, why};
@@ -20,14 +25,17 @@ pub(super) use ask::Q;
 use item::Teller;
 pub(super) use item::{LOOKS, round, tag_of};
 use lectusplay_library::{FolderKind, Shown};
+pub(super) use near::found;
+use places::{Pen, Places};
 use serde_json::{Value, json};
 pub use shelf::Stock;
-use places::{Pen, Places};
 use shelf::{Index, named};
+use std::borrow::Cow;
 use std::io::{self};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
+pub(super) use users::quick;
 use who::{May, Me};
 
 const JSON: &str = "application/json; charset=utf-8";
@@ -59,6 +67,13 @@ fn server(home: &Home) -> String {
 /// Nothing when it is about something else.
 pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Option<io::Result<()>> {
     let path = a.path.get(..7).filter(|p| p.eq_ignore_ascii_case("/media/")).map(|_| &a.path[7..])?;
+    if path.trim_matches('/').eq_ignore_ascii_case("socket") && !a.key.is_empty() {
+        let q = Q::of(&a.query);
+        if Me::of(home, a, &q).is_none() {
+            return Some(say(s, 401, JSON, "", &why("token"), with));
+        }
+        return Some(near::socket(s, home, a, &|| Me::of(home, a, &q).is_some()));
+    }
     let r = match answer(home, a, path) {
         Ok(Reply::Done) => say(s, 204, JSON, "", "", with),
         Ok(Reply::Text { sort, text }) => say(s, 200, sort, "Cache-Control: no-store\r\n", &text, with),
@@ -80,15 +95,29 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
 
 fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
     let stock = home.library.get().ok_or((404, "path"))?;
-    let q = Q::of(&a.query);
+    let mut q = Q::of(&a.query);
     let small = path.to_ascii_lowercase();
-    let (p, own): (Vec<&str>, Vec<&str>) = (small.split('/').filter(|x| !x.is_empty()).collect(), path.split('/').filter(|x| !x.is_empty()).collect());
+    let (mut p, own): (Vec<&str>, Vec<&str>) = (small.split('/').filter(|x| !x.is_empty()).collect(), path.split('/').filter(|x| !x.is_empty()).collect());
     let get = matches!(a.method.as_str(), "GET" | "HEAD");
     if (p.as_slice(), get) == (&["system", "info", "public"], true) {
         return Ok(Reply::Json(public(home, stock, a)));
     }
     if let (["system", "ping"], true) = (p.as_slice(), get || a.method == "POST") {
         return Ok(Reply::Json("LectusPlay".into()));
+    }
+    if let Some(r) = users::open(home, stock, a, &p, &q) {
+        return r;
+    }
+    if let Some((new, who)) = small::from_old(&p) {
+        q = q.with("userid", who);
+        p = new;
+    }
+    // Some name the person only in the body.
+    if a.method == "POST" && q.get("userid").is_none() && !a.body.is_empty() {
+        let b: Value = serde_json::from_slice(&a.body).unwrap_or(Value::Null);
+        if let Some(who) = Some(ask::word(&b, "UserId")).filter(|w| !w.is_empty()) {
+            q = q.with("userid", who);
+        }
     }
     let me = Me::of(home, a, &q);
     if let (["items", id, rest @ ..], true) = (p.as_slice(), get)
@@ -107,7 +136,28 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
     let places = stock.places.of(home, &x, &who);
     let c = Call { home, stock, a, q: &q, x, may: May::of(home, &who), me, who, places };
     match (p.as_slice(), a.method.as_str()) {
+        (["users"], "GET" | "HEAD") => users::people(&c, None),
+        (["users", id], "GET" | "HEAD") => users::people(&c, Some(id)),
+        (["quickconnect", "authorize"], "POST") => users::quick(home, &c.me.who, &json!({"code": c.q.get("code").unwrap_or(""), "who": c.q.get("userid")})).map(|()| Reply::Json(true.into())),
         (["userviews"], "GET" | "HEAD") => Ok(c.views()),
+        ([w @ ("genres" | "studios" | "persons" | "years")], "GET" | "HEAD") => names::list(&c, w),
+        ([w @ ("genres" | "studios" | "persons" | "years"), _], "GET" | "HEAD") => names::by_name(&c, w, own.get(1).copied().unwrap_or("")),
+        (["items", "filters"], "GET" | "HEAD") => names::filters(&c, false),
+        (["items", "filters2"], "GET" | "HEAD") => names::filters(&c, true),
+        (["items", "counts"], "GET" | "HEAD") => Ok(names::counts(&c)),
+        (["items", "suggestions"], "GET" | "HEAD") => names::suggestions(&c),
+        (["items", id, "similar"] | ["movies" | "shows", id, "similar"], "GET" | "HEAD") => names::similar(&c, id),
+        (["items", id, "ancestors"], "GET" | "HEAD") => names::above(&c, id),
+        (["search", "hints"], "GET" | "HEAD") => names::hints(&c),
+        (["collections"], "POST") => names::collection(&c, None),
+        (["collections", id, "items"], "POST" | "DELETE") => names::collection(&c, Some(id)),
+        (["playlists"], "POST") => playlists::make(&c),
+        (["playlists", id], "POST") => playlists::change(&c, id),
+        (["playlists", id, "items"], "GET" | "HEAD") => playlists::inside(&c, id),
+        (["playlists", id, "items"], "POST") => playlists::add(&c, id),
+        (["playlists", id, "items"], "DELETE") => playlists::take(&c, id),
+        (["playlists", id, "items", which, "move", to], "POST") => playlists::put(&c, id, which, to),
+        (["items", id], "DELETE") => playlists::remove(&c, id),
         (["items"], "GET" | "HEAD") => c.items(),
         (["items", "latest"], "GET" | "HEAD") => shows::latest(&c),
         (["items", id], "GET" | "HEAD") => c.one(id),
@@ -132,7 +182,17 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["sessions", "playing", rest @ ..], "POST") => sessions::told(&c, rest),
         (["sessions", "capabilities", ..] | ["sessions", "viewing"], "POST") => Ok(Reply::Done),
         (["sessions", "logout"], "POST") => sessions::leave(&c),
-        _ => Err((404, "path").into()),
+        _ => small::answer(&c, &p).unwrap_or(Err((404, "path").into())),
+    }
+}
+
+/// The address of a film that Home gave to itself, asked as this person: then it is looked at as if they had asked.
+pub(super) fn asked_as(who: &str, url: &str) -> String {
+    match url.split_once('?') {
+        // The first one counts, whatever stands behind it.
+        Some((path, query)) if path.contains("/media/") => format!("{path}?userId={}&{query}", ask::safe(who)),
+        None if url.contains("/media/") => format!("{url}?userId={}", ask::safe(who)),
+        _ => url.into(),
     }
 }
 
@@ -168,11 +228,25 @@ struct Call<'a> {
 }
 impl Call<'_> {
     fn teller(&self, full: bool) -> Teller<'_> {
-        Teller::new(self.home, &self.x, self.q.small("fields"), full, Some(&*self.places).filter(|_| !self.who.is_empty() && self.q.yes("enableuserdata") != Some(false)))
+        let told = !self.who.is_empty() && self.q.yes("enableuserdata") != Some(false);
+        Teller::new(self.home, &self.x, self.q.small("fields"), full, told.then_some(&*self.places), &self.may)
     }
-    /// An item that they may see.
+    /// A folder that they may see.
+    fn folder(&self, id: &str) -> Result<String, No> {
+        query::folder_of(&self.x, &ask::id(id)).filter(|f| self.may.folder(f)).ok_or(No::Why(404, "item"))
+    }
+    /// An item that they may see, with only those files that they may see.
     fn find(&self, id: &str) -> Result<Arc<lectusplay_library::Item>, No> {
-        self.x.shelf.find(&ask::id(id)).filter(|i| self.may.sees(&self.x, i)).cloned().ok_or(No::Why(404, "item"))
+        self.x
+            .shelf
+            .find(&ask::id(id))
+            .filter(|i| self.may.sees(&self.x, i))
+            .map(|i| self.may.cut(&self.x, i))
+            .map(|i| match i {
+                Cow::Borrowed(_) => self.x.shelf.find(&ask::id(id)).cloned().unwrap_or_default(),
+                Cow::Owned(i) => Arc::new(i),
+            })
+            .ok_or(No::Why(404, "item"))
     }
 
     fn views(&self) -> Reply {
@@ -199,6 +273,13 @@ impl Call<'_> {
 
     fn items(&self) -> Result<Reply, No> {
         let q = self.q;
+        // Playlists belong to a person and lie on no shelf.
+        if q.small("includeitemtypes") == ["playlist"] {
+            return Ok(playlists::list(self));
+        }
+        if let Some(p) = q.get("parentid").and_then(|p| playlists::inside(self, p).ok()) {
+            return Ok(p);
+        }
         // The top of everything is the folders.
         let bare = ["parentid", "ids", "includeitemtypes", "searchterm", "personids", "person", "genres", "genreids", "studios", "studioids", "filters", "mediatypes", "years"]
             .iter()
@@ -219,6 +300,9 @@ impl Call<'_> {
             let Reply::Json(mut l) = self.views() else { return Err((404, "item").into()) };
             let l = l["Items"].as_array_mut().map(std::mem::take).unwrap_or_default();
             return l.into_iter().find(|v| v["LectusFolder"] == f.as_str()).map(Reply::Json).ok_or(No::Why(404, "item"));
+        }
+        if let Ok(p) = playlists::about(self, &id) {
+            return Ok(p);
         }
         // Somebody is only there for who may see something with them.
         let seen = self.x.people().get(&id).is_some_and(|p| p.items.iter().any(|n| self.may.sees(&self.x, self.x.at(*n))));
@@ -269,7 +353,7 @@ impl Call<'_> {
 
     fn extras(&self, id: &str, trailers: bool) -> Result<Reply, No> {
         let (i, t) = (self.find(id)?, self.teller(false));
-        let l = self.x.shelf.within(&i.id).filter(|e| e.sort == lectusplay_library::know::Sort::Extra && (e.extra == "trailer") == trailers);
+        let l = self.x.shelf.within(&i.id).filter(|e| self.may.sees(&self.x, e) && e.sort == lectusplay_library::know::Sort::Extra && (e.extra == "trailer") == trailers);
         Ok(Reply::Json(l.map(|e| t.tell(e)).collect()))
     }
 }
@@ -281,3 +365,5 @@ pub(super) mod tests;
 mod convert_tests;
 #[cfg(test)]
 mod places_tests;
+#[cfg(test)]
+mod rights_tests;

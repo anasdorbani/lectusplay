@@ -51,7 +51,17 @@ impl Convert {
         let set = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let work = dir.join("work");
         let all = Converter::open(work.clone(), set);
-        Convert { all, file, words: work.join("words"), asked: Mutex::default(), one: Mutex::default(), testing: AtomicBool::new(false), getting: AtomicBool::new(false), part: AtomicU32::new(0), failed: Mutex::default() }
+        Convert {
+            all,
+            file,
+            words: work.join("words"),
+            asked: Mutex::default(),
+            one: Mutex::default(),
+            testing: AtomicBool::new(false),
+            getting: AtomicBool::new(false),
+            part: AtomicU32::new(0),
+            failed: Mutex::default(),
+        }
     }
 
     /// Remembers what was decided; gives the address of the list, without who asks.
@@ -155,7 +165,11 @@ pub fn pieces(c: &Call, id: &str, key: &str, rest: &[&str]) -> Result<Reply, No>
     let no = || No::Why(404, "path");
     let s = c.stock.convert()?.session(c, &i, key)?;
     s.touch();
-    let after = format!("?ApiKey={}", safe(&super::who::token(c.a, c.q)));
+    let mut after = format!("?ApiKey={}", safe(&super::who::token(c.a, c.q)));
+    // Every piece is asked for by the same person.
+    if c.q.get("userid").is_some() {
+        after += &format!("&userId={}", safe(&c.who));
+    }
     let list = |text: String| Ok(Reply::Text { sort: LIST, text });
     let (s, name) = match rest {
         ["master.m3u8"] => return list(s.master_with(&after)),

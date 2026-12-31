@@ -176,7 +176,10 @@ mod tests {
             assert_eq!((say(&app, m, p, "").0, say("", m, p, "").0), (401, 401), "{m} {p}");
         }
         assert_eq!((say(&admin, "GET", "/v1/library/nothing", "").0, say(&admin, "PUT", "/v1/library/settings", "{").0, say(&admin, "PUT", "/v1/library/settings", "[]").0), (404, 400, 404));
-        assert_eq!((say(&admin, "GET", "/v1/library/item/no", "").0, say(&admin, "POST", "/v1/library/folders", r#"{"kind":"strange"}"#), say(&admin, "GET", "/v1/libraryx", "").0), (404, (400, r#"{"why":"kind"}"#.into()), 404));
+        assert_eq!(
+            (say(&admin, "GET", "/v1/library/item/no", "").0, say(&admin, "POST", "/v1/library/folders", r#"{"kind":"strange"}"#), say(&admin, "GET", "/v1/libraryx", "").0),
+            (404, (400, r#"{"why":"kind"}"#.into()), 404)
+        );
         drop(r);
         std::fs::remove_dir_all(&d).unwrap();
     }

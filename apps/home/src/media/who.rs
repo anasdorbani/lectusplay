@@ -1,12 +1,15 @@
 //! Who asks, and what the one who is named may see. Home looks at that itself, whatever an app does.
 
 use super::ask::{self, Q};
+use super::query::inside;
 use super::shelf::Index;
 use super::{Ask, Home, No};
 use crate::records::Json;
 use crate::web::watch::{limit, sid};
 use lectusplay_library::Item;
 use lectusplay_library::know::Sort;
+use std::borrow::Cow;
+use std::path::Path;
 
 /// What stands before a person's number, to make 32 hex of it: nobody's number looks empty that way.
 const PERSON: &str = "1ec7a50000004000";
@@ -92,6 +95,27 @@ impl Rule {
     }
 }
 
+fn is_show(i: &Item) -> bool {
+    matches!(i.sort, Sort::Show | Sort::Season | Sort::Episode)
+}
+/// The folders that something lies in; those of its files, or of all its episodes.
+pub fn folders<'a>(x: &'a Index, i: &'a Item) -> Vec<&'a str> {
+    let mut l: Vec<&str> = vec![];
+    let mut add = |i: &'a Item| {
+        for f in &i.files {
+            let f = i.folder_of(f);
+            if !l.contains(&f) {
+                l.push(f);
+            }
+        }
+    };
+    add(i);
+    if matches!(i.sort, Sort::Show | Sort::Season) {
+        inside(x, i, true).into_iter().map(|n| x.at(n)).filter(|e| e.sort == Sort::Episode).for_each(|e| add(e));
+    }
+    if l.is_empty() { vec![&i.folder] } else { l }
+}
+
 /// What somebody may see.
 #[derive(Default)]
 pub struct May {
@@ -132,6 +156,41 @@ impl May {
     fn age(&self, a: Option<u8>) -> bool {
         self.age.is_none_or(|most| a.map_or(!self.known_only, |a| a <= most))
     }
+    /// Whether a file of a film or of an episode in this folder is for them.
+    fn place(&self, show: bool, folder: &str) -> bool {
+        self.folder(folder) && !(show && self.shows.as_ref().is_some_and(|r| r.hides(folder)))
+    }
+    /// Whether every folder counts, so nothing has to be looked at one by one.
+    fn everywhere(&self) -> bool {
+        self.folders.is_none() && self.shows.is_none()
+    }
+    /// A show is where its episodes are, and an episode where one of its files is.
+    fn there(&self, x: &Index, i: &Item) -> bool {
+        self.everywhere() || folders(x, i).iter().any(|f| self.place(is_show(i), f))
+    }
+    /// The item as this person sees it: without the files and pictures of folders that are not for them.
+    pub fn cut<'a>(&self, x: &Index, i: &'a Item) -> Cow<'a, Item> {
+        let show = is_show(i);
+        if self.everywhere() || !self.nothing && x.shelf.folders.iter().all(|f| self.place(show, &f.id)) {
+            return Cow::Borrowed(i);
+        }
+        let mut i = i.clone();
+        if let Some(f) = folders(x, &i).into_iter().find(|f| self.place(show, f)).map(String::from) {
+            let first = std::mem::replace(&mut i.folder, f);
+            i.files.retain(|f| self.place(show, if f.folder.is_empty() { &first } else { &f.folder }));
+        }
+        i.facts.pictures.retain(|p| self.picture(x, show, &p.at));
+        // When the first one came that they may see.
+        i.added = i.files.iter().map(|f| f.added).filter(|a| *a > 0).min().unwrap_or(i.added);
+        Cow::Owned(i)
+    }
+    /// A picture that lies in a folder belongs to that folder, the innermost when one lies in another.
+    pub fn picture(&self, x: &Index, show: bool, at: &str) -> bool {
+        let Some(at) = at.strip_prefix("file:") else { return !self.nothing };
+        let at = Path::new(at);
+        let of = x.shelf.folders.iter().filter(|f| at.starts_with(&f.path)).max_by_key(|f| f.path.len());
+        !self.nothing && of.is_none_or(|f| self.place(show, &f.id))
+    }
     pub fn sees(&self, x: &Index, i: &Item) -> bool {
         if self.nothing {
             return false;
@@ -140,8 +199,7 @@ impl May {
             // One of its films is enough. A collection has no collections in it.
             return i.members.iter().filter_map(|m| x.shelf.find(m)).any(|m| m.sort != Sort::Collection && self.sees(x, m));
         }
-        let show = matches!(i.sort, Sort::Show | Sort::Season | Sort::Episode);
-        self.folder(&i.folder) && !(show && self.shows.as_ref().is_some_and(|r| r.hides(&i.folder))) && (self.age.is_none() || self.age(x.age(i)))
+        self.there(x, i) && (self.age.is_none() || self.age(x.age(i)))
     }
 }
 

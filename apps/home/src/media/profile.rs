@@ -50,8 +50,15 @@ fn words(c: &str) -> &str {
 const PICTURES: [&str; 8] = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2video", "vc1", "mpeg4"];
 const SOUNDS: [&str; 10] = ["aac", "ac3", "eac3", "dts", "truehd", "mp3", "opus", "flac", "vorbis", "alac"];
 /// As Jellyfin calls them, with ours and the profile of Dolby Vision.
-const RANGES: [(&str, Range, u8); 7] =
-    [("SDR", Range::Sdr, 0), ("HDR10", Range::Hdr10, 0), ("HDR10Plus", Range::Plus, 0), ("HLG", Range::Hlg, 0), ("DOVI", Range::Dolby, 5), ("DOVIWithEL", Range::Dolby, 7), ("DOVIWithHDR10", Range::Dolby, 8)];
+const RANGES: [(&str, Range, u8); 7] = [
+    ("SDR", Range::Sdr, 0),
+    ("HDR10", Range::Hdr10, 0),
+    ("HDR10Plus", Range::Plus, 0),
+    ("HLG", Range::Hlg, 0),
+    ("DOVI", Range::Dolby, 5),
+    ("DOVIWithEL", Range::Dolby, 7),
+    ("DOVIWithHDR10", Range::Dolby, 8),
+];
 
 pub fn can(p: &Value) -> Can {
     // Without a profile nobody knows what it plays: everything as it is, as before.
@@ -231,7 +238,11 @@ mod tests {
         assert_eq!(how(&film("av1", "aac", 2), &tv()), How::Converted);
         assert_eq!(how(&film("av1", "dts", 8), &Value::Null), How::AsItIs, "nobody said what it plays");
         // Whatever else is sent, nothing breaks.
-        for p in [json!({}), json!({"CodecProfiles": 3, "DirectPlayProfiles": [1, null, {"Type": 5}]}), json!({"MaxStreamingBitrate": "-5", "CodecProfiles": [{"Type": "Video", "Conditions": [{"Condition": "LessThanEqual", "Property": "VideoLevel", "Value": "1e99"}]}]})] {
+        for p in [
+            json!({}),
+            json!({"CodecProfiles": 3, "DirectPlayProfiles": [1, null, {"Type": 5}]}),
+            json!({"MaxStreamingBitrate": "-5", "CodecProfiles": [{"Type": "Video", "Conditions": [{"Condition": "LessThanEqual", "Property": "VideoLevel", "Value": "1e99"}]}]}),
+        ] {
             how(&film("h264", "aac", 2), &p);
         }
     }

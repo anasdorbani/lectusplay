@@ -1,7 +1,7 @@
 //! `/Items/{id}/Images/...`: pictures of items and of people. A tag that Home gave out is enough to see one, as players and pages fetch them without a token; it cannot be guessed.
 
 use super::ask::{self, Q};
-use super::item::{LOOKS, tag, tag_of};
+use super::item::{LOOKS, tag};
 use super::who::{May, Me};
 use super::{Home, No, Reply};
 use lectusplay_library::Shown;
@@ -32,17 +32,30 @@ pub fn shown(home: &Home, me: Option<&Me>, id: &str, rest: &[&str], q: &Q) -> Re
     let (x, id) = (stock.now(), ask::id(id));
     let Some(i) = x.shelf.find(&id) else {
         let p = x.people().get(&id).filter(|p| look == Look::Poster && n == 0 && !p.picture.is_empty()).ok_or_else(none)?;
-        if me.is_none() && given != tag(home, &id, look, 0, &p.picture) {
-            return Err((401, "token").into());
+        if given != tag(home, &id, look, 0, &p.picture) {
+            // Somebody is only there for who may see something with them.
+            let me = me.ok_or((401, "token"))?;
+            let may = May::of(home, &me.named(home, q)?);
+            if !may.picture(&x, false, &p.picture) || !p.items.iter().any(|n| may.sees(&x, x.at(*n))) {
+                return Err(none());
+            }
         }
         return stock.person_picture(&p.name, wide.max(high)).ok_or_else(none);
     };
-    let right = tag_of(home, i, look, n);
-    if right.is_none() || right.as_deref() != Some(given) {
-        let me = me.ok_or((401, "token"))?;
-        if right.is_none() || !May::of(home, &me.named(home, q)?).sees(&x, i) {
-            return Err(none());
+    // For whoever may not see all folders others are the first: the tag says which one was meant.
+    let all: Vec<&str> = i.facts.pictures.iter().filter(|p| p.look == look).map(|p| p.at.as_str()).collect();
+    let at = match all.iter().position(|at| given == tag(home, &i.id, look, n, at)) {
+        Some(m) => m,
+        None => {
+            let me = me.ok_or((401, "token"))?;
+            let may = May::of(home, &me.named(home, q)?);
+            if !may.sees(&x, i) {
+                return Err(none());
+            }
+            let i = may.cut(&x, i);
+            let p = i.facts.pictures.iter().filter(|p| p.look == look).nth(n).ok_or_else(none)?;
+            all.iter().position(|at| *at == p.at).ok_or_else(none)?
         }
-    }
-    stock.picture(&i.id, look, n, wide, high).ok_or_else(none)
+    };
+    stock.picture(&i.id, look, at, wide, high).ok_or_else(none)
 }

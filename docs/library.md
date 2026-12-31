@@ -43,6 +43,9 @@ The questions and answers are those of Jellyfin 12, as far as they are needed, s
 - **Views** (`/UserViews`) are the folders. Their `Id` is 32 hex made of the folder's own id, which is in `LectusFolder`; `parentId` takes both.
 - **Pictures** (`/Items/<id>/Images/...`) need no token when their `tag` is right, as the `<img>` of a page and the pictures of an app are fetched without headers: only Home can make it, and it belongs to that one picture. Without a right tag the token counts as everywhere. They come in fixed sizes, the next larger than what was asked for.
 - **Limits of a folder** (`<sid>:1`) hide its films and shows; `<sid>:2` hides only its shows.
+- **A show in several folders** has the episodes of all of them, and an episode one source for each file. Whoever may not see a folder gets none of its episodes, files and pictures, and they are not counted either; `LectusFolder` is then the first folder they may see. This goes by the `userId`, so an app on a device of the whole home must say who watches when that person has limits. For a browser Home adds it to the address of what is played.
+- **Order** is by name without "The" or "A" in front, which is what `SortName` says; `nameStartsWith` means the same.
+- **Converting.** `PlaybackInfo` with a `DeviceProfile` says how each file plays: as it is, or with a `TranscodingUrl`, a list of pieces that are made while they are watched. `DELETE /Videos/ActiveEncodings?playSessionId=` or `/Sessions/Playing/Stopped` ends it. Subtitles come in the form that is asked for: `/Videos/<id>/<source>/Subtitles/<number>/0/Stream.vtt` (or `srt`, `ass`).
 - `/Items` takes `includeItemTypes=Movie,Video` for films and what is only somebody's own, and `LectusEdition` may stand on a media source: the name of that version.
 - `GET /System/Info/Public` says `"LectusPlay": "<version>"`.
 - Places (`/Sessions/Playing...`, `/UserPlayedItems`, `/UserItems/.../UserData`, `/UserFavoriteItems`) become the records of home.md (`seen|`, `list|`). LectusPlay's own apps write those records themselves, and only tell Home what plays now.
@@ -69,6 +72,19 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 | `GET /v1/library/pictures/<id>?kind=` | what there is to choose from; `PUT` `{kind,url}` chooses, `{kind,data}` brings one (base64) |
 | `POST /v1/library/join` `{ids:[]}`, `POST /v1/library/part` `{id}` | several entries are one film, or one is several |
 | `GET`, `POST /v1/library/collections`; `PUT`, `DELETE .../<id>` | `{name, items:[ids], about, picture}` |
+
+## `/v1/converter` and `/v1/quick`
+
+For the admin, as `/v1/library`; also as `home_ask`.
+
+| Call | What |
+|---|---|
+| `GET /v1/converter` | `{tools:{version,probe}, settings, report, testing, getting:{on,part,words}, going:[...]}`: which ffmpeg (null for none), what the last test found, whether one is fetched now and how far (0 to 1), and what is converted now |
+| `PUT /v1/converter` | any of the settings: `hardware`, `device`, `most_at_once`, `most_away`, `software_threads`, `tone_map`, `hevc`, `draw_styled`, `quality` |
+| `POST /v1/converter/test` | tries what this computer can do; `testing` is false when it is over |
+| `POST /v1/converter/get` | fetches ffmpeg |
+
+`POST /v1/quick` `{code, who?}`, for everybody who is signed in: lets the app in that shows these six digits (Quick Connect), as oneself; the admin also as `who`. 404 `{"why":"code"}` for other digits, 403 `{"why":"others"}` while "Other apps" is off.
 
 ## What `folder|` limits mean
 
