@@ -21,6 +21,7 @@ import 'recordings.dart';
 import 'channels_pane.dart';
 import 'services.dart';
 import 'sign_in.dart' show Turning;
+import '../tapes.dart';
 
 Widget _rows(List<Widget> l) => Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: l));
 
@@ -111,7 +112,7 @@ class ChannelsPane extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_rows([
       Line('order', 'Order of channels', value: lib.byName ? 'By name' : 'By number', onTap: () => lib.byName = !lib.byName),
       _pick(context, 'calendar', 'Keep the guide for', 'guideback', '3', const {'1': '1 day back', '3': '3 days back', '7': '7 days back'}),
-      if (!kIsWeb) Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),
+      if (!kIsWeb || tapes.on) Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),
     ]), const OwnChannelsPane()]);
   }
 }

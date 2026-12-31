@@ -87,7 +87,7 @@ final class ServicesScreen extends Page {
         l.add(new SidePanel.Item("Update, name and login", R.drawable.ic_gear, null, () -> app.showSettings("TV services")));
         List<Tv.Person> people = tv.people();
         if (people.size() > 1) l.add(SidePanel.Item.head("Who sees it"));
-        for (Tv.Person p : people) if (p.id != tv.admin()) {
+        for (Tv.Person p : people) if (!tv.admin(p.id)) {
             SidePanel.Item i = SidePanel.Item.check(p.name, null, tv.limits(p.id).sees(s), () -> PeopleScreen.service(app, p, s, () -> { refill(); open(s, p); }));
             if (front != null && front.id == p.id) i.front();
             l.add(i);

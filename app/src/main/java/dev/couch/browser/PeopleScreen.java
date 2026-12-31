@@ -27,7 +27,10 @@ final class PeopleScreen extends Page {
         at = who == null ? tv.who() : who.id;
         addView(ui.title("People", 60), ui.at(Ui.LEFT, 50, -2, -2));
         left = ui.column();
-        addView(left, ui.at(Ui.LEFT - 28, 170, 600, -2));
+        android.widget.ScrollView all = ui.scroller(120);
+        all.setClipChildren(true);
+        all.addView(left);
+        addView(all, ui.at(Ui.LEFT - 28, 170, 600, 1080 - 170));
         right = ui.column();
         addView(right, ui.at(830, 140, 1000, -2));
         fill();
@@ -48,7 +51,7 @@ final class PeopleScreen extends Page {
         for (Tv.Person p : tv.people()) {
             Line l = new Line(app, 0);
             l.addView(new Faces.Face(app, p.face, p.color), 0, Line.room(ui, 69));
-            l.words(p.name, p.id == tv.admin() ? "Admin" : brief(tv.limits(p.id)), "");
+            l.words(p.name, tv.admin(p.id) ? "Admin" : brief(tv.limits(p.id)), "");
             l.setTag(p.id);
             l.focus = on -> { if (!on && p.id == at) l.setBackground(ui.round(Ui.CHOSEN, 20)); if (on && p.id != at) settle(120, () -> { if (l.isFocused()) { at = p.id; paint(); card(); } }); };
             l.press(() -> { at = p.id; paint(); card(); first(); }, null);
@@ -93,7 +96,7 @@ final class PeopleScreen extends Page {
 
     private void card() {
         final Tv.Person p = person();
-        final boolean boss = p.id == tv.admin();
+        final boolean boss = tv.admin(p.id);
         right.removeAllViews();
         LinearLayout h = ui.line();
         h.setPadding(ui.px(24), 0, ui.px(24), 0);
@@ -106,9 +109,9 @@ final class PeopleScreen extends Page {
         if (!boss) h.addView(tool("See it as " + p.name, R.drawable.ic_eye, () -> app.seeAs(p)));
         h.addView(tool("Name and picture", R.drawable.ic_pencil, () -> app.go(new PersonScreen(app, p, x -> { }))));
         if (!boss) {
-            h.addView(tool("Make admin", R.drawable.ic_key, () -> hand(p)));
+            h.addView(tool("Make admin", R.drawable.ic_key, () -> { if (tv.home.joined()) right(p, true); else hand(p); }));
             h.addView(tool("Remove", R.drawable.ic_trash, () -> remove(p)));
-        }
+        } else if (tv.home.joined() && tv.admins().size() > 1) h.addView(tool("Take admin away", R.drawable.ic_key, () -> right(p, false)));
         right.addView(h, ui.lp(-1, 126, 0, 0));
         final Limits l = tv.limits(p.id);
         if (!boss) {
@@ -242,13 +245,26 @@ final class PeopleScreen extends Page {
     }
 
     private void pin(Tv.Person p) {
-        final boolean boss = p.id == tv.admin();
+        final boolean boss = tv.admin(p.id);
         final Runnable make = () -> app.go(new SmallScreens.Pin(app, true, d -> { tv.pin(p.id, d); refill(); }).asks(boss ? "Choose your PIN" : "A PIN for " + p.name, boss ? "Four digits. It guards what only you decide." : "Four digits. They are asked each time " + p.name + " comes in."));
         if (!tv.hasPin(p.id)) { make.run(); return; }
         List<SidePanel.Item> l = new ArrayList<>();
         l.add(new SidePanel.Item("Change it", R.drawable.ic_lock, null, () -> { if (boss) app.askPin(make); else make.run(); }));
         l.add(new SidePanel.Item("Remove it", R.drawable.ic_trash, null, () -> { Runnable off = () -> { tv.pin(p.id, null); if (boss && tv.on("adult", false)) { tv.keep("adult", false); tv.limited(); } refill(); }; if (boss) app.askPin(off); else off.run(); }));
         app.openPanel("PIN", boss && Limits.anybody(tv) ? "Without it, everybody can come in as you." : null, l);
+    }
+
+    /** At a Home several people can be admin. Home itself keeps the last one. */
+    private void right(Tv.Person p, boolean on) {
+        List<SidePanel.Item> l = new ArrayList<>();
+        l.add(new SidePanel.Item(on ? "Not now" : "Keep it", R.drawable.ic_open, null, () -> { }));
+        l.add(new SidePanel.Item(on ? "Make " + p.name + " an admin" : "Take it away", R.drawable.ic_key, null, () -> app.askAdmin(on ? "It lets " + p.name + " change everything here." : "It takes the right from " + p.name + ".", () ->
+            tv.ask(() -> { tv.home.admin("PUT", "/v1/admins/" + p.id, new org.json.JSONObject().put("admin", on)); return true; }, (ok, why) -> {
+                if (why instanceof Http.Refused && ((Http.Refused) why).code == 404 && on) { hand(p); return; }      // a Home from before there could be several
+                app.say(why == null ? on ? p.name + " is an admin now" : p.name + " is no longer an admin" : Home.says(why), why == null ? R.drawable.ic_check : R.drawable.ic_info, 4000);
+                if (why == null) tv.home.now();
+            }))));
+        app.openPanel(on ? "Make " + p.name + " an admin, too?" : "Take the right from " + p.name + "?", on ? "They may then change services, people and Home itself, like you." + (tv.hasPin(p.id) ? "" : " Without a PIN anybody here can come in as " + p.name + ".") : p.name + " keeps everything of their own, and changes nothing here any more.", l);
     }
 
     private void hand(Tv.Person p) {

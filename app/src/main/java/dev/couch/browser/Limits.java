@@ -60,7 +60,7 @@ final class Limits {
     // ---------------------------------------------------------------- where they are kept
 
     /** The admin has none, whatever is written there. */
-    static Limits of(Tv tv, int who) { return who == tv.admin() ? new Limits() : read(tv.db.kept("limit|" + who)); }
+    static Limits of(Tv tv, int who) { return tv.admin(who) ? new Limits() : read(tv.db.kept("limit|" + who)); }
 
     static Limits read(JSONObject o) {
         Limits l = new Limits();

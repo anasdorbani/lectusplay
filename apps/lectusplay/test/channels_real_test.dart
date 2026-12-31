@@ -13,6 +13,7 @@ import 'package:lectusplay/real.dart';
 import 'package:lectusplay/rust/frb_generated.dart';
 
 import 'clean_up.dart';
+import 'home_test.dart' as home show root;
 import 'home_test.dart' show Server;
 
 // Hidden channels, own groups, names, guides and times with the real library and core, and between two devices through a real Home. The service is tests/fake_tv.py.
@@ -33,6 +34,7 @@ Future<void> both(Real a, Real b) async { await a.home.sync(); await b.home.sync
 void main() {
   setUpAll(() async {
     final root = Platform.environment['LECTUSPLAY_ROOT']!;
+    home.root = Directory(root);
     await RustLib.init(externalLibrary: ExternalLibrary.open(Platform.environment['LECTUSPLAY_BRIDGE'] ?? '$root/apps/lectusplay/rust/target/release/liblectusplay_bridge.so'));
     final s = await ServerSocket.bind('127.0.0.1', 0);
     port = s.port;
@@ -68,7 +70,7 @@ void main() {
   });
 
   test('a whole category goes, and comes back', () async {
-    final l = await device(), all = await names(l), g = (await l.categories()).firstWhere((g) => g.name.contains('SPORT'));
+    final l = await device(), all = await names(l); final g = (await l.categories()).firstWhere((g) => g.name.contains('Sport'));
     final inside = [for (final c in await l.inside(g)) c.name];
     expect(inside, isNotEmpty);
     await l.hideGroup(g.name, true);
@@ -140,6 +142,8 @@ void main() {
     await b.home.join(s.at, code: (await a.home.code()).digits);
     await both(a, b);
     await b.settled();
+    // Its list comes from the service, which this device only knows since a moment.
+    for (var i = 0; i < 200 && (await names(b)).isEmpty; i++) { await Future<void>.delayed(const Duration(milliseconds: 50)); }
     expect((await names(b)), await names(a));
     final jazz = await channel(a, 'Quiet Jazz'), news = await channel(a, 'Harbour News'), show = (await a.find("keeper's log")).shows.first;
     await a.hide([jazz.id], true);
@@ -160,6 +164,6 @@ void main() {
     expect((await names(a)).contains('Harbour News'), true);
     // A backup has all of it.
     await a.hide([jazz.id], true);
-    expect((readBackup(a.backup())['channels'] as Map).keys.single, startsWith('hide|0|'));
+    expect((readBackup(a.backup())['channels'] as Map).keys, contains(startsWith('hide|0|')));
   });
 }

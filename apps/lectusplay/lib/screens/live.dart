@@ -25,6 +25,7 @@ import 'player.dart';
 import 'player_panel.dart';
 import 'recordings.dart';
 import 'regions.dart';
+import 'taping.dart';
 
 part 'live_wide.dart';
 
@@ -81,7 +82,7 @@ class _LiveScreenState extends State<LiveScreen> {
     lib = LibraryOf.read(context);
     _byName = lib.byName;
     _region = lib.region;
-    plans.addListener(_onDeck);
+    recorders.addListener(_onDeck);
     wide.keys.addListener(_onDeck);
     deck.addListener(_onDeck);
     rows.addListener(_moved);
@@ -112,7 +113,7 @@ class _LiveScreenState extends State<LiveScreen> {
   void dispose() {
     _tick.cancel();
     _wait?.cancel();
-    plans.removeListener(_onDeck);
+    recorders.removeListener(_onDeck);
     for (final d in [stage, rows, field, typing, places]) { d.dispose(); }
     wide.dispose();
     barsAway.value = false;
@@ -296,7 +297,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (canReplay(lib, c, p)) {
       await _replay(c, p);
     } else if (p.start.isAfter(lib.now)) {
-      if (plans.canRecord) return _more(c, p, null);
+      if (mayTape(c)) return _more(c, p, null);
       final on = !plans.reminded(c, p);
       plans.remind(c, p, on);
       say(context, on ? 'You will be reminded' : 'No reminder');
@@ -357,7 +358,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   void _programmes(Channel c) => panel<void>(context, label: 'Guide of ${c.name}', build: (context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: Semantics(header: true, child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(20, 700)))),
-    Flexible(child: SizedBox(height: 440, child: ListenableBuilder(listenable: plans, builder: (_, _) => DayList(c, guides, onPress: (p) { if (p.end.isBefore(lib.now) || p.on(lib.now)) Navigator.pop(context); press(c, p); }, onMore: (p) => _more(c, p, null))))),
+    Flexible(child: SizedBox(height: 440, child: ListenableBuilder(listenable: recorders, builder: (_, _) => DayList(c, guides, onPress: (p) { if (p.end.isBefore(lib.now) || p.on(lib.now)) Navigator.pop(context); press(c, p); }, onMore: (p) => _more(c, p, null))))),
   ]));
 
   // ---- parts
@@ -408,7 +409,7 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget _found(EdgeInsets padding) {
     final l = names!, day = lib.now;
     if (l.isEmpty && later.isEmpty && !looking) return Padding(padding: padding + const EdgeInsets.all(12), child: Semantics(liveRegion: true, child: Text('Nothing is called “$asked”.', style: type(16, 500, Hue.soft, 23))));
-    final programmes = looking ? [for (var i = 0; i < 2; i++) const _Bone()] : [for (final a in later) AiringRow(a, day, onTap: () => _pressed(a), hold: () => _more(a.channel, a.programme, null), set: plans.of(a.channel, a.programme) != null)];
+    final programmes = looking ? [for (var i = 0; i < 2; i++) const _Bone()] : [for (final a in later) AiringRow(a, day, onTap: () => _pressed(a), hold: () => _more(a.channel, a.programme, null), set: dotOf(a.channel, a.programme) != null)];
     return ListView(padding: padding, keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: [for (final w in [for (final c in l) _channel(c), ...programmes]) SizedBox(height: ChannelRow.step, child: Align(alignment: Alignment.topCenter, child: w))]);
   }
 
@@ -420,7 +421,7 @@ class _LiveScreenState extends State<LiveScreen> {
       SizedBox(height: 44, child: Row(children: [
         MarkOf(c, size: 30), const SizedBox(width: 10), if (big) Flexible(child: name) else Expanded(child: name), const SizedBox(width: 10),
         _heart(c), if (day) Round('calendar', 'Programmes of this channel', () => _programmes(c), inner: 22, color: _none),
-        if (plans.recording(c) case final p?) Round('record', 'Stop recording', () => plans.cancel(p), inner: 22, color: _none, ink: Hue.bad),
+        if (taping(context, c) case final t?) Round('record', t.stop == null ? 'Is being recorded' : 'Stop recording', t.stop ?? () {}, inner: 22, color: _none, ink: Hue.bad),
         if (!short) Round('more', 'More', () => _more(c, null, null), inner: 22, color: _none),
       ])),
       if (!short) ...[

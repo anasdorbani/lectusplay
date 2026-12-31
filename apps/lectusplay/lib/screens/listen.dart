@@ -40,9 +40,9 @@ Future<void> askPace(BuildContext context) async {
 /// Asks when it becomes silent.
 Future<void> askRest(BuildContext context) async {
   const minutes = [15, 30, 45, 60];
-  final n = await choose(context, title: 'Stop by itself', choices: [Choice(aloud.chapters.length > 1 ? 'At the end of this chapter' : 'At the end', icon: 'list'), for (final m in minutes) Choice('In $m minutes', icon: 'moon'), if (sound.sleeps) const Choice('Do not stop', icon: 'off')]);
+  final n = await choose(context, title: 'Stop by itself', choices: [Choice(aloud.chapters.length > 1 ? 'At the end of this chapter' : 'At the end', icon: 'list'), for (final m in minutes) Choice('In $m minutes', icon: 'moon'), if (aloud.sleeps) const Choice('Do not stop', icon: 'off')]);
   if (n == null) return;
-  if (n == 0) { aloud.sleepAtEnd(); } else if (n <= minutes.length) { sound.sleep(Duration(minutes: minutes[n - 1])); } else { sound.sleep(null); }
+  if (n == 0) { aloud.sleepAtEnd(); } else if (n <= minutes.length) { aloud.sleep(Duration(minutes: minutes[n - 1])); } else { aloud.sleep(null); }
 }
 
 /// The chapters of what is read aloud; the one that plays is lilac.
@@ -142,11 +142,11 @@ class _ListenScreenState extends State<ListenScreen> {
 
   Widget _signs(double h) => Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
     Press(label: 'Speed, ${paceOf(aloud.pace)}', radius: h / 2, onTap: () => askPace(context), child: Container(height: h, padding: EdgeInsets.symmetric(horizontal: h * .42), alignment: Alignment.center, decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(h / 2)), child: Text(paceOf(aloud.pace), textScaler: TextScaler.noScaling, style: type(16, 600)))),
-    Round('moon', sound.sleeps ? 'It stops by itself' : 'Stop by itself', () => askRest(context), size: h, ink: sound.sleeps ? Hue.lilac : const Color(0xFFFFFFFF)),
+    Round('moon', aloud.sleeps ? 'It stops by itself' : 'Stop by itself', () => askRest(context), size: h, ink: aloud.sleeps ? Hue.lilac : const Color(0xFFFFFFFF)),
   ]);
 
   String get _about => (aloud.tale?.episode?.about ?? '').trim();
-  Widget _beside({VoidCallback? onPick}) => aloud.chapters.length > 1 ? ChapterList(onPick: onPick) : SingleChildScrollView(child: Text(_about, style: type(17, 500, Hue.bright, 27)));
+  Widget _beside({VoidCallback? onPick}) => aloud.chapters.length > 1 ? ChapterList(onPick: onPick) : SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(_about, style: type(17, 500, Hue.bright, 27)));
   Widget? _row() {
     final many = aloud.chapters.length > 1, left = aloud.length - aloud.at;
     if (!many && _about.isEmpty) return null;

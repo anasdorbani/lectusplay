@@ -106,7 +106,7 @@ final class MatchScreen extends Page {
         LinearLayout c = ui.column();
         Poster p = new Poster(app, 232, 348);
         String n = x.optString("name"), y = x.optInt("year") > 0 ? "" + x.optInt("year") : "", pic = x.optString("picture");
-        p.set(n, pic.startsWith("/") ? "http://" + tv.home.at() + pic : pic.isEmpty() ? null : pic, 0);
+        p.set(n, pic.startsWith("/") ? HomeWays.base(tv.home.at()) + pic : pic.isEmpty() ? null : pic, 0);
         p.setContentDescription(n + (y.isEmpty() ? "" : ", " + y));
         p.focus = on -> { if (on) { name.setText(n); about.setText(x.optString("about")); } };
         p.setOnClickListener(v -> send(x.optString("from"), x.optString("key"), "It is " + n + (y.isEmpty() ? "" : ", " + y)));

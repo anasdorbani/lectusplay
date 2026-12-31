@@ -6,7 +6,7 @@ use lectusplay_library::convert::{Inside, Stream, What, find_tools, probe};
 use lectusplay_library::know::{Job, Look, Role, Sort};
 use lectusplay_library::{File, Item, More, Named, Part, Shot};
 
-fn sound(way: &str, container: &str, codec: &str, ms: u64) -> File {
+pub fn sound(way: &str, container: &str, codec: &str, ms: u64) -> File {
     let s = Stream { what: What::Audio, codec: codec.into(), channels: 2, rate: 44_100, default: true, ..Stream::default() };
     File {
         id: id(way),

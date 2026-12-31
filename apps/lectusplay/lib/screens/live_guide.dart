@@ -5,6 +5,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../record.dart';
 import '../station.dart';
+import 'taping.dart';
 
 /// A library that can play what a channel showed before.
 abstract interface class Replays { Future<Playing> replay(Channel channel, Programme programme); }
@@ -140,13 +141,13 @@ class DayList extends StatelessWidget {
   });
 
   Widget _row(Library lib, Programme p, DateTime now) {
-    final on = p.on(now), past = !p.end.isAfter(now), replay = canReplay(lib, channel, p), remind = !on && !past, set = remind ? plans.of(channel, p) : null;
+    final on = p.on(now), past = !p.end.isAfter(now), replay = canReplay(lib, channel, p), remind = !on && !past, set = remind ? dotOf(channel, p) : null;
     return Press(
-      label: ['${clock(p.start)}, ${p.name}', if (on) 'on now', if (replay) 'watch again', if (remind) set == null ? 'remind me' : set.record ? 'will be recorded' : 'you will be reminded'].join(', '), chosen: on, onTap: on || replay || remind ? () => onPress(p) : null, hold: onMore == null ? null : () => onMore!(p), radius: 16,
+      label: ['${clock(p.start)}, ${p.name}', if (on) 'on now', if (replay) 'watch again', if (remind) set == null ? 'remind me' : set ? 'will be recorded' : 'you will be reminded'].join(', '), chosen: on, onTap: on || replay || remind ? () => onPress(p) : null, hold: onMore == null ? null : () => onMore!(p), radius: 16,
       child: Container(height: 52, padding: const EdgeInsets.symmetric(horizontal: 16), decoration: BoxDecoration(color: on ? const Color(0x6B7C3AED) : null, borderRadius: BorderRadius.circular(16)), child: Row(children: [
         ConstrainedBox(constraints: const BoxConstraints(minWidth: 56), child: Text(clock(p.start), style: type(15, 600, on ? const Color(0xFFFFFFFF) : past ? Hue.dim : Hue.lilac).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))), const SizedBox(width: 18),
         Expanded(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600, past ? Hue.dim : const Color(0xFFFFFFFF)))),
-        if (on) const Ic('play', size: 18) else if (replay) const Ic('restart', size: 20, color: Hue.dim) else if (set?.record ?? false) const Dot(Hue.bad) else if (remind) Ic('bell', size: 20, color: set != null ? Hue.lilac : Hue.dim),
+        if (on) const Ic('play', size: 18) else if (replay) const Ic('restart', size: 20, color: Hue.dim) else if (set ?? false) const Dot(Hue.bad) else if (remind) Ic('bell', size: 20, color: set != null ? Hue.lilac : Hue.dim),
       ])));
   }
 }

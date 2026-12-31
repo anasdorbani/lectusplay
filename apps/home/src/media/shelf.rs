@@ -2,6 +2,7 @@
 
 use super::No;
 use super::convert::Convert;
+use super::near::Lines;
 use super::places::Known;
 use super::sessions::Playing;
 use super::small::Left;
@@ -24,6 +25,7 @@ pub struct Stock {
     index: Mutex<Option<Arc<Index>>>,
     pub places: Known,
     pub playing: Playing,
+    pub lines: Lines,
     pub quick: Quick,
     pub left: Left,
     convert: OnceLock<Arc<Convert>>,
@@ -39,7 +41,7 @@ enum From {
 }
 impl Stock {
     pub fn new(l: Arc<Library>) -> Stock {
-        Stock { from: From::Library(l), index: Mutex::default(), places: Known::default(), playing: Playing::default(), quick: Quick::default(), left: Left::default(), convert: OnceLock::new() }
+        Stock { from: From::Library(l), index: Mutex::default(), places: Known::default(), playing: Playing::default(), lines: Lines::default(), quick: Quick::default(), left: Left::default(), convert: OnceLock::new() }
     }
     #[cfg(test)]
     pub fn by_hand(shelf: Shelf, picture: Option<std::path::PathBuf>, others: bool) -> Stock {
@@ -47,7 +49,7 @@ impl Stock {
             from: From::Hand { shelf: Arc::new(shelf), picture, others },
             index: Mutex::default(),
             places: Known::default(),
-            playing: Playing::default(),
+            playing: Playing::default(), lines: Lines::default(),
             quick: Quick::default(),
             left: Left::default(),
             convert: OnceLock::new(),

@@ -174,10 +174,11 @@ void main() {
     // Each has all three now, once.
     expect([for (final x in [a, b, c]) x.services.length], [3, 3, 3]);
     c.home.takesPart('service', false);
-    c.use(1, true); // only its own
+    for (final x in [...c.services]) { c.use(x.id, x.id == 1); } // only its own
     a.watched(await a.open(item: m), const Duration(minutes: 20), const Duration(hours: 2));
     await a.home.sync(); await b.home.sync(); await c.home.sync();
-    expect(b.resume.single.item.id, m.id.replaceFirst('1:', '2:'));
+    // With several services on the film is there once, under one of its numbers, and goes on where it was.
+    expect([b.resume.single.item.id.split(':').skip(1), (await b.open(item: b.resume.single.item)).from], [m.id.split(':').skip(1), const Duration(minutes: 20)]);
     await until(() => c.resume.isNotEmpty, 'the same film by its name');
     expect([c.resume.single.item.id.split(':').first, c.resume.single.item.name], ['1', m.name]);
     final p = await c.open(item: c.resume.single.item);

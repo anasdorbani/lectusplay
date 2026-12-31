@@ -186,7 +186,7 @@ pub fn opml(b: &[u8]) -> Vec<(String, String)> {
     fn all(n: &Node, to: &mut Vec<(String, String)>) {
         let url = n.mark("xmlurl").trim();
         if n.name == "outline" && is_web(url) && !to.iter().any(|x| x.0 == url) {
-            let name = [n.mark("title"), n.mark("text")].into_iter().find(|t| !t.trim().is_empty()).unwrap_or("Podcast");
+            let name = [n.mark("title"), n.mark("text")].into_iter().find(|t| !t.trim().is_empty()).unwrap_or(""); // it says its name itself, once it was read
             to.push((url.into(), name.trim().chars().take(200).collect()));
         }
         n.kids.iter().for_each(|k| all(k, to));

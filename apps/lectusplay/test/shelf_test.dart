@@ -1,14 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/care.dart' show CareFiles;
-import 'package:lectusplay/demo.dart';
-import 'package:lectusplay/demo_home.dart';
-import 'package:lectusplay/demo_shelf.dart';
+import 'package:lectusplay/data.dart' show Person;
 import 'package:lectusplay/engine.dart';
-import 'package:lectusplay/home_sync.dart';
-import 'package:lectusplay/main.dart';
-import 'package:lectusplay/parts.dart';
 import 'package:lectusplay/screens/book.dart';
 import 'package:lectusplay/screens/photo.dart';
 import 'package:lectusplay/screens/photos.dart';
@@ -22,32 +16,7 @@ import 'package:lectusplay/yours.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'look.dart';
-
-final at = DateTime(2026, 12, 28, 14, 20);
-
-/// Sample films, and a Home with photos and books.
-class House extends Demo implements HomeHost {
-  House({bool long = false, bool empty = false, String on = '', DateTime? now}) : super(at: now ?? at) { demoShelf(home, now ?? at, long: long, empty: empty); if (on.isNotEmpty) choose('yours', on); }
-  @override
-  final DemoHome home = DemoHome();
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
-}
-
-Finder press(String label) => find.byWidgetPredicate((w) => (w is Press && (w.label ?? '').startsWith(label)) || w is Round && w.label == label).hitTestable();
-Future<void> wait(WidgetTester t, [int n = 8]) async { for (var i = 0; i < n; i++) { await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5))); await t.pump(const Duration(milliseconds: 120)); } }
-Future<void> tap(WidgetTester t, String label) async { final f = press(label); expect(f, findsWidgets, reason: label); await t.tap(f.last); await wait(t); }
-Future<void> key(WidgetTester t, LogicalKeyboardKey k) async { await t.sendKeyEvent(k); await wait(t, 6); }
-
-Future<void> show(WidgetTester t, Widget home, House lib, {Size size = computer, double text = 1, bool touch = false}) async {
-  debugDefaultTargetPlatformOverride = touch ? TargetPlatform.iOS : TargetPlatform.linux;
-  t.view.physicalSize = size; t.view.devicePixelRatio = 1; t.platformDispatcher.textScaleFactorTestValue = text;
-  addTearDown(t.view.reset); addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-  await t.runAsync(fonts);
-  await t.pumpWidget(LectusPlay(library: lib, home: home));
-  await wait(t);
-}
-Future<void> shut(WidgetTester t) async { await t.pumpWidget(const SizedBox()); await t.pump(const Duration(seconds: 6)); debugDefaultTargetPlatformOverride = null; }
+import 'shelf_house.dart';
 
 /// Which photo is large now.
 String shown(WidgetTester t) => t.widget<PhotoScreen>(find.byType(PhotoScreen)).feed.all[(t.state(find.byType(PhotoScreen)) as dynamic).at as int].id;
@@ -63,7 +32,7 @@ void main() {
     for (final (n, s) in const [('phone', phone), ('tablet', tablet), ('computer', computer)]) {
       for (final long in const [false, true]) {
         final w = long ? '-long' : '';
-        for (final on in const ['photos', 'books', 'list']) {
+        for (final on in const ['photos', 'books', 'list', 'podcasts']) {
           testWidgets('$on on $n$w', (t) async { await look(t, 'yours-$on-$n$w', s, library: House(long: long, on: on), home: const Shell(start: 4)); await shut(t); });
         }
         testWidgets('a book on $n$w', (t) async { await look(t, 'book-$n$w', s, library: House(long: long), home: BookScreen(Book(id: long ? 'b3' : 'b1', name: ''))); await shut(t); });
@@ -76,20 +45,24 @@ void main() {
       testWidgets('a PDF on $n', (t) async { await look(t, 'pdf-$n', s, library: House(), home: const BookScreen(Book(id: 'b9', name: 'Harbour plans')), then: () => tap(t, 'Read')); await shut(t); });
     }
     for (final (n, s) in const [('flat', flat), ('upright', upright), ('large', large)]) {
-      for (final on in const ['photos', 'books', 'list']) { testWidgets('$on on $n', (t) async { await look(t, 'yours-$on-$n', s, library: House(on: on, long: true), home: const Shell(start: 4)); await shut(t); }); }
+      for (final on in const ['photos', 'books', 'list', 'podcasts']) { testWidgets('$on on $n', (t) async { await look(t, 'yours-$on-$n', s, library: House(on: on, long: true), home: const Shell(start: 4)); await shut(t); }); }
       testWidgets('reading on $n', (t) async { await look(t, 'read-$n', s, library: House(), home: const BookScreen(Book(id: 'b1', name: 'Moby-Dick')), then: () => tap(t, 'Go on')); await shut(t); });
       testWidgets('a book on $n', (t) async { await look(t, 'book-$n', s, library: House(long: true), home: const BookScreen(Book(id: 'b3', name: ''))); await shut(t); });
     }
   });
 
   testWidgets('without anything at Home it is only My list', (t) async {
-    await show(t, const Shell(start: 4), House(empty: true));
+    final h = House(empty: true), other = h.savePerson(const Person(name: 'Ada'))!; h.handOver(other.id);
+    await show(t, const Shell(start: 4), h);
     expect(find.byType(YoursWords), findsNothing); expect(yours.name, 'My list');
+    await shut(t);
+    // An admin has podcasts there from the start, because that is where the first one is added.
+    yours.forget(); await show(t, const Shell(start: 4), House(empty: true)); expect(yours.kinds, ['podcasts']);
     await shut(t);
   });
 
   testWidgets('large letters and a narrow window break nothing', (t) async {
-    for (final on in const ['photos', 'books', 'list']) { yours.forget(); await show(t, const Shell(start: 4), House(long: true, on: on), size: const Size(320, 640), text: 2, touch: true); expect(t.takeException(), isNull, reason: on); await shut(t); }
+    for (final on in const ['photos', 'books', 'list', 'podcasts']) { yours.forget(); await show(t, const Shell(start: 4), House(long: true, on: on), size: const Size(320, 640), text: 2, touch: true); expect(t.takeException(), isNull, reason: on); await shut(t); }
     await show(t, const BookScreen(Book(id: 'b3', name: '')), House(long: true), size: const Size(320, 640), text: 2, touch: true);
     await t.drag(find.byType(BookScreen), const Offset(0, -500)); await wait(t); await tap(t, 'Read'); await middle(t); await tap(t, 'Letters and paper'); expect(t.takeException(), isNull);
     await shut(t);
@@ -98,7 +71,7 @@ void main() {
   testWidgets('a wide window has a place for each in the menu, a low one only words', (t) async {
     final h = House();
     await show(t, const Shell(start: 4), h);
-    expect(t.widget<YoursWords>(find.byType(YoursWords)).all, ['list']); expect(yours.kinds, ['music', 'photos', 'books']);
+    expect(t.widget<YoursWords>(find.byType(YoursWords)).all, ['list']); expect(yours.kinds, ['music', 'photos', 'books', 'podcasts']);
     await tap(t, 'Books'); expect(find.text('Continue').hitTestable(), findsOneWidget); expect(h.choice('yours', ''), 'books'); expect(press('Photos'), findsOneWidget);
     await t.tap(press('Moby-Dick').first); await wait(t); expect(find.byType(BookScreen), findsOneWidget);
     // From the page of a book to the photos, and with the heart to the list.
@@ -106,14 +79,14 @@ void main() {
     await tap(t, 'My list'); expect(h.choice('yours', ''), 'list');
     await tap(t, 'Home'); await tap(t, 'Books'); expect(find.text('All books').hitTestable(), findsOneWidget);
     await shut(t);
-    yours.forget(); await show(t, const Shell(start: 4), House(), size: const Size(1280, 600)); expect(t.widget<YoursWords>(find.byType(YoursWords)).all, ['list', 'music', 'photos', 'books']);
+    yours.forget(); await show(t, const Shell(start: 4), House(), size: const Size(1280, 600)); expect(t.widget<YoursWords>(find.byType(YoursWords)).all, ['list', 'music', 'photos', 'books', 'podcasts']);
     await shut(t);
   });
 
   testWidgets('the words: each opens its own, and it stays where it was left', (t) async {
     final h = House(); const tall = Size(820, 1180);
     await show(t, const Shell(start: 4), h, size: tall);
-    expect([for (final n in Yours.names.values) press(n).evaluate().isNotEmpty], [true, true, true, true, false]);
+    expect([for (final n in Yours.names.values) press(n).evaluate().isNotEmpty], [true, true, true, true, true]);
     await tap(t, 'Books'); expect(find.text('Continue').hitTestable(), findsOneWidget); expect(h.choice('yours', ''), 'books');
     await tap(t, 'Photos'); expect(find.text('Albums').hitTestable(), findsOneWidget);
     await t.pumpWidget(const SizedBox()); await show(t, const Shell(start: 4), h, size: tall);

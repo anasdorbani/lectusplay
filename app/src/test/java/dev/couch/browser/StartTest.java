@@ -344,7 +344,7 @@ public class StartTest {
         for (String n : new String[]{"A", "B", "C"}) app.tv.add(n, face(3), false);
         app.go(new WhoScreen(app, false)); idle(); picture("start-six");
         for (int i = 0; i < 8; i++) press(RIGHT);
-        on("C");
+        on("Add"); press(LEFT); on("C");                            // there is always room for one more
     }
 
     @Test public void askedAgainAfterHalfAnHour() throws Exception {

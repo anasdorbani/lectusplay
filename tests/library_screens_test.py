@@ -3,10 +3,10 @@
     python3 tests/library_screens_test.py apps/home/target/release/lectusplay-home
 
 Needs ffmpeg. All names are invented."""
-import hashlib, http.client, json, pathlib, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+import hashlib, http.client, json, pathlib, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer
 from library_api_test import Home, Nobody, ff, wait
-from library_change_test import login, signed_in
+from library_change_test import Line, login, signed_in
 from library_recordings_test import PASS, USER, Tv
 
 
@@ -154,6 +154,25 @@ def test(h, port, at):
     code, l = ask([dict(sid=other, kind=0, id=ids['Tide'])], stream=True, profile=film('ts', 'h264,hevc')); b = get(l['items'][0]['url'], most=60000)[2]
     assert inside(b, at)[0] == ['aac', 'hevc'], inside(b, at)
     print('  channels in HEVC and channels in lists')
+
+    # A browser says which pictures it plays. HEVC is made anew for one that does not play it, and stays for others; a list becomes one stream then.
+    line = Line(h, signed_in(h, 'Mia', 'secret-1', 'fedcba9876543219')); there = {}
+    def found():
+        for name in 'Lamp', 'Tide':
+            good, x = line.ask('find', name, True, False, False, 5); keys = re.findall(r'"(\d+:0:[^"]+)"', json.dumps(x)) if good else []
+            if keys: there[name] = keys[0]
+        return len(there) == 2
+    wait(found, 'the browser does not find the channels', 40)
+    def web(name, what, q=''):
+        good, p = line.ask('play', there[name]); assert good, p
+        q = urllib.request.Request(h.url + re.search(r'/web/s/\w+/', json.dumps(p))[0] + what + q, headers={'Cookie': line.cookie})
+        try:
+            with urllib.request.urlopen(q, timeout=60) as a: return 200, a.read(60000)
+        except urllib.error.HTTPError as e: return e.code, e.read()
+    for name, what, q, want in ('Lamp', 'play.ts', '', 'hevc'), ('Lamp', 'play.ts', '?video=h264,hevc', 'hevc'), ('Lamp', 'play.ts', '?video=h264', 'h264'), ('Tide', 'one', '?video=h264', 'h264'), ('Tide', 'one', '?video=h264,hevc', 'hevc'):
+        code, b = web(name, what, q); assert code == 200 and inside(b, at)[0] == ['aac', want], (name, what, q, code, len(b))
+    assert web('Tide', 'one')[0] == 404 and web('Lamp', 'one', '?video=')[0] == 404
+    print('  the same in a browser')
 
     # A new limit takes it away in the middle, and DELETE ends it.
     u = urllib.parse.urlsplit(one['url']); c = http.client.HTTPConnection(u.hostname, u.port, timeout=30); c.request('GET', u.path); r = c.getresponse(); assert r.read(1000)

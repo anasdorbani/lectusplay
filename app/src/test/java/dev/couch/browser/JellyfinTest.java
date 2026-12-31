@@ -78,7 +78,7 @@ public class JellyfinTest {
         idle();
     }
 
-    @After public void end() {
+    @After public void end() { Jellyfin.targets = null;
         try { tv.pause().stop().destroy(); } catch (RuntimeException already) { }
         ShadowLooper.idleMainLooper(1000, TimeUnit.MILLISECONDS);
     }

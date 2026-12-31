@@ -104,6 +104,13 @@ pub fn title(home: &Home, i: &Item) -> String {
         _ => format!("{sid}:1:{}", short(&i.id)),
     }
 }
+/// What rooms call what plays (docs/home.md, "Watching together"): an episode by its show.
+pub fn key(home: &Home, x: &Index, i: &Item) -> String {
+    match x.shelf.find(&i.show).filter(|s| s.id != i.id && i.sort == Sort::Episode) {
+        Some(s) => format!("{}|{}", title(home, s), part(i)),
+        None => title(home, i),
+    }
+}
 fn short(id: &str) -> &str {
     id.get(..16).unwrap_or(id)
 }
@@ -341,7 +348,7 @@ impl Pen<'_> {
     }
 }
 /// It is heard for hours. Its places have records of their own, as nobody looks for them among films.
-fn hears(i: &Item) -> bool {
+pub fn hears(i: &Item) -> bool {
     matches!(i.sort, Sort::AudioBook | Sort::PodcastEpisode)
 }
 /// Nobody goes on with a song or a photo, and they would push the films out of what somebody watches.

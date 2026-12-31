@@ -69,6 +69,9 @@ class WebEngine extends Steady {
   int _sound = 0;
   bool _failed = false;
 
+  /// A channel in lists whose picture this browser does not play: Home makes one stream of it.
+  bool _one = false;
+
   static double _s(Duration d) => d.inMilliseconds / 1000;
   static Duration _d(num s) => Duration(milliseconds: s.isFinite ? (s * 1000).round() : 0);
 
@@ -89,14 +92,15 @@ class WebEngine extends Steady {
     _code = 0; _bits = 0; _words = null; _text.value = '';
     _from = from;
     _loaded = true;
-    if (_known != url) { _known = url; _chosen = false; _inside = null; _sound = 0; _failed = false; _note = ''; }
+    if (_known != url) { _known = url; _chosen = false; _inside = null; _sound = 0; _failed = _one = false; _note = ''; }
     final at = Uri.base.resolve(url).toString();
     var kind = RegExp(r'\.([a-z0-9]+)$').firstMatch(Uri.parse(at).path)?[1] ?? 'any';
     if (kind == 'any' && live) kind = await _sort(at);
     if (mine != _load) return;
     switch (kind) {
+      case 'm3u8' || 'm3u' when _one: await _asTs('${_beside('one')}?video=${_Inside.shown}', mine);
       case 'm3u8' || 'm3u': await _asHls(at, mine);
-      case 'ts' when live: await _asTs(_sound == 0 ? at : _beside('live/$_sound'), mine);
+      case 'ts' when live: await _asTs('${_sound == 0 ? at : _beside('live/$_sound')}?video=${_Inside.shown}', mine);
       case _ when live: _video.src = at;
       default: await _asFilm(at, mine);
     }
@@ -134,8 +138,10 @@ class WebEngine extends Steady {
       final r = d['response'] as JSObject?, fatal = (d['fatal'] as JSBoolean?)?.toDart ?? false, type = (d['type'] as JSString?)?.toDart ?? '';
       if (r?['code'] case final JSNumber c when c.toDartInt >= 400) _code = c.toDartInt;
       if (!fatal) return;
+      final strange = type == 'mediaError' || type == 'muxError' || (d['details'] as JSString?)?.toDart == 'manifestIncompatibleCodecsError';
+      if (live && strange && !_one && _asked) { _one = true; afresh(); return; }
       _loaded = false;
-      lost(code: _code, strange: type == 'mediaError' || type == 'muxError' || (d['details'] as JSString?)?.toDart == 'manifestIncompatibleCodecsError');
+      lost(code: _code, strange: strange);
     }).toJS);
     h..loadSource(at)..attachMedia(_video);
   }
@@ -159,6 +165,8 @@ class WebEngine extends Steady {
     t..attachMediaElement(_video)..load();
   }
 
+  /// Whether it comes through Home, which can make another picture of it.
+  bool get _asked => Uri.base.resolve(url).path.contains('/web/s/');
   String _beside(String what) => Uri.base.resolve('$url/../$what').normalizePath().toString();
   Future<_Inside?> _what() async {
     try { return _Inside(jsonDecode((await (await web.window.fetch(_beside('what').toJS).toDart).text().toDart).toDart) as Map<String, dynamic>); } catch (_) { return null; }

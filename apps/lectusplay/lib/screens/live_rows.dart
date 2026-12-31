@@ -5,9 +5,9 @@ import 'package:flutter/widgets.dart';
 import '../data.dart';
 import '../look.dart';
 import '../parts.dart';
-import '../record.dart';
 import 'channel_own.dart' show GoneRow;
 import 'live_guide.dart';
+import 'taping.dart';
 
 /// Where the channels stand on a wide page, how wide their names are, how far the programmes beside them are open, and how bright all is.
 class Frame {
@@ -115,7 +115,7 @@ class LiveRows extends StatelessWidget {
     final c = channels[i];
     if (c.id == gone) return Align(alignment: Alignment.topLeft, child: SizedBox(width: frame.open > 0 ? math.max(420, frame.names) : frame.names, child: GoneRow(c, () => onUndo!(c), high: Span.row - 6, lit: i == row && lit && !deep)));
     return Guided(c, guides, builder: (context, g) {
-      final now = lib.now, f = found[c.id], p = f != null && f.end.isAfter(now) ? f : g?.where((p) => p.on(now)).firstOrNull, here = i == row && lit && !deep, on = c.id == chosen, taped = plans.recording(c) != null;
+      final now = lib.now, f = found[c.id], p = f != null && f.end.isAfter(now) ? f : g?.where((p) => p.on(now)).firstOrNull, here = i == row && lit && !deep, on = c.id == chosen, taped = taping(context, c) != null;
       final line = frame.open > .5 ? (c.number > 0 ? '${c.number}' : '') : p == null ? '' : p.start.isAfter(now) ? '${whenOn(p, now)}, ${p.name}' : p.name, faint = here ? const Color(0xE6FFFFFF) : on ? Hue.soft : Hue.dim;
       return Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(width: frame.names, child: _Spot(label: [c.name, if (line.isNotEmpty) line].join(', '), chosen: on, onTap: () => onChannel(c), onMore: (at) => onMore(c, null, at), radius: 14, builder: (over) => AnimatedContainer(
@@ -147,11 +147,11 @@ class LiveRows extends StatelessWidget {
   Widget _cell(int i, Channel c, Programme p, double width) {
     final now = lib.now, here = lit && deep && i == row && p.on(time), on = p.on(now), past = !p.end.isAfter(now), known = p.name.isNotEmpty, again = known && past && canReplay(lib, c, p);
     final ink = here ? const Color(0xFFFFFFFF) : !known || past && !again ? Hue.dim : const Color(0xFFFFFFFF), name = known ? p.name : 'No programme details';
-    final set = known && !past ? plans.of(c, p) : null;
+    final set = known && !past ? dotOf(c, p) : null;
     return _Spot(label: known ? '$name, ${clock(p.start)} to ${clock(p.end)}' : name, onTap: () => onProgramme(c, p), onMore: (at) => onMore(c, known ? p : null, at), radius: 10, builder: (over) => Container(
       alignment: Alignment.centerLeft, padding: EdgeInsets.symmetric(horizontal: width < 60 ? 6 : 15), decoration: BoxDecoration(color: here ? Hue.purple : over ? const Color(0x30FFFFFF) : on ? const Color(0x21FFFFFF) : const Color(0x12FFFFFF), borderRadius: BorderRadius.circular(10)),
       child: width < 34 ? null : Row(children: [
-        if (set != null) Padding(padding: const EdgeInsets.only(right: 10), child: Dot(set.record ? Hue.bad : Hue.wait)) else if (again && width > 80) Padding(padding: const EdgeInsets.only(right: 9), child: Ic('restart', size: 16, color: ink)),
+        if (set != null) Padding(padding: const EdgeInsets.only(right: 10), child: Dot(set ? Hue.bad : Hue.wait)) else if (again && width > 80) Padding(padding: const EdgeInsets.only(right: 9), child: Ic('restart', size: 16, color: ink)),
         Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(18, here ? 600 : 500, ink, 24))),
       ])));
   }

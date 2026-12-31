@@ -373,7 +373,7 @@ impl All {
 /// Whose record it is, of the kinds that nobody needs without the person.
 fn own_of(k: &str) -> Option<&str> {
     let mut p = k.split('|');
-    matches!(p.next()?, "hide" | "group" | "order" | "episodes").then(|| p.next()).flatten()
+    matches!(p.next()?, "hide" | "group" | "order" | "episodes" | "tracks").then(|| p.next()).flatten()
 }
 fn gone_from(won: &HashMap<String, Record>, a: &All, who: &str) -> bool {
     let k = format!("person|{who}");

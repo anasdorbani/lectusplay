@@ -149,8 +149,14 @@ final class GuideView extends View {
     void plans() {
         planned = new HashSet<>();
         for (TvDb.Todo t : tv.db.todos()) if (t.state.equals("wait") || t.state.equals("now")) planned.add(t.key + "@" + t.start + (t.record ? "r" : "b"));
+        for (Tapes.Tape t : tv.tapes.all().planned) if (!t.will.equals("skip")) plan(t);
+        for (Tapes.Tape t : tv.tapes.all().done) if (t.now()) plan(t);
         invalidate();
     }
+    private void plan(Tapes.Tape t) { Item c = tv.tapes.channel(t); if (c != null) planned.add(c.key() + "@" + t.start + "r"); }
+    private final Runnable taped = this::plans;
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); tv.tapes.watch(taped); plans(); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); tv.tapes.unwatch(taped); }
 
     /** Goes to a channel by its number; false when it is not in this list. */
     boolean number(int n) { for (int i = 0; i < rows.size(); i++) if (rows.get(i).num == n) { move(i); return true; } return false; }

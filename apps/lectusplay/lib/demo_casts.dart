@@ -41,7 +41,7 @@ Object? Function(String method, Uri at, Object? body) demoCasts(DemoHome home, D
         if (n >= 3) { here.add(id); return const {'State': 'here'}; }
         return n == 0 ? const {'State': 'waits'} : {'State': 'comes', 'Done': n * 42, 'Of': 100};
       case ['Sessions', 'Playing', final how] when one('${(body as Map?)?['ItemId']}') != null:
-        final id = '${(body! as Map)['ItemId']}', t = (body['PositionTicks'] as num).toInt(), l = one(id)!['RunTimeTicks']! as int;
+        final id = '${body?['ItemId']}', t = (body?['PositionTicks'] as num).toInt(), l = one(id)!['RunTimeTicks']! as int;
         if (how == 'Stopped' && t > l * .92) { done.add(id); at.remove(id); } else { at[id] = t; }
         return const <String, Object>{};
       case ['UserPlayedItems', final id] when one(id) != null: at.remove(id); method == 'POST' ? done.add(id) : done.remove(id); return const <String, Object>{};

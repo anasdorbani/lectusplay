@@ -400,6 +400,12 @@ impl Ask {
     fn at_home(&self) -> bool {
         self.way == door::Way::Home
     }
+    /// Over the internet: by the address the admin allowed, or through Tailscale. A container only sees by the name or the number that was asked for that it was the latter.
+    fn from_far(&self) -> bool {
+        let host = self.host.to_ascii_lowercase();
+        let ip = host.parse::<SocketAddr>().map(|a| a.ip()).or_else(|_| host.parse::<IpAddr>());
+        !self.at_home() || crate::away::own::is_tail(self.from) || ip.map_or_else(|_| host.split(':').next().is_some_and(|n| n.ends_with(".ts.net")), crate::away::own::is_tail)
+    }
     /// Whether the page that asks is the one of Home.
     fn by_ours(&self) -> bool {
         self.origin.as_deref().is_none_or(|o| if let door::Way::Named(p) = &self.way { o.eq_ignore_ascii_case(&p.origin()) } else { ours(o, &self.host) })

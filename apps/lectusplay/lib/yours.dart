@@ -51,7 +51,10 @@ class Yours extends ChangeNotifier {
       final l = [for (final x in all) if (k.contains(x) || x == 'books' && k.contains('audiobooks')) x];
       if (lib.choice('shelf', '') != l.join(' ')) lib.choose('shelf', l.join(' '));
       _put(l);
-    } catch (_) { /* what was there last stays */ } finally {
+    } catch (_) {
+      // What was there last stays, its pages say themselves that Home does not answer; and it is asked again soon, not after minutes.
+      _when = DateTime.now().subtract(_old - const Duration(seconds: 15));
+    } finally {
       _busy = false;
       if (who != _for) _again();
     }

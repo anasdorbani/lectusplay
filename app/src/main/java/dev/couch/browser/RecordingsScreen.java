@@ -28,9 +28,26 @@ final class RecordingsScreen extends Page {
         s.addView(out);
         addView(s, ui.at(630, 60, 1194, -1));
         fill();
+        if (tv.tapes.on()) tv.tapes.look(null);
     }
 
     @Override void changed() { fill(); }
+    private final Runnable taped = this::fill;
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); tv.tapes.watch(taped); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); tv.tapes.unwatch(taped); }
+
+    /** How much is used and how much is left, on Home or on this TV. */
+    private void room(String name, long used, long free) {
+        if (name != null) left.addView(ui.text(name, 26, 600, Ui.TEXT), ui.lp(-1, -2, 0, 44));
+        FrameLayout bar = new FrameLayout(app);
+        bar.setBackground(ui.round(0x40FFFFFF, 5));
+        View d = new View(app);
+        d.setBackground(ui.round(Ui.LINE, 5));
+        bar.addView(d, new LayoutParams(ui.px(420 * used / (float) Math.max(1, used + free)), ui.px(10)));
+        left.addView(bar, ui.lp(420, 10, 0, name == null ? 44 : 18));
+        left.addView(ui.text((used == 0 ? "Nothing" : Tv.bytes(used)) + " used, " + Tv.bytes(free) + " free", 26, name == null ? 600 : 500, name == null ? Ui.TEXT : Ui.SOFT), ui.lp(-1, -2, 0, name == null ? 20 : 14));
+        left.addView(ui.text("Room for " + Tv.minutes((int) (free / 700000)) + " of HD", 26, 500, Ui.SOFT), ui.lp(-1, -2, 0, 10));
+    }
 
     private void fill() {
         int had = -1;
@@ -41,16 +58,29 @@ final class RecordingsScreen extends Page {
         long used = 0, free = Math.max(0, Recorder.dir(app).getUsableSpace() - Recorder.SPARE);
         for (TvDb.Todo t : all) if (t.file != null) used += new java.io.File(t.file).length();
         left.addView(ui.title("Recordings", 60));
-        FrameLayout bar = new FrameLayout(app);
-        bar.setBackground(ui.round(0x40FFFFFF, 5));
-        View d = new View(app);
-        d.setBackground(ui.round(Ui.LINE, 5));
-        bar.addView(d, new LayoutParams(ui.px(420 * used / (float) Math.max(1, used + free)), ui.px(10)));
-        left.addView(bar, ui.lp(420, 10, 0, 44));
-        left.addView(ui.text((used == 0 ? "Nothing" : Tv.bytes(used)) + " used, " + Tv.bytes(free) + " free", 26, 600, Ui.TEXT), ui.lp(-1, -2, 0, 20));
-        left.addView(ui.text("Room for " + Tv.minutes((int) (free / 700000)) + " of HD", 26, 500, Ui.SOFT), ui.lp(-1, -2, 0, 10));
-        section("Now and coming up", all, true);
-        section("Recorded", all, false);
+        boolean home = tv.tapes.on();
+        Tapes.All a = tv.tapes.all();
+        if (home) room("On LectusPlay Home", a.used, a.limit > 0 ? Math.max(0, Math.min(a.free, a.limit - a.used)) : a.free);
+        if (!home || used > 0) room(home ? "On this TV" : null, used, free);
+        List<Tapes.Tape> clash = new ArrayList<>(), now = new ArrayList<>(), soon = new ArrayList<>(), done = new ArrayList<>();
+        for (Tapes.Tape t : a.planned) if (t.will.equals("lost")) clash.add(t); else if (!t.will.equals("skip")) soon.add(t);
+        for (Tapes.Tape t : a.done) (t.now() ? now : done).add(t);
+        java.util.Comparator<Tapes.Tape> first = (x, y) -> Long.compare(x.start, y.start);
+        clash.sort(first); now.sort(first); soon.sort(first); done.sort(first.reversed());
+        tapes("Not everything fits", clash);
+        now.addAll(soon.subList(0, Math.min(SOON, soon.size())));
+        tapes("Now and coming up", now);
+        section(now.isEmpty() ? "Now and coming up" : "On this TV", all, true);
+        tapes("Recorded", done);
+        section(done.isEmpty() ? "Recorded" : "Recorded on this TV", all, false);
+        tapes("Series", a.series);
+        if (home && tv.home.joined() && tv.isAdmin()) {
+            Line r = new Line(app, 0);
+            r.icon(R.drawable.ic_gear);
+            r.words("Settings", "Room, adverts, tuners at home", "");
+            r.press(() -> Taping.settings(app), () -> Taping.settings(app));
+            out.addView(r, ui.lp(-1, 104, 0, 34));
+        }
         if (out.getChildCount() == 0) {
             TextView t = ui.text("Nothing recorded yet. Hold OK on a programme in the guide.", 30, 500, Ui.SOFT);
             t.setLineSpacing(0, 1.25f);
@@ -58,6 +88,26 @@ final class RecordingsScreen extends Page {
             out.addView(ui.button("Open the guide", R.drawable.ic_calendar, 76, Ui.GLASS, app::showChannels), ui.lp(-2, 76, 20, 34));
         }
         if (had >= 0 || findFocus() == null && isAttachedToWindow()) { View v = had < 0 ? null : out.getChildAt(Math.min(had, out.getChildCount() - 1)); if (v != null && v.isFocusable()) v.requestFocus(); else focusFirst(); }
+    }
+
+    /** So many of what comes are shown. */
+    private static final int SOON = 40;
+
+    private void tapes(String name, List<Tapes.Tape> l) {
+        if (l.isEmpty()) return;
+        out.addView(ui.text(name, 28, 600, Ui.TEXT), ui.lp(-1, -2, 20, out.getChildCount() == 0 ? 0 : 30));
+        for (Tapes.Tape t : l) {
+            boolean rule = name.equals("Series"), lost = t.will.equals("lost"), coming = !rule && t.state.isEmpty();
+            Line r = new Line(app, 0);
+            Item c = tv.tapes.channel(t);
+            r.picture(t.name, c == null ? null : tv.db.more(c.id)[0]);
+            String when = t.name + ", " + (rule ? "from " : "") + Taping.when(t.start);
+            r.words(t.title, (t.sub.isEmpty() ? "" : t.sub + ". ") + (lost && !t.words.isEmpty() ? t.words : when),
+                    rule ? t.onlyNew ? "New episodes" : "Every episode" : t.now() ? "Recording now" : lost ? "Choose" : coming ? "Will record" : t.state.equals("failed") ? "Not recorded" : t.state.equals("packing") ? "Nearly ready" : t.seen ? "Watched" : Tv.bytes(t.bytes));
+            Runnable more = rule ? () -> { if (t.mine) Taping.rules(app, t); } : lost ? () -> Taping.asks(app, t) : coming ? () -> Taping.plan(app, t) : () -> Taping.options(app, t);
+            r.press(() -> { if (!coming && !rule && !lost && t.playable() && !t.now()) Taping.play(app, t); else more.run(); }, more);
+            out.addView(r, ui.lp(-1, 124, 0, 8));
+        }
     }
 
     private void section(String name, List<TvDb.Todo> all, boolean coming) {

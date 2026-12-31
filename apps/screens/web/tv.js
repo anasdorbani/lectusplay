@@ -43,12 +43,12 @@ const Tv = (() => {
     if (lg || tizen) return to('mp4', 'h264,hevc', 'aac,ac3,eac3');
     return can('application/vnd.apple.mpegurl') ? to('mp4', 'h264', 'aac') : [];
   }
-  /** `step` grows each time the TV could not play what it got: 1 no file as it is, 2 only what every TV plays. */
-  function profile(step) {
+  /** `step` grows each time the TV could not play what it got: 1 no file as it is, 2 only what every TV plays. `most`: no larger than this (quality.js). */
+  function profile(step, most) {
     const limits = (codec, l) => ({ Type: 'Video', Codec: codec, Conditions: l }), few = step > 1, hdr = lg ? 'SDR|HDR10|HDR10Plus|HLG|DOVIWithHDR10' : tizen ? 'SDR|HDR10|HDR10Plus|HLG' : 'SDR';
-    const size = few ? [lines('Width', 1920), lines('Height', 1080)] : [lines('Width', 3840), lines('Height', 2160)];
+    const high = Math.min(few ? 1080 : 2160, most ? most[0] : 2160), size = [lines('Width', Math.ceil(high * 16 / 9)), lines('Height', high)];
     return {
-      MaxStreamingBitrate: few ? 12000000 : lg || tizen ? 60000000 : 40000000,
+      MaxStreamingBitrate: Math.min(few ? 12e6 : lg || tizen ? 60e6 : 40e6, most ? most[1] : 60e6),
       DirectPlayProfiles: step ? [] : files(),
       TranscodingProfiles: pieces(step),
       CodecProfiles: [

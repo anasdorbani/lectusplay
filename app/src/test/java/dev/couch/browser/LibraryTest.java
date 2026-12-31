@@ -637,6 +637,13 @@ public class LibraryTest {
             assertFalse("nobody's part", shows("The widow")); assertFalse(shows("I forgot to breathe"));
             assertEquals("Play", at());
             picture("deep_episode_next");
+            // A guest of one episode only: the show is there all the same.
+            find(app.getWindow().getDecorView(), v -> String.valueOf(v.getContentDescription()).startsWith("Signe Moen")).performClick();
+            until("the guest", () -> app.screen() instanceof LifeScreen && shows("In your home")); rest();
+            assertTrue(shows("The Keeper's Log")); assertFalse(shows("The widow")); assertTrue(at(), at().startsWith("The Keeper's Log"));
+            picture("deep_guest");
+            press(KeyEvent.KEYCODE_BACK); rest();
+            focusFirst();
             click("Read all of it"); idle();
             assertFalse(shows("Read all of it"));
             click("Show them now"); rest();
@@ -725,5 +732,59 @@ public class LibraryTest {
         if (is.test(v)) return v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { View f = find(((ViewGroup) v).getChildAt(i), is, hidden); if (f != null) return f; }
         return null;
+    }
+
+    // ---------------------------------------------------------------- what Home records
+
+    private static JSONObject tapes(String q) throws Exception { return new JSONObject(Http.text(HOME + "/test/tapes" + q)); }
+    private static boolean tape(String method, String path, String in) throws Exception {
+        JSONArray a = tapes("").getJSONArray("asks");
+        for (int i = 0; i < a.length(); i++) { JSONArray x = a.getJSONArray(i); if (x.getString(0).equals(method) && x.getString(1).equals(path) && x.get(2).toString().replace("\\/", "/").contains(in)) return true; }
+        return false;
+    }
+    /** The row that has this text somewhere in it. */
+    private View row(String text) {
+        View v = find(app.getWindow().getDecorView(), x -> x instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) x).getText()));
+        while (!(v instanceof Line)) v = (View) v.getParent();
+        return v;
+    }
+    @Test public void whatHomeRecords() throws Exception {
+        tapes("?on=1");
+        open(); add();
+        app.showRecordings();
+        until("the recordings of Home", () -> shows("On LectusPlay Home") && shows("Night Ferry")); rest();
+        // What does not fit comes first, and says why.
+        assertTrue(shows("Not everything fits")); assertTrue(shows("Your service allows two at a time.")); assertTrue(at(), at().startsWith("The Lighthouse Keeper"));
+        assertTrue(shows("Recording now")); assertTrue(shows("Will record")); assertTrue(shows("Not recorded")); assertTrue(shows("New episodes")); assertFalse(shows("Left alone"));
+        picture("tapes");
+        press(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue(shows("Three at once")); assertTrue(shows("Harbour Two")); assertTrue(shows("Leave out another one")); picture("tapes_clash");
+        press(KeyEvent.KEYCODE_DPAD_CENTER);                       // the other time comes first
+        until("another time is taken", () -> tape("POST", "/v1/recordings/take/p1", "\"channel\":\"8\"") && !shows("Not everything fits")); rest();
+        // One that runs.
+        find(app.getWindow().getDecorView(), v -> String.valueOf(v.getContentDescription()).startsWith("Harbour Life")).performClick(); idle();
+        click("Stop recording"); until("it stops", () -> tape("POST", "/v1/recordings/stop/r3", "") && shows("Nearly ready")); rest();
+        // One that is there: kept, and deleted. Somebody else's stays.
+        View own = find(app.getWindow().getDecorView(), v -> String.valueOf(v.getContentDescription()).startsWith("The Tide Report"));
+        own.performLongClick(); idle(); assertTrue(shows("Never deleted to make room")); picture("tapes_one");
+        click("Keep it"); until("kept", () -> tape("PUT", "/v1/recordings/r1", "true"));
+        click("Delete"); until("gone", () -> tape("DELETE", "/v1/recordings/r1", "") && !shows("The Tide Report")); ShadowLooper.idleMainLooper(4, TimeUnit.SECONDS);
+        find(app.getWindow().getDecorView(), v -> String.valueOf(v.getContentDescription()).startsWith("Night Ferry")).performLongClick(); idle(); assertFalse(shows("Delete")); app.closePanel(); idle();
+        // The series, and the settings.
+        row("New episodes").performClick(); idle(); assertTrue(shows("The last 5")); picture("tapes_series");
+        click("Only new episodes"); until("all episodes", () -> tape("PUT", "/v1/recordings/rule/s1", "\"only_new\":false")); app.closePanel(); idle();
+        row("Room, adverts, tuners at home").performClick();
+        until("the settings", () -> shows("Room it may take")); assertTrue(shows("500 GB")); picture("tapes_settings");
+        click("Find adverts"); until("no adverts", () -> tape("PUT", "/v1/recordings/settings", "\"adverts\":false"));
+        click("Find tuners"); until("a tuner", () -> shows("HDHomeRun FLEX") && shows("2 channels")); picture("tapes_tuners"); app.closePanel(); idle();
+        // Changed elsewhere: it is here a moment later.
+        tapes("?on=1");
+        until("news", () -> shows("The Tide Report"));
+        // The service is needed: said once, to whoever plays something of it.
+        app.tv.services.get(0).sid = "tv1";
+        tapes("?need=tv1");
+        Tapes.Need[] need = {null};
+        until("heard", () -> need[0] != null || (need[0] = app.tv.tapes.need(app.tv.services.get(0).id)) != null);
+        assertEquals("p2", need[0].id);
+        assertNull(app.tv.tapes.need(app.tv.services.get(0).id));
     }
 }

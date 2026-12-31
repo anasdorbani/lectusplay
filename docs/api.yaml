@@ -330,7 +330,7 @@ paths:
       tags: [Recordings]
       summary: 'What was recorded, and what will be'
       parameters: [{name: userId, in: query, schema: {type: string}}]
-      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {recordings: {type: array, items: {type: object}}, planned: {type: array, items: {type: object}}, series: {type: array, items: {type: object}}, space: {type: object}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {recordings: {type: array, items: {type: object}}, planned: {type: array, items: {type: object}}, series: {type: array, items: {type: object}}, needs: {type: array, items: {type: object}}, space: {type: object}}}}}}, default: {$ref: '#/components/responses/Problem'}}
     post:
       x-right: all
       tags: [Recordings]

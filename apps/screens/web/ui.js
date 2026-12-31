@@ -182,6 +182,13 @@ class Panel {
   }
 }
 
+/** A sentence at the edge for 8 seconds, over whatever is open. */
+function note(name, words) {
+  const e = put(el('div', 'note come'), icon(name, 34), el('span', '', words));
+  [].slice.call(App.e.querySelectorAll('.note')).forEach(x => App.e.removeChild(x));
+  put(App.e, e); setTimeout(() => { if (e.parentNode) App.e.removeChild(e); }, 8000);
+}
+
 // ---- things
 
 function button(name, words, ok, main) {

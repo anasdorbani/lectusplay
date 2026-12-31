@@ -2,7 +2,7 @@
 //! Home makes no account, opens no port and asks no router for one.
 
 pub mod door;
-mod own;
+pub mod own;
 #[path = "../../../core/src/proof.rs"]
 pub mod proof;
 mod stands;

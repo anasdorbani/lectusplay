@@ -183,6 +183,13 @@ class _RemoteNowState extends State<RemoteNow> {
   }
 }
 
+/// How far from the lower edge a bar stands: above the tabs of a phone and the bar of the music.
+double barFoot(BuildContext context) {
+  final (deep, away) = BarRoutes.here.value;
+  final size = MediaQuery.sizeOf(context), low = MediaQuery.viewPaddingOf(context).bottom, small = OverBar.small(context), bare = deep || away || small && size.width > size.height;
+  return (small ? (bare ? 10.0 : 82.0) + (low > 0 ? low : bare ? 0 : 16) : 18.0) + (OverBar.music.value ? small ? 70 : 90 : 0);
+}
+
 /// While something plays over there: a small bar over every page, which leads back to its remote.
 class ScreenBar extends StatelessWidget {
   const ScreenBar(this.pages, {super.key});
@@ -191,13 +198,13 @@ class ScreenBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = screensOf(LibraryOf.of(context));
     return ListenableBuilder(listenable: Listenable.merge([s, s.open, BarRoutes.here, Start.came, OverBar.music]), builder: (context, _) {
-      final (deep, away) = BarRoutes.here.value;
+      final away = BarRoutes.here.value.$2;
       final n = s.now, there = n != null && n.on && !s.open.value && !away && Start.inside, one = n?.one;
       final size = MediaQuery.sizeOf(context), low = MediaQuery.viewPaddingOf(context), small = OverBar.small(context), side = small && size.width > size.height;
       WidgetsBinding.instance.addPostFrameCallback((_) => OverBar.screen.value = there);
       if (n == null) return const SizedBox.shrink();
-      final foot = (small ? (deep || side ? 10.0 : 82.0) + (low.bottom > 0 ? low.bottom : deep || side ? 0 : 16) : 18.0) + (OverBar.music.value ? small ? 70 : 90 : 0), title = s.thing?.name ?? one?.title ?? '';
-      return Positioned(left: small ? (side ? 84 + low.left : 14) : null, right: 14 + low.right, bottom: foot, width: small ? null : 420, child: IgnorePointer(ignoring: !there, child: ExcludeFocus(excluding: !there, child: ExcludeSemantics(excluding: !there, child: AnimatedOpacity(
+      final title = s.thing?.name ?? one?.title ?? '';
+      return Positioned(left: small ? (side ? 84 + low.left : 14) : null, right: 14 + low.right, bottom: barFoot(context), width: small ? null : 420, child: IgnorePointer(ignoring: !there, child: ExcludeFocus(excluding: !there, child: ExcludeSemantics(excluding: !there, child: AnimatedOpacity(
         duration: const Duration(milliseconds: 180), opacity: there ? 1 : 0, child: Material(type: MaterialType.transparency, child: Container(
           height: 62, padding: const EdgeInsets.fromLTRB(16, 0, 8, 0), decoration: BoxDecoration(color: const Color(0xFF2A2136), borderRadius: BorderRadius.circular(20)), child: Row(children: [
             Expanded(child: Press(label: '${n.name}: $title', radius: 16, onTap: () { final c = pages.currentState?.overlay?.context; if (c != null) openRemote(c); }, child: SizedBox(height: 62, child: Row(children: [

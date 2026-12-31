@@ -12,6 +12,7 @@ import 'home.dart';
 import 'people.dart' show adminElsewhere;
 import 'rust/api/home.dart';
 import 'rust/api/library.dart' show Core;
+import 'tapes.dart' show Tapes;
 
 export 'rust/api/home.dart' show AskedOut, CameOut, FoundHome, GuestOut, HomeCodeOut, HomeDeviceOut, Looking, NoHome;
 
@@ -445,6 +446,7 @@ class HomeSync extends Homes {
       l.came.forEach(arrived);
       if (l.news) sync().catchError((_) {});
       if (l.shelf.toInt() case final n when n != 0) _host.homeFilms(n);
+      if (l.taped.toInt() case final n when n != 0) Tapes.news.add(n);
       if (!l.away) { _lost = 0; } else if (++_lost == 3) { unawaited(_seek()); }
     });
   }

@@ -259,9 +259,11 @@ pub fn live_hidden(core: &Core) -> HiddenOut {
     let Some(x) = core.line() else { return HiddenOut { channels: vec![], groups: vec![] } };
     let gone: HashSet<(&str, &str)> = x.seen.groups.iter().map(|g| &x.groups[*g as usize]).map(|g| (g.0.as_str(), g.1.as_str())).collect();
     let (inside, alone): (Vec<u32>, Vec<u32>) = x.seen.hidden.iter().partition(|i| gone.contains(&(x.of[**i as usize].0.as_str(), x.of[**i as usize].1.as_str())));
+    let c = core.all();
+    let name = |g: &(String, String, String)| c.categories().iter().find(|x| x.kind == Kind::Live && x.id == g.1 && x.name == g.2).map_or_else(|| g.2.clone(), super::live::named);
     let groups = x.seen.groups.iter().map(|g| &x.groups[*g as usize]).map(|g| {
         let count = inside.iter().filter(|i| x.of[**i as usize].0 == g.0 && x.of[**i as usize].1 == g.1).count() as u32;
-        GroupOut { name: g.2.clone(), code: format!("{}\n{}", g.0, g.1), count }
+        GroupOut { name: name(g), code: format!("{}\n{}", g.0, g.1), count }
     });
     HiddenOut { groups: groups.collect(), channels: alone.into_iter().map(|i| x.out(i)).collect() }
 }

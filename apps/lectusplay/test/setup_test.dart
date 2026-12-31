@@ -259,15 +259,18 @@ void main() {
   });
 
   group('services', () {
-    testWidgets('turning one on turns the other off', (t) async {
+    testWidgets('several can be on, each is turned by itself', (t) async {
       final lib = Demo(at: at);
       await show(t, const ServicesScreen(), lib: lib);
       expect(find.text('Off. Its login, lists and history are kept.'), findsOneWidget);
       await t.tap(press('Use Second TV, off'));
       await wait(t);
+      expect([for (final s in lib.services) s.on], [true, true]);
+      expect(find.text('Off. Its login, lists and history are kept.'), findsNothing);
+      await t.tap(press('Use My TV, on'));
+      await wait(t);
       expect([for (final s in lib.services) s.on], [false, true]);
       expect(find.text('Off. Its login, lists and history are kept.'), findsOneWidget);
-      expect(press('Use My TV, off'), findsOneWidget);
     });
     testWidgets('remove asks first', (t) async {
       final lib = Demo(at: at);

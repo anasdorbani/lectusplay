@@ -635,7 +635,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         float len = Math.max(1, b - a), part = (at - a) / len;
         line.set(part, (now - engine.room() - a) / len, (now - a) / len);
         aimed(aim == 0 ? "Live" : "-" + SeekBarView.clock((int) (behind / 1000)), part, "");
-        boolean rec = Recorder.recording(play.key) != null;
+        boolean rec = recording();
         if (rec != (ends.getCompoundDrawables()[0] != null)) {
             if (rec) ui.lead(ends, R.drawable.ic_record, 24, 10, REC); else ends.setCompoundDrawables(null, null, null, null);
             ends.setTextColor(rec ? REC : Ui.SOFT);
@@ -675,7 +675,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (play.sizes()) tool("Picture", R.drawable.ic_monitor, this::size);
         tool("Audio", R.drawable.ic_sound, this::audio);
         tool("Subtitles", R.drawable.ic_subs, this::subtitles);
-        if (live && tv.limits().record) record = tool("Record", R.drawable.ic_record, () -> { TvDb.Todo t = Recorder.recording(play.key); if (t != null) Recorder.cancel(app, tv, t); else record(); });
+        if (live && tv.limits().record) record = tool("Record", R.drawable.ic_record, () -> { if (!stopRecording()) record(); });
         if (kind == Shelf.EPISODES || kind == Shelf.CHANNELS) tool(Shelf.title(kind), kind == Shelf.EPISODES ? R.drawable.ic_episodes : R.drawable.ic_channel, () -> shelf(kind));
         else if (Shelf.alike(play)) tool(Shelf.title(Shelf.LIKE), R.drawable.ic_layers, () -> shelf(Shelf.LIKE));
         tool("More", R.drawable.ic_more, this::more);
@@ -876,7 +876,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             case KeyEvent.KEYCODE_CAPTIONS: if (once) subtitles(); return true;
             case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK: if (once) audio(); return true;
             case KeyEvent.KEYCODE_MEDIA_STOP: if (once) app.pop(); return true;
-            case KeyEvent.KEYCODE_MEDIA_RECORD: if (once && play.live() && tv.limits().record && Recorder.recording(play.key) == null) record(); return true;
+            case KeyEvent.KEYCODE_MEDIA_RECORD: if (once && play.live() && tv.limits().record && !recording()) record(); return true;
         }
         if (play.live() && k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) { if (once) digit(k - KeyEvent.KEYCODE_0); return true; }
         if (open && shelf == null && card == null) {
@@ -1414,12 +1414,27 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         panel("Sleep timer", null, l);
     }
 
+    private final Runnable taped = this::taped;
+    private void taped() { refresh(); Taping.need(app, play == null || !play.live() || play.item == null ? null : tv.tapes.need(play.item.service)); }
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); tv.tapes.watch(taped); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); tv.tapes.unwatch(taped); }
+
+    /** By this TV, or by Home for the whole house. */
+    private boolean recording() { return Recorder.recording(play.key) != null || play.live() && play.item != null && tv.tapes.running(play.item) != null; }
+    private boolean stopRecording() {
+        TvDb.Todo t = Recorder.recording(play.key);
+        if (t != null) { Recorder.cancel(app, tv, t); return true; }
+        Tapes.Tape o = play.item == null ? null : tv.tapes.running(play.item);
+        if (o == null) return false;
+        if (o.mine) Taping.undo(app, o); else app.say("Somebody else asked for this recording", R.drawable.ic_record, 3500);
+        return true;
+    }
     private void record() {
         long now = System.currentTimeMillis();
         List<TvDb.Show> l = tv.shows(play.item, now, now + 1);           // the one on now, also when watching behind it
         TvDb.Show s = l.isEmpty() ? null : l.get(0);
-        if (s == null) { s = new TvDb.Show(); s.title = play.item.name; s.start = System.currentTimeMillis(); s.stop = s.start + 2 * 3600000L; }
-        app.record(play.item, s);
+        if (s == null) { s = new TvDb.Show(); s.title = play.item.name; s.start = System.currentTimeMillis(); s.stop = s.start + 2 * 3600000L; app.record(play.item, s, "time"); }
+        else app.record(play.item, s);
         post(this::refresh);
     }
 

@@ -109,11 +109,43 @@ def ask_admin(method, path, q, body):
     return {'why': 'path'}, 404
 missed = {}
 
+# Recordings (docs/home.md): nothing until /test/tapes switches them on.
+tapes = dict(on=False, n=1, asks=[], done=[], planned=[], series=[], needs=[], settings={})
+def tape(id, title, start, minutes=60, **more):
+    at = int(start)
+    return dict(dict(id=id, rule='', state='done', mine=True, title=title, sub='', about='', sid='tv1', channel='7', name='Harbour One', picture='', start=at, stop=at + minutes * 60000, seconds=minutes * 60, bytes=3_100_000_000, missing=0, keep=False, item=''), **more)
+def begin_tapes():
+    t = time.time() * 1000; h = 3600000
+    first = next(iter(base.items))
+    tapes.update(on=True, n=5, asks=[], needs=[], settings=dict(folder=None, limit=500, free=20, before=1, after=5, adverts=True, screens={}),
+        done=[tape('r1', 'The Tide Report', t - 26 * h, sub='Low water', item=first), tape('r2', 'Night Ferry', t - 50 * h, state='failed', bytes=0, words='The service gave no picture', mine=False), tape('r3', 'Harbour Life', t - h / 4, state='now', bytes=700_000_000)],
+        planned=[tape('p1', 'The Lighthouse Keeper', t + 5 * h, state='', will='lost', rule='s1', head='Three at once', words='Your service allows two at a time.', clash=dict(at=int(t + 5 * h), wanted=3, most=2, others=['p2'], again=[dict(sid='tv1', channel='8', name='Harbour Two', start=int(t + 29 * h), stop=int(t + 30 * h))])),
+                 tape('p2', 'Boats of the North', t + 5 * h, state='', will='record', rule='o2'), tape('p3', 'Left alone', t + 6 * h, state='', will='skip')],
+        series=[dict(id='s1', kind='series', mine=True, title='The Lighthouse Keeper', name='Harbour One', sid='tv1', channel='7', start=int(t + 5 * h), only_new=True, any_channel=False, keep=5, before=None, after=None)])
+def ask_tapes(method, path, body):
+    p = path.split('/')[3:]
+    if method != 'GET': tapes['asks'].append([method, path, body]); tapes['n'] += 1
+    if not p: return dict(recordings=tapes['done'], planned=tapes['planned'], series=tapes['series'], space=dict(used=3_800_000_000, limit=500_000_000_000, free=900_000_000_000, spare=20_000_000_000)), 200
+    if p[0] == 'settings': tapes['settings'].update(body); return tapes['settings'], 200
+    if p[0] == 'tuners': return dict(found=[dict(id='t', name='HDHomeRun FLEX', model='x', url='http://127.0.0.1:9/lineup.m3u', screens=4, channels=['a', 'b'])]), 200
+    if p[0] == 'take':
+        for x in tapes['planned']:
+            if x['id'] == p[1]: x.update(will='record', start=body['start'], stop=body['start'] + 3600000, name='Harbour Two'); x.pop('clash')
+    if p[0] == 'skip':
+        for x in tapes['planned']:
+            if x['id'] == p[1]: x['will'] = 'skip'
+    if method == 'DELETE' and p[0] == 'rule': tapes['series'] = [r for r in tapes['series'] if r['id'] != p[1]]
+    elif method == 'DELETE': tapes['done'] = [r for r in tapes['done'] if r['id'] != p[0]]
+    if p[0] == 'stop':
+        for x in tapes['done']:
+            if x['id'] == p[1]: x['state'] = 'packing'
+    return {}, 200
+
 class H(base.H):
     def do_PUT(self): self.do_GET()
     def answer(self):
         path, q = self.path.split('?')[0], dict(p.split('=', 1) for p in self.path.split('?')[-1].split('&') if '=' in p)
-        if path == '/test/reset': now.update(library=True, rev=7, only=None, late=0); missed.clear(); admin.clear(); admin.update(house())
+        if path == '/test/reset': now.update(library=True, rev=7, only=None, late=0); tapes['on'] = False; missed.clear(); admin.clear(); admin.update(house())
         if path == '/test/library': now['library'] = q['on'] == '1'; return self.reply({})
         if path == '/test/late': now['late'] = int(q['n']); missed.clear(); return self.reply({})
         if path == '/test/missed': return self.reply(missed)
@@ -121,6 +153,12 @@ class H(base.H):
         if path == '/test/changed':
             with news: now['rev'] += 1; news.notify_all()
             return self.reply({})
+        if path == '/test/tapes':
+            if 'on' in q: begin_tapes()
+            if 'need' in q: tapes['needs'] = [dict(id='p2', sid=q['need'], title='Boats of the North', words='Boats of the North begins, and all screens of your service are taken.')]
+            if q:
+                with news: tapes['n'] += 1; news.notify_all()
+            return self.reply(tapes)
         if path == '/test/admin':
             if 'own' in q: admin['own'] = True
             if 'still' in q: admin['scan']['on'] = False
@@ -131,6 +169,7 @@ class H(base.H):
             if self.headers.get('Authorization') != 'Bearer ' + base.KEY: return self.reply({}, 401)
             if path == '/v1/sync': return self.reply(dict(rev=1, now=int(time.time() * 1000), set=[]))
             if path == '/v1/wait': return self.wait(q)
+            if path.startswith('/v1/recordings') and tapes['on']: return self.reply(*ask_tapes(self.command, path, json.loads(body or b'{}')))
             if re.match('/v1/(library|converter)', path) and now['library']: return self.reply(*ask_admin(self.command, path, {k: unquote_plus(v) for k, v in q.items()}, json.loads(body or b'{}')))
             return self.reply({'why': 'path'}, 404)
         if path.startswith('/media/'):
@@ -177,9 +216,9 @@ class H(base.H):
     def wait(self, q):
         end = time.time() + 20
         with news:
-            while now['library'] and int(q.get('library') or 0) == now['rev'] and time.time() < end: news.wait(1)
+            while now['library'] and int(q.get('library') or 0) == now['rev'] and (not tapes['on'] or int(q.get('recordings') or 0) == tapes['n']) and time.time() < end: news.wait(1)
             if not now['library']: time.sleep(1)
-            return self.reply(dict(rev=1, asks=[], came=[], last=1, library=now['rev'] if now['library'] else 0))
+            return self.reply(dict(rev=1, asks=[], came=[], last=1, library=now['rev'] if now['library'] else 0, **(dict(recordings=tapes['n'], needs=tapes['needs']) if tapes['on'] else {})))
 
 if __name__ == '__main__':
     fake_tv.make_media()

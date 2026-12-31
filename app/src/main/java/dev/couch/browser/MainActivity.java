@@ -1186,11 +1186,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    void record(Item t, TvDb.Show s) {
+    void record(Item t, TvDb.Show s) { record(t, s, "once"); }
+    void record(Item t, TvDb.Show s, String kind) {
         if (!tv.limits().record || tv.seeing() != null) return;
+        if (Taping.record(this, t, s, kind)) return;
         if (Recorder.dir(this).getUsableSpace() < Recorder.SPARE + (200L << 20)) { say("The Fire TV is too full to record", R.drawable.ic_off, 4000); return; }
         Recorder.add(this, tv, t, s, true);
-        say(s.start <= System.currentTimeMillis() ? "Recording " + s.title : s.title + " will be recorded at " + Tv.clock(s.start), R.drawable.ic_record, 3500);
+        String here = tv.tapes.on() ? " on this TV" : "";                // Home does not have this channel
+        say(s.start <= System.currentTimeMillis() ? "Recording " + s.title + here : s.title + " will be recorded" + here + " at " + Tv.clock(s.start), R.drawable.ic_record, 3500);
     }
 
     void remind(TvDb.Todo t) {

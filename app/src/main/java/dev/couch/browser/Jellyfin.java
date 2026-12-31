@@ -44,7 +44,7 @@ final class Jellyfin {
 
     // ---------------------------------------------------------------- asking
 
-    static String text(TvDb.Service s, String path) throws IOException { return Http.text(base(s) + path, Keys.hello(s.pass)); }
+    static String text(TvDb.Service s, String path) throws IOException { HomeWays.enter(s); return Http.text(base(s) + path, Keys.hello(s.pass)); }
     static JSONObject json(TvDb.Service s, String path) throws IOException { return read(text(s, path)); }
     private static JSONObject read(String t) throws IOException { try { return new JSONObject(t); } catch (JSONException e) { throw new IOException("not an answer"); } }
     /** The first of these that the server knows: newer versions moved some answers and dropped the old place later. */
@@ -55,6 +55,7 @@ final class Jellyfin {
 
     /** Tells the server something; what it answers, or nothing. */
     static String send(TvDb.Service s, String method, String path, JSONObject body) throws IOException {
+        HomeWays.enter(s);
         Request.Builder q;
         try { q = new Request.Builder().url(base(s) + path).header("User-Agent", Http.agent); } catch (IllegalArgumentException e) { throw new IOException("not a usable address"); }
         String[] h = Keys.hello(s.pass);
@@ -274,6 +275,7 @@ final class Jellyfin {
         int n = 0;
         for (int total = Integer.MAX_VALUE; n < total && n < most; ) {
             int[] got = {0, -1};
+            HomeWays.enter(s);
             try (JsonReader r = new JsonReader(new InputStreamReader(Http.open(base(s) + path + "&StartIndex=" + n + "&Limit=" + Math.min(PAGE, most - n), 60000, Keys.hello(s.pass)), StandardCharsets.UTF_8))) {
                 r.beginObject();
                 while (r.hasNext()) {
@@ -433,7 +435,9 @@ final class Jellyfin {
 
     /** What the apps call it. In a library of Home that is what 0.3.0 called it, so every place in it is found again: the first 16 digits, for a show its tidy name. */
     private static String called(TvDb.Service s, Map<String, String> r, byte kind) { return kind == Item.SERIES && s.library() ? some(r.get("LectusId"), brief(s, r.get("Id"))) : brief(s, r.get("Id")); }
-    static String brief(TvDb.Service s, String id) { return s.library() && id.length() > 16 ? id.replace("-", "").substring(0, 16) : id; }
+    static String brief(TvDb.Service s, String id) { return s.library() ? brief(id) : id; }
+    /** A number of Home's own library, as this TV keeps it. */
+    static String brief(String id) { return id.length() > 16 ? id.replace("-", "").substring(0, 16) : id; }
 
     /** A film or show of an answer as the lists call it, without the service: "1:34088c9357d2c4ea". Null for anything else. */
     static String key(TvDb.Service s, JSONObject o) {

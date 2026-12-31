@@ -50,6 +50,7 @@ final class Tv {
     volatile List<TvDb.Service> services;
     /** The other devices of this home. */
     final Home home;
+    final Tapes tapes = new Tapes(this);
     /** What is being fetched right now, in words, or null. */
     volatile String doing;
     volatile boolean ready;
@@ -753,7 +754,10 @@ final class Tv {
         java.io.File[] f = c.getNoBackupFilesDir().listFiles((d, n) -> n.startsWith("lists." + p.id));
         if (f != null) for (java.io.File x : f) x.delete();
     }
-    boolean isAdmin() { return me().id == admin(); }
+    boolean isAdmin() { return admin(me().id); }
+    /** Beside the marked one there may be others. Only a Home names them, and only as long as this TV belongs to it. */
+    boolean admin(int who) { return who == admin() || home.records.ruling().contains(who); }
+    List<Person> admins() { List<Person> l = new ArrayList<>(); for (Person p : people()) if (admin(p.id)) l.add(p); return l; }
     Person me() { List<Person> l = people(); for (Person p : l) if (p.id == who()) return p; return l.get(0); }
 
     void become(Person p) { if (!sit(p)) changed(); }
@@ -787,7 +791,7 @@ final class Tv {
     /** Without a name it is the admin's. */
     boolean hasPin() { return hasPin(admin()); }
     boolean hasPin(int who) { return Pins.has(this, who); }
-    boolean pinIs(String typed) { return Pins.is(this, admin(), typed); }
+    boolean pinIs(String typed) { for (Person p : admins()) if (Pins.is(this, p.id, typed)) return true; return false; }
     void pin(String digits) { pin(admin(), digits); }
     void pin(int who, String digits) { Pins.set(this, who, digits); if (who == num("who", 0)) entered = who; }
 

@@ -28,8 +28,7 @@ const Time = {
     if (l <= 0) { if (Time.open()) Time.over(); return; }
     if (Time.told || !Time.plays()) return;
     Time.told = true;
-    const e = put(el('div', 'note come'), icon('timer', 34), el('span', '', Math.ceil(l / 60) === 1 ? '1 minute left' : Math.ceil(l / 60) + ' minutes left'));
-    put(App.e, e); setTimeout(() => App.e.removeChild(e), 8000);
+    note('timer', Math.ceil(l / 60) === 1 ? '1 minute left' : Math.ceil(l / 60) + ' minutes left');
   },
   /** Also when Home gives nothing more: 403 `time`. */
   over() {

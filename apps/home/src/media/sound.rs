@@ -159,7 +159,7 @@ impl Flowing {
     }
 }
 /// Without ranges, as each place is asked for with `startTimeTicks`.
-pub fn pour(s: &mut TcpStream, home: &Home, f: Option<Flowing>) -> io::Result<()> {
+pub fn pour(s: &mut TcpStream, home: &Home, f: Option<Flowing>, goes: &mut dyn FnMut() -> bool) -> io::Result<()> {
     s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mp4\r\nCache-Control: no-store\r\nAccept-Ranges: none\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")?;
     let Some(mut f) = f else { return Ok(()) };
     // Looks up now and then, also while a paused player reads nothing.
@@ -179,7 +179,7 @@ pub fn pour(s: &mut TcpStream, home: &Home, f: Option<Flowing>) -> io::Result<()
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),
             }
-            if home.keep.all().over || !f.goes() {
+            if home.keep.all().over || !f.goes() || !goes() {
                 return Ok(());
             }
         }

@@ -4,6 +4,7 @@ use super::ask::{self, Made, iso};
 use super::{Call, No, Reply, server};
 use crate::keep::now;
 use crate::web::care::watched::Play;
+use crate::web::screens::left::Does;
 use lectusplay_library::Item;
 use lectusplay_library::know::Sort;
 use serde_json::{Value, json};
@@ -31,6 +32,14 @@ struct Plays {
     /// Of a song: how long it was heard by now, in milliseconds, and that it counts.
     heard: i64,
     counts: bool,
+    /// It is watched and not only heard.
+    film: bool,
+    /// It was told that the time is over.
+    ended: bool,
+}
+/// Whether Home counts the minutes there: LectusPlay's own apps say it another way, or count themselves.
+fn others(c: &Call) -> bool {
+    !c.me.app.is_empty() && !c.me.key
 }
 /// By device: one thing at a time.
 #[derive(Default)]
@@ -49,7 +58,14 @@ impl Playing {
 pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
     if what == ["ping"] {
         let id = c.q.get("playsessionid").unwrap_or("");
-        c.stock.playing.all().values_mut().filter(|p| p.session == id && !id.is_empty()).for_each(|p| p.said = now());
+        let mut film = None;
+        for p in c.stock.playing.all().values_mut().filter(|p| p.session == id && !id.is_empty()) {
+            p.said = now();
+            film = Some(p.film && !p.paused).filter(|_| p.who == c.who);
+        }
+        if let Some(plays) = film.filter(|_| others(c)) {
+            super::time::of_others(c.home, &c.me.device, &c.who, plays);
+        }
         return Ok(Reply::Done);
     }
     let end = what == ["stopped"];
@@ -87,7 +103,18 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
         c.pen().heard(&i)?;
         new.counts = true;
     }
-    let app = !c.me.app.is_empty() || c.me.key;
+    let does = super::time::does(&i);
+    (new.film, new.ended) = (does == Some(Does::Watches), had.ended);
+    if others(c) {
+        super::time::of_others(c.home, &c.me.device, &c.who, new.film && !end && !new.paused);
+        let over = !end && !new.paused && does.is_some_and(|d| super::time::ends(c.home, &c.who, d));
+        if over && !new.ended {
+            c.stock.lines.time_up(&c.me.device, true);
+        }
+        new.ended = over;
+    }
+    // LectusPlay's own apps keep the places of films themselves, but not those in audiobooks and podcasts.
+    let app = !c.me.app.is_empty() || c.me.key || super::places::hears(&i);
     let write = app && !what.is_empty() && new.at > 0 && (end || now() - had.wrote >= EVERY || new.paused != had.paused);
     if write {
         c.pen().at(&i, &new.file, new.at)?;

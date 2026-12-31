@@ -10,7 +10,7 @@ for p in amd64:x64 arm64:arm64; do
     --label org.opencontainers.image.source=https://github.com/anasdorbani/lectusplay --label "org.opencontainers.image.version=$v" --label "org.opencontainers.image.licenses=MIT AND GPL-3.0-or-later" "$repo"
   docker image inspect -f '{{.Os}}/{{.Architecture}} {{.Size}} bytes' "$name:$v-$a"
 done
-c=$(docker run -d --rm --read-only "$name:$v-amd64"); ok=; for _ in $(seq 40); do docker exec "$c" /lectusplay-home check && { ok=1; break; }; sleep .25; done; docker logs "$c"; docker exec "$c" /usr/lib/jellyfin-ffmpeg/ffmpeg -hide_banner -L | head -3 || ok=; docker kill "$c" >/dev/null
+c=$(docker run -d --rm --read-only "$name:$v-amd64"); ok=; for _ in $(seq 40); do docker exec "$c" /lectusplay-home check && { ok=1; break; }; sleep .25; done; docker logs "$c"; said=$(docker exec "$c" /usr/lib/jellyfin-ffmpeg/ffmpeg -hide_banner -L) || ok=; head -3 <<<"$said"; docker kill "$c" >/dev/null
 [ -n "$ok" ] || { echo "::error::The image does not run"; exit 1; }
 [ "${1:-}" = push ] || { echo "Not pushed."; exit 0; }
 for a in amd64 arm64; do docker push "$name:$v-$a"; done

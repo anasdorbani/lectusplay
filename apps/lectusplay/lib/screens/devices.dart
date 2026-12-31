@@ -10,6 +10,7 @@ import '../data.dart';
 import '../demo_home.dart';
 import '../demo_care.dart';
 import '../demo_library.dart';
+import '../demo_rooms.dart' show DemoOthers;
 import '../demo_shelf.dart';
 import '../engine.dart' show deck;
 import '../home_sync.dart';
@@ -30,7 +31,7 @@ import 'time_up.dart' show askAdmin;
 Homes homeOf(Library lib) {
   if (lib is HomeHost) return (lib as HomeHost).home;
   final h = DemoHome.one;
-  if (h.answers.isEmpty) { demoCare(h, lib.now, lib.people); demoLibrary(h, lib.now, lib.people); if (const bool.fromEnvironment('DEMO')) demoShelf(h, lib.now); }
+  if (h.answers.isEmpty) { if (lib.people.length > 1) DemoOthers(h, [for (final p in lib.people.take(3)) p.id]); demoCare(h, lib.now, lib.people); demoLibrary(h, lib.now, lib.people); if (const bool.fromEnvironment('DEMO')) demoShelf(h, lib.now); }
   return h;
 }
 

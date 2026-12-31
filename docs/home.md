@@ -252,7 +252,7 @@ Home records from the services of the type `xtream` and `m3u`: one programme, a 
 
 | Call | What |
 |---|---|
-| `GET /v1/recordings` | `{recordings:[...], planned:[...], series:[...], space:{used, limit, free, spare}}`: only what this person may see. `mine` says whether they may change it |
+| `GET /v1/recordings` | `{recordings:[...], planned:[...], series:[...], space:{used, limit, free, spare}, needs:[...]}`: only what this person may see. `needs` as in `/v1/wait`. `mine` says whether they may change it |
 | `POST /v1/recordings` `{kind, sid, channel, start, stop, title, sub?, about?}` | `kind`: `once` (one programme, followed when it moves), `series`, `time` (whatever is on; `week` for each week, see below). `channel` is its `xid`. Any field of a rule may be added. Gives `{id, planned:[...]}`: what comes of it, also when there are too many at once |
 | `PUT /v1/recordings/rule/<id>` | `{only_new, any_channel, same_time, keep, days, before, after, week}`: any of them. `keep`: how many, 0 for all. `days`: how long, 0 for as long as there is room. `before`, `after`: minutes, null for what the settings say. `week`: 1 Monday, 2 Tuesday, 4 Wednesday, ... added up |
 | `DELETE /v1/recordings/rule/<id>` | not recorded any more; what is there stays |
@@ -266,7 +266,7 @@ Home records from the services of the type `xtream` and `m3u`: one programme, a 
 | `POST /v1/recordings/tuners` `{address?}` | only the admin: looks for HDHomeRun boxes for two seconds: `{found:[{id, name, model, url, screens, channels}]}`. One becomes a service `{type:"m3u", name, url}`; how many screens it has is found out from the box |
 | `POST /v1/recordings/look` | only the admin: fetches channels and guides now |
 
-A recording: `{id, rule, state, mine, title, sub, about, season, number, sid, channel, name, picture, start, stop, from, to, seconds, bytes, missing, late, holes:[{at, seconds}], parts, words, keep, until, past, marks:[{kind:"advert", from, to, sure}]}`; `state` is `now`, `packing`, `done` or `failed`. 
+A recording: `{id, rule, state, mine, title, sub, about, season, number, sid, channel, name, picture, start, stop, from, to, seconds, bytes, missing, late, holes:[{at, seconds}], parts, words, keep, until, past, marks:[{kind:"advert", from, to, sure}], item}`; `state` is `now`, `packing`, `done` or `failed`; `item` is its number in the library, which plays it (`/media/Items/<item>`), and is missing until the library has it. 
 Something planned: `{id, rule, mine, will, title, sub, ..., from, to, moved, past, gone, head, words, clash}`; `will` is `record`, `lost` or `skip`. When too many are wanted, `head` is "Three at once on Friday, 21:00", `words` the sentence below it, and `clash` `{at, wanted, most, others:[ids], again:[{sid, channel, name, start, stop}]}`.
 No: 400 `bad`, 403 `record` (may not record), `own` (not theirs), 404 `path`, `channel`, 409 `over` (that programme is over and the service does not keep it), each as `{"why":...}`.
 

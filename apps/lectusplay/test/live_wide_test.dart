@@ -95,6 +95,8 @@ void main() {
     await keys(t, [left]);
     await t.tap(label('Categories'));
     await settle(t);
+    await t.ensureVisible(label(RegExp('^French, Kids')));
+    await settle(t);
     await t.tap(label(RegExp('^French, Kids')));
     await settle(t);
     expect(names(t), ['Little Kite']);

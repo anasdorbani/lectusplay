@@ -469,6 +469,9 @@ class LiveOut {
   /// The number of its library when it is another one now, else 0.
   final PlatformInt64 shelf;
 
+  /// The number of its recordings when it is another one now, else 0.
+  final PlatformInt64 taped;
+
   /// Home does not answer at the moment.
   final bool away;
   final bool gone;
@@ -478,6 +481,7 @@ class LiveOut {
     required this.asks,
     required this.came,
     required this.shelf,
+    required this.taped,
     required this.away,
     required this.gone,
   });
@@ -488,6 +492,7 @@ class LiveOut {
       asks.hashCode ^
       came.hashCode ^
       shelf.hashCode ^
+      taped.hashCode ^
       away.hashCode ^
       gone.hashCode;
 
@@ -500,6 +505,7 @@ class LiveOut {
           asks == other.asks &&
           came == other.came &&
           shelf == other.shelf &&
+          taped == other.taped &&
           away == other.away &&
           gone == other.gone;
 }

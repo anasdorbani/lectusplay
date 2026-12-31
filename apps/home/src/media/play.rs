@@ -2,7 +2,7 @@
 
 use super::ask::{self, field, safe, word};
 use super::source::{beside_from, end_of, source};
-use super::{Call, No, Reply, convert, item, parts, podcasts, profile};
+use super::{Call, No, Reply, convert, item, parts, places, podcasts, profile};
 use lectusplay_library::convert::{How, Inside, Want};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
@@ -36,7 +36,8 @@ pub fn info(c: &Call, id: &str, token: &str) -> Result<Reply, No> {
             s["DeliveryUrl"] = u.into();
         }
     }
-    Ok(Reply::Json(json!({"MediaSources": l, "PlaySessionId": session})))
+    // LectusKey is what rooms call it.
+    Ok(Reply::Json(json!({"MediaSources": l, "PlaySessionId": session, "LectusKey": places::key(c.home, &c.x, &i)})))
 }
 
 /// A source with how it plays on the device that asks. Without a word about the device it is as it is.
@@ -61,6 +62,10 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
         ..Want::default()
     };
     let known = f.inside.ms > 0 && v.all.tools().is_some();
+    // What the admin allows away from home, when Home can make it smaller. Without that it goes as it is, which is better than not at all.
+    let away = v.all.settings().most_away;
+    let most = if known && away > 0 && c.a.from_far() && !not("EnableTranscoding") { Some(want.most.map_or(away, |m| m.min(away))) } else { want.most };
+    let want = Want { most, ..want };
     // A film in several files is only one in pieces; without them the first file is played, and the app asks for the others.
     let one;
     let f = if parts::several(f) && !(several && known && !not("EnableTranscoding")) {
@@ -83,6 +88,15 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
     s["SupportsDirectPlay"] = as_it_is.into();
     s["SupportsDirectStream"] = as_it_is.into();
     s["SupportsTranscoding"] = known.into();
+    // In words, for LectusPlay's own apps: why it has to be changed, and why it cannot be.
+    if !as_it_is {
+        s["LectusWhy"] = plan.why.iter().map(|w| lectusplay_library::convert::plainly(w)).collect::<Vec<_>>().into();
+        if v.all.tools().is_none() {
+            s["LectusCannot"] = "Home needs ffmpeg for this, and it is not there. The admin can let Home get it.".into();
+        } else if !known {
+            s["LectusCannot"] = "Home cannot change it, as nobody can say how long it is.".into();
+        }
+    }
     if let Some((n, how, format)) = convert::how(&plan.subtitles, words) {
         s["DefaultSubtitleStreamIndex"] = n.into();
         if let Some(m) = s["MediaStreams"].as_array_mut().and_then(|l| l.iter_mut().find(|m| m["Index"] == n)) {

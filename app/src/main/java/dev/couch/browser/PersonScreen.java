@@ -151,7 +151,7 @@ final class PersonScreen extends Page {
         if (first && !alone) {
             last.addView(again = ui.pill("Try again", 75, 28, Ui.GLASS, Ui.TEXT, this::retry), ui.lp(-2, 75, 14, 0));
             Ui.gone(again, true);
-        } else if (who != null && who.id != tv.admin() && tv.people().size() > 1) last.addView(ui.tool("Remove", R.drawable.ic_trash, 75, Ui.GLASS, this::remove), ui.lp(-2, 75, 14, 0));
+        } else if (who != null && !tv.admin(who.id) && tv.people().size() > 1) last.addView(ui.tool("Remove", R.drawable.ic_trash, 75, Ui.GLASS, this::remove), ui.lp(-2, 75, 14, 0));
         addView(last, ui.at(X, 872, -2, 75));
 
         // Up and down go through the page in the order it is read, and the pictures are entered at the chosen one.

@@ -24,7 +24,7 @@ final class HomeFilms {
 
     /** Home may stand somewhere else now, or have given this TV a new key. True when the service was put right. */
     static boolean follow(Tv tv, TvDb.Service s, String at, String id, String key) {
-        String server = "http://" + at;
+        String server = HomeWays.base(at);
         if (key.isEmpty() || at.isEmpty() || !s.ids.isEmpty() && !home(s).equals(id) || s.server.equals(server) && s.pass.equals(key)) return false;
         String was = s.server;
         s.server = server; s.pass = key; if (s.ids.isEmpty()) s.ids = id;
@@ -36,7 +36,7 @@ final class HomeFilms {
 
     static TvDb.Service service(String at, String id, String key, String name) {
         TvDb.Service s = new TvDb.Service();
-        s.kind = "folder"; s.server = "http://" + at; s.ids = id; s.pass = key; s.name = name; s.status = "Active";
+        s.kind = "folder"; s.server = HomeWays.base(at); s.ids = id; s.pass = key; s.name = name; s.status = "Active";
         return s;
     }
 
@@ -87,6 +87,7 @@ final class HomeFilms {
     /** Whether this Home has a library, asked before each update: it can get one, or move to a phone that has none. */
     static boolean asks(TvDb.Service s) throws IOException {
         String said = null;
+        HomeWays.enter(s);
         try { said = Http.text(s.server + "/media/System/Info/Public", "Authorization", "Bearer " + s.pass); } catch (Http.Refused e) { if (e.code >= 500) throw e; }
         boolean has;
         try { has = said != null && !new org.json.JSONObject(said).optString("LectusPlay").isEmpty(); } catch (org.json.JSONException e) { has = false; }
@@ -97,12 +98,12 @@ final class HomeFilms {
     // ---------------------------------------------------------------- pictures in records
 
     /** A picture of Home without the address that this TV knows it by: "home:/Items/..." (docs/home.md). */
-    static String out(String icon) { return icon == null ? "" : icon.replaceFirst("^https?://[^/]+/media/(?=Items/)", "home:/"); }
+    static String out(String icon) { return icon == null ? "" : icon.replaceFirst("^https?://.+?/media/(?=Items/)", "home:/"); }
     /** Where that picture is for this TV; null for none. Older records have the address of whichever device wrote them. */
     static String in(Tv tv, String title, String icon) {
         boolean own = title.startsWith(Records.sid("folder\n" + tv.home.id()) + ":");
         if (own) icon = out(icon);
-        if (icon.startsWith("home:/")) return tv.home.at().isEmpty() ? null : "http://" + tv.home.at() + "/media/" + icon.substring(6);
+        if (icon.startsWith("home:/")) return tv.home.at().isEmpty() ? null : HomeWays.base(tv.home.at()) + "/media/" + icon.substring(6);
         return icon.startsWith("http") ? icon : null;
     }
 
@@ -156,6 +157,7 @@ final class HomeFilms {
 
     static void list(TvDb.Service s, Sync.Writer w, Sync.Progress p) throws IOException, Sync.Problem {
         Set<String> shows = new HashSet<>();
+        HomeWays.enter(s);
         try (JsonReader r = new JsonReader(new InputStreamReader(Http.open(s.server + "/v1/films", 60000, "Authorization", "Bearer " + s.pass), StandardCharsets.UTF_8))) {
             r.beginObject();
             while (r.hasNext()) {

@@ -8,6 +8,7 @@ import '../record.dart';
 import 'channel_own.dart';
 import 'live_guide.dart';
 import 'player_panel.dart';
+import 'taping.dart';
 
 /// One thing that can be done.
 class Deed extends StatelessWidget {
@@ -30,7 +31,7 @@ Future<void> more(BuildContext context, Library lib, Channel c, {Programme? prog
   await guides.load(c).timeout(const Duration(milliseconds: 400), onTimeout: () {});
   if (!context.mounted) return;
   final now = lib.now, p = programme ?? guides.got(c)?.where((p) => p.on(now)).firstOrNull, on = p != null && p.on(now), later = p != null && p.start.isAfter(now), past = p != null && !p.end.isAfter(now);
-  final set = p == null || past ? null : plans.of(c, p), taping = plans.recording(c), saved = lib.saved(c.id);
+  final set = p == null || past ? null : plans.of(c, p), saved = lib.saved(c.id);
   final screens = lib is LiveLibrary ? (lib as LiveLibrary).screens(c.id) : 0, own = programme == null ? ownOf(lib) : null, beside = at == null ? null : at + const Offset(372, 0) & Size.zero;
   final heart = Deed(saved ? 'heart_full' : 'heart', saved ? 'Remove from favourites' : 'Add to favourites', () => lib.save(c.id, !saved));
   await panel<void>(context, label: 'Options', beside: beside, build: (_) => PanelList(programme?.name ?? c.name, mark: programme == null ? MarkOf(c, size: 40) : null, [
@@ -38,9 +39,7 @@ Future<void> more(BuildContext context, Library lib, Channel c, {Programme? prog
     if (past && canReplay(lib, c, p)) Deed('restart', 'Watch again', () => replay(p)),
     if (!past && !later) Deed('play', 'Watch', watch),
     if (on && canRestart(lib, c, p)) Deed('restart', 'From the start', () => replay(p)),
-    if (taping != null && !later) Deed('record', 'Stop recording', () => plans.cancel(taping), ink: Hue.bad)
-    else if (set != null && set.record) Deed('record', 'Don’t record', () => plans.cancel(set), ink: Hue.bad)
-    else if (plans.canRecord && !past) Deed('record', 'Record', () { plans.record(c, p); say(context, later ? 'It will be recorded while LectusPlay is open' : 'Recording'); }),
+    ...tapeDeeds(context, lib, c, p, gone: past && !canReplay(lib, c, p)),
     if (later && set?.record != true) Deed('bell', set == null ? 'Remind me' : 'Don’t remind me', () => plans.remind(c, p, set == null)),
     if (later) Deed('play', 'Watch the channel', watch),
     if (c.replayDays > 0 && lib is Replays) Deed('history', 'Earlier programmes', earlier),

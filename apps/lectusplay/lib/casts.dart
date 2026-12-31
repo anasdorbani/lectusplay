@@ -53,7 +53,7 @@ extension Casts on AtHome {
   }
 
   static const _episodes = {'includeItemTypes': 'PodcastEpisode', 'recursive': 'true'};
-  Future<List<Podcast>> podcasts() async => (await items(const {'includeItemTypes': 'Podcast', 'recursive': 'true', 'sortBy': 'SortName', 'fields': 'ChildCount', 'limit': '500'}, _podcast)).$1;
+  Future<List<Podcast>> podcasts() async => (await items(const {'includeItemTypes': 'Podcast', 'recursive': 'true', 'sortBy': 'SortName', 'fields': 'ChildCount,Studios', 'limit': '500'}, _podcast)).$1;
   Future<Podcast> podcast(String id) async => _podcast(await about(id), await home.base());
 
   /// The newest first; of one podcast, of all, or only those that have some words in their name.

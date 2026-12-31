@@ -108,8 +108,9 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
         if Me::of(home, a, &q).is_none() {
             return Some(say(s, 401, JSON, "", &why("token"), with));
         }
-        return Some(near::socket(s, home, a, &|| Me::of(home, a, &q).is_some()));
+        return Some(near::socket(s, home, a, &|| Me::of(home, a, &q).map(|m| m.device)));
     }
+    let asked = path;
     let r = match if ticket {
         tickets::answer(home, a)
     } else if load.is_some() {
@@ -120,7 +121,10 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
         Ok(Reply::Done) => say(s, 204, JSON, "", "", with),
         Ok(Reply::Text { sort, text }) => say(s, 200, sort, "Cache-Control: no-store\r\n", &text, with),
         Ok(Reply::Json(j)) => say(s, 200, JSON, "", &j.to_string(), with),
-        Ok(Reply::Flow(f)) => sound::pour(s, home, f),
+        Ok(Reply::Flow(f)) => {
+            let mut time = gate(home, a, asked);
+            sound::pour(s, home, f, &mut || time.as_mut().is_none_or(|t| t.goes(home)))
+        }
         Ok(Reply::Bytes { sort, bytes, more }) => {
             let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\n{more}Connection: close\r\n\r\n", bytes.len());
             s.write_all(head.as_bytes()).and_then(|()| if with { s.write_all(&bytes) } else { Ok(()) })
@@ -133,7 +137,8 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
             let more = tag.map(|t| format!("{more}ETag: {t}\r\n")).unwrap_or(more);
             // A device that is let go meanwhile gets no more of it.
             let device = Me::of(home, a, &Q::of(&a.query)).map(|m| m.device).filter(|d| !d.is_empty());
-            send(s, &path, &sort, &more, &a.range, with, &mut || !home.keep.all().over && device.as_ref().is_none_or(|d| home.is_in(d)))
+            let mut time = gate(home, a, asked);
+            send(s, &path, &sort, &more, &a.range, with, &mut || !home.keep.all().over && device.as_ref().is_none_or(|d| home.is_in(d)) && time.as_mut().is_none_or(|t| t.goes(home)))
         }
         Err(No::Why(code, w)) => say(s, code, JSON, "", &why(w), with),
         Err(No::Said(code, w)) => say(s, code, JSON, "", &why(&w), with),
@@ -141,6 +146,14 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
         Err(No::Wait(n)) => say(s, 429, JSON, "", &map([("wait", number(n)), ("why", text("many"))]).text(), with),
     };
     Some(r)
+}
+
+/// For what runs long: it ends with the time of who plays it.
+fn gate(home: &Home, a: &Ask, path: &str) -> Option<time::Gate> {
+    let (q, small) = (Q::of(&a.query), path.to_ascii_lowercase());
+    let me = Me::of(home, a, &q)?;
+    let who = Some(me.named(home, &q).ok()?).filter(|w| !w.is_empty()).unwrap_or_else(|| home.keep.admin());
+    time::Gate::of(home, &me, &who, &small.split('/').filter(|x| !x.is_empty()).collect::<Vec<_>>())
 }
 
 fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
@@ -232,7 +245,12 @@ fn act(home: &Home, stock: &Stock, a: &Ask, p: &[&str], own: &[&str], q: Q, me: 
     if who.is_empty() && !me.device.is_empty() && (!get || !me.app.is_empty()) {
         who = home.keep.admin();
     }
-    if time::is_playing(p) && time::over(home, &me.device, &who) {
+    if time::Gate::of(home, &me, &who, p).is_some_and(|g| g.is_over()) {
+        // An app made for Jellyfin knows this one word for it, and what Home says on its line.
+        if !me.app.is_empty() && p.last() == Some(&"playbackinfo") {
+            stock.lines.time_up(&me.device, false);
+            return Ok(Reply::Json(json!({"MediaSources": [], "PlaySessionId": "", "ErrorCode": "NotAllowed"})));
+        }
         return Err((403, "time").into());
     }
     let x = stock.now();

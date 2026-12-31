@@ -53,6 +53,25 @@ fn from_the_middle() {
     let j = info(json!({"MediaSourceId": gate}));
     assert_eq!((j["MediaSources"][0]["SupportsDirectPlay"].as_bool(), j["MediaSources"][0].get("TranscodingUrl")), (Some(true), None));
 
+    // The most that the admin allows away from home: at home nothing changes, and a device may ask for less itself.
+    let plays = json!({"DirectPlayProfiles": [{"Type": "Video", "Container": "mkv", "VideoCodec": "mpeg4", "AudioCodec": "ac3"}], "TranscodingProfiles": tv()["TranscodingProfiles"].clone()});
+    let far = |host: &str| {
+        let b = json!({"MediaSourceId": gate, "DeviceProfile": plays}).to_string();
+        let (code, all) = super::tests::ask(h.port, &format!("POST /media/Items/{gate}/PlaybackInfo HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {tv_token}\r\nContent-Length: {}\r\n\r\n{b}", b.len()));
+        assert_eq!(code, 200, "{all}");
+        serde_json::from_str::<Value>(&all).unwrap()["MediaSources"][0]["SupportsDirectPlay"].as_bool().unwrap()
+    };
+    let Ok(v) = h.home.library.get().unwrap().convert() else { panic!("no converter") };
+    let all = &v.all;
+    let set = |n| all.set_settings(lectusplay_library::convert::Settings { most_away: n, ..all.settings() });
+    let hosts = ["192.168.1.9:18333", "home.tail1234.ts.net", "100.90.1.2:18333"];
+    assert_eq!(hosts.map(far), [true; 3]);
+    set(50_000);
+    assert_eq!(hosts.map(far), [true, false, false]);
+    set(900_000_000);
+    assert_eq!(hosts.map(far), [true; 3]);
+    set(0);
+
     let j = info(json!({"MediaSourceId": gate, "DeviceProfile": tv(), "StartTimeTicks": 100_000_000, "SubtitleStreamIndex": 2}));
     let s = &j["MediaSources"][0];
     assert_eq!((s["SupportsDirectPlay"].as_bool(), s["SupportsTranscoding"].as_bool(), s["TranscodingSubProtocol"].as_str()), (Some(false), Some(true), Some("hls")));

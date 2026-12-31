@@ -14,7 +14,7 @@ class Player extends Page {
   // ---- what is played
 
   begin(i, at) {
-    this.i = i; this.from = at; this.step = 0; this.how = {}; this.src = null; this.segments = []; this.no = {}; this.to = null; this.saved = -1; this.count = 0; this.blind = 0;
+    this.i = i; this.from = at; this.step = 0; this.how = {}; this.src = null; this.segments = []; this.no = {}; this.to = null; this.saved = -1; this.count = 0; this.blind = 0; this.stalls = new Stalls();
     this.words.load(''); this.head(); this.turn(true);
     const mine = this.mine = {}, ok = () => this.mine === mine && !this.over;
     Home.media('/Items/' + i.Id).then(full => {
@@ -32,7 +32,7 @@ class Player extends Page {
   open() {
     const h = this.how, mine = this.mine, n = this.opens = (this.opens || 0) + 1;
     this.close(); this.turn(true);
-    const body = { UserId: Home.who, DeviceProfile: Tv.profile(this.step), StartTimeTicks: Math.round((this.from || 0) * TICKS), EnableDirectPlay: !this.step, EnableDirectStream: !this.step };
+    const body = { UserId: Home.who, DeviceProfile: Tv.profile(this.step, Quality.least(Quality.chosen(), this.room)), StartTimeTicks: Math.round((this.from || 0) * TICKS), EnableDirectPlay: !this.step, EnableDirectStream: !this.step };
     if (h.source) body.MediaSourceId = h.source;
     if (h.sound != null) body.AudioStreamIndex = h.sound;
     if (h.burn != null) body.SubtitleStreamIndex = h.burn;
@@ -41,10 +41,10 @@ class Player extends Page {
       const s = this.src = r.MediaSources[0];
       if (h.sound == null && this.wish()) return this.open();
       this.session = r.PlaySessionId; this.direct = s.SupportsDirectPlay;
-      if (!s.SupportsDirectPlay && !s.TranscodingUrl) return this.oops('This TV cannot play this movie as it is, and Home cannot change it yet.');
+      if (!s.SupportsDirectPlay && !s.TranscodingUrl) return this.oops(Quality.never(s));
       this.long = (s.RunTimeTicks || this.i.RunTimeTicks || 0) / TICKS;
       this.v.src = s.SupportsDirectPlay ? Home.file('/Videos/' + this.i.Id + '/stream', { static: true, mediaSourceId: s.Id }) : Home.own(s.TranscodingUrl);
-      this.goTo = this.from || 0;
+      this.goTo = this.from || 0; this.stalls = new Stalls(); this.stalls.rest(this.direct ? 12000 : 20000);
       this.run(); this.icons();
       if (h.words == null) this.first();
       this.said('');
@@ -99,10 +99,24 @@ class Player extends Page {
     this.bye = () => { if (navigator.sendBeacon && this.src) navigator.sendBeacon(Home.file('/UserItems/' + this.i.Id + '/UserData'), JSON.stringify({ PlaybackPositionTicks: Math.round(this.now() * TICKS) })); };
     document.addEventListener('visibilitychange', this.hidden); window.addEventListener('pagehide', this.bye);
   }
+  /** The same from here, with what was chosen now. */
+  again() { this.from = this.now(); this.how.source = this.src.Id; this.open(); }
+  /** The line is too slow for it: a smaller picture, when Home still answers. */
+  smaller() {
+    const now = Quality.least(Quality.chosen(), this.room), q = Quality.lower(this.src, this.step > 1 ? Quality.least(now, [1080, 12e6]) : now), n = this.opens;
+    this.stalls = new Stalls(); this.stalls.rest(q ? 10000 : 60000);
+    if (!q) return;
+    Home.ask('GET', '/v1/hello', null, 8000).then(() => {
+      if (this.over || this.failed || n !== this.opens || this.v.paused) return;
+      this.room = q; this.again(); note('film', 'Smaller picture, the connection is slow');
+    }, () => {});
+  }
   /** What it got it cannot play: Home changes it, first a little, then into what every TV plays. */
   less() {
     this.from = this.now(); this.blind = 0;
-    if (++this.step > 2) this.oops('This TV cannot play this movie.'); else this.open();
+    if (++this.step < 3) return this.open();
+    const n = this.opens; this.stalls.rest(60000); this.turn(true);
+    Quality.why(this).then(words => { if (!this.over && n === this.opens) this.oops(words); });
   }
   end() {
     this.save(); this.close();
@@ -141,6 +155,7 @@ class Player extends Page {
     if (n.next) add('next', 'Next episode', () => this.go(n.next));
     if ((this.i && this.i.MediaSources || []).length > 1) add('version', 'Versions', () => this.versions());
     if (this.streams('Audio').length > 1) add('sound', 'Audio', () => this.sounds());
+    if (this.src && Quality.below(this.src).length) add('film', 'Quality', () => Quality.panel(this));
     if (this.streams('Subtitle').length) add('subs', 'Subtitles', () => this.subtitles());
     if (n.all && n.all.length > 1) add('episodes', 'Episodes', () => App.show(new Panel('Episodes', n.all.map(e => ({ name: Title.number(e) + '  ' + e.Name, picked: e.Id === this.i.Id, ok: () => this.go(e) })))));
     const was = this.tools[this.at] && this.tools[this.at].name;
@@ -198,6 +213,7 @@ class Player extends Page {
     if (!this.v.paused && this.goTo == null && this.step < 2 && this.v.readyState > 2 && !this.v.videoWidth && this.streams('Video').length) { if (++this.blind > 6) return this.less(); } else this.blind = 0;
     if (!this.v.paused && ++this.count % 40 === 0) { this.save(); this.said('/Progress'); }
     this.propose(at);
+    if (this.stalls.look(!this.v.paused && this.to == null && (this.goTo != null || this.v.readyState < 3 && !this.v.ended))) this.smaller();
   }
 
   // ---- skipping, and the next episode
@@ -255,7 +271,7 @@ class Player extends Page {
     clearTimeout(this.soon);
     this.soon = setTimeout(() => this.land(), 600);
   }
-  land() { clearTimeout(this.soon); if (this.to == null) return; const t = this.to; this.to = null; if (this.goTo != null) this.goTo = t; else this.v.currentTime = t; this.show(); }
+  land() { clearTimeout(this.soon); if (this.to == null) return; const t = this.to; this.to = null; if (this.goTo != null) this.goTo = t; else { this.stalls.rest(4000); this.v.currentTime = t; } this.show(); }
   /** Held down, it goes faster and faster. */
   jump(by) { this.held = App.repeat ? (this.held || 0) + 1 : 0; this.seek((this.to != null ? this.to : this.now()) + by * Math.min(12, 1 + Math.floor(this.held / 6))); }
   key(k) {

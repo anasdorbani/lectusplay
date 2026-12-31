@@ -153,17 +153,26 @@ mixin Limits on People {
 
   /// How long somebody may still watch; below zero it is over since then, null when nothing ends it.
   Duration? timeLeft(String who) {
+    final l = limitOf(who), till = _evening(who);
+    if (l.minutes case final m?) {
+      final left = Duration(minutes: m + _more(who, date(now))) - watchedToday(who);
+      return till == null || left < till ? left : till;
+    }
+    return till;
+  }
+
+  /// The same for what is only heard: the daily minutes are for a screen, the evening ends everything.
+  Duration? get hearLeft => looking ? null : _evening(me.id);
+
+  Duration? _evening(String who) {
     final l = limitOf(who), t = now, today = date(t);
-    Duration? left;
-    if (l.minutes case final m?) left = Duration(minutes: m + _more(who, today)) - watchedToday(who);
     if (l.until case final u? when RegExp(r'^\d{1,2}:\d\d$').hasMatch(u)) {
       final [h, m] = u.split(':').map(int.parse).toList();
       // A day of watching begins at 06:00, so 00:30 belongs to the evening before.
       final e = DateTime(t.year, t.month, t.day - (t.hour < 6 ? 1 : 0)), more = _more(who, date(e)) + (date(e) == today ? 0 : _more(who, today));
-      final till = DateTime(e.year, e.month, e.day + (h < 6 ? 1 : 0), h, m + more).difference(t);
-      if (left == null || till < left) left = till;
+      return DateTime(e.year, e.month, e.day + (h < 6 ? 1 : 0), h, m + more).difference(t);
     }
-    return left;
+    return null;
   }
   bool get timeUp => !looking && (timeLeft(me.id) ?? const Duration(days: 1)) <= Duration.zero;
 

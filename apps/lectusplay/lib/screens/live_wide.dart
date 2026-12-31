@@ -252,13 +252,13 @@ extension _Broad on _LiveScreenState {
     if (c == null) return const SizedBox.shrink();
     return Guided(c, guides, builder: (_, g) {
       final now = lib.now, k = z.k, on = g?.where((p) => p.on(now)).firstOrNull, cell = level == 2 && _lit && !searching ? _cell() : null, p = cell != null && cell.name.isNotEmpty ? cell : on, live = p != null && p.on(now), next = level == 1 && !searching && p != null ? g!.where((x) => !x.start.isBefore(p.end)).take(3).toList() : const <Programme>[];
-      final facts = type(19 * k, 600, Hue.soft), taping = plans.recording(c);
+      final facts = type(19 * k, 600, Hue.soft), runs = taping(context, c);
       Widget small(String icon, String name, VoidCallback tap, {Color ink = Hue.soft}) => Round(icon, name, tap, size: 38, inner: 21, color: _LiveScreenState._none, ink: ink);
       return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(height: 40, child: Row(children: [
           MarkOf(c, size: 34 * k.clamp(1, 1.3)), const SizedBox(width: 13), Flexible(child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(20 * k, 600))), const SizedBox(width: 12),
           small(lib.saved(c.id) ? 'heart_full' : 'heart', lib.saved(c.id) ? 'Remove from favourites' : 'Add to favourites', () => _set(() => lib.save(c.id, !lib.saved(c.id)))),
-          if (taping != null) small('record', 'Stop recording', () => plans.cancel(taping), ink: Hue.bad) else if (plans.canRecord && live) small('record', 'Record', () { plans.record(c, p); say(context, 'Recording'); }),
+          if (runs != null) small('record', runs.stop == null ? 'Is being recorded' : 'Stop recording', runs.stop ?? () {}, ink: Hue.bad) else if (live && mayTape(c)) small('record', 'Record', () => tape(context, c, p)),
           Builder(builder: (context) => small('more', 'More', () { final b = context.findRenderObject()! as RenderBox; _more(c, cell == null || cell.name.isEmpty ? null : cell, b.localToGlobal(Offset(b.size.width + 300, b.size.height / 2))); })),
         ])),
         SizedBox(height: 6 * k),

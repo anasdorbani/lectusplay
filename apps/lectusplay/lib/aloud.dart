@@ -95,7 +95,7 @@ class Aloud extends ChangeNotifier {
   Future<void> _open(Duration whole) {
     final t = tale!;
     keepPlace = _heard;
-    _over = false;
+    _over = false; _stop = null;
     Song song([String file = '', Duration? length]) => Song(id: t.id, name: t.name, file: file, by: [if (t.by.isNotEmpty) By(t.by, '')], album: t.by, cover: t.cover, length: length ?? t.length);
     final many = t.files.length > 1, n = many ? _file(whole) : 0;
     final f = sound.play([if (many) for (final (id, l) in t.files) song(id, l) else song()], from: n, at: whole - (many ? _start(n) : Duration.zero), long: true, pace: _pace, page: _page);
@@ -104,7 +104,10 @@ class Aloud extends ChangeNotifier {
   }
 
   int _file(Duration whole) { var n = 0; while (n + 1 < tale!.files.length && _start(n + 1) <= whole) { n++; } return n; }
-  void _heard(Heard h) { if (h.over && on && sound.place == sound.queue.length - 1) { _over = true; notifyListeners(); } }
+  void _heard(Heard h) {
+    if (!h.over || !on) return;
+    if (sound.place == sound.queue.length - 1) { _over = true; notifyListeners(); } else { scheduleMicrotask(_arm); }
+  }
 
   /// Stops asking for an episode that is on its way.
   void leave() { _turn++; fetching = false; notifyListeners(); }
@@ -116,8 +119,16 @@ class Aloud extends ChangeNotifier {
     sound.toggle();
   }
 
+  /// Somebody who jumps while it should stop at the end of the chapter means the one they jump to.
   void seek(Duration to) {
     if (tale == null) return;
+    final ends = _ends && sleeps;
+    if (ends) sleep(null);
+    _jump(to);
+    if (ends) sleepAtEnd();
+  }
+
+  void _jump(Duration to) {
     final last = length - const Duration(seconds: 1), whole = to < Duration.zero ? Duration.zero : length > Duration.zero && to > last ? last : to;
     if (!on) { _want = whole; notifyListeners(); return; }
     final many = tale!.files.length > 1, n = many ? _file(whole) : 0;
@@ -139,8 +150,26 @@ class Aloud extends ChangeNotifier {
   void speed(double v) { _pace = v; if (on) sound.speed(v); notifyListeners(); }
   double get pace => on ? sound.pace : _pace;
 
+  // ---- a time to stop
+
+  /// Where it stops, when that is in one of the files after this one.
+  Duration? _stop;
+  bool _ends = false;
+  bool get sleeps => _stop != null || sound.sleeps;
+  void sleep(Duration? after) { _stop = null; _ends = false; sound.sleep(after); notifyListeners(); }
+
   /// Silence at the end of the chapter, or of the whole when it has none.
-  void sleepAtEnd() { if (on) sound.sleepAt(end(chapter) - _start(sound.place)); }
+  void sleepAtEnd() {
+    if (!on) return;
+    sleep(null);
+    _ends = true; _stop = end(chapter);
+    _arm(); notifyListeners();
+  }
+  void _arm() {
+    final s = _stop, last = sound.place >= sound.queue.length - 1;
+    if (s == null || !on || !last && s > _start(sound.place + 1)) return;
+    _stop = null; sound.sleepAt(s - _start(sound.place));
+  }
 }
 
 final aloud = Aloud();

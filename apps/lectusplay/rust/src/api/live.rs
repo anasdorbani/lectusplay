@@ -31,13 +31,17 @@ pub fn live_inside(core: &Core, group: String, name: String, by_name: bool) -> V
     core.shown_channels(&c, l).into_iter().map(plain).collect()
 }
 
+/// With its language, when it does not say that already.
+pub(super) fn named(x: &core::Category) -> String {
+    match core::LANGUAGES.get(x.language as usize) {
+        Some(l) if x.language > 0 && !x.name.contains(l) => format!("{}, {l}", x.name),
+        _ => x.name.clone(),
+    }
+}
+
 /// The channel categories as the service has them, in its order. A name says its language when it does not already.
 pub fn live_categories(core: &Core) -> Vec<GroupOut> {
     let c = core.all();
-    let named = |x: &core::Category| match core::LANGUAGES.get(x.language as usize) {
-        Some(l) if x.language > 0 && !x.name.contains(l) => format!("{}, {l}", x.name),
-        _ => x.name.clone(),
-    };
     // Without those in which nothing is left.
     let shown = core.in_categories();
     let count = |x: &core::Category| shown.as_ref().map_or(x.count, |m| m.get(&(x.service, x.id.clone())).copied().unwrap_or(0).min(x.count));

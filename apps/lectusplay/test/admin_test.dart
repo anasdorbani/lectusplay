@@ -124,6 +124,7 @@ void main() {
       at(28, 22, 0);
       h.giveMore('2');
       expect(h.timeLeft('2'), const Duration(minutes: 30), reason: 'from now on, not from 20:30');
+      h.become('2'); expect(h.hearLeft, const Duration(minutes: 30), reason: 'the evening ends music, too'); h.become('0'); expect(h.hearLeft, null);
       at(29, 1, 0);
       h.giveMore('2');
       expect(h.timeLeft('2'), const Duration(minutes: 30));

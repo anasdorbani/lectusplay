@@ -1,12 +1,14 @@
 //! Being found by apps made for Jellyfin, and the line they keep open. Only while the admin wants such apps.
 
+use super::convert::held;
 use super::{Ask, Home, small};
 use crate::web::watch::line;
 use serde_json::json;
 use std::io::{self, BufReader, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 const PORT: u16 = 7359;
@@ -50,8 +52,26 @@ fn answers(home: &Weak<Home>, at: u16, port: u16) {
     }
 }
 
-/// `/socket`: an app hears that it is still connected, no more. It ends when its token does.
-pub fn socket(s: &mut TcpStream, home: &Home, a: &Ask, there: &dyn Fn() -> bool) -> io::Result<()> {
+/// The lines that apps keep open, by device.
+#[derive(Default)]
+pub struct Lines(Mutex<HashMap<String, Vec<Arc<Mutex<TcpStream>>>>>);
+impl Lines {
+    /// Says it in the app, and ends what plays there when it `plays`.
+    pub fn time_up(&self, device: &str, plays: bool) {
+        let l = held(&self.0).get(device).cloned().unwrap_or_default();
+        let id = || crate::keep::hex(&crate::keep::random::<16>());
+        let mut words = vec![json!({"MessageType": "GeneralCommand", "MessageId": id(), "Data": {"Name": "DisplayMessage", "ControllingUserId": "0".repeat(32), "Arguments": {"Header": "LectusPlay", "Text": "That’s it for today", "TimeoutMs": "10000"}}})];
+        if plays {
+            words.insert(0, json!({"MessageType": "Playstate", "MessageId": id(), "Data": {"Command": "Stop", "ControllingUserId": "0".repeat(32)}}));
+        }
+        for s in l {
+            words.iter().for_each(|w| _ = line::write(&mut held(&s), 1, w.to_string().as_bytes()));
+        }
+    }
+}
+
+/// `/socket`: an app hears that it is still connected, and when the time of who watches is over. It ends when its token does; `there` says whose it is.
+pub fn socket(s: &mut TcpStream, home: &Home, a: &Ask, there: &dyn Fn() -> Option<String>) -> io::Result<()> {
     static OPEN: AtomicUsize = AtomicUsize::new(0);
     struct Open;
     impl Drop for Open {
@@ -70,21 +90,35 @@ pub fn socket(s: &mut TcpStream, home: &Home, a: &Ask, there: &dyn Fn() -> bool)
     s.set_read_timeout(Some(Duration::from_secs(90)))?;
     s.set_write_timeout(Some(Duration::from_secs(20)))?;
     let mut from = BufReader::new(s.try_clone()?);
-    while let Ok(f) = line::read(&mut from) {
-        if home.keep.all().over || !there() {
+    let (to, device, all) = (Arc::new(Mutex::new(s.try_clone()?)), there().unwrap_or_default(), home.library.get().map(|s| &s.lines.0));
+    if let Some(all) = all {
+        held(all).entry(device.clone()).or_default().push(to.clone());
+    }
+    let r = heard(&mut from, &to, home, there);
+    if let Some(all) = all {
+        let mut l = held(all);
+        l.get_mut(&device).into_iter().for_each(|l| l.retain(|x| !Arc::ptr_eq(x, &to)));
+        l.retain(|_, l| !l.is_empty());
+    }
+    r?;
+    let _ = line::write(s, 8, &[]);
+    Ok(())
+}
+fn heard(from: &mut BufReader<TcpStream>, to: &Mutex<TcpStream>, home: &Home, there: &dyn Fn() -> Option<String>) -> io::Result<()> {
+    while let Ok(f) = line::read(from) {
+        if home.keep.all().over || there().is_none() {
             break;
         }
         match f {
-            line::Frame::Ping(b) => line::write(s, 10, &b)?,
+            line::Frame::Ping(b) => line::write(&mut held(to), 10, &b)?,
             line::Frame::Text(t) => {
                 if let Some(j) = small::heard(&t) {
-                    line::write(s, 1, j.as_bytes())?;
+                    line::write(&mut held(to), 1, j.as_bytes())?;
                 }
             }
             line::Frame::End => break,
             line::Frame::Other => {}
         }
     }
-    let _ = line::write(s, 8, &[]);
     Ok(())
 }

@@ -16,8 +16,9 @@ import java.util.List;
 /** "Who's watching?": Home of the highlighted person is made ready behind the page. */
 @SuppressLint("ViewConstructor")
 final class WhoScreen extends Page {
-    /** So many fit, with "Add". */
-    static final int MOST = 6;
+    /** So many are seen at once, with "Add". More go on to the right. */
+    static final int MOST = 7;
+    private static final int EDGE = 110;
     private final TextView head;
     private final LinearLayout row, change;
     /** Nothing is before this page. */
@@ -45,7 +46,11 @@ final class WhoScreen extends Page {
         addView(head, ui.at(0, 291, -1, -2));
         row = ui.line();
         row.setGravity(Gravity.CENTER_HORIZONTAL);
-        addView(row, ui.at(0, 474, -1, 340));
+        row.setClipChildren(false);
+        android.widget.HorizontalScrollView all = ui.strip(EDGE + 90);
+        all.setFillViewport(true);
+        all.addView(row);
+        addView(all, ui.at(0, 474, -1, 340));
         change = ui.tool("Change people", R.drawable.ic_pencil, 62, Ui.GLASS, this::change);
         LayoutParams q = ui.at(0, 0, -2, 62);
         q.gravity = Gravity.END | Gravity.BOTTOM;
@@ -65,9 +70,10 @@ final class WhoScreen extends Page {
         placed = false;
         row.removeAllViews();
         List<Tv.Person> l = tv.people();
-        boolean add = !changing && l.size() < MOST;
-        int n = l.size() + (add ? 1 : 0), gap = n > 5 ? 44 : 56;
+        boolean add = !changing;
+        int n = Math.min(MOST, l.size() + (add ? 1 : 0)), gap = n > 5 ? 44 : 56;
         size = Math.min(250, (1700 - gap * (n - 1)) / n);
+        row.setPadding(l.size() + (add ? 1 : 0) > MOST ? ui.px(EDGE) : 0, 0, l.size() + (add ? 1 : 0) > MOST ? ui.px(EDGE) : 0, 0);
         head.setText(changing ? "Who do you want to change?" : "Who\u2019s watching?");
         for (Tv.Person p : l) {
             Faces.Face f = new Faces.Face(app, p.face, p.color);

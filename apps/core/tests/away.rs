@@ -155,7 +155,7 @@ fn it_goes_on_at_another_address() {
         let w = t.spawn(move || {
             let mut library = 0;
             (0..5).any(|_| {
-                library = a.wait(&[], None, library, cancel).unwrap().library;
+                library = a.wait(&[], None, library, 0, cancel).unwrap().library;
                 a.sync().is_ok() && own()
             })
         });

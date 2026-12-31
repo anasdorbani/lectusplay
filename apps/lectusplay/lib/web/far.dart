@@ -16,6 +16,7 @@ import '../rust/api/home.dart';
 import '../rust/api/library.dart';
 import '../rust/api/limits.dart';
 import '../rust/api/sources.dart' hide linkId;
+import '../tapes.dart' show Tapes;
 import '../together.dart' show Rooms;
 import 'far.g.dart';
 import 'typed.dart';
@@ -159,6 +160,7 @@ class FarApi extends FarCalls {
       case ['came', final List<dynamic> l]: link.heard(came: [for (final c in l) if (c is Map) CameOut(name: '${c['name']}', kind: '${c['kind']}')]);
       case ['library', final num n]: link.heard(shelf: n.toInt());
       case ['together', final Map<dynamic, dynamic> view]: Rooms.pushed.add(view);
+      case ['recordings', final num n, _]: Tapes.news.add(n.toInt());
       case ['gone']: gone();
       case [final int n, final int how, final x]:
         final q = _open[n];

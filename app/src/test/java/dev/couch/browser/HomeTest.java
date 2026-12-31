@@ -582,7 +582,7 @@ public class HomeTest {
         // An app of before passed these records over: it is in step, and does not have them.
         synchronized (tv.home.records) {
             tv.db.getWritableDatabase().execSQL("DELETE FROM home WHERE k LIKE 'chan|%'");
-            tv.prefs.edit().remove("home:channels").commit();
+            tv.prefs.edit().remove("home:rules").commit();
         }
         tv.lined();
         until("not here", () -> tv.catalog.head(tv.catalog.get(b.key())).name.equals(b.name));
@@ -592,6 +592,125 @@ public class HomeTest {
         // Whoever leaves the TV takes what is theirs along; the household's stays.
         tv.home.records.gone(tv.who());
         assertFalse(tv.home.records.rules(tv.who()).said.isEmpty()); assertTrue(tv.home.records.rules(tv.who()).hidden.isEmpty());
+    }
+
+    /** The examples that every device and Home itself agree on. */
+    @Test public void howAnAddressIsWrittenAndProven() throws Exception {
+        JSONObject v = vectors();
+        JSONArray l = v.getJSONArray("places");
+        for (int i = 0; i < l.length(); i++) { JSONObject x = l.getJSONObject(i); String at = HomeWays.read(x.getString("typed")); assertEquals(x.getString("typed"), x.getString("at"), at == null ? "" : at); }
+        l = v.getJSONArray("proofs"); assertTrue(l.length() > 2);
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.getJSONObject(i);
+            assertEquals(x.getString("who"), HomeWays.who(x.getString("token"), x.getString("nonce"), x.getString("at")));
+            assertEquals(x.getString("proof"), HomeWays.proof(x.getString("token"), x.getString("nonce"), x.getString("at"), x.getString("home")));
+        }
+        // What somebody types: without a lock only what a home network has.
+        String[][] typed = {{"192.168.1.20", "192.168.1.20:18333"}, {"100.101.102.103", "100.101.102.103:18333"}, {"nas", "nas:18333"}, {"nas.tail1234.ts.net", "nas.tail1234.ts.net:18333"}, {"Films.Example.org", "https://films.example.org"},
+            {"films.example.org/lectusplay", "https://films.example.org/lectusplay"}, {"https://films.example.org:8443", "https://films.example.org:8443"}, {"http://films.example.org", null}, {"203.0.113.9", null}, {"a b", null}};
+        for (String[] x : typed) assertEquals(x[0], x[1], HomeWays.typed(x[0]));
+        assertEquals("films.example.org", JoinScreen.shown("https://films.example.org")); assertEquals("192.168.1.20", JoinScreen.shown("192.168.1.20:18333"));
+        assertEquals("home:/Items/7/Images/Primary", HomeFilms.out("https://films.example.org/lectusplay/media/Items/7/Images/Primary"));
+    }
+
+    /** In another house the address of Home is somebody else. They learn nothing, and Home is found by another way. */
+    @Test public void anotherHouse() throws Exception {
+        String at = real();
+        Other phone = new Other(at, "ffeeddccbbaa0011", "Phone", "phone");
+        phone.join("");
+        launch(at);
+        Tv tv = app.tv;
+        tv.home.join(tv.home.look(at), phone.json("POST", "/v1/code", "{}").getString("code"));
+        tv.home.meet();
+        assertTrue(tv.home.ways.proves());
+        until("Home says where else it is", () -> !tv.home.ways.mark().isEmpty());
+        List<String> heard = java.util.Collections.synchronizedList(new ArrayList<>());
+        try (ServerSocket stranger = new ServerSocket(0)) {
+            String theirs = "127.0.0.1:" + stranger.getLocalPort();
+            Thread t = new Thread(() -> { while (true) try (Socket k = stranger.accept()) {
+                InputStream in = k.getInputStream();
+                StringBuilder h = new StringBuilder();
+                k.setSoTimeout(300);
+                try { for (int c; (c = in.read()) >= 0; ) h.append((char) c); } catch (java.net.SocketTimeoutException done) { }
+                if (h.length() == 0) continue;
+                heard.add(h.toString());
+                String a = h.indexOf("/v1/hello") > 0 ? "{\"app\":\"lectusplay-home\",\"v\":1,\"id\":\"" + tv.home.id() + "\",\"name\":\"LectusPlay Home\"}" : "{\"proof\":\"" + new String(new char[64]).replace('\0', 'a') + "\",\"rev\":1,\"set\":[]}";
+                k.getOutputStream().write(("HTTP/1.1 200 x\r\nContent-Length: " + a.length() + "\r\nConnection: close\r\n\r\n" + a).getBytes());
+            } catch (java.io.IOException e) { if (stranger.isClosed()) return; } });
+            t.setDaemon(true); t.start();
+            // The one that was good last is now a stranger's, and one of the others is dead.
+            c().getSharedPreferences("home", 0).edit().putString("at", theirs).putString("ways", new JSONArray().put("127.0.0.1:9").toString()).commit();
+            assertTrue("where it joined is kept", c().getSharedPreferences("home", 0).getString("ways.own", "").contains(at));
+            Net.turn++;
+            assertEquals("asked by the way that is Home", 1, tv.home.devices().stream().filter(d -> d.here).count());
+            assertEquals(at, tv.home.at());
+            assertFalse("they were asked", heard.isEmpty());
+            for (String h : heard) { assertTrue(h, h.startsWith("POST /v1/prove ")); assertFalse(h, h.contains("Authorization") || h.contains(tv.home.token()) || h.contains(tv.home.id()) || h.contains(tv.home.me())); }
+            assertFalse(tv.home.removed());
+            // Nobody at all: it waits, and nobody hears the token.
+            real.destroy(); real.waitFor(); tv.home.ways.lost(); heard.clear();
+            c().getSharedPreferences("home", 0).edit().putString("at", theirs).commit();
+            try { tv.home.devices(); fail("a stranger"); } catch (java.io.IOException right) { }
+            for (String h : heard) assertTrue(h, h.startsWith("POST /v1/prove "));
+            assertTrue("still ours", tv.home.joined());
+        }
+    }
+
+    /** Home names the admins; nobody else can. And a big family has room on both pages. */
+    @Test public void severalAdmins() throws Exception {
+        String at = real();
+        Other phone = new Other(at, "ffeeddccbbaa0011", "Phone", "phone");
+        phone.join("");
+        String[] names = {"Anna", "Ben", "Carla", "Dario", "Elif", "Femke", "Goran", "Hanna", "Igor", "Jun"};
+        for (int i = 0; i < names.length; i++) phone.set("person|" + i, new JSONObject().put("name", names[i]).put("kids", false).put("admin", i == 0));
+        phone.set("limit|1", new JSONObject().put("age", 12).put("settings", false));
+        launch(at);
+        Tv tv = app.tv;
+        tv.home.join(tv.home.look(at), phone.json("POST", "/v1/code", "{}").getString("code"));
+        tv.home.meet();
+        until("all of them", () -> tv.people().size() == 10);
+        service();
+        Tv.Person ben = tv.people().get(1);
+        assertFalse(tv.admin(1)); assertEquals(12, tv.limits(1).age);
+        tv.pin("1234");
+        until("the PIN is at home", () -> phone.v("pin|0") != null);
+
+        app.go(new PeopleScreen(app, ben)); idle();
+        press(RIGHT, UP);
+        int to = label(focus()).startsWith("Remove") ? LEFT : RIGHT;
+        for (int i = 0; i < 5 && !label(focus()).startsWith("Make admin"); i++) press(to);
+        picture("admins-ben"); assertEquals("Make admin", label(focus()));
+        press(OK); assertTrue(shows("Make Ben an admin, too?")); assertTrue(shows("Without a PIN anybody here can come in as Ben.")); idle(); picture("admins-ask");
+        for (int i = 0; i < 4 && !label(focus()).startsWith("Make Ben"); i++) press(DOWN);
+        press(OK); assertTrue(shows("Enter the admin\u2019s PIN"));
+        for (char d : "1234".toCharArray()) press(KeyEvent.KEYCODE_0 + d - '0');
+        until("both", () -> tv.admin(1));
+        assertEquals("[\"0\",\"1\"]", phone.call("GET", "/v1/admins", null).trim());
+        assertEquals("the marked one stays that", 0, tv.admin()); assertFalse("no limits count for Ben now", tv.limits(1).any());
+        until("the page says so", () -> shows("Take admin away")); picture("admins-two");
+        ((PeopleScreen) app.screen()).focusFirst();
+        for (int i = 0; i < 12; i++) press(DOWN);
+        assertEquals("Add", label(focus())); picture("admins-last");
+
+        tv.become(ben);
+        assertTrue(tv.isAdmin());
+        app.showSettings("Your devices"); idle(); assertTrue(shows("Your devices"));
+        tv.pin(1, "9876"); assertTrue(tv.pinIs("1234")); assertTrue("either of them", tv.pinIs("9876")); assertFalse(tv.pinIs("5555"));
+        tv.become(tv.people().get(2)); assertFalse(tv.isAdmin());
+        boolean[] did = {false};
+        app.askAdmin("Only the admin changes people.", () -> did[0] = true); assertTrue(shows("Enter an admin\u2019s PIN"));
+        for (char d : "9876".toCharArray()) press(KeyEvent.KEYCODE_0 + d - '0');
+        until("Ben may, too", () -> did[0]);
+
+        app.go(new WhoScreen(app, false)); idle(); picture("admins-who");
+        for (int i = 0; i < 12; i++) press(RIGHT);
+        assertEquals("Add", label(focus())); picture("admins-who-last");
+        View f = focus(); int[] where = new int[2]; f.getLocationOnScreen(where); assertTrue("all of it is seen", where[0] > 0 && where[0] + f.getWidth() < 1920);
+
+        // Another device takes it away again.
+        phone.call("PUT", "/v1/admins/1", "{\"admin\":false}"); assertEquals(200, phone.code);
+        until("only Anna", () -> !tv.admin(1)); assertEquals("[\"0\"]", phone.call("GET", "/v1/admins", null).trim());
+        tv.home.leave(); assertTrue(tv.home.records.ruling().isEmpty());
     }
 
     @Test public void theAdminDecides() throws Exception {
@@ -1110,7 +1229,8 @@ public class HomeTest {
         assertTrue(app.screen() instanceof HomeScreen);
         assertNull(Home.near("8.8.8.8"));
         app.tv.prefs.edit().remove("test.home").commit();
-        try { app.tv.home.look("home.example"); fail(); } catch (Home.No e) { assertTrue(e.getMessage().contains("192.168.1.20")); }
+        for (String x : new String[]{"8.8.8.8", "http://home.example", "a b"}) try { app.tv.home.look(x); fail(); } catch (Home.No e) { assertTrue(e.getMessage().contains("192.168.1.20")); }
+        try { app.tv.home.look("home.example"); fail(); } catch (Home.No e) { assertEquals("asked with a lock", "away", e.kind); }
         assertEquals(1, app.screen() instanceof HomeScreen ? 1 : 0);
     }
 

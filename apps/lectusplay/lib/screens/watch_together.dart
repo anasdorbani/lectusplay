@@ -15,10 +15,12 @@ import '../thing.dart';
 import '../together.dart';
 import 'care_guests.dart' show sharedOf, shareTitle;
 import 'devices.dart' show homeOf;
+import 'music_bar.dart';
 import 'play_on.dart';
 import 'player.dart' show PlayerScreen;
 import 'player_line.dart' show Waiting;
 import 'player_panel.dart' show SidePage;
+import 'remote_now.dart' show barFoot;
 
 const _white = Color(0xFFFFFFFF);
 
@@ -166,6 +168,7 @@ class _RoomFrontState extends State<RoomFront> {
   late final AppLifecycleListener life;
   Timer? _off;
   final put = <String>{};
+  late final _bars = Listenable.merge([Start.came, BarRoutes.here, OverBar.screen, OverBar.music]);
   String _who = '', _seen = '';
   bool _joined = false, _busy = false;
 
@@ -175,11 +178,11 @@ class _RoomFrontState extends State<RoomFront> {
     rooms.others = () => lib.people.length > 1;
     _who = lib.me.id; _joined = home.joined;
     life = AppLifecycleListener(onResume: () { rooms.front(true); screensOf(lib).front(true); }, onPause: () { rooms.front(false); screensOf(lib).front(false); });
-    lib.addListener(_other); home.addListener(_other); rooms.addListener(_draw); Start.came.addListener(_draw);
+    lib.addListener(_other); home.addListener(_other); rooms.addListener(_draw); _bars.addListener(_draw);
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) rooms.front(true); });
   }
   @override
-  void dispose() { lib.removeListener(_other); home.removeListener(_other); rooms..removeListener(_draw)..front(false); Start.came.removeListener(_draw); _off?.cancel(); life.dispose(); super.dispose(); }
+  void dispose() { lib.removeListener(_other); home.removeListener(_other); rooms..removeListener(_draw)..front(false); _bars.removeListener(_draw); _off?.cancel(); life.dispose(); super.dispose(); }
 
   int _many = 0;
   void _other() {
@@ -222,14 +225,14 @@ class _RoomFrontState extends State<RoomFront> {
   Widget build(BuildContext context) {
     final a = !Start.inside ? null : rooms.asks.where((a) => !put.contains(a.room) && a.room != rooms.room?.id).firstOrNull;
     if ((a?.room ?? '') != _seen) { _seen = a?.room ?? ''; _off?.cancel(); if (a != null) _off = Timer(const Duration(minutes: 1), () { if (mounted) setState(() => put.add(a.room)); }); }
-    final safe = MediaQuery.paddingOf(context), wide = MediaQuery.sizeOf(context).width;
+    final foot = barFoot(context) + (OverBar.screen.value ? 74 : 0), wide = MediaQuery.sizeOf(context).width;
     Widget button(String text, VoidCallback? tap, {bool main = false}) => Press(label: text, onTap: tap, radius: 24, child: Container(height: 48, padding: const EdgeInsets.symmetric(horizontal: 22), decoration: BoxDecoration(color: main ? _white : Hue.glass, borderRadius: BorderRadius.circular(24)),
       child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
         if (main && _busy) const Waiting(true, size: 24) else ...[if (main) ...[const Ic('play', size: 18, color: Hue.ink), const SizedBox(width: 9)], Text(text, style: type(16.5, 600, main ? Hue.ink : _white))],
       ])));
-    return Align(alignment: Alignment.bottomCenter, child: Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 18 + safe.bottom), child: AnimatedSwitcher(
+    return Align(alignment: Alignment.bottomCenter, child: Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, foot), child: AnimatedSwitcher(
       duration: const Duration(milliseconds: 220), child: a == null ? const SizedBox.shrink() : Material(type: MaterialType.transparency, key: ValueKey(a.room), child: Semantics(liveRegion: true, container: true, child: Container(
-        width: wide < 560 ? wide - 28 : 520, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xF51C1626), borderRadius: BorderRadius.circular(26)),
+        width: wide < 560 ? wide - 28 : 520, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: const Color(0xFF1C1626), borderRadius: BorderRadius.circular(26)),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [WhoFace(a.from, 46), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${nameIn(lib, null, a.from)} wants to watch with you', maxLines: 2, overflow: TextOverflow.ellipsis, style: type(15.5, 500, Hue.bright)),

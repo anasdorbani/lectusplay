@@ -104,7 +104,7 @@ class _PodcastScreenState extends State<PodcastScreen> {
         SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: p.pad.top + (p.side ? 72 * p.k : 10)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _bar(p, context, small),
           _head(p, c.cover, c.name, c.by, count > 0 ? '$count episode${count == 1 ? '' : 's'}' : '', tone: c.name, small: small, buttons: [if (n != null) MainButton(n.begun ? 'Go on' : 'Play', () => unawaited(hear(context, home, Tale.cast(n)).then((_) { if (mounted) _more(anew: true); })), height: p.tall ? 52 : p.button)]),
-          if (c.about.isNotEmpty) Padding(padding: EdgeInsets.fromLTRB(p.left, 22, p.right, 0), child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 820), child: Press(label: whole ? 'Less' : 'More of what it is about', radius: 10, space: 6, onTap: () => setState(() => whole = !whole),
+          if (c.about.isNotEmpty) Padding(padding: EdgeInsets.fromLTRB(p.left, 22, p.right, 0), child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 820), child: Press(label: whole ? 'Less about it' : 'All about it', radius: 10, space: 6, onTap: () => setState(() => whole = !whole),
             child: Text(c.about, maxLines: whole ? 60 : 3, overflow: TextOverflow.ellipsis, style: type(p.words, 500, Hue.bright, (p.words * 1.5).roundToDouble())))))),
           SizedBox(height: p.phone ? 16 : 28),
         ]))),

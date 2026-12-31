@@ -1,6 +1,6 @@
 //! One screen that somebody uses: what was given to it, where it is, and what is written of it. A thread looks at it once a second for as long as it plays.
 
-use super::left::{count, left};
+use super::left::{Does, count, left};
 use super::{Home, held};
 use crate::web::media::Me;
 use crate::web::media::tickets;
@@ -118,6 +118,9 @@ impl Given {
             self.end(home);
         }
     }
+    fn does(&self) -> Does {
+        if matches!(self.items.first(), Some((Item { sort: Sort::Song, .. }, ..))) { Does::Listens } else { Does::Watches }
+    }
     pub fn is_for(&self, home: &Home, who: &str) -> bool {
         self.over || who == self.who || self.items.iter().all(|i| i.1.is_for(home, who))
     }
@@ -187,7 +190,7 @@ impl One {
         if !here || g.items.iter().any(|(_, t, _)| !t.item.is_empty() && !t.is_for(home, &g.who)) {
             return "limit";
         }
-        if left(home, &g.who, &Zoned::now()).is_some_and(|l| l <= 0) { "time" } else { "" }
+        if left(home, &g.who, &Zoned::now(), g.does()).is_some_and(|l| l <= 0) { "time" } else { "" }
     }
 }
 
@@ -208,7 +211,7 @@ pub fn run(home: &Weak<Home>, one: &Arc<One>) {
             }
             g.look(&h, &n);
             runs = !g.over;
-            (n.state == State::Playing && !g.over && !matches!(g.items.first(), Some((Item { sort: Sort::Song, .. }, ..)))).then(|| g.who.clone())
+            (n.state == State::Playing && !g.over && g.does() == Does::Watches).then(|| g.who.clone())
         });
         // Minutes that somebody watched, for the limit of a day.
         let went = std::mem::replace(&mut last, Instant::now()).elapsed();

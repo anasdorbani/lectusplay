@@ -14,7 +14,6 @@ import '../go.dart';
 import '../live_data.dart' show LiveLibrary;
 import '../look.dart';
 import '../parts.dart';
-import '../record.dart';
 import '../room_play.dart';
 import '../screens_out.dart' show Screens;
 import '../skip.dart';
@@ -32,6 +31,7 @@ import 'player_panel.dart';
 import 'player_strip.dart';
 import 'remote_now.dart' show openRemote;
 import 'watch_together.dart';
+import 'taping.dart';
 
 part 'player_room.dart';
 part 'player_more.dart';
@@ -188,7 +188,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     // Later, as others listen to it who are being built now.
     scheduleMicrotask(() { if (left) return; if (mine.fit != shape) mine.fit = shape; if (mine.soundDelay != delay) mine.soundDelay = delay; });
     deck.addListener(_onDeck);
-    _plans.addListener(_onPlans);
+    _recorders.addListener(_onPlans);
     _clock = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
     _life = AppLifecycleListener(onPause: () { _tellWatched(); if (!e.floating) e.pause(); }, onHide: () { if (kIsWeb) _tellWatched(); });
     _beginOthers();
@@ -213,7 +213,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     _leave();
     _last.removeListener(_onEngine);
     deck.removeListener(_onDeck);
-    _plans.removeListener(_onPlans);
+    _recorders.removeListener(_onPlans);
     Engine.look.removeListener(news.stir);
     for (final t in [_hide, _clock, _tap, _markOff, _gather, _wind, _number, _shows]) { t?.cancel(); }
     _answer.dispose();
@@ -407,7 +407,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   void _draw() { if (mounted) setState(() {}); }
-  final _plans = plans;
+  final _recorders = recorders;
   void _onPlans() { if (mounted) setState(() {}); }
 
   void _onDeck() {
@@ -743,8 +743,8 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
       button('subs', 'Subtitles', (_) => _side(_subtitlePage)),
       if (live || playing.item != null) button('episodes', live ? 'Channels' : playing.episode != null ? 'Episodes' : 'More like this', (_) => _open()),
       // None on an iPhone, and none for who may not.
-      if (playing.channel case final c? when live) if (_plans.recording(c) case final on?) button('record', 'Stop recording', (_) { _plans.cancel(on); wake(); }, named: false, ink: Hue.bad)
-        else if (_plans.canRecord) button('record', 'Record', (_) { _plans.record(c, guide.where((p) => p.on(lib.now)).firstOrNull); _say('record', 'Recording', 0); wake(); }, named: false),
+      if (playing.channel case final c? when live) if (taping(context, c) case final on?) button('record', on.stop == null ? 'Is being recorded' : 'Stop recording', (_) { on.stop?.call(); wake(); }, named: false, ink: Hue.bad)
+        else if (mayTape(c)) button('record', 'Record', (_) { tape(context, c, guide.where((p) => p.on(lib.now)).firstOrNull); wake(); }, named: false),
       if (_canSend) button('cast', 'Play on another screen', (_) => _playOn(), named: true),
       button('more', 'More', (_) => _side(_morePage), named: true),
       if (e.canFloat && !narrow) button('popup', 'Small window', (_) => e.float(), named: true),

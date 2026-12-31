@@ -141,8 +141,10 @@ final class SmallScreens {
         private View first;
         private final boolean making;
         private final Got got;
-        /** Whose PIN it is. */
-        private int whose;
+        /** Whose PIN it is: any admin's, or that of one person. */
+        private List<Tv.Person> whose;
+        private boolean quick() { for (Tv.Person p : whose) if (!Pins.quick(tv, p.id)) return false; return true; }
+        private boolean right(String t) { for (Tv.Person p : whose) if (Pins.is(tv, p.id, t)) return true; return false; }
 
         /** Making asks for a new PIN twice; otherwise the right one must be typed. */
         Pin(MainActivity app, boolean making, Got got) {
@@ -150,7 +152,7 @@ final class SmallScreens {
             theme();
             this.making = making;
             this.got = got;
-            whose = tv.admin();
+            whose = tv.admins();
             LinearLayout c = all = ui.column();
             c.setGravity(Gravity.CENTER_HORIZONTAL);
             c.addView(ui.icon(R.drawable.ic_lock, Ui.TEXT), ui.lp(64, 64, 0, 0));
@@ -184,10 +186,10 @@ final class SmallScreens {
 
         /** Asked before somebody's Home opens: with their picture. */
         Pin of(Tv.Person p) {
-            whose = p.id;
+            whose = java.util.Collections.singletonList(p);
             all.removeViewAt(0);
             all.addView(new Faces.Face(app, p.face, p.color), 0, ui.lp(170, 170, 0, 0));
-            say.setText(p.id == tv.admin() ? "It guards what only you decide." : "It opens what is " + p.name + "\u2019s.");
+            say.setText(tv.admin(p.id) ? "It guards what only you decide." : "It opens what is " + p.name + "\u2019s.");
             return this;
         }
 
@@ -196,7 +198,7 @@ final class SmallScreens {
         private String ask = "Choose a PIN";
 
         /** Somebody else sits here. */
-        Pin says(String why) { head.setText("Enter the admin’s PIN"); say.setText(why); return this; }
+        Pin says(String why) { whose = tv.admins(); head.setText(whose.size() > 1 ? "Enter an admin’s PIN" : "Enter the admin’s PIN"); say.setText(why); return this; }
 
         private void paint() {
             dots.removeAllViews();
@@ -219,14 +221,14 @@ final class SmallScreens {
             postDelayed(() -> {
                 typed = "";
                 if (!making) {
-                    if (!Pins.quick(tv, whose)) {                   // the first time after it was chosen on another device
+                    if (!quick()) {                   // the first time after it was chosen on another device
                         say.setText("One moment\u2026");
                         checking = true;
-                        tv.ask(() -> Pins.is(tv, whose, t), (ok, why) -> { checking = false; if (closed) return; if (ok != null && ok) { app.pop(); got.on(t); } else say.setText("That is not it. Try again."); });
+                        tv.ask(() -> right(t), (ok, why) -> { checking = false; if (closed) return; if (ok != null && ok) { app.pop(); got.on(t); } else say.setText("That is not it. Try again."); });
                         paint();
                         return;
                     }
-                    if (Pins.is(tv, whose, t)) { app.pop(); got.on(t); return; }
+                    if (right(t)) { app.pop(); got.on(t); return; }
                     say.setText("That is not it. Try again.");
                 } else if (before == null) { before = t; head.setText("Type it again"); }
                 else if (before.equals(t)) { app.pop(); got.on(t); return; }

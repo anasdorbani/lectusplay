@@ -6,6 +6,7 @@ import '../live_data.dart';
 import '../look.dart';
 import '../parts.dart';
 import 'channel_own.dart' show myFace, ownOf;
+import '../tapes.dart';
 
 /// A place in the first level of Live TV: a group, a smaller one inside it, or a category of the service.
 class Place {
@@ -51,7 +52,7 @@ class Places extends ChangeNotifier {
     return [
       for (final p in [
         for (final (i, g) in lib.groups('live').indexed) ...[Place(g), if (i == 0) ...[if (_watched) Place.recent, if (own != null) ...[for (final x in own.ownGroups) Place(x.name, own: x.id), Place.newGroup]]],
-        if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (!kIsWeb) Place.recordings,
+        if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (!kIsWeb || tapes.on) Place.recordings,
         if (own != null && own.hiddenCount > 0) Place.hidden,
       ]) ...[p, if (p == open) ...?_inside[p]],
     ];

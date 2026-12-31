@@ -333,7 +333,7 @@ void main() {
         {'who': 0, 'key': '1:2:4:901', 'parent': '1:2:4', 'title': 'Fog', 'sub': 'Season 1, episode 1', 'icon': '', 'kind': 2, 'pos': 60, 'len': 60, 'time': 80, 'done': 1},
       ],
     }));
-    expect([for (final s in m['services'] as List) (s['id'], s['on'], s['addresses'], s['playlist'])].toString(), '[(1, true, [http://a.test, http://b.test, http://c.test], ), (2, false, [], http://l.test/x.m3u)]');
+    expect([for (final s in m['services'] as List) (s['id'], s['on'], s['addresses'], s['playlist'])].toString(), '[(1, true, [http://a.test, http://b.test, http://c.test], ), (2, true, [], http://l.test/x.m3u)]');
     expect([m['who'], m['choices'], m['keys'], m['hidden'], m['pin']], ['12', {'merge': 'false', 'subtitles': 'Largest', 'often': 'Every week', 'language': 'French'}, {'os.key': 'O'}, ['1:1:9'], 'x']);
     expect([for (final p in m['people'] as List) (p['id'], p['face'], p['color'], p['kids'])], [('0', 'sofa', '', false), ('12', 'boo', 'Teal', true)]);
     expect((m['saved'] as Map).keys, ['1:0:5']);

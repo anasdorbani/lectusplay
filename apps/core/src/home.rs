@@ -145,6 +145,8 @@ pub struct HomeNews {
     pub last: Option<i64>,
     /// The number of its library now. Another one than before: its lists are read again. 0 without a library.
     pub library: i64,
+    /// The number of its recordings, another one whenever something about them changed. 0 where Home records nothing.
+    pub taped: i64,
 }
 
 /// What this device asked, to be let in.
@@ -867,14 +869,14 @@ impl Home {
     }
 
     /// Comes back when Home has something newer, when others than the `known` devices ask to be let in, when somebody has joined since `last` (none: from now on), when its library has another number than `library` (0: whatever it is), or after a while.
-    pub fn wait(&self, known: &[String], last: Option<i64>, library: i64, cancel: &Cancel) -> Result<HomeNews, HomeProblem> {
+    pub fn wait(&self, known: &[String], last: Option<i64>, library: i64, taped: i64, cancel: &Cancel) -> Result<HomeNews, HomeProblem> {
         let (since, mark) = {
             let s = self.state();
             (s.me.since, s.me.ways.mark.clone())
         };
         let tail = if away::has_tailscale() { "on" } else { "none" };
         let last = last.map_or(String::new(), |n| n.to_string());
-        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}&came={last}&library={library}&at={mark}&tailscale={tail}", known.join(",")), "", WAIT, cancel)?;
+        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}&came={last}&library={library}&recordings={taped}&at={mark}&tailscale={tail}", known.join(",")), "", WAIT, cancel)?;
         self.learn(&j);
         Ok(HomeNews {
             news: j.int("rev").ok_or(HomeProblem::Other)? as u64 != self.state().me.since,
@@ -882,6 +884,7 @@ impl Home {
             came: j.list("came").iter().map(|c| HomeCame { name: c.str("name").into(), kind: c.str("kind").into() }).collect(),
             last: j.int("last"),
             library: j.int("library").unwrap_or(0).max(0),
+            taped: j.int("recordings").unwrap_or(0).max(0),
         })
     }
 }

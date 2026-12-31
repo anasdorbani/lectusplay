@@ -142,7 +142,7 @@ final class Records {
         switch (c < 0 ? "" : k.substring(0, c)) {
             case "seen": case "last": return on[SEEN];
             case "list": case "bell": return on[LIST];
-            case "person": case "limit": case "pin": return true;       // whom the rest belongs to and what they may do: no switch for that
+            case "person": case "limit": case "pin": case "rule": return true;       // whom the rest belongs to and what they may do: no switch for that
             case "used": case "more": return !old(k);
             case "service": case "chan": return on[SERVICE];
             case "hide": case "group": case "order": case "episodes": return on[LIST];
@@ -202,7 +202,7 @@ final class Records {
     void rev(long n) { d().execSQL("INSERT OR REPLACE INTO home(k,t) VALUES('',?)", new Object[]{n}); }
 
     /** What was changed about channels stays, and is told to the next Home. */
-    void forget() { d().delete("home", "NOT (" + LIVE + ")", null); d().execSQL("UPDATE home SET send=1,row=NULL"); d().delete("touched", null, null); asked.clear(); }
+    void forget() { d().delete("home", "NOT (" + LIVE + ")", null); d().execSQL("UPDATE home SET send=1,row=NULL"); d().delete("touched", null, null); asked.clear(); ruling = null; }
 
     /** Reading and writing both stop for what is off. When it comes back, both sides are compared from the start. */
     void take(int kind, boolean yes) {
@@ -234,17 +234,27 @@ final class Records {
     /** Somebody was removed. */
     void gone(int who) { in(() -> { for (Rec r : all("v IS NOT NULL AND (" + LIVE + ")")) if (!r.k.startsWith("chan|") && r.who().equals("" + who)) change(r.k, null, now(), null); }); }
 
-    /** Up to 0.3.0 the records about channels were passed over: they are asked for once, with all others. */
+    /** Up to 0.3.0 the records about channels were passed over, up to 0.3.1 those about admins: they are asked for once, with all others. */
     private void askAgain() {
-        if (tv.prefs.getBoolean("home:channels", false)) return;
+        if (tv.prefs.getBoolean("home:rules", false)) return;
         if (rev() >= 0) d().delete("home", "k=''", null);
-        tv.prefs.edit().putBoolean("home:channels", true).apply();
+        tv.prefs.edit().putBoolean("home:channels", true).putBoolean("home:rules", true).apply();
+    }
+
+    private volatile Set<Integer> ruling;
+    /** The admins beside the marked one. */
+    Set<Integer> ruling() {
+        Set<Integer> l = ruling;
+        if (l != null) return l;
+        l = new HashSet<>();
+        for (Rec r : all("k LIKE 'rule|%' AND v IS NOT NULL")) if (r.json().optBoolean("admin") && who(r.who()) >= 0) l.add(who(r.who()));
+        return ruling = l;
     }
 
     boolean waiting() { return tv.db.any("SELECT 1 FROM home WHERE send=1") || tv.db.any("SELECT 1 FROM touched"); }
     void sent(List<Rec> l) { in(() -> { for (Rec r : l) d().execSQL("UPDATE home SET send=0 WHERE k=? AND t=?", new Object[]{r.k, r.t}); }); }
     /** Home has lost what it had. */
-    void sendAll() { d().execSQL("UPDATE home SET send=1 WHERE k<>''"); }
+    void sendAll() { d().execSQL("UPDATE home SET send=1 WHERE k<>'' AND k NOT LIKE 'rule|%'"); }
 
     private void in(Runnable r) {
         SQLiteDatabase d = d();
@@ -269,11 +279,13 @@ final class Records {
             came.add(new Rec(o.optString("k"), o.optLong("t"), v == null ? null : text(v)));
         }
         List<Rec> lost = new ArrayList<>();
+        boolean rules = false;
+        for (Rec r : came) rules |= r.k.startsWith("rule|");
         pieces(came, l -> {
             Set<String> rows = new LinkedHashSet<>();
             for (Rec r : l) {
                 Rec had = get(r.k);
-                boolean word = had != null && mine.containsKey(r.k) && mine.get(r.k) == had.t;
+                boolean rule = r.k.startsWith("rule|"), word = rule || had != null && mine.containsKey(r.k) && mine.get(r.k) == had.t;      // who is an admin is only known there
                 int c = had == null ? 1 : compare(r.t, r.v, had.t, had.v);
                 if (c == 0) continue;
                 if (c < 0 && !word) { put(had, true); continue; }
@@ -281,12 +293,13 @@ final class Records {
                 boolean same = had != null && java.util.Objects.equals(had.v, r.v);
                 boolean live = ChannelRules.takes(r.k);
                 lined |= live && !same;
-                r.row = live ? null : title || same ? had == null ? null : had.row : r.v == null && had == null ? null : NEW;
+                r.row = live || rule ? null : title || same ? had == null ? null : had.row : r.v == null && had == null ? null : NEW;
                 put(r, false);
                 if (title && !same) { if (r.row != null) rows.add(r.row); else if (r.v != null) lost.add(r); }
             }
             if (show) lay(rows);
         });
+        if (rules) { ruling = null; limited.run(); }
         if (show) place(lost);
     }
 

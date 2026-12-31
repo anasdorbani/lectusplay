@@ -116,12 +116,36 @@ pub fn ask(home: &Home, who: &str, rules: bool, method: &str, path: &str, body: 
     let r = home.taped.get().ok_or((404, "path"))?;
     let who = if who.is_empty() { home.keep.admin() } else { who.into() };
     let by = By { admin: rules && home.keep.is_admin(&who), who };
-    let (code, v) = r.answer(&by, if method == "HEAD" { "GET" } else { method }, path, body);
+    let (code, mut v) = r.answer(&by, if method == "HEAD" { "GET" } else { method }, path, body);
     if code == 200 {
+        items(home, r, &mut v);
+        if path == "/v1/recordings" && v["recordings"].is_array() {
+            v["needs"] = serde_json::from_str(&home.taped_news.needs(home, &by.who).text()).unwrap_or_default();
+        }
         return Ok(v);
     }
     let why = ["record", "own", "path", "channel", "over", "room", "folder"].into_iter().find(|w| v["why"] == *w).unwrap_or("bad");
     Err((code, why).into())
+}
+
+/// Under which number the library plays a recording, for those it has.
+fn items(home: &Home, r: &Recorder, v: &mut Value) {
+    let (Some(l), Some(s)) = (v.get_mut("recordings").and_then(Value::as_array_mut), home.library.get()) else { return };
+    let x = s.now();
+    let at: HashMap<_, _> = r.recordings().iter().filter(|t| !t.file.is_empty()).filter_map(|t| Some((place(&x, &t.file)?, t.id.clone()))).collect();
+    let mut of = HashMap::new();
+    for i in x.shelf.items.iter().filter(|_| !at.is_empty()) {
+        for f in &i.files {
+            if let Some(id) = at.get(&(i.folder_of(f), f.way.clone())) {
+                of.insert(id.as_str(), &i.id);
+            }
+        }
+    }
+    for one in l {
+        if let Some(i) = one["id"].as_str().and_then(|id| of.get(id)) {
+            one["item"] = Value::from(i.as_str());
+        }
+    }
 }
 
 // ---- what somebody may see

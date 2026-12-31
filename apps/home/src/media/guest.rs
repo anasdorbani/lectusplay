@@ -1,7 +1,7 @@
 //! What a guest with a link sees (care/guests.rs): one title and what is in it, in few words and without a place on this computer.
 
 use super::item::{LOOKS, is_folder, media, round, tag_of, ticks};
-use super::places::{part, title};
+use super::places::{key, part};
 use super::query::inside;
 use super::shelf::Index;
 use super::who::{May, Me};
@@ -45,11 +45,7 @@ fn one(home: &Home, x: &Index, i: &Item) -> Value {
     let f = &i.facts;
     let looks: Vec<String> = LOOKS.iter().filter(|l| f.pictures.iter().any(|p| p.look == l.0)).map(|l| l.1.to_lowercase()).collect();
     let show = x.shelf.find(&i.show).filter(|s| s.id != i.id);
-    // As rooms call it (docs/home.md, "Watching together").
-    let key = match show {
-        Some(s) if i.sort == Sort::Episode => format!("{}|{}", title(home, s), part(i)),
-        _ => title(home, i),
-    };
+    let key = key(home, x, i);
     json!({"id": i.id, "sort": i.sort, "name": i.name(), "year": f.year, "ms": ticks(i) / 10_000, "rating": f.rating.map(round), "age": f.age, "story": f.about,
         "show": show.map(|s| s.name()), "season": f.season, "episode": f.number, "looks": looks, "key": key, "plays": plays(i)})
 }

@@ -209,9 +209,6 @@ fn tell(home: &Home, by: &By, id: &str, b: &Value) -> Result<Value, No> {
 }
 
 fn play(home: &Home, by: &By, id: &str, b: &Value) -> Result<Value, No> {
-    if left::left(home, &by.who, &Zoned::now()).is_some_and(|l| l <= 0) {
-        return Err((403, "time").into());
-    }
     let s = &home.screens;
     let screen = held(&s.found).all.iter().map(|x| &x.0).find(|x| id_of(x) == id).cloned().or_else(|| s.used(id).map(|o| o.screen.clone())).ok_or((404, "screen"))?;
     let one = match s.used(id) {
@@ -245,6 +242,11 @@ fn play(home: &Home, by: &By, id: &str, b: &Value) -> Result<Value, No> {
         let t = Thing::read(of);
         let c = if t.item.is_empty() && i.sort != Sort::Live { card(home, by, &t) } else { Card::default() };
         items.push((i, t, c));
+    }
+    let does = if matches!(items.first(), Some((Item { sort: Sort::Song, .. }, ..))) { left::Does::Listens } else { left::Does::Watches };
+    if left::left(home, &by.who, &Zoned::now(), does).is_some_and(|l| l <= 0) {
+        made["items"].as_array().into_iter().flatten().filter_map(|v| v["url"].as_str()?.split("/s/").nth(1)?.split('/').next()).for_each(|t| tickets::over(home, t));
+        return Err((403, "time").into());
     }
     // The subtitle that was asked for, when the screen draws it itself.
     let words = b["subtitle"].as_u64().and_then(|n| items.first()?.0.words.iter().position(|w| w.url.contains(&format!("/{n}."))));

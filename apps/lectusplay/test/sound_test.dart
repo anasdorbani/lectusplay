@@ -39,6 +39,20 @@ void main() {
     expect((t.song!.id, t.problem), ('5', 'Home is busy.'));
   });
 
+  test('the end of the evening ends the music, and nothing begins after it', () async {
+    String? why;
+    s.over = () => why;
+    await s.play(songs); await rest();
+    player.onAt!(const Duration(seconds: 5), Duration.zero); expect(s.playing, true);
+    why = 'That’s it for today.'; player.onAt!(const Duration(seconds: 6), Duration.zero);
+    expect((s.playing, player.on, s.problem), (false, false, why));
+    s.toggle(); await rest(); expect((s.playing, player.on), (false, false));
+    s.next(); await rest(); expect((s.playing, s.waiting, s.problem, player.opened), (false, false, why, 1));
+    await s.play(songs, from: 4); await rest(); expect((s.song!.id, s.playing, player.opened), ('4', false, 1));
+    // The admin gave more.
+    why = null; s.toggle(); await rest(); await rest(); expect((s.song!.id, s.playing, s.problem), ('4', true, null));
+  });
+
   test('a ticket that ended is asked for anew, once', () async {
     var now = DateTime(2026);
     final s = Sound((l) async { asked.add([for (final x in l) x.id]); return [for (final x in l) Ticket('http://home/${x.id}/${asked.length}')]; }, clock: () => now);
@@ -132,8 +146,8 @@ void main() {
     expect((p.at, p.pace, s.pace), (const Duration(minutes: 5), 1.2, 1.2)); expect(told, isEmpty);
     p.onAt!(const Duration(seconds: 301), part.length); expect(told, ['1 301 on']);
     p.onAt!(const Duration(seconds: 302), part.length); expect(told.length, 1); // not yet ten seconds
-    p.onNext!(); expect(p.at.inSeconds, 332); p.onPrevious!(); expect(p.at.inSeconds, 322);
-    s.run(false); expect(told.last, '1 322');
+    p.onNext!(); expect(p.at.inSeconds, 332); p.onPrevious!(); expect(p.at.inSeconds, 317);
+    s.run(false); expect(told.last, '1 317');
     s.run(true); s.sleepAt(const Duration(seconds: 400)); expect(s.sleeps, true);
     p.onAt!(const Duration(seconds: 400), part.length); expect((s.playing, s.sleeps, told.last), (false, false, '1 400'));
     s.run(true); s.sleepAt(part.length); p.end(); // its end is the end of the chapter

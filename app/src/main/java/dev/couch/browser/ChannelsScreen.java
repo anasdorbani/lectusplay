@@ -995,11 +995,13 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         TvDb.Todo plan = null;
         if (s != null) for (TvDb.Todo x : tv.db.todos()) if (x.key.equals(t.key()) && x.start == s.start && (x.state.equals("wait") || x.state.equals("now"))) plan = x;
         final TvDb.Todo p = plan;
+        boolean tape = p != null && !p.record;                      // a reminder does not stand in the way of a recording
         if (p != null) l.add(new SidePanel.Item(p.record ? p.state.equals("now") ? "Stop recording" : "Don\u2019t record" : "Don\u2019t remind me", R.drawable.ic_off, null, () -> { Recorder.cancel(app, tv, p); postDelayed(guide::plans, 300); }));
-        else if (s != null && s.stop > now) {
-            if (tv.limits().record) l.add(new SidePanel.Item("Record", R.drawable.ic_record, null, () -> { app.record(t, s); guide.plans(); }));
-            if (s.start > now) l.add(new SidePanel.Item("Remind me", R.drawable.ic_bell, null, () -> { Recorder.add(app, tv, t, s, false); guide.plans(); app.say("We\u2019ll remind you at " + Tv.clock(s.start), R.drawable.ic_bell, 3000); }));
+        if ((p == null || tape) && s != null && (s.stop > now || kept(t, s) && tv.tapes.able(t) != null)) {
+            Taping.rows(app, t, s, l);
+            if (p == null && s.start > now) l.add(new SidePanel.Item("Remind me", R.drawable.ic_bell, null, () -> { Recorder.add(app, tv, t, s, false); guide.plans(); app.say("We\u2019ll remind you at " + Tv.clock(s.start), R.drawable.ic_bell, 3000); }));
         }
+        if (on && tv.limits().record && tv.tapes.able(t) != null) l.add(new SidePanel.Item("Record a time", R.drawable.ic_clock, null, () -> Taping.time(app, t)));
         boolean past = false;
         for (Item v = t; v != null; v = v.next) past |= v.archive > 0;
         if (on && past && day == 0) l.add(new SidePanel.Item("Earlier programmes", R.drawable.ic_history, null, () -> { guide.requestFocus(); guide.earlier(); }));

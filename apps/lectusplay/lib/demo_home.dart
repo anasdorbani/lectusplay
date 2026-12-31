@@ -34,6 +34,7 @@ class DemoHome extends Homes {
   /// What goes wrong next.
   NoHome? wrong;
   Completer<void>? letting;
+  void fail() => _maybe();
   void _maybe() { final w = wrong; wrong = null; if (w != null) throw w; }
   void tell() => notifyListeners();
 
@@ -87,10 +88,14 @@ class DemoHome extends Homes {
 
   /// Answers what /media is asked (lib/demo_shelf.dart).
   Object? Function(String method, Uri at, Object? body)? media;
+
+  /// Answers for other screens and rooms (lib/demo_rooms.dart).
+  Future<Object?> Function(String method, Uri at, Object? body)? others;
   @override
   Future<dynamic> request(String method, String path, [Object? body]) async {
+    if (others case final o? when path.startsWith('/v1/together') || path.startsWith('/v1/screens')) return jsonDecode(jsonEncode(await o(method, Uri.parse(path), body)));
     if (method != 'GET') said.add('$method $path${body == null ? '' : ' ${jsonEncode(body)}'}');
-    _maybe();
+    if (!path.startsWith('/v1/together')) _maybe(); // what listens all the time does not take it
     if (media != null && path.startsWith('/media/')) return jsonDecode(jsonEncode(media!(method, Uri.parse(path), body)));
     final a = answers['$method $path'] ?? answers['$method ${path.split('?').first}'];
     return a == null ? throw Homes.refusal(const {'why': 'path'}) : jsonDecode(jsonEncode(a(body)));

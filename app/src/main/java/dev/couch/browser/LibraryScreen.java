@@ -230,7 +230,7 @@ final class LibraryScreen extends Page {
         List<Tv.Person> people = tv.people();
         if (people.size() > 1 && s != null) {
             l.add(SidePanel.Item.head("Who sees it"));
-            for (Tv.Person p : people) if (p.id != tv.admin()) {
+            for (Tv.Person p : people) if (!tv.admin(p.id)) {
                 boolean on = sees(p, x);
                 // Who may not see anything of Home gets that first, under TV services.
                 SidePanel.Item i = SidePanel.Item.check(p.name, null, on, () -> {

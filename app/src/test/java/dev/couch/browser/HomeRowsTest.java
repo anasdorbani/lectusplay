@@ -615,6 +615,7 @@ public class HomeRowsTest {
             Updates.at = "http://127.0.0.1:8099/none/latest";
             Updates.look(app, false);
             until("noted", () -> !app.tv.set("norelease", "").isEmpty());
+            Thread.sleep(600);                                      // the app may have asked by itself when it opened
             Http.text("http://127.0.0.1:8099/test/log");
             Updates.look(app, false);
             Thread.sleep(400);

@@ -14,6 +14,7 @@ import 'screens/update.dart';
 import 'screens/yours.dart';
 import 'start.dart' show Who;
 import 'strip.dart';
+import 'tapes.dart';
 import 'yours.dart';
 
 const tabs = [('home', 'Home'), ('tv', 'Live'), ('film', 'Movies'), ('shows', 'Shows'), ('heart', 'My list')];
@@ -47,7 +48,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() { super.initState(); Shell._here = this; }
   @override
-  void didChangeDependencies() { super.didChangeDependencies(); final lib = LibraryOf.of(context); yours.look(lib, homeOf(lib)); }
+  void didChangeDependencies() { super.didChangeDependencies(); final lib = LibraryOf.of(context); final home = homeOf(lib); yours.look(lib, home); tapes.look(lib, home); }
   @override
   void dispose() { if (identical(Shell._here, this)) Shell._here = null; for (final s in scopes) { s.dispose(); } super.dispose(); }
 

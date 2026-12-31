@@ -88,6 +88,7 @@ def test(h, port):
     assert e['LectusFolder'] == folders['Recordings']['id'] and folders['Recordings']['path'].endswith('recordings'), (e, folders)
     assert (e['Type'], e.get('SeriesName')) == ('Episode', 'Lamp Street'), e
     assert h.ask(f"/media/Videos/{e['Id']}/stream?static=true", t, head={'Range': 'bytes=0-9'})[0] == 206
+    assert call('GET', '')[1]['recordings'][0]['item'] == e['Id'], call('GET', '')
     # A channel that somebody may not have stays hidden in the library.
     assert h.json(films, leo)['Items'] and h.json(films, kim)['Items'] == [] and h.ask(f"/media/Items/{e['Id']}", kim)[0] == 404
     assert h.json('/media/Items?recursive=true&includeItemTypes=Series', kim)['Items'] == [] and h.ask(f"/media/Videos/{e['Id']}/stream?static=true", kim)[0] == 404

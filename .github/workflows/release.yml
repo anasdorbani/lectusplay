@@ -75,6 +75,19 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: file-tv, path: out/, if-no-files-found: error, retention-days: 14 }
 
+  # What is installed on the TVs of LG and Samsung: only a frame, the app itself comes from Home. Samsung's has to be signed with the account of whoever owns the TV.
+  screens:
+    name: LG and Samsung
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: apps/pack/screens.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: file-screens, path: out/, if-no-files-found: error, retention-days: 14 }
+
   # The web app that Home gives to browsers, made once for all, and only after a change.
   web:
     name: The web app
@@ -307,7 +320,7 @@ jobs:
 
   together:
     name: All files
-    needs: [ready, tv, android, linux, windows, apple, home]
+    needs: [ready, tv, screens, android, linux, windows, apple, home]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -320,6 +333,7 @@ jobs:
           cd all
           want="LectusPlay-TV.apk LectusPlay-Android.apk LectusPlay-Windows.exe LectusPlay-Mac.dmg LectusPlay-Linux.AppImage LectusPlay-Linux.deb LectusPlay-iPhone-unsigned.ipa lectusplay-home-linux-x64 lectusplay-home-linux-arm64 lectusplay-home-macos lectusplay-home-windows.exe"
           diff <(tr ' ' '\n' <<<"$want" | sort) <(find . -type f -size +100k -printf '%P\n' | sort) || { echo "::error::Not the files that a release has"; exit 1; }
+          for f in LectusPlay-LG.ipk LectusPlay-Samsung-unsigned.wgt; do [ -s "$f" ] || { echo "::error::$f is missing"; exit 1; }; done # smaller than 100 KB
           sha256sum -- * > SHA256SUMS; cat SHA256SUMS; ls -la
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: release, path: all/, if-no-files-found: error, retention-days: 30 }

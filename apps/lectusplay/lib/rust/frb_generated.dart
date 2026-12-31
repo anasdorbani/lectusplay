@@ -9592,15 +9592,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LiveOut dco_decode_live_out(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return LiveOut(
       news: dco_decode_bool(arr[0]),
       asks: dco_decode_list_guest_out(arr[1]),
       came: dco_decode_list_came_out(arr[2]),
       shelf: dco_decode_i_64(arr[3]),
-      away: dco_decode_bool(arr[4]),
-      gone: dco_decode_bool(arr[5]),
+      taped: dco_decode_i_64(arr[4]),
+      away: dco_decode_bool(arr[5]),
+      gone: dco_decode_bool(arr[6]),
     );
   }
 
@@ -12608,6 +12609,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_asks = sse_decode_list_guest_out(deserializer);
     var var_came = sse_decode_list_came_out(deserializer);
     var var_shelf = sse_decode_i_64(deserializer);
+    var var_taped = sse_decode_i_64(deserializer);
     var var_away = sse_decode_bool(deserializer);
     var var_gone = sse_decode_bool(deserializer);
     return LiveOut(
@@ -12615,6 +12617,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       asks: var_asks,
       came: var_came,
       shelf: var_shelf,
+      taped: var_taped,
       away: var_away,
       gone: var_gone,
     );
@@ -15611,6 +15614,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_guest_out(self.asks, serializer);
     sse_encode_list_came_out(self.came, serializer);
     sse_encode_i_64(self.shelf, serializer);
+    sse_encode_i_64(self.taped, serializer);
     sse_encode_bool(self.away, serializer);
     sse_encode_bool(self.gone, serializer);
   }

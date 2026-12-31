@@ -11,6 +11,7 @@ use super::{Ask, Home, No, Reply, Stock, find, item, pictures, profile, sound};
 use crate::away::door::Way;
 use crate::keep::{hex, now, random};
 use crate::web::care::guests::MARK as GUEST;
+use crate::web::screens::left::Does;
 use crate::web::watch::{For, limit, stream, way};
 use crate::web::{home_address, send, word as said};
 use lectusplay_library::convert::{Can, Hls, How, Inside, Kind, Plan, SubDo, Want, What as Stream, decide, later, probe};
@@ -141,6 +142,10 @@ impl Ticket {
         if self.own { QUIET } else { CORS }
     }
 }
+/// Of what a device plays itself, only a channel is watched.
+fn does(live: bool) -> Does {
+    if live { Does::Watches } else { Does::Listens }
+}
 fn lasts(own: bool, live: bool) -> Duration {
     if own && live { OWN_OLD } else { OLD }
 }
@@ -270,7 +275,7 @@ fn make(home: &Home, me: &Me, who: &str, b: &Value, to: &To) -> Result<Value, No
     if to.own && (me.key || who.starts_with(GUEST)) {
         return Err((403, "own").into());
     }
-    if to.own && super::time::over(home, &me.device, who) {
+    if to.own && super::time::over(home, &me.device, who, does(live)) {
         return Err((403, "time").into());
     }
     let words = match word(b, "words") {
@@ -576,7 +581,7 @@ fn short(s: &mut TcpStream, code: u16, sort: &str, body: &str, more: &str, with:
 
 /// Whether the device, the person and the title are still what they were.
 fn alive(home: &Home, t: &Ticket) -> Result<(), No> {
-    if t.own && super::time::over(home, &t.device, &t.who) {
+    if t.own && super::time::over(home, &t.device, &t.who, does(t.live())) {
         return Err((403, "time").into());
     }
     if !home.is_in(&t.device) || !known(home, &t.who) {

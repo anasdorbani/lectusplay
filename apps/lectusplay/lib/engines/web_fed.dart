@@ -16,6 +16,9 @@ class _Inside {
   static const _heard = {'aac', 'mp3', 'opus', 'vorbis', 'flac', 'pcm', ''}, _asked = {'ac3': 'ac-3', 'eac3': 'ec-3'};
   static bool _can(String type) { try { return globalContext.has('MediaSource') && web.MediaSource.isTypeSupported(type); } catch (_) { return false; } }
 
+  /// The pictures this browser plays in a channel, for Home, which makes H.264 of all others.
+  static final shown = ['h264', for (final MapEntry(:key, :value) in _pictures.entries) if (key != 'h264' && _can('video/mp4; codecs="$value"')) key].join(',');
+
   /// Whether this browser shows the picture; what nobody knows is worth a try.
   bool get seen => picture.isEmpty || picture == 'vp8' || switch (_pictures[picture]) { final c? => _can('video/mp4; codecs="$c"') || _video.canPlayType('video/mp4; codecs="$c"').isNotEmpty, _ => false };
   static final _video = web.HTMLVideoElement();

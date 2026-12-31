@@ -138,6 +138,17 @@ class Sound extends ChangeNotifier {
   /// Hears where people are: every ten seconds, and when it rests, ends or makes way for another one. Set in lib/main.dart, for everything that sounds.
   void Function(Heard h)? tell;
 
+  /// Why nothing may sound now, such as the end of the evening for a child; null when it may.
+  String? Function()? over;
+  bool _halts() {
+    final why = over?.call();
+    if (why == null) return false;
+    if (_on) _player?.run(false);
+    _asked++; _on = _waits = false; problem = why;
+    notifyListeners();
+    return true;
+  }
+
   /// An audiobook or a podcast: next and previous of a headset go 30 seconds on and 15 back, and nothing is left out when a part does not come.
   bool long = false;
 
@@ -228,7 +239,7 @@ class Sound extends ChangeNotifier {
   void previous() => position > const Duration(seconds: 4) || _at == 0 ? seek(Duration.zero) : goTo(_at - 1);
   void toggle() => run(!_on);
   void run(bool on) {
-    if (song == null) return;
+    if (song == null || on && _halts()) return;
     if (on && problem != null) { _failed = 0; _chosen = null; unawaited(_open(position)); return; }
     _player?.run(on);
   }
@@ -265,6 +276,7 @@ class Sound extends ChangeNotifier {
     position = at; _failed = 0; _chosen = null;
     if (l > Duration.zero) length = l;
     if (_waits && at > Duration.zero) _waits = false;
+    if (_on && _halts()) return;
     if (_until case final u? when at >= u) { _until = null; run(false); }
     if (_on && DateTime.now().difference(_told) >= const Duration(seconds: 10)) _tell();
     notifyListeners();
@@ -322,6 +334,7 @@ class Sound extends ChangeNotifier {
   Future<void> _open(Duration from) async {
     final mine = ++_asked, s = song!;
     position = from; length = s.length; _waits = true; problem = null;
+    if (_halts()) { _player?.run(false); return; }
     notifyListeners();
     try {
       final first = await _cues([s]);

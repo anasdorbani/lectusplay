@@ -11499,6 +11499,7 @@ impl SseDecode for crate::api::home::LiveOut {
         let mut var_asks = <Vec<crate::api::home::GuestOut>>::sse_decode(deserializer);
         let mut var_came = <Vec<crate::api::home::CameOut>>::sse_decode(deserializer);
         let mut var_shelf = <i64>::sse_decode(deserializer);
+        let mut var_taped = <i64>::sse_decode(deserializer);
         let mut var_away = <bool>::sse_decode(deserializer);
         let mut var_gone = <bool>::sse_decode(deserializer);
         return crate::api::home::LiveOut {
@@ -11506,6 +11507,7 @@ impl SseDecode for crate::api::home::LiveOut {
             asks: var_asks,
             came: var_came,
             shelf: var_shelf,
+            taped: var_taped,
             away: var_away,
             gone: var_gone,
         };
@@ -14135,6 +14137,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::home::LiveOut {
             self.asks.into_into_dart().into_dart(),
             self.came.into_into_dart().into_dart(),
             self.shelf.into_into_dart().into_dart(),
+            self.taped.into_into_dart().into_dart(),
             self.away.into_into_dart().into_dart(),
             self.gone.into_into_dart().into_dart(),
         ]
@@ -16766,6 +16769,7 @@ impl SseEncode for crate::api::home::LiveOut {
         <Vec<crate::api::home::GuestOut>>::sse_encode(self.asks, serializer);
         <Vec<crate::api::home::CameOut>>::sse_encode(self.came, serializer);
         <i64>::sse_encode(self.shelf, serializer);
+        <i64>::sse_encode(self.taped, serializer);
         <bool>::sse_encode(self.away, serializer);
         <bool>::sse_encode(self.gone, serializer);
     }

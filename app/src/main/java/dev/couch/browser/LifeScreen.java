@@ -57,11 +57,11 @@ final class LifeScreen extends Page {
             bones.stop();
             here = l == null ? new Here() : l;
             if (here.pic != null) behind(here.pic, who.name);
-            if (here.films.isEmpty()) under.put(HERE, "Nothing with " + who.name + " here", false, () -> { android.widget.LinearLayout r = ui.line(); r.addView(ui.pill("Back", 60, 26, Ui.GLASS, Ui.TEXT, app::onBackPressed), ui.lp(-2, 60, Ui.LEFT, 16)); return r; });
-            else {
-                List<Item> films = new ArrayList<>(here.films.keySet());
-                under.put(HERE, "In your home", false, () -> Rows.films(app, films, 232, 348, t -> { String p = here.films.get(t); return p == null || p.isEmpty() ? t.year > 0 ? "" + t.year : "" : p; }));
-            }
+            // The title they were found by is always there, also when only its episode names them.
+            Item one = tv.catalog.head(in);
+            if (one != null && !here.films.containsKey(one)) here.films.put(one, who.part);
+            List<Item> films = new ArrayList<>(here.films.keySet());
+            under.put(HERE, "In your home", false, () -> Rows.films(app, films, 232, 348, t -> { String p = here.films.get(t); return p == null || p.isEmpty() ? t.year > 0 ? "" + t.year : "" : p; }));
             if (!here.awards.isEmpty() && cup.getChildCount() == 0) cup(here.awards, who.name);
             words(who);
             if (!hasFocus() || findFocus() == rested) post(this::focusFirst);

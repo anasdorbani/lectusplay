@@ -158,7 +158,7 @@ final class JoinScreen extends Page {
     }
 
     private String place(Home.Found f) { return HomeHere.on(app.tv) && f.at.equals(HomeHere.own(app.tv)) ? "This TV" : shown(f.at); }
-    static String shown(String at) { return at.endsWith(":" + Home.PORT) ? at.substring(0, at.lastIndexOf(':')) : at; }
+    static String shown(String at) { return at.startsWith("https://") ? at.substring(8) : at.endsWith(":" + Home.PORT) ? at.substring(0, at.lastIndexOf(':')) : at; }
 
     private void address() {
         if (search != null) search.stop();
