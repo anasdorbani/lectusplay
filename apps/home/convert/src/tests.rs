@@ -7,19 +7,19 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-struct Dir(PathBuf);
+pub(crate) struct Dir(pub PathBuf);
 impl Drop for Dir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
-fn dir(name: &str) -> Dir {
+pub(crate) fn dir(name: &str) -> Dir {
     let d = std::env::temp_dir().join(format!("convert-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     Dir(d)
 }
-fn ff(args: &str) {
+pub(crate) fn ff(args: &str) {
     let o = Command::new("ffmpeg").args(["-nostdin", "-v", "error", "-y"]).args(split(args)).output().unwrap();
     assert!(o.status.success(), "{args}\n{}", String::from_utf8_lossy(&o.stderr));
 }
@@ -31,7 +31,7 @@ fn lines(program: &str, args: &str) -> Vec<String> {
     let o = Command::new(program).args(split(args)).output().unwrap();
     String::from_utf8_lossy(&o.stdout).lines().map(str::to_string).collect()
 }
-fn tools() -> Tools {
+pub(crate) fn tools() -> Tools {
     find_tools(Path::new("/nowhere")).unwrap()
 }
 /// 24000/1001 pictures a second, sound a little earlier than the picture, two sounds, subtitles.

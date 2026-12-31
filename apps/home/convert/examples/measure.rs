@@ -1,4 +1,4 @@
-//! What this computer can do with a film: `measure test [HARDWARE]`, `measure FILM [HARDWARE] [HEIGHT]`, `measure fetch FOLDER`, `measure timeline FILM FOLDER`, `measure whole FILM TO [HARDWARE] [HEIGHT]`.
+//! What this computer can do with a film: `measure test [HARDWARE]`, `measure FILM [HARDWARE] [HEIGHT]`, `measure fetch FOLDER`, `measure marks FILM...`, `measure timeline FILM FOLDER`, `measure whole FILM TO [HARDWARE] [HEIGHT]`.
 
 use lectusplay_convert::*;
 use std::path::Path;
@@ -33,6 +33,16 @@ fn main() {
             let began = Instant::now();
             let r = c.whole(f, &i, &plan_of(&i, get(4)), Path::new(get(2)), &|x| eprint!("\r{:.0} %  ", x * 100.), &|| false);
             println!("{r:?} in {:.1} s", began.elapsed().as_secs_f32());
+        }
+        "marks" => {
+            let t = open("").tools().expect("no ffmpeg");
+            let l: Vec<_> = a[1..].iter().map(|f| (f.into(), probe(&t, Path::new(f)).unwrap())).collect();
+            let began = Instant::now();
+            for (m, (f, _)) in find_marks(&t, &l, &|| false).iter().zip(&l) {
+                println!("{}", Path::new(f).file_name().unwrap_or_default().display());
+                m.iter().for_each(|m| println!("  {} {:.1} to {:.1}, sure {:.2}", m.kind, m.from as f32 / 1000., m.to as f32 / 1000., m.sure));
+            }
+            println!("{:.1} s for each", began.elapsed().as_secs_f32() / l.len().max(1) as f32);
         }
         film => {
             let (c, f) = (open(get(1)), Path::new(film));

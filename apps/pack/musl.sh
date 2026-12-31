@@ -1,5 +1,5 @@
 #!/bin/bash
-# A C compiler for LectusPlay Home on Linux, for both processors on either: Zig, which brings the C library (musl) of both. The encryption of the core and ffmpeg are written in C.
+# A C compiler for LectusPlay Home on Linux, for both processors on either: Zig, which brings the C library (musl) of both. The encryption of the core is written in C.
 #   source apps/pack/musl.sh        fetches it once into .toolchain (or TOOLS) and tells cargo about it
 ZIG=0.17.1
 _t=${TOOLS:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.toolchain}; _z=$_t/zig-$ZIG
