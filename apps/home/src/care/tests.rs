@@ -439,16 +439,16 @@ fn nobody_comes_back_in() {
     let d = dir("rights");
     let k = Keep::open(&d, "x").unwrap();
     k.join("", "", TV, "TV", "tv").unwrap();
-    let set = |k: &Keep, key: &str, v: Value| drop(k.sync(0, &[Json::read(&json!({"k": key, "t": now(), "v": v}).to_string()).unwrap()]).unwrap());
-    set(&k, "person|0", person("Ada", true));
-    set(&k, "person|1", person("Bo", false));
-    set(&k, "pin|1", json!({"p": "old"}));
+    // With times of their own: of two changes in the same millisecond the greater text wins, not the later one.
+    let began = now() - 1000;
+    let set = |k: &Keep, key: &str, after: i64, v: Value| drop(k.sync(0, &[Json::read(&json!({"k": key, "t": began + after, "v": v}).to_string()).unwrap()]).unwrap());
+    set(&k, "person|0", 0, person("Ada", true));
+    set(&k, "person|1", 0, person("Bo", false));
+    set(&k, "pin|1", 0, json!({"p": "old"}));
     k.set_admin(TV, "1", true).unwrap();
     let id = copies::make(&d, &Set::default(), "hand", "x", VERSION, Some(&k), "").unwrap();
     k.set_admin(TV, "1", false).unwrap();
-    // A moment later: of two changes in the same millisecond neither is the newer one.
-    std::thread::sleep(Duration::from_millis(2));
-    set(&k, "pin|1", json!({"p": "new"}));
+    set(&k, "pin|1", 1, json!({"p": "new"}));
     drop(k);
     back::stage(&d, &d.join("backup").join(id)).unwrap();
     back::decide(&d).unwrap();
