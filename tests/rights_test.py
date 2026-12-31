@@ -63,7 +63,7 @@ def until(what, words):
 def household(h):
     t = h.json('/v1/join', body=dict(device=dict(id=TV, name='Attic TV', kind='tv')))['token']
     h.put(t, {'person|0': dict(name='Mia', admin=True), 'person|7': dict(name='Leo', kids=True), 'person|8': dict(name='Ann'), 'person|9': dict(name='Sam'), 'limit|7': dict(age=12), 'pin|0': PIN,
-              'service|0123456789abcdef': dict(type='xtream', name='Far TV', user='u', on=True, addresses=['http://tv.example.org:1'], guide='', url='', **{'pass': 'invented'})})
+              'service|0123456789abcdef': dict(type='xtream', name='Far TV', user='u', on=True, addresses=['http://127.0.0.1:1'], guide='', url='', **{'pass': 'invented'})})
     for who, name in ('0', 'Mia'), ('7', 'Leo'), ('8', 'Ann'): assert call(h, 'PUT', '/v1/logins/' + who, t, login(name, name + '-secret'))[0] == 200
     until(lambda: len(l := h.json(FILMS + '&fields=OfficialRating', t)['Items']) == 2 and any(i.get('OfficialRating') for i in l), 'the library does not fill')
     return t
