@@ -22,7 +22,7 @@ Please update LectusPlay Home first, then the apps. Before a new version starts 
 - **Downloads** on phones, tablets and computers, also the next episodes of a show, and also in a smaller size.
 - To a Chromecast or a DLNA TV, and **watching together** on several phones, tablets, computers and browsers.
 
-### Live TV
+### Live TV and recording
 
 - **LectusPlay Home records**, also while all your devices are off: one programme, a time, or a whole series.
 - Hide, rename and group channels, choose the guide of a channel, and move it by some hours.
