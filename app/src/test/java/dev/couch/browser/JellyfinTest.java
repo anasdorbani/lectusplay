@@ -26,6 +26,8 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowLooper;
 
+import android.media.MediaCodecInfo;
+import java.lang.reflect.Field;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -274,7 +276,7 @@ public class JellyfinTest {
         Play p = Play.of(app.tv, film("Metropolis"));
         List<String> names = new ArrayList<>();
         for (Play.Version v : p.versions) names.add(v.label);
-        assertEquals("[4K HDR, Full HD, Converted, Full HD, Converted, 720p, Converted, 480p]", names.toString());
+        assertEquals("[4K HDR, Full HD, Full HD, HD, Small]", names.toString());
         Playing g = Playing.open(app.tv, p, false);
         assertFalse(g.converted); assertTrue(g.url, g.url.contains("static=true")); assertFalse("no key in an address", g.url.contains(s.pass));
         assertEquals("the key goes in a header instead", 200, Http.connect(null, g.url, 5000).code());
@@ -285,7 +287,15 @@ public class JellyfinTest {
         log(JELLY);
         g = Playing.open(app.tv, p, false);
         assertTrue(g.converted); assertTrue(g.url, g.url.contains("master.m3u8")); assertFalse(g.url.contains(s.pass));
-        assertEquals(5000000, asked(log(JELLY), "PlaybackInfo").getJSONObject("body").getInt("MaxStreamingBitrate"));
+        assertEquals(4000000, asked(log(JELLY), "PlaybackInfo").getJSONObject("body").getInt("MaxStreamingBitrate"));
+        assertEquals(2160, g.high); assertEquals(50000000, g.bits); assertEquals("German", g.sounds.get(0)[0]); assertEquals("English", g.sounds.get(1)[0]);
+        // Only one sound comes with what the server makes: the one that was heard, or the one in the viewer's language.
+        p.sound = 1; Playing.open(app.tv, p, false);
+        assertEquals(2, asked(log(JELLY), "PlaybackInfo").getJSONObject("body").getInt("AudioStreamIndex"));
+        p.sound = -1; app.tv.keep("audiolang", "en"); Playing.open(app.tv, p, false);
+        assertEquals(2, asked(log(JELLY), "PlaybackInfo").getJSONObject("body").getInt("AudioStreamIndex"));
+        app.tv.keep("audiolang", "de"); Playing.open(app.tv, p, false);
+        assertFalse(asked(log(JELLY), "PlaybackInfo").getJSONObject("body").has("AudioStreamIndex"));
         assertTrue(Http.text(g.url).startsWith("#EXTM3U"));
         Play d = Play.of(app.tv, film("Detour"));
         assertTrue("no decoder for it", Playing.open(app.tv, d, false).converted);
@@ -576,14 +586,63 @@ public class JellyfinTest {
         java.lang.reflect.Method m = PlayerScreen.class.getDeclaredMethod("versions");
         m.setAccessible(true); m.invoke(app.screen()); idle();
         picture("jf-versions");
-        assertTrue(shows("4K HDR") && shows("Full HD") && shows("Converted, 480p"));
+        assertTrue(shows("4K HDR") && shows("Full HD")); assertFalse("sizes have their own place", shows("Small"));
+        press(BACK);
+        Engine e = engine();
+        until("it is open", () -> e.told() != null);
+        m = PlayerScreen.class.getDeclaredMethod("size");
+        m.setAccessible(true); m.invoke(app.screen()); idle();
+        picture("jf-picture");
+        on("Automatic"); assertTrue(words(app.getWindow().getDecorView()), shows("As it is now") && shows("50 Mbit/s") && shows("1.5 Mbit/s"));
         log(JELLY);
-        for (int i = 0; i < 9 && !label(focus()).equals("Converted, 720p"); i++) press(DOWN);
-        on("Converted, 720p"); press(OK);
+        for (int i = 0; i < 9 && !label(focus()).equals("HD"); i++) press(DOWN);
+        on("HD"); press(OK);
         boolean[] made = {false};
         until("the server makes it smaller", () -> made[0] |= asked(log(JELLY), "master.m3u8") != null);
+        assertFalse(e.play.fit.auto); assertEquals(720, e.play.fit.now); assertEquals(0, e.play.real());
+        assertEquals("Your server makes the movie smaller, as you chose.", e.why());
+        // By itself: the same way, but the viewer's choice of a version is not touched.
+        e.play.fit.pick(720, true);
+        e.size(480);
+        until("smaller still", () -> e.told() != null && e.told().converted);
+        assertEquals(480, e.play.now().convert); assertEquals("The connection is slow just now, so your server makes the movie smaller.", e.why());
+        Field d = PlayerScreen.class.getDeclaredField("detailsOn"); d.setAccessible(true); d.set(app.screen(), true);
+        m.invoke(app.screen()); idle();
+        picture("jf-picture-slow");
+        press(BACK); idle(); picture("jf-picture-why");
         press(BACK); if (app.screen() instanceof PlayerScreen) press(BACK);
     }
+
+    /** What is said about the picture: ten bits, HDR, and the Dolby Vision that needs a decoder of its own. */
+    @Test public void whatThisTvDecodes() throws Exception {
+        try {
+            MediaCodecInfo.CodecProfileLevel[] l = {level(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain), level(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10)};
+            decoder("video/hevc", l); decoder("video/avc", level(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh));
+            Decoders.forget();
+            String p = Playing.profile(0, 1, true).toString();
+            assertTrue(p, p.contains("\"VideoCodec\":\"h264,hevc\"")); assertTrue(p, p.contains("\"HDR10\"") && p.contains("\"DOVIWithEL\"") && p.contains("\"DOVI\"")); assertFalse("it can be shown as any film", p.contains("\"HLG\""));
+            assertFalse("Emby does not know the word", Playing.profile(0, 1, false).toString().contains("VideoRangeType"));
+            org.robolectric.shadows.ShadowMediaCodecList.reset();
+            decoder("video/hevc", level(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10));
+            Decoders.forget();
+            p = Playing.profile(0, 1, true).toString();
+            assertFalse(p, p.contains("\"HDR10\"") || p.contains("DOVIWith")); assertTrue(p, p.contains("\"DOVI\""));
+            org.robolectric.shadows.ShadowMediaCodecList.reset();
+            decoder("video/hevc", level(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10));
+            decoder("video/dolby-vision", level(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheStn));
+            Decoders.forget();
+            assertFalse(Playing.profile(0, 1, true).toString().contains("VideoRangeType"));
+        } finally { org.robolectric.shadows.ShadowMediaCodecList.reset(); Decoders.forget(); }
+    }
+    private static MediaCodecInfo.CodecProfileLevel level(int profile) { MediaCodecInfo.CodecProfileLevel l = new MediaCodecInfo.CodecProfileLevel(); l.profile = profile; l.level = 1; return l; }
+    private static void decoder(String mime, MediaCodecInfo.CodecProfileLevel... l) {
+        android.media.MediaFormat f = new android.media.MediaFormat();
+        f.setString(android.media.MediaFormat.KEY_MIME, mime);
+        org.robolectric.shadows.ShadowMediaCodecList.addCodec(org.robolectric.shadows.MediaCodecInfoBuilder.newBuilder().setName("test." + mime + l[0].profile)
+                .setCapabilities(org.robolectric.shadows.MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(f).setProfileLevels(l).setColorFormats(new int[]{1}).build()).build());
+    }
+
+    private Engine engine() throws Exception { Field f = PlayerScreen.class.getDeclaredField("engine"); f.setAccessible(true); return (Engine) f.get(app.screen()); }
 
     @Test public void theSettingsOfAServer() throws Exception {
         TvDb.Service s = ada();

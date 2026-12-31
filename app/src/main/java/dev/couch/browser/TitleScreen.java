@@ -16,7 +16,6 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /** One movie, or one show with its seasons. */
 @SuppressLint("ViewConstructor")
@@ -28,7 +27,7 @@ final class TitleScreen extends Page {
     private final android.widget.FrameLayout name;
     /** What comes by going down. */
     private final Under under;
-    private static final int PEOPLE = 1, WROTE = 2, ABOUT = 3, EXTRAS = 4, SET = 5, LIKE = 6, FROM = 7;
+    private static final int GOOD = 1, PEOPLE = 2, WROTE = 3, AWARDS = 4, ABOUT = 5, EXTRAS = 6, SET = 7, LIKE = 8, FROM = 9;
     private Told told;
     /** Shapes for the story, and for the episodes or the films like this one. */
     private final Bones lines, tiles;
@@ -38,7 +37,8 @@ final class TitleScreen extends Page {
     private final Season rows = new Season();
     private String trailer = "", poster;
     private List<Play.Episode> episodes = new ArrayList<>();
-    private Map<String, TvDb.Watched> seen = new java.util.HashMap<>();
+    /** What can be done with them. */
+    private Episodes parts;
     private int season = -1, next = -1, asked;
     /** Asked for with the play key: starts as soon as it is known which episode comes next. */
     boolean playNow;
@@ -65,7 +65,8 @@ final class TitleScreen extends Page {
         meta = ui.line();
         left.addView(meta, ui.lp(-1, 38, 0, show ? 8 : 12));
         marks = ui.line();
-        if (app.discover.on()) left.addView(marks, ui.lp(-2, 52, -14, 8));
+        left.addView(marks, ui.lp(-2, 52, -14, 8));
+        Ui.gone(marks, !app.discover.on());
         plot = ui.text(BrowseScreen.plotOf(m[3]), 28, 500, Ui.SOFT);
         plot.setMaxLines(show ? 2 : 3);
         plot.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -83,7 +84,7 @@ final class TitleScreen extends Page {
         backdrop(show);
         ground(ui.tone(t.name, poster));
         left.addView(buttons, ui.lp(-1, 76, 0, 24));
-        under = new Under(this, show ? 690 : 758, 8);
+        under = new Under(this, show ? 690 : 758, 10);
         under.name(t.name, null);
         under.head.addView(left, ui.lp(show ? 1100 : 960, -2, LEFT, show ? 124 : 176));
         addView(under, new LayoutParams(-1, -1));
@@ -93,7 +94,7 @@ final class TitleScreen extends Page {
             s.setPadding(ui.px(LEFT - 20), 0, ui.px(20), 0);
             seasons = ui.line();
             s.addView(seasons);
-            order = ui.tool(turned() ? "Newest first" : "Oldest first", R.drawable.ic_order, 60, Ui.GLASS, this::turn);
+            order = ui.tool(tv.set("turned:" + tv.who() + ":" + t.key(), "").equals("1") ? "Newest first" : "Oldest first", R.drawable.ic_order, 60, Ui.GLASS, this::turn);
             LinearLayout top = ui.line();
             top.addView(s, new LinearLayout.LayoutParams(0, ui.px(60), 1));
             top.addView(order, ui.lp(-2, 60, 0, 0));
@@ -247,7 +248,7 @@ final class TitleScreen extends Page {
             name.addView(logo, new android.widget.FrameLayout.LayoutParams(-2, ui.px(item.kind == Item.SERIES ? 100 : 130)));
             app.pics.into(logo, told.logo, ui.px(760), b -> { title.setVisibility(GONE); under.name(item.name, told.logo); });
         }
-        if (!told.roles.isEmpty()) under.put(PEOPLE, item.kind == Item.MOVIE ? "Cast" : "Cast and makers", false, () -> Rows.people(app, told.roles, r -> app.go(new LifeScreen(app, r, tv.service(from.service), item.kind == Item.MOVIE ? "Movies" : "Shows"))));
+        if (!told.roles.isEmpty()) under.put(PEOPLE, item.kind == Item.MOVIE ? "Cast" : "Cast and makers", false, () -> Rows.people(app, told.roles, r -> app.go(new LifeScreen(app, r, tv.service(from.service), item))));
         List<String[]> f = new ArrayList<>(told.facts);
         if (!f.isEmpty() || !told.tagline.isEmpty()) under.put(ABOUT, item.kind == Item.MOVIE ? "About the movie" : "About the show", true, () -> {
             LinearLayout l = ui.column();
@@ -255,6 +256,7 @@ final class TitleScreen extends Page {
             if (!f.isEmpty()) l.addView(Rows.facts(app, f));
             return l;
         });
+        if (!told.awards.isEmpty()) under.put(AWARDS, "Awards", false, () -> Rows.awards(app, told.awards));
         if (!told.extras.isEmpty()) under.put(EXTRAS, "Trailers and extras", false, () -> Rows.extras(app, told.extras, poster, this::extra));
         from();
     }
@@ -269,20 +271,8 @@ final class TitleScreen extends Page {
 
     /** The marks, which open what is behind them, and what people wrote. */
     private void said() {
-        ui.marks(marks, scores.marks, 6, 34);
+        Rows.marks(ui, marks, scores.marks, scores.any() ? () -> reviews(null) : null);
         List<Discover.Review> l = scores.all();
-        if (scores.any()) {
-            marks.setPadding(ui.px(14), 0, ui.px(14), 0);
-            marks.addView(ui.icon(R.drawable.ic_right, Ui.SOFT), ui.lp(30, 30, 24, 0));
-            Ui.press(marks);
-            marks.setContentDescription("Reviews");
-            android.graphics.drawable.GradientDrawable g = ui.round(0, 26);
-            g.setStroke(ui.px(4), android.graphics.Color.WHITE);
-            g.setAlpha(0);
-            marks.setBackground(g);
-            marks.setOnFocusChangeListener((v, on) -> g.setAlpha(on ? 255 : 0));
-            marks.setOnClickListener(v -> reviews(null));
-        }
         if (!l.isEmpty()) under.put(WROTE, "What people wrote", false, () -> Rows.wrote(app, l, this::reviews));
         from();
     }
@@ -306,13 +296,12 @@ final class TitleScreen extends Page {
 
     // ---------------------------------------------------------------- the order of the episodes
 
-    private String orderKey() { return "turned:" + tv.who() + ":" + item.key(); }
-    private boolean turned() { return tv.set(orderKey(), "").equals("1"); }
     private void turn() {
-        tv.keep(orderKey(), turned() ? "" : "1");
-        ((TextView) order.getChildAt(1)).setText(turned() ? "Newest first" : "Oldest first");
-        order.setContentDescription(turned() ? "Newest first" : "Oldest first");
-        if (!episodes.isEmpty()) showSeason(0, false);
+        if (parts == null) return;
+        parts.turn();
+        ((TextView) order.getChildAt(1)).setText(parts.turned() ? "Newest first" : "Oldest first");
+        order.setContentDescription(parts.turned() ? "Newest first" : "Oldest first");
+        showSeason(0, false);
     }
 
     boolean hasTrailer() { return item.kind == Item.MOVIE || !trailer.isEmpty(); }
@@ -350,15 +339,21 @@ final class TitleScreen extends Page {
     private final LinearLayout marks;
 
     private void online(String id) {
-        if (!app.discover.on()) { told(); return; }
+        if (!app.discover.on()) {
+            told();
+            if (!told.marks.isEmpty()) { scores = new Discover.Scores(); own(); marks.setVisibility(VISIBLE); about(); said(); }
+            return;
+        }
         if (!sure && item.kind == Item.SERIES) tv.ask(() -> app.discover.art(item.kind, item.name, item.year, 0), (w, why) -> { if (w != null && !sure && !closed) { sure = true; behind(w, item.name); } });
         tv.ask(() -> { int n = id != null && id.matches("[1-9]\\d{0,8}") ? Integer.parseInt(id) : app.discover.id(item, true); return app.discover.details(item.kind, n); }, (o, why) -> {
             if (closed) return;
             if (o != null) more(o);
             tv.ask(() -> app.discover.scores(item.kind, item.name, item.year, null, o), (s, no) -> {
                 if (closed) return;
+                deep();
                 if (s == null) { told(); return; }
                 scores = s;
+                own();
                 if (plot.getText().length() == 0) plot.setText(s.about);
                 told();
                 about();
@@ -366,6 +361,31 @@ final class TitleScreen extends Page {
                 fill();
             });
         });
+    }
+
+    /** The marks Home knows, where nobody else said one; in the same order as always. */
+    private void own() {
+        List<Mark> l = new ArrayList<>();
+        for (java.util.Map.Entry<String, String> m : scores.marks.entrySet()) l.add(new Mark(m.getKey(), m.getValue(), 0));
+        l.addAll(told.marks);
+        scores.marks.clear();
+        for (Mark m : Mark.sorted(l)) scores.marks.put(m.from, m.mark);
+    }
+
+    /** Awards, facts and how good the episodes are. Nobody waits for them. */
+    private void deep() {
+        tv.calmly(() -> app.discover.deep.more(item.kind, item.name, item.year), (m, why) -> { if (closed || m == null) return; told.more(m); known(); });
+        if (item.kind == Item.SERIES) tv.calmly(() -> app.discover.seasons.all(item.name, item.year), (l, why) -> {
+            if (closed || l == null) return;
+            View v = Dots.make(app, l, this::dot);
+            if (v != null) under.put(GOOD, "How good the episodes are", false, () -> v);
+        });
+    }
+    /** To the page of an episode, or of a season when there is no number. */
+    private void dot(int season, int number) {
+        int n = parts == null ? -1 : number == 0 ? parts.of(season).size() - 1 : parts.find(season, number);
+        if (n < 0) app.say(number == 0 ? "This season is not here" : "This episode is not here", R.drawable.ic_info, 2500);
+        else app.go(number == 0 ? new SeasonScreen(app, parts, season) : new EpisodeScreen(app, parts, n));
     }
 
     private void more(JSONObject o) {
@@ -411,9 +431,8 @@ final class TitleScreen extends Page {
             if (at > 30) add("again", ui.tool("Start again", R.drawable.ic_reload, h, Ui.GLASS, () -> play(0)), h);
         } else if (next >= 0 && next < episodes.size()) {
             Play.Episode e = episodes.get(next);
-            TvDb.Watched w = watched(e);
-            boolean part = w != null && !w.done && w.pos > 30;
-            add("play", ui.button((part ? "Continue" : "Play") + " S" + e.season + " E" + e.num, R.drawable.ic_play, h, Ui.CHOSEN, () -> start(next, part ? w.pos : 0)), h);
+            int at = parts.resume(e);
+            add("play", ui.button((at > 0 ? "Continue" : "Play") + " S" + e.season + " E" + e.num, R.drawable.ic_play, h, Ui.CHOSEN, () -> parts.start(this, next, at)), h);
         }
         if (versions.size() > 1) add("version", version(h), h);
         if (hasTrailer()) add("trailer", ui.tool("Trailer", R.drawable.ic_trailer, h, Ui.GLASS, this::trailer), h);
@@ -444,32 +463,19 @@ final class TitleScreen extends Page {
 
     // ---------------------------------------------------------------- episodes
 
-    private TvDb.Watched watched(Play.Episode e) { return seen.get(e.season + "x" + e.num); }
-    private void start(int n, int at) {
-        Item last = Play.last(tv, item);
-        if (last == null || last == from) { app.watch(Play.episode(tv, item, from, episodes, n).ask(), at * 1000L); return; }
-        final List<Play.Episode> all = episodes;
-        app.say("Opening\u2026", R.drawable.ic_play, 6000);
-        tv.ask(() -> Play.wanted(tv, item, from, all, n), (p, why) -> {
-            if (closed || app.screen() != this) return;
-            app.hush();
-            if (p != null) app.watch(p.ask(), at * 1000L);
-        });
-    }
-
     /** Opened from the new episodes: the page starts at the one that came. */
     private News.New aim;
     void aim(News.New n) { aim = n; }
 
     private void refresh() {
-        seen = Play.seen(tv, item);
+        parts = new Episodes(app, item, from, episodes);
         // The episode to go on with: after the last one watched.
         long last = 0;
         next = 0;
         while (next < episodes.size() - 1 && episodes.get(next).season == 0) next++;      // nobody begins with the specials
         if (episodes.get(next).season == 0) next = 0;
         for (int i = 0; i < episodes.size(); i++) {
-            TvDb.Watched w = watched(episodes.get(i));
+            TvDb.Watched w = parts.watched(episodes.get(i));
             if (w != null && w.time > last) { last = w.time; next = w.done && i + 1 < episodes.size() ? i + 1 : i; }
         }
         List<Integer> nums = new ArrayList<>();
@@ -479,10 +485,11 @@ final class TitleScreen extends Page {
         seasons.removeAllViews();
         for (int n : nums) {
             int all = 0, done = 0;
-            for (Play.Episode e : episodes) if (e.season == n) { all++; TvDb.Watched w = watched(e); if (w != null && w.done) done++; }
+            for (Play.Episode e : episodes) if (e.season == n) { all++; if (parts.done(e)) done++; }
             String name = n == 0 ? "Specials" : "Season " + n;
             TextView t = ui.pill(done == all ? name + ", watched" : done > 0 ? name + ", " + done + " of " + all : nums.size() == 1 ? name + ", " + all + (all == 1 ? " episode" : " episodes") : name, 56, 26, 0, Ui.SOFT, () -> { season = n; showSeason(0, true); mark(); });
             t.setTag(n);
+            t.setOnLongClickListener(v -> { app.go(new SeasonScreen(app, parts, n)); return true; });
             t.setOnFocusChangeListener((v, f) -> {
                 paint(t, f);
                 if (f && season != n) settle(200, () -> { if (!t.isFocused()) return; season = n; showSeason(0, false); mark(); });
@@ -509,7 +516,7 @@ final class TitleScreen extends Page {
         wire();
     }
 
-    private List<Integer> here() { List<Integer> l = new ArrayList<>(); for (int i = 0; i < episodes.size(); i++) if (episodes.get(i).season == season) l.add(i); if (turned()) java.util.Collections.reverse(l); return l; }
+    private List<Integer> here() { return parts == null ? new ArrayList<>() : parts.of(season); }
 
     private void showSeason(int at, boolean focus) {
         rows.here = here();
@@ -537,16 +544,14 @@ final class TitleScreen extends Page {
             LinearLayout l = (LinearLayout) c.itemView;
             final int n = here.get(i);
             final Play.Episode e = episodes.get(n);
-            final TvDb.Watched w = watched(e);
-            boolean part = w != null && !w.done && w.pos > 30;
-            String name = name(e);
+            String name = Episodes.name(e);
             Poster p = (Poster) l.getChildAt(0);
-            p.set(name, e.pic == null || e.pic.isEmpty() ? poster : e.pic, w != null && w.done ? 1 : part && w.len > 0 ? w.pos / (float) w.len : 0);
+            p.set(name, e.pic == null || e.pic.isEmpty() ? poster : e.pic, parts.part(e));
             ((TextView) l.getChildAt(1)).setText(name);
-            ((TextView) l.getChildAt(2)).setText(e.note(w != null && w.done ? "Watched" : part ? Tv.minutes(w.left()) + " left" : ""));
+            ((TextView) l.getChildAt(2)).setText(note(e));
             p.setNextFocusUpId(up);
-            p.setOnClickListener(v -> start(n, part ? w.pos : 0));
-            p.setOnLongClickListener(v -> { episodeOptions(name, e, n, w); return true; });
+            p.setOnClickListener(v -> parts.start(TitleScreen.this, n, parts.resume(e)));
+            p.setOnLongClickListener(v -> { app.go(new EpisodeScreen(app, parts, n)); return true; });
         }
         /** Names and days came later: only the words change, and the highlight stays. */
         void words() {
@@ -554,33 +559,14 @@ final class TitleScreen extends Page {
                 int at = list.getChildAdapterPosition(list.getChildAt(i));
                 if (at < 0 || at >= here.size()) continue;
                 Play.Episode e = episodes.get(here.get(at));
-                TvDb.Watched w = watched(e);
-                ((TextView) ((ViewGroup) list.getChildAt(i)).getChildAt(1)).setText(name(e));
-                ((TextView) ((ViewGroup) list.getChildAt(i)).getChildAt(2)).setText(e.note(w != null && w.done ? "Watched" : w != null && w.pos > 30 ? Tv.minutes(w.left()) + " left" : ""));
+                ((TextView) ((ViewGroup) list.getChildAt(i)).getChildAt(1)).setText(Episodes.name(e));
+                ((TextView) ((ViewGroup) list.getChildAt(i)).getChildAt(2)).setText(note(e));
             }
         }
         @Override public int getItemCount() { return here.size(); }
     }
 
-    private static String name(Play.Episode e) { return e.num + ". " + (e.title.isEmpty() ? "Episode " + e.num : e.title); }
-
-    private void episodeOptions(String name, Play.Episode e, int n, TvDb.Watched w) {
-        List<SidePanel.Item> o = new ArrayList<>();
-        o.add(new SidePanel.Item("Play from the start", R.drawable.ic_play, null, () -> start(n, 0)));
-        o.add(new SidePanel.Item(w != null && w.done ? "Mark as not watched" : "Mark as watched", R.drawable.ic_check, null, () -> {
-            if (w != null && w.done) { for (Item v = item; v != null; v = v.next) for (TvDb.Watched x : tv.db.parts(tv.who(), v.key()).values()) if (Play.place(x).equals(e.season + "x" + e.num)) tv.db.unwatch(tv.who(), x.key); } else watchedNow(e);
-            refresh();
-        }));
-        o.add(new SidePanel.Item("Mark everything up to here", R.drawable.ic_check, null, () -> { for (int k = 0; k <= n; k++) watchedNow(episodes.get(k)); refresh(); }));
-        String day = Tv.day(e.day), about = (day.isEmpty() ? "" : "Released " + day + ". ") + (e.plot == null ? "" : e.plot);
-        app.openPanel(name, about.isEmpty() ? null : about.trim(), o);
-    }
-
-    private void watchedNow(Play.Episode e) {
-        TvDb.Watched w = new TvDb.Watched();
-        w.key = e.key(item); w.parent = item.key(); w.title = item.name; w.sub = e.place(); w.icon = poster; w.kind = Item.SERIES; w.len = w.pos = e.secs; w.time = System.currentTimeMillis(); w.done = true;
-        tv.db.watch(tv.who(), w);
-    }
+    private String note(Play.Episode e) { TvDb.Watched w = parts.watched(e); return e.note(parts.done(e) ? "Watched" : parts.resume(e) > 0 ? Tv.minutes(w.left()) + " left" : ""); }
 
     // ---------------------------------------------------------------- focus
 

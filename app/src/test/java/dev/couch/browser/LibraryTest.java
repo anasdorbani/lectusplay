@@ -140,7 +140,8 @@ public class LibraryTest {
         Playing o = Playing.open(app.tv, p, false);
         assertTrue(o.url, o.url.startsWith(HOME + "/media/Videos/efcf0e0d6323ba3b/stream?static=true&mediaSourceId=efcf0e0d6323ba3b")); assertFalse(o.url.contains(KEY));
         try (okhttp3.Response r = Http.connect(null, o.url, 5000)) { assertEquals(200, r.code()); }
-        assertTrue(Playing.open(app.tv, Play.of(app.tv, film("Detour")), false).url.startsWith(HOME + "/media/videos/"));
+        o = Playing.open(app.tv, Play.of(app.tv, film("Detour")), false);
+        assertTrue(o.url.startsWith(HOME + "/media/videos/")); assertEquals("VideoCodecNotSupported,ContainerNotSupported", o.reasons);
         assertTrue(Playing.open(app.tv, Play.episode(app.tv, k, l, 1), false).url.contains("/media/Videos/c195cee3da8c5027/stream"));
         // Another address: the pictures move along.
         assertTrue(HomeFilms.follow(app.tv, app.tv.services.get(0), "127.0.0.1:9", app.tv.home.id(), "new"));
@@ -306,6 +307,11 @@ public class LibraryTest {
         assertEquals("Brigitte Helm, Maria", at());
         picture("title_people");
         press(KeyEvent.KEYCODE_DPAD_DOWN); rest();
+        assertEquals("Awards, 2", at());
+        assertTrue(shows("Golden Lantern | 1928")); assertTrue(shows("Silver Reel | Nominated")); assertTrue(shows("97%"));
+        picture("title_awards");
+        focus().performClick(); idle(); picture("title_awards_all"); press(KeyEvent.KEYCODE_BACK);
+        press(KeyEvent.KEYCODE_DPAD_DOWN); rest();
         assertEquals("Trailer", at());
         assertTrue(shows("Made in")); assertTrue(shows("Germany")); assertTrue(shows("The one about Metropolis."));
         picture("title_down");
@@ -354,6 +360,101 @@ public class LibraryTest {
         until("the episodes", () -> shows("Season 1") && shows("The Relief Boat")); rest();
         assertEquals("4. The Relief Boat", firstEpisode());
     }
+
+    private void hold() { focus().performLongClick(); idle(); }
+
+    /** A show, its seasons, its episodes and its people in depth, with invented answers of the open places. One not seen yet keeps its end to itself. */
+    @Test public void inDepth() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        c.getSharedPreferences("tv", Context.MODE_PRIVATE).edit().putString("discover", "true").putString("trakt.id", "C").commit();
+        try (Places web = new Places(Tv.get(c), Places.file("keepers_log.txt"))) {
+            open();
+            add();
+            app.openTitle(show("The Keeper's Log"));
+            until("how good it is", () -> shows("How good the episodes are") && shows("The best so far") && shows("Awards") && shows("Filmed at") && shows("Relief Boat")); rest();
+            assertTrue(shows("2. A Letter from Shore") || shows("The best so far\n2. "));
+            assertTrue(shows("S2 E5, 1 Mar 2099")); assertTrue(shows("Harbour TV")); assertTrue(shows("Golden Lantern"));
+            picture("deep_show");
+            press(KeyEvent.KEYCODE_DPAD_DOWN);
+            rest();
+            assertTrue(at(), focus() instanceof Dots);
+            assertEquals("the best one is highlighted first", "Season 2, episode 2, 9.1", at());
+            picture("deep_dots");
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("Season 2, episode 4", at());
+            press(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("Season 2, episode 5, not shown yet", at());
+            press(KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("Season 1, episode 4, 8.6", at());
+            for (int i = 0; i < 4; i++) press(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertEquals("Season 1", at());
+            focus().performClick();
+            until("the season", () -> app.screen() instanceof SeasonScreen && shows("The first winter on the rock.") && shows("8.6")); rest();
+            assertTrue(shows("2024, 4 episodes")); assertTrue(at(), at().startsWith("1. Fog Signal"));
+            picture("deep_season");
+            hold();
+            until("the episode", () -> app.screen() instanceof EpisodeScreen && shows("Signe Moen") && shows("Reviews wait until you have seen it")); rest();
+            assertTrue(shows("Fog Signal")); assertTrue(shows("season 1, episode 1")); assertTrue(shows("Read all of it")); assertTrue(shows("Directed by"));
+            assertFalse("nobody's part", shows("The widow")); assertFalse(shows("I forgot to breathe"));
+            assertEquals("Play", at());
+            picture("deep_episode_next");
+            click("Read all of it"); idle();
+            assertFalse(shows("Read all of it"));
+            click("Show them now"); rest();
+            assertTrue(shows("I forgot to breathe")); assertTrue(shows("Nothing happens and everything does.")); assertFalse(shows("the cousin"));
+            // Seen: everything is told.
+            app.closePanel(); click("More"); idle(); click("Mark as watched"); idle(); rest();
+            assertTrue(shows("Play again")); assertTrue(shows("Seen")); assertTrue(shows("The widow")); assertFalse(shows("Reviews wait"));
+            picture("deep_episode");
+            focusFirst();
+            press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN); rest();
+            picture("deep_episode_down");
+            // The one beside it comes in its place: Back leads to the season.
+            find(app.getWindow().getDecorView(), v -> "after".equals(v.getTag())).performClick(); rest();
+            assertTrue(shows("season 1, episode 2")); assertFalse(shows("The widow"));
+            press(KeyEvent.KEYCODE_BACK); rest();
+            assertTrue(app.screen() instanceof SeasonScreen); assertTrue(at(), at().contains("seen"));
+            press(KeyEvent.KEYCODE_BACK); rest();
+            assertTrue(app.screen() instanceof TitleScreen);
+            // Holding OK on an episode opens its page, and on a season that of the season.
+            find(app.getWindow().getDecorView(), v -> v instanceof Poster && String.valueOf(v.getContentDescription()).startsWith("3. ")).performLongClick(); idle();
+            assertTrue(app.screen() instanceof EpisodeScreen);
+            press(KeyEvent.KEYCODE_BACK);
+            find(app.getWindow().getDecorView(), v -> Integer.valueOf(2).equals(v.getTag())).performLongClick(); rest();
+            assertTrue(app.screen() instanceof SeasonScreen); assertTrue(shows("4 of 5 episodes so far"));
+            press(KeyEvent.KEYCODE_BACK);
+            // Somebody of it.
+            find(app.getWindow().getDecorView(), v -> String.valueOf(v.getContentDescription()).startsWith("Ada Marsh")).performClick();
+            until("her life", () -> app.screen() instanceof LifeScreen && shows("Best known for") && shows("Low Water")); rest();
+            assertTrue(shows("Actor and film director, born 1981 in Stavanger")); assertTrue(shows("Golden Lantern 2025, and 1 more")); assertTrue(shows("In your home"));
+            picture("deep_life");
+            click("Low Water, not here"); idle(); assertTrue(shows("Low Water is not here"));
+        }
+    }
+    /** Too many episodes for the highlight to go to each: it goes from season to season then. */
+    @Test public void dotsOfALongShow() throws Exception {
+        open();
+        List<Seasons.Season> l = new java.util.ArrayList<>();
+        java.util.Random r = new java.util.Random(7);
+        for (int s = 1; s <= 9; s++) {
+            Seasons.Season x = new Seasons.Season();
+            x.number = s;
+            for (int e = 1; e <= 22; e++) { Seasons.Episode y = new Seasons.Episode(); y.season = s; y.number = e; y.name = "The flood"; y.marks.add(new Mark("TVmaze", String.format(java.util.Locale.ROOT, "%.1f", 6.5 + s % 5 * 0.4 + r.nextFloat()), 0)); x.episodes.add(y); }
+            l.add(x);
+        }
+        int[] to = {-1, -1};
+        ViewGroup v = (ViewGroup) Dots.make(app, l, (s, n) -> { to[0] = s; to[1] = n; });
+        assertTrue(((Dots) v.getChildAt(0)).tight);
+        app.addContentView(v, new ViewGroup.LayoutParams(-1, -1)); v.setBackgroundColor(0xFF000000); idle();
+        v.getChildAt(0).requestFocus(); idle();
+        assertTrue(at(), at().matches("Season \\d"));
+        int was = at().charAt(7) - '0';
+        int k = was == 1 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN;
+        assertTrue(v.getChildAt(0).dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, k))); rest();
+        picture("deep_dots_long");
+        v.getChildAt(0).performClick();
+        assertEquals(was == 1 ? 2 : was - 1, to[0]); assertEquals(0, to[1]);
+        assertNull("two marks say nothing", Dots.make(app, java.util.Collections.singletonList(two()), (s, n) -> { }));
+    }
+    private static Seasons.Season two() { Seasons.Season s = new Seasons.Season(); s.number = 1; for (int i = 1; i < 6; i++) { Seasons.Episode e = new Seasons.Episode(); e.season = 1; e.number = i; if (i < 3) e.marks.add(new Mark("TVmaze", "8.0", 0)); s.episodes.add(e); } return s; }
+    private void focusFirst() { ((Screen) app.screen()).focusFirst(); idle(); }
 
     /** Moving along a film shows the picture of that moment, with its time and the name of the chapter; the line has gaps where chapters begin. */
     @Test public void picturesAlongTheLine() throws Exception {

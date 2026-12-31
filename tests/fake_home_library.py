@@ -23,6 +23,9 @@ metropolis['People'] += [dict(Name=n, Id=hashlib.md5(n.encode()).hexdigest(), Ty
 metropolis['People'][0]['PrimaryImageTag'] = 'p1'
 metropolis['ImageTags']['Logo'] = 'l1'
 metropolis.update(OfficialRating='PG-13', OriginalTitle='Metropolis, 1927', ProductionLocations=['Germany'], Studios=[dict(Name='Ufa')], LectusFrom=['Wikidata', 'TVmaze'], LectusCredits=['Poster: A. Painter, public domain'])
+metropolis.update(LectusMarks=[dict(From='TMDB', Mark=8.2, Of=10, Votes=2900), dict(From='Rotten Tomatoes', Mark=97, Of=100, Votes=0)], LectusAwards=[dict(Name='Golden Lantern', Year=1928, Won=True), dict(Name='Silver Reel', Year=0, Won=False)])
+for x in base.items.values():
+    if x['Type'] == 'Episode' and x.get('SeriesName') == "The Keeper's Log": x['Overview'] += ' By the morning the log has an entry that nobody wrote. The boat does not come.'
 extras = {'Metropolis': [('Trailer', 'Trailer', 95), ('How the city was built', 'BehindTheScenes', 840), ('A scene that was cut', 'DeletedScene', 240)]}
 for name, l in extras.items():
     for k, (n, kind, secs) in enumerate(l):
@@ -38,6 +41,15 @@ def drawn(w=760, h=130):
     part = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
     return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
 LOGO = drawn()
+
+# Small pictures along the one film that has chapters: one for every two seconds, 25 on a sheet, each a little lighter than the one before.
+general = base.items[base.by('The General')]
+general['Trickplay'] = {general['MediaSources'][0]['Id']: {'320': dict(Width=320, Height=180, TileWidth=5, TileHeight=5, ThumbnailCount=90, Interval=2000, Bandwidth=9000)}}
+def sheet(n):
+    part = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+    tile = lambda i, y: bytes((40 + i * 2, 30 + i, 90)) * 40 + bytes((220, 200, 120) if 60 < y < 120 else (40 + i * 2, 30 + i, 90)) * (10 + i * 2) + bytes((40 + i * 2, 30 + i, 90)) * (270 - i * 2)
+    rows = b''.join(b'\0' + b''.join(tile(n * 25 + r * 5 + c, y) for c in range(5)) for r in range(5) for y in range(180))
+    return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', 1600, 900, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
 news = threading.Condition()
 now = dict(library=True, rev=7, only=None, late=0)
 missed = {}
@@ -75,6 +87,11 @@ class H(base.H):
             if self.more(path.lower(), {k.lower(): v for k, v in q.items()}): return
         return super().answer()
 
+    def reply(self, body=None, *a, **k):
+        for s in body.get('MediaSources', []) if isinstance(body, dict) else []:
+            if s.get('TranscodingUrl'): s['TranscodingUrl'] += '&TranscodeReasons=VideoCodecNotSupported,ContainerNotSupported'  # as Home and Jellyfin say why
+        return super().reply(body, *a, **k)
+    def wanted(self, user, q): return [i for i in super().wanted(user, q) if q.get('ids') or 'of' not in base.items[i]]  # what comes with a film is no film
     def more(self, low, q):
         """What the server behind this has no answer for."""
         user = base.state['tokens'][base.KEY]
@@ -82,6 +99,7 @@ class H(base.H):
         if m := re.match(r'/media/items/(\w+)/images/primary', low):
             if m[1] in people: self.path = self.path.replace(m[1], base.by('Nosferatu')); return False
         if base.KEY not in self.headers.get('Authorization', '') + self.headers.get('X-Emby-Token', ''): return False
+        if m := re.match(r'/media/videos/(\w+)/trickplay/320/(\d+)\.jpg', low): self.reply(sheet(int(m[2])), kind='image/jpeg'); return True
         page = lambda l: self.reply(dict(Items=l, TotalRecordCount=len(l), StartIndex=0)) or True
         if m := re.match(r'/media/items/(\w+)/(localtrailers|specialfeatures)$', low):
             name = base.items.get(base.whole(m[1]), {}).get('Name')
@@ -103,5 +121,6 @@ class H(base.H):
 
 if __name__ == '__main__':
     fake_tv.make_media()
+    base.ThreadingHTTPServer.request_queue_size = 64  # an app asks many things at once
     s = base.ThreadingHTTPServer(('127.0.0.1', base.PORT), H); s.daemon_threads = True
     print('ready', flush=True); s.serve_forever()

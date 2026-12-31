@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Somebody of a film or show: who they are, and what they are in here. */
+/** Somebody of a film or show: who they are, what they are in here, and what they are known for. */
 @SuppressLint("ViewConstructor")
 final class LifeScreen extends Page {
     private final Under under;
@@ -22,12 +22,18 @@ final class LifeScreen extends Page {
     private final Bones bones;
 
     /** What is known of them and their films here, each with their part in it. */
-    private static final class Life { String line = "", about = "", pic; final Map<Item, String> films = new LinkedHashMap<>(); }
+    private static final class Here { String line = "", about = "", pic; final Map<Item, String> films = new LinkedHashMap<>(); final List<String> from = new ArrayList<>(), credits = new ArrayList<>(); }
+    private static final int HERE = 0, KNOWN = 1, FROM = 2;
+    private final android.widget.LinearLayout cup;
+    private Here here;
+    private Life.Person told;
 
-    LifeScreen(MainActivity app, Told.Role who, TvDb.Service of, String here) {
-        super(app, here);
+    /** "in" is the title they were found by: it says which one of that name is meant. */
+    LifeScreen(MainActivity app, Told.Role who, TvDb.Service of, Item in) {
+        super(app, in.kind == Item.MOVIE ? "Movies" : "Shows");
         backdrop(false);
-        under = new Under(this, 580, 1);
+        under = new Under(this, 580, 3);
+        under.name(who.name, null);
         android.widget.LinearLayout h = ui.column();
         h.addView(ui.title(who.name, who.name.length() > 24 ? 60 : 92), ui.lp(-1, -2, 0, 0));
         line = ui.text(who.job.isEmpty() ? "" : who.job, 28, 600, Ui.TEXT);
@@ -37,6 +43,8 @@ final class LifeScreen extends Page {
         about.setEllipsize(android.text.TextUtils.TruncateAt.END);
         about.setLineSpacing(0, 1.25f);
         h.addView(about, ui.lp(-1, -2, 0, 14));
+        cup = ui.line();
+        h.addView(cup, ui.lp(-1, 56, -22, 12));
         under.head.addView(h, ui.lp(880, -2, Ui.LEFT, 120));
         addView(under, new LayoutParams(-1, -1));
         bones = new Bones(app).shelf(580, 232, 348);
@@ -47,22 +55,70 @@ final class LifeScreen extends Page {
         tv.ask(() -> look(who, of), (l, why) -> {
             if (closed) return;
             bones.stop();
-            if (l == null || l.films.isEmpty()) { under.put(0, "Nothing with " + who.name + " here", false, () -> { TextView t = ui.pill("Back", 60, 26, Ui.GLASS, Ui.TEXT, app::onBackPressed); android.widget.LinearLayout r = ui.line(); r.addView(t, ui.lp(-2, 60, Ui.LEFT, 16)); return r; }); focusFirst(); return; }
-            if (!l.line.isEmpty()) line.setText(l.line);
-            about.setText(l.about);
-            if (l.pic != null) behind(l.pic, who.name);
-            List<Item> films = new ArrayList<>(l.films.keySet());
-            under.put(0, "In your home", false, () -> Rows.films(app, films, 232, 348, t -> { String p = l.films.get(t); return p == null || p.isEmpty() ? t.year > 0 ? "" + t.year : "" : p; }));
+            here = l == null ? new Here() : l;
+            if (here.pic != null) behind(here.pic, who.name);
+            if (here.films.isEmpty()) under.put(HERE, "Nothing with " + who.name + " here", false, () -> { android.widget.LinearLayout r = ui.line(); r.addView(ui.pill("Back", 60, 26, Ui.GLASS, Ui.TEXT, app::onBackPressed), ui.lp(-2, 60, Ui.LEFT, 16)); return r; });
+            else {
+                List<Item> films = new ArrayList<>(here.films.keySet());
+                under.put(HERE, "In your home", false, () -> Rows.films(app, films, 232, 348, t -> { String p = here.films.get(t); return p == null || p.isEmpty() ? t.year > 0 ? "" + t.year : "" : p; }));
+            }
+            words(who);
             if (!hasFocus() || findFocus() == rested) post(this::focusFirst);
+        });
+        if (app.discover.on()) tv.calmly(() -> app.discover.life.person(who.name, in.kind, in.name, in.year), (p, why) -> {
+            if (closed || p == null) return;
+            told = p;
+            if (who.pic == null && (here == null || here.pic == null) && !p.picture.isEmpty()) behind(p.picture, who.name);
+            if (!p.awards.isEmpty()) {
+                Deep.Award a = p.awards.get(0);
+                int more = p.awards.size() - 1;
+                android.widget.LinearLayout b = ui.button(a.name + (a.year > 0 ? " " + a.year : "") + (more > 0 ? ", and " + more + " more" : ""), R.drawable.ic_cup, 56, 0, () -> Rows.awards(app, p.awards, who.name));
+                cup.addView(b, ui.lp(-2, 56, 0, 0));
+                menu(b);
+                if (a.won) {
+                    android.widget.ImageView gold = (android.widget.ImageView) b.getChildAt(0);
+                    OnFocusChangeListener lit = b.getOnFocusChangeListener();
+                    b.setOnFocusChangeListener((v, on) -> { lit.onFocusChange(v, on); gold.setImageTintList(android.content.res.ColorStateList.valueOf(Loading.WARN)); });
+                    gold.setImageTintList(android.content.res.ColorStateList.valueOf(Loading.WARN));
+                }
+            }
+            words(who);
+            known(p);
         });
     }
 
-    private Life look(Told.Role who, TvDb.Service of) throws IOException, JSONException {
-        Life l = new Life();
+    /** The line and the story, from the server first and then from the open places; and whom to thank for them. */
+    private void words(Told.Role who) {
+        if (told != null && !told.born.isEmpty()) {
+            List<String> jobs = told.jobs.subList(0, Math.min(2, told.jobs.size()));
+            String job = jobs.isEmpty() ? who.job : String.join(" and ", jobs);
+            line.setText((job.isEmpty() ? "Born" : Ui.first(job) + job.substring(1) + ", born") + " " + told.born.substring(0, 4) + (told.bornIn.isEmpty() ? "" : " in " + told.bornIn) + (told.died.isEmpty() ? "" : ", died " + told.died.substring(0, 4)));
+        } else if (here != null && !here.line.isEmpty()) line.setText(here.line);
+        about.setText(here != null && !here.about.isEmpty() ? here.about : told != null ? told.about : "");
+        List<String> from = new ArrayList<>(), credits = new ArrayList<>();
+        if (here != null) { from.addAll(here.from); credits.addAll(here.credits); }
+        if (told != null) { for (String f : told.from) Deep.add(from, f); if (!told.credit.isEmpty()) Deep.add(credits, "Portrait: " + told.credit); }
+        if (!from.isEmpty() || !credits.isEmpty()) under.put(FROM, null, false, () -> Rows.from(app, from, credits));
+    }
+
+    private void known(Life.Person p) {
+        List<Discover.Card> cards = new ArrayList<>();
+        List<Life.Work> l = new ArrayList<>();
+        Map<Life.Work, Item> own = new LinkedHashMap<>();
+        for (Life.Work w : p.works) { Discover.Card c = new Discover.Card(); c.kind = w.kind; c.name = w.name; c.year = (short) w.year; cards.add(c); }
+        tv.catalog.match(cards);
+        // A child only sees what is here for a child.
+        for (int i = 0; i < cards.size(); i++) { Item t = cards.get(i).item; if (t != null) own.put(p.works.get(i), t); if ((t != null || !tv.me().kids) && l.size() < 24) l.add(p.works.get(i)); }
+        if (!l.isEmpty()) under.put(KNOWN, "Best known for", false, () -> Rows.works(app, l, own));
+    }
+
+    private Here look(Told.Role who, TvDb.Service of) throws IOException, JSONException {
+        Here l = new Here();
         if (of != null && of.speaks() && !who.id.isEmpty()) try {
             TvDb.Service s = HomeFilms.as(of);
             JSONObject o = Jellyfin.item(s, who.id);
             l.about = Play.text(o, "Overview");
+            for (String k : new String[]{"LectusFrom", "LectusCredits"}) { JSONArray a = o.optJSONArray(k); for (int i = 0; a != null && i < a.length(); i++) Deep.add(k.equals("LectusFrom") ? l.from : l.credits, a.optString(i)); }
             String born = Play.text(o, "PremiereDate"), died = Play.text(o, "EndDate");
             if (born.length() >= 4 && !born.startsWith("0")) l.line = who.job + ", born " + born.substring(0, 4) + (died.length() >= 4 && !died.startsWith("0") ? ", died " + died.substring(0, 4) : "");
             JSONObject tags = o.optJSONObject("ImageTags");

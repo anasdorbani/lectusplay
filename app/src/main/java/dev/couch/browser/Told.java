@@ -34,7 +34,10 @@ final class Told {
     final Set<String> from = new LinkedHashSet<>();
     /** Who made the pictures, and their licence. */
     final List<String> credits = new ArrayList<>();
-    String tagline = "", logo, age = "";
+    /** What Home knows itself. */
+    final List<Mark> marks = new ArrayList<>();
+    List<Deep.Award> awards = new ArrayList<>();
+    String tagline = "", logo, age = "", plot = "";
     /** The service said nothing but names. */
     boolean plain = true;
 
@@ -65,6 +68,7 @@ final class Told {
         for (int i = 0; said == null && pages != null && i < pages.length(); i++) from.put(Play.text(pages.optJSONObject(i), "Name"));
         to.put("facts", facts).put("from", from);
         if (o.optJSONArray("LectusCredits") != null) to.put("credits", o.optJSONArray("LectusCredits"));
+        for (String k : new String[]{"LectusMarks", "LectusAwards"}) if (o.optJSONArray(k) != null) to.put(k, o.optJSONArray(k));
         JSONArray extras = new JSONArray();
         had.clear();
         // A server that says it has none is not asked.
@@ -79,6 +83,13 @@ final class Told {
             }
         } catch (IOException e) { Tv.log("no " + what, e); }
         to.put("extras", extras);
+    }
+
+    /** What the server says of one episode. Not on the screen's thread. */
+    static Told episode(TvDb.Service s, String id) throws IOException, JSONException {
+        JSONObject o = Jellyfin.item(s, Jellyfin.film(s, id)), to = new JSONObject();
+        add(s, o.put("LocalTrailerCount", 0).put("SpecialFeatureCount", 0), to);
+        return of(to.put("plot", Play.text(o, "Overview")));
     }
 
     static String picture(TvDb.Service s, String id, String kind, String tag, int wide) { return Jellyfin.base(s) + "/Items/" + id + "/Images/" + kind + "?tag=" + Http.enc(tag) + "&maxWidth=" + wide + "&quality=85"; }
@@ -121,6 +132,10 @@ final class Told {
         for (int i = 0; l != null && i < l.length(); i++) if (!l.optString(i).isEmpty()) t.from.add(l.optString(i));
         l = o.optJSONArray("credits");
         for (int i = 0; l != null && i < l.length(); i++) t.credits.add(l.optString(i));
+        for (JSONObject x : Deep.list(o.opt("LectusMarks"))) { Mark m = Mark.told(x); if (m != null) t.marks.add(m); }
+        for (JSONObject x : Deep.list(o.opt("LectusAwards"))) { Deep.Award a = new Deep.Award(); a.name = Play.text(x, "Name"); a.year = x.optInt("Year"); a.won = x.optBoolean("Won"); if (!a.name.isEmpty()) t.awards.add(a); }
+        t.awards.sort((a, b) -> a.won != b.won ? a.won ? -1 : 1 : b.year - a.year);
+        t.plot = Play.text(o, "plot");
         t.tagline = o.optString("tagline"); t.logo = some(o.optString("logo")); t.age = o.optString("age");
         return t;
     }
@@ -149,6 +164,24 @@ final class Told {
         fact("Earned", money(o.optLong("revenue")));
         from.add("TMDB");
     }
+    /** From Wikidata: what nobody said yet. */
+    void more(Deep.More m) {
+        if (m.next != null && !m.next.date.isEmpty()) fact("Next episode", (m.next.number > 0 ? "S" + m.next.season + " E" + m.next.number + ", " : "") + Tv.day(m.next.date));
+        fact("Made for", m.on);
+        fact("Language", and(m.languages));
+        fact("Made in", and(m.countries));
+        fact("Filmed at", and(m.places));
+        fact("After", and(m.after));
+        fact("Music", and(m.music));
+        if (!m.budget.isEmpty()) fact("Cost", money(m.budget.get(0)));
+        Deep.Money all = m.income.isEmpty() ? null : m.income.get(0);
+        for (Deep.Money x : m.income) if (x.place.equals("worldwide")) { all = x; break; }
+        if (all != null) fact("Earned", money(all));
+        if (!m.awards.isEmpty()) awards = m.awards;
+        from.addAll(m.from);
+    }
+    private static String and(List<String> l) { return String.join(" and ", l.subList(0, Math.min(2, l.size()))); }
+    private static String money(Deep.Money m) { String s = money(m.amount); return s.isEmpty() || m.currency.equals("USD") ? s : s.substring(1) + " " + m.currency; }
     private static Role role(JSONObject x, String job, Discover d) {
         Role r = new Role();
         r.name = Play.text(x, "name"); r.job = job; r.part = job.equals("Actor") ? Play.text(x, "character") : "";

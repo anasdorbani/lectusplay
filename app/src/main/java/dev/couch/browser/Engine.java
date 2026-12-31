@@ -115,6 +115,7 @@ final class Engine implements Player.Listener, Meter.Owner {
     private boolean soft;                   // this one plays with the software decoder, because the other one stopped
     private int stalls, cuts;               // times the picture had to wait, and times the connection was lost
     private long stalled, stalledFor, sought;
+    private long line;                      // bits a second the connection gives when it is used
     private volatile long soundDelay, textDelay;       // microseconds
     private Format video, audio;
     private String videoDecoder = "", audioDecoder = "";
@@ -172,6 +173,11 @@ final class Engine implements Player.Listener, Meter.Owner {
                 };
             }
 
+            @Override protected void buildVideoRenderers(@NonNull android.content.Context c, int mode, @NonNull MediaCodecSelector m, boolean fallback, @NonNull android.os.Handler h, @NonNull androidx.media3.exoplayer.video.VideoRendererEventListener l, long joining, @NonNull ArrayList<Renderer> out) {
+                super.buildVideoRenderers(c, mode, m, fallback, h, l, joining, out);
+                for (int i = 0; i < out.size(); i++) if (out.get(i).getClass() == androidx.media3.exoplayer.video.MediaCodecVideoRenderer.class) out.set(i, new Pictures(c, m, joining, fallback, h, l));
+            }
+
             @Override protected void buildTextRenderers(@NonNull android.content.Context c, @NonNull TextOutput o, @NonNull Looper l, int mode, @NonNull ArrayList<Renderer> out) {
                 ArrayList<Renderer> made = new ArrayList<>();
                 super.buildTextRenderers(c, o, l, mode, made);
@@ -203,6 +209,7 @@ final class Engine implements Player.Listener, Meter.Owner {
             @Override public void onAudioDecoderInitialized(@NonNull EventTime t, @NonNull String name, long a, long b) { audioDecoder = name; }
             @Override public void onVideoInputFormatChanged(@NonNull EventTime t, @NonNull Format x, @Nullable androidx.media3.exoplayer.DecoderReuseEvaluation r) { video = x; matchRate(); }
             @Override public void onAudioInputFormatChanged(@NonNull EventTime t, @NonNull Format x, @Nullable androidx.media3.exoplayer.DecoderReuseEvaluation r) { audio = x; }
+            @Override public void onBandwidthEstimate(@NonNull EventTime t, int ms, long bytes, long bits) { line = bits; }
             @Override public void onAudioDisabled(@NonNull EventTime t, @NonNull DecoderCounters c) { audio = null; }
         });
         player.setVideoSurfaceView(surface);
@@ -220,6 +227,15 @@ final class Engine implements Player.Listener, Meter.Owner {
         if (simple) b.setMaxVideoSize(1280, 720);
         else if (tv.num("maxheight", 0) > 0) b.setMaxVideoSize(Integer.MAX_VALUE, tv.num("maxheight", 0));
         player.setTrackSelectionParameters(b.build());
+    }
+
+    /** Dolby Vision from a disc also holds a picture in HDR10. Where the TV has no decoder for all of it, that one is shown. */
+    private static final class Pictures extends androidx.media3.exoplayer.video.MediaCodecVideoRenderer {
+        Pictures(android.content.Context c, MediaCodecSelector m, long joining, boolean fallback, android.os.Handler h, androidx.media3.exoplayer.video.VideoRendererEventListener l) { super(c, m, joining, fallback, h, l, 50); }
+        @NonNull @Override protected List<MediaCodecInfo> getDecoderInfos(@NonNull MediaCodecSelector m, @NonNull Format f, boolean secure) throws androidx.media3.exoplayer.mediacodec.MediaCodecUtil.DecoderQueryException {
+            List<MediaCodecInfo> l = super.getDecoderInfos(m, f, secure);
+            return l.isEmpty() && MimeTypes.VIDEO_DOLBY_VISION.equals(f.sampleMimeType) && f.codecs != null && f.codecs.matches("dv(he|h1)\\.07.*") ? m.getDecoderInfos(MimeTypes.VIDEO_H265, secure, false) : l;
+        }
     }
 
     // ---------------------------------------------------------------- playing
@@ -274,6 +290,7 @@ final class Engine implements Player.Listener, Meter.Owner {
     // ---- the user's own server says how it wants this opened, and hears how it goes
 
     private Playing told;
+    Playing told() { return told; }
     Sheets sheets() { return told == null ? null : told.sheets; }
     TvDb.Service from() { return told == null ? null : told.service; }
     private Object asking;
@@ -565,7 +582,11 @@ final class Engine implements Player.Listener, Meter.Owner {
     }
 
     @Override public void onIsPlayingChanged(boolean on) { if (Log.isLoggable("Couch", Log.DEBUG)) Log.d("Couch", "playing " + on); if (host != null) host.changed(); }
-    @Override public void onTracksChanged(@NonNull Tracks t) { if (host != null) host.changed(); }
+    @Override public void onTracksChanged(@NonNull Tracks t) {
+        // Without a decoder for the picture only the sound would play. The server can make another picture of it.
+        if (!simple && told != null && !told.converted && play != null && !play.live() && t.containsType(C.TRACK_TYPE_VIDEO) && !t.isTypeSupported(C.TRACK_TYPE_VIDEO, true) && Decoders.of().sure && otherVersion()) return;
+        if (host != null) host.changed();
+    }
     @Override public void onCues(@NonNull CueGroup g) { subtitles.setCues(g.cues); }
 
     @Override public void onRenderedFirstFrame() { shut.setVisibility(View.GONE); if (host != null) host.picture(); }
@@ -785,6 +806,9 @@ final class Engine implements Player.Listener, Meter.Owner {
         if (!back && play.version + 1 >= play.versions.size()) return false;
         long at = play.live() ? 0 : position();
         if (back) { play.version = play.chosen = play.back; play.back = -1; if (host != null) host.back(from); } else play.version++;
+        play.fit.stuck |= back && from.convert > 0;
+        play.fit.broken |= from.convert == 0 && play.now().convert > 0;
+        play.fit.now = play.now().convert;
         chapters = Collections.emptyList();
         playlist = false;
         tries = 0;
@@ -809,7 +833,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         if (kind.equals("picture") && play.live() && buffer == null) again(10000);
     }
 
-    void retry() { tries = 0; looking = null; looked = -60000; over(); if (play != null) { play.version = Math.min(play.chosen, play.versions.size() - 1); playlist = false; open(play.live() ? 0 : position()); } }
+    void retry() { tries = 0; looking = null; looked = -60000; over(); if (play != null) { play.version = Math.min(play.chosen, play.versions.size() - 1); if (play.now() != null) play.fit.now = play.now().convert; playlist = false; open(play.live() ? 0 : position()); } }
 
     void version(int i) {
         long at = play.live() ? 0 : position();
@@ -853,7 +877,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         return l;
     }
 
-    private static String channels(int n) { return n == 1 ? "Mono" : n == 2 ? "Stereo" : n == 6 ? "5.1" : n == 8 ? "7.1" : ""; }
+    static String channels(int n) { return n == 1 ? "Mono" : n == 2 ? "Stereo" : n == 6 ? "5.1" : n == 8 ? "7.1" : ""; }
     static String mbps(long bits) { return String.format(java.util.Locale.US, "%.1f Mbps", bits / 1e6); }
 
     /** Null turns subtitles off, or goes back to automatic for sound and picture. */
@@ -1009,6 +1033,66 @@ final class Engine implements Player.Listener, Meter.Owner {
             player = null;
         }
         open(at);
+    }
+
+    /** Automatic: the picture gets smaller when the line asks for it, and larger again. True when it just did. */
+    boolean fit() {
+        if (simple || told == null || play == null || play.live() || play.file != null || player == null || paused() || held > 0 || looking != null || !told.makes || !play.sizes()) return false;
+        long now = Net.now();
+        int was = play.fit.now, to = play.fit.look(now, waiting(), !started || now - sought < 1500, enough() ? 0 : meter.rate(5000, now), line, ahead(), told.high, told.bits);
+        if (to == was) return false;
+        Tv.log("the picture goes from " + was + " to " + to + ", " + mbps(line()), null);
+        size(to);                                                  // should it not open, the one before plays on
+        return true;
+    }
+
+    /** What plays now, made in this height by the server; 0 for as it is. The sound and the subtitles stay in the languages they are in. */
+    void size(int high) {
+        int n = play.sized(high);
+        if (n < 0) return;
+        if (player != null) {
+            TrackSelectionParameters.Builder b = player.getTrackSelectionParameters().buildUpon();
+            for (Tracks.Group g : player.getCurrentTracks().getGroups()) for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSelected(i)) continue;
+                Format f = g.getTrackFormat(i);
+                if (g.getType() == C.TRACK_TYPE_AUDIO) b.setPreferredAudioLanguage(f.language);
+                if (g.getType() == C.TRACK_TYPE_TEXT) b.setPreferredTextLanguage(f.language == null ? "und" : f.language).setPreferredTextRoleFlags(f.roleFlags);
+            }
+            if (told != null && !told.converted) play.sound = nth();
+            player.setTrackSelectionParameters(b.clearOverrides().build());
+        }
+        List<Parts.Chapter> had = chapters;
+        version(n);
+        chapters = had;
+        sought = Net.now();
+    }
+
+    /** Which of the film's sounds is heard, or -1. */
+    private int nth() {
+        int n = 0;
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) if (g.getType() == C.TRACK_TYPE_AUDIO) { if (g.isSelected()) return n; n++; }
+        return -1;
+    }
+
+    /** Another sound of a film that the server converts: it has to put that one in. */
+    void sound(int n) {
+        String lang = told == null || n >= told.sounds.size() ? "" : told.sounds.get(n)[2];
+        play.sound = n;
+        if (!lang.isEmpty()) tv.keep("audiolang", lang);
+        size(play.now().convert);
+    }
+
+    /** What the connection gives, in bits a second, or 0 while that is not known. */
+    long line() {
+        long now = Net.now();
+        if (waiting() || tight()) return now - sought < 4000 || meter.age(now) < 4000 ? line : meter.rate(4000, now);      // just opened: too little has come to tell
+        return Math.max(line, meter.best());
+    }
+
+    /** Why the server converts what plays, or null when it does not. */
+    String why() {
+        if (told == null || !told.converted || play == null || play.live()) return null;
+        return Fit.why(play.fit, told.reasons, told.service.library() || play.now().service.library() ? "Home" : "your server", play.episode() != null ? "episode" : "movie");
     }
 
     /** Nothing more is asked for, because there is plenty. */

@@ -1,0 +1,97 @@
+Fog Signal, an invented show of 1931: two seasons, the second still going on. TMDB counts episodes 2 and 3 of the first the other way round.
+The same answers as deep_rules() in apps/core/tests/discover.rs. "@ word" begins an answer for the questions with that word in them, "@rows word" one of Wikidata's tables.
+@ /tvmaze/search/shows
+[{"show":{"id":6,"name":"Fog Signal","premiered":"1985-01-01"}},{"show":{"id":5,"name":"Fog Signal","premiered":"1931-04-02"}}]
+@ /tvmaze/shows/5/episodes
+[{"id":1,"season":1,"number":1,"name":"First Light","airdate":"1931-04-02","runtime":30,"rating":{"average":8.1},"image":{"original":"https://p.test/e1.jpg"},"summary":"<p>The lamp is lit.</p>"},
+{"id":2,"season":1,"number":2,"name":"Rocks","airdate":"1931-04-09","rating":{"average":7.0}},{"id":3,"season":1,"number":3,"name":"Another Order","airdate":"1931-04-16","rating":{"average":null},"image":null,"summary":null},
+{"id":4,"season":1,"number":null,"name":"How it was made","rating":{"average":9.9}}]
+@ /tvmaze/shows/5?
+{"id":5,"name":"Fog Signal","status":"Running","network":{"name":"Harbour TV"},"webChannel":null,"externals":{"imdb":"tt0000005"},"_embedded":{"seasons":[{"id":51,"number":1,"name":"","premiereDate":"1931-04-02","endDate":"1931-06-01","image":{"original":"https://p.test/s1.jpg"},"summary":"<p>A keeper waits.</p>"},{"id":52,"number":2,"name":"Storm","premiereDate":"1932-04-02","endDate":null}],
+"nextepisode":{"season":2,"number":3,"name":"High Water","airdate":"2099-01-02"},"cast":[{"person":{"name":"Ann Pilot","birthday":"1901-02-03"}}]}}
+@ /tvmaze/seasons/51/episodes
+[{"id":1,"season":1,"number":1,"name":"First Light","airdate":"1931-04-02","runtime":30,"rating":{"average":8.1},"image":{"original":"https://p.test/e1.jpg"},"summary":"<p>The lamp is lit.</p>",
+"_embedded":{"guestcast":[{"person":{"name":"Eve Guest","image":{"original":"https://p.test/eve.jpg"}},"character":{"name":"A Sailor"}},{"person":null}],"guestcrew":[{"guestCrewType":"Director","person":{"name":"Finn Lens"}},{"guestCrewType":"Writer","person":{"name":"Cora Ink"}}]}},
+{"id":2,"season":1,"number":2,"name":"Rocks","airdate":"1931-04-09","rating":{"average":7.0}},{"id":3,"season":1,"number":3,"name":"Another Order","airdate":"1931-04-16","rating":{"average":null},"image":null,"summary":null},
+{"id":4,"season":1,"number":null,"name":"How it was made","rating":{"average":9.9}}]
+@ /tvmaze/seasons/52/episodes
+[{"season":2,"number":1,"name":"Gale","airdate":"1932-04-02","rating":{"average":6.5}}]
+@ /tmdb/3/find/tt0000005
+{"tv_results":[{"id":77}]}
+@ /tmdb/3/tv/77/season/1/episode/1/images
+{"stills":[{"file_path":"/a.jpg"},{"file_path":"/b.jpg"},{"file_path":null}]}
+@ /tmdb/3/tv/77/season/1?
+{"name":"Season 1","overview":"Other words.","poster_path":"/p.jpg","vote_average":7.5,"episodes":[
+{"episode_number":1,"name":"First light","air_date":"1931-04-02","vote_average":8.4,"vote_count":20,"still_path":"/a.jpg","guest_stars":[{"name":"Eve Guest","character":"Sailor"},{"name":"Max Extra","character":"Cook","profile_path":"/m.jpg"}],"crew":[{"job":"Director","name":"Finn Lens"}]},
+{"episode_number":2,"name":"Another Order","air_date":"1931-04-16","vote_average":6.0,"vote_count":4},
+{"episode_number":3,"name":"Rocks","air_date":"1931-04-09","vote_average":5.0,"vote_count":0,"episode_type":"finale"}]}
+@ /tmdb/3/tv/77?
+{"seasons":[{"season_number":0,"name":"Specials","vote_average":9.0},{"season_number":1,"name":"Season 1","vote_average":7.5}]}
+@ &Season=1&
+{"Episodes":[{"Title":"First Light","Released":"1931-04-02","Episode":"1","imdbRating":"8.8"},{"Title":"Rocks","Released":"1931-04-09","Episode":"2","imdbRating":"N/A"}]}
+@ /trakt/shows/tt0000005/seasons/1/episodes/1/comments
+[{"comment":"A quiet start that I liked a lot.","user":{"username":"dee"},"user_stats":{"rating":8}},{"comment":"The keeper did it, the keeper did it.","spoiler":true},{"comment":"Well played by everybody. [spoiler]The keeper did it.[/spoiler]"}]
+@ /trakt/shows/tt0000005/seasons/1?
+[{"number":1,"title":"First Light","first_aired":"1931-04-03T01:00:00.000Z","rating":7.93,"votes":50},{"number":3,"title":"Another Order","rating":7.0,"votes":9,"episode_type":"season_finale"}]
+@ /trakt/shows/tt0000005/seasons?
+[{"number":1,"rating":8.12,"votes":70},{"number":2,"rating":0,"votes":0}]
+@rows P1545
+n=1|v=91%|b=Q:Q105584|d=2024
+n=1|v=100|b=Q:Q150248
+n=x|v=5%|b=Q:Q105584
+@rows P915
+k=language|vLabel=English
+k=country|vLabel=Canada
+k=place|vLabel=Halifax
+k=place|vLabel=Halifax
+k=after|vLabel=Q123
+k=music|vLabel=Thea Note
+k=company|vLabel=Radio Tower
+k=budget|a=8000|c=USD|uLabel=United States dollar
+k=income|a=21000.5|uLabel=old crown|pl=Q:Q13780930|plLabel=worldwide
+k=income|a=many
+@rows P2453
+k=named|vLabel=Golden Lamp|t=1932-01-01T00:00:00Z
+k=won|vLabel=Golden Lamp|t=1932-01-01T00:00:00Z
+k=won|vLabel=Best Keeper|t=1933-01-01T00:00:00Z|wLabel=Ann Pilot
+k=named|vLabel=Silver Lamp
+k=won|vLabel=Q77
+@rows Q10800557
+p=Q:Q31|b=1950-01-01T00:00:00Z
+p=Q:Q30|b=1901-02-03T00:00:00Z
+@rows P569
+k=born|v=1901-02-03T00:00:00Z|x=11
+k=died|v=1980-01-01T00:00:00Z|x=9
+k=bornin|vLabel=Halifax
+k=job|vLabel=actor
+k=picture|v=http://commons.wikimedia.org/wiki/Special:FilePath/Ann%20Pilot.jpg
+k=page|v=Ann Pilot
+k=name|v=Ann Pilot
+k=won|vLabel=Best Keeper|t=1933-01-01T00:00:00Z|wLabel=Fog Signal
+@rows P4633
+w=Q:Q1|wLabel=Metropolis|j=x/P161|n=68|d=1930-11-18T00:00:00Z|isLabel=film|part=Maria
+w=Q:Q1|wLabel=Metropolis|j=x/P161|n=68|d=1927-01-10T00:00:00Z|isLabel=silent film
+w=Q:Q1|wLabel=Metropolis|j=x/P57|n=68|isLabel=film
+w=Q:Q5|wLabel=Fog Signal|j=x/P161|n=6|d=1931-04-02T00:00:00Z|isLabel=television series
+w=Q:Q6|wLabel=A Play|j=x/P161|n=99|isLabel=play
+w=Q:Q7|wLabel=First Light|j=x/P161|n=2|isLabel=television series episode
+@rows altLabel
+p=Q:Q19504|l=Fritz Lang
+p=Q:Q30|l=Brigitte Helm
+p=Q:Q30|l=B. Helm
+@ titles=File:Ann%20Pilot.jpg
+{"query":{"pages":[{"imageinfo":[{"thumburl":"https://p.test/ann.jpg?utm_source=x","extmetadata":{"Artist":{"value":"<a href='x'>A. Maker</a>"},"LicenseShortName":{"value":"CC BY-SA 4.0"}}}]}]}}
+@ exintro=1
+{"query":{"pages":[{"extract":"Ann Pilot was an actor.\nShe kept lamps."}]}}
+@ generator=search
+{"query":{"pages":[{"title":"Metropolis","description":"City","pageprops":{"wikibase_item":"Q1"}},{"title":"Metropolis (1927 film)","description":"1927 film by Fritz Lang","pageprops":{"wikibase_item":"Q151599"}},{"title":"Metropolis (2001 film)","description":"2001 film","pageprops":{"wikibase_item":"Q2"}}]}}
+@ prop=extracts&explaintext=1&titles=Metropolis
+{"query":{"pages":[{"extract":"A silent film.\n== Critical response ==\nOn Rotten Tomatoes, 12% of critics liked it, says this line which is made long enough to be kept as a paragraph.\n"}]}}
+@rows P444
+v=97%|b=Q:Q105584|d=2024|i=tt0017136
+@ /wikidata/sparql
+!500
+@ /tmdb/
+{"results":[]}
+@ /omdb/
+{"Ratings":[{"Source":"Internet Movie Database","Value":"8.3/10"},{"Source":"Metacritic","Value":"98/100"}]}

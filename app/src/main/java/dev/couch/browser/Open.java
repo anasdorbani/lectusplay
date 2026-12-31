@@ -21,18 +21,13 @@ import java.util.regex.Pattern;
 /** Open sources that need no key: Wikipedia (what people read about, what critics said), Wikidata (new titles, marks) and TVmaze (episodes). */
 final class Open {
     private static final long HALF_DAY = 12 * 3600000L, WEEK = 7 * 86400000L, EVER = Long.MAX_VALUE / 2;
-    // Never the name a user may have set for their provider.
-    private static final String[] WHO = {"User-Agent", "LectusPlay/1.0 (Android TV app)"};
     private final Tv tv;
     private final android.content.res.AssetManager assets;
     private List<Discover.Card> known;
 
     Open(Tv tv, android.content.res.AssetManager assets) { this.tv = tv; this.assets = assets; }
 
-    private static String text(String url, int wait) throws IOException {
-        if (url.contains("wikipedia.org/")) return new String(Http.modern(url, 8 << 20), StandardCharsets.UTF_8);
-        try (InputStream in = Http.open(url, wait, WHO)) { return new String(Http.all(in, 8 << 20), StandardCharsets.UTF_8); }
-    }
+    static String text(String url, int wait) throws IOException { return Http.polite(url, wait); }
 
     private interface Make { String on() throws IOException, JSONException; }
 
@@ -44,7 +39,7 @@ final class Open {
         catch (IOException | JSONException e) { had = tv.db.info(key, EVER); if (had != null) return had; throw e; }
     }
 
-    private String wiki() { return tv.base("wiki", "https://en.wikipedia.org"); }
+    String wiki() { return tv.base("wiki", "https://en.wikipedia.org"); }
     private String data(String q) throws IOException { return text(tv.base("wikidata", "https://query.wikidata.org") + "/sparql?format=json&query=" + Http.enc(q), 70000); }
 
     // ---------------------------------------------------------------- popular: what people read about
@@ -373,11 +368,18 @@ final class Open {
     }
 
     /** {article, Wikidata number} of a film or show, or null when none clearly fits. */
-    private String[] page(byte kind, String name, int year, String article) throws IOException, JSONException {
+    String[] page(byte kind, String name, int year, String article) throws IOException, JSONException {
         String base = wiki() + "/w/api.php?action=query&format=json&formatversion=2&prop=description%7Cpageprops&ppprop=wikibase_item&redirects=1";
-        String got = article != null && !article.isEmpty() ? text(base + "&titles=" + Http.enc(article), 20000)
-                : text(base + "&generator=search&gsrlimit=8&gsrsearch=" + Http.enc(name + (year > 0 ? " " + year : "") + (kind == Item.MOVIE ? " film" : " television series")), 20000);
-        JSONObject q = new JSONObject(got).optJSONObject("query");
+        String ask = article != null && !article.isEmpty() ? base + "&titles=" + Http.enc(article)
+                : base + "&generator=search&gsrlimit=8&gsrsearch=" + Http.enc(name + (year > 0 ? " " + year : "") + (kind == Item.MOVIE ? " film" : " television series"));
+        JSONObject o1 = new JSONObject(text(ask, 20000));
+        // Too busy to search is not "nobody knows it": it comes as a good answer with an error in it.
+        for (int s = 3; o1.has("error"); s += 2) {
+            if (s > 5) throw new IOException("Wikipedia is busy");
+            android.os.SystemClock.sleep(s * 1000L);
+            o1 = new JSONObject(text(ask, 20000));
+        }
+        JSONObject q = o1.optJSONObject("query");
         JSONArray a = q == null ? null : q.optJSONArray("pages");
         String[] best = null;
         int top = 0;

@@ -469,7 +469,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         View first = way(b, "Try again", R.drawable.ic_reload, () -> { dropCard(); requestFocus(); engine.retry(); });
         if (kind.equals("screens")) way(b, "Close the others", R.drawable.ic_unplug, this::onlyThis);
         else if (play.live() && play.around.size() > 1) way(b, "Next channel", R.drawable.ic_next, () -> zap(1));
-        else if (play.swaps() || play.versions.size() > 1) way(b, "Other version", R.drawable.ic_list, this::versions);
+        else if (play.swaps() || !play.sizes() && play.versions.size() > 1) way(b, "Other version", R.drawable.ic_list, this::versions);
+        else if (play.sizes()) way(b, "Other picture", R.drawable.ic_monitor, this::size);
         else way(b, "Go back", R.drawable.ic_back, app::onBackPressed);
         text.addView(b, ui.lp(-1, 76, 0, 32));
         c.addView(text, ui.lp(920, -2, 0, 0));
@@ -503,6 +504,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             if (askedAt > 0 && now > askedAt + ANSWER && app.quiet()) answer(true);
             if (open && askedAt == 0 && now > hideAt && app.quiet()) { if (!engine.paused()) open(false); else if (card == null) calm(true); }
             engine.watchPicture();
+            if (trouble == null) engine.fit();
             if (shelf != null && now > shelfAt + 20000 && !engine.paused() && app.quiet()) shelf(false);
             if (saved == 8 && Shelf.alike(play)) like(play, null);          // early, so that it is there when asked for
             refresh();
@@ -674,6 +676,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (live) { goLive = tool("Go live", R.drawable.ic_live, () -> { aim = 0; land(); refresh(); }); goLive.setVisibility(GONE); }
         else if (play.past != null && System.currentTimeMillis() < play.past.stop) tool("Go live", R.drawable.ic_live, () -> app.watch(Play.of(tv, play.item), 0));
         if (play.swaps()) tool("Versions", R.drawable.ic_version, this::versions);
+        if (play.sizes()) tool("Picture", R.drawable.ic_monitor, this::size);
         tool("Audio", R.drawable.ic_sound, this::audio);
         tool("Subtitles", R.drawable.ic_subs, this::subtitles);
         if (live && tv.limits().record) record = tool("Record", R.drawable.ic_record, () -> { TvDb.Todo t = Recorder.recording(play.key); if (t != null) Recorder.cancel(app, tv, t); else record(); });
@@ -1213,7 +1216,10 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
 
     private void audio() {
         List<SidePanel.Item> l = new ArrayList<>();
-        List<Engine.Track> t = engine.tracks(C.TRACK_TYPE_AUDIO);
+        Playing g = engine.told();
+        boolean made = g != null && g.converted && !play.live() && g.sounds.size() > 1;       // then only one of them comes
+        for (int i = 0; made && i < g.sounds.size(); i++) { final int n = i; l.add(SidePanel.Item.check(g.sounds.get(i)[0], g.sounds.get(i)[1], i == g.sound, () -> { if (n != g.sound) engine.sound(n); })); }
+        List<Engine.Track> t = made ? new ArrayList<>() : engine.tracks(C.TRACK_TYPE_AUDIO);
         for (Engine.Track x : t) l.add(SidePanel.Item.check(x.label, x.detail, x.on, () -> engine.choose(C.TRACK_TYPE_AUDIO, x)));
         l.add(soundDelay());
         panel("Audio", null, l);
@@ -1245,11 +1251,39 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             for (Play.Version x : play.versions) here |= x.item == v && x.convert == 0;
             if (e == null ? here : tv.service(v.service) != null && (v.season <= 0 || v.season == e.season)) l.add(v);          // not one with only another season
         }
-        List<SidePanel.Item> rows = Versions.rows(tv, l, play.now().convert > 0 ? null : play.now().item, v -> lacks.contains(v) ? "Not there" : many ? tv.service(v.service).name : null, this::swap);
-        if (l.size() == 1) for (int i = 0; i < play.versions.size(); i++) if (play.versions.get(i).item == l.get(0) && play.versions.get(i).convert == 0) { final int n = i; Play.Version v = play.versions.get(i); rows.clear(); rows.add(SidePanel.Item.check(v.label(), null, i == play.version, () -> version(n, v.label()))); }
-        // What the server can bring down for a slow connection.
-        for (int i = 0; i < play.versions.size(); i++) { final int n = i; Play.Version v = play.versions.get(i); if (v.convert > 0) rows.add(SidePanel.Item.check(v.label(), null, i == play.version, () -> version(n, v.label()))); }
+        List<SidePanel.Item> rows = Versions.rows(tv, l, play.now().item, v -> lacks.contains(v) ? "Not there" : many ? tv.service(v.service).name : null, this::swap);
+        if (l.size() == 1) for (int i = 0; i < play.versions.size(); i++) if (play.versions.get(i).item == l.get(0) && play.versions.get(i).convert == 0) { final int n = i; Play.Version v = play.versions.get(i); rows.clear(); rows.add(SidePanel.Item.check(v.label(), null, i == play.real(), () -> version(n, v.label()))); }
         panel("Versions", e == null ? play.title : play.item.name + ", " + e.place().toLowerCase(java.util.Locale.ROOT), rows);
+    }
+
+    /** How large the picture is, for what lies on a server that can make it smaller. */
+    private void size() {
+        final Fit f = play.fit;
+        Playing g = engine.told();
+        int high = g == null ? 0 : g.high;
+        long bits = g == null ? 0 : g.bits, line = engine.line();
+        List<SidePanel.Item> l = new ArrayList<>();
+        l.add(SidePanel.Item.check("Automatic", !f.auto ? null : f.now == 0 ? "As it is now" : Fit.name(f.now) + " now", f.auto, () -> size(line > bits * 1.3 && bits > 0 && !f.broken ? 0 : f.now, true)));
+        l.add(SidePanel.Item.check("As it is", bits > 0 ? Fit.speed(bits) : null, !f.auto && f.now == 0, () -> size(0, false)).warn(line > 0 && bits > line));
+        for (int h : Fit.HIGH) if (h == f.now || (g == null || g.makes) && Fit.helps(h, high, bits)) l.add(SidePanel.Item.check(Fit.name(h), Fit.speed(Fit.bits(h)), !f.auto && f.now == h, () -> size(h, false)).warn(line > 0 && Fit.bits(h) > line));
+        panel("Picture", null, l);
+        String why = engine.why(), have = line > 0 ? "You have " + Fit.speed(line) + " now" : "";
+        if (why == null && have.isEmpty() || app.panel == null) return;
+        android.text.SpannableString s = new android.text.SpannableString(have + (have.isEmpty() || why == null ? "" : "\n") + (why == null ? "" : why));
+        s.setSpan(new android.text.style.ForegroundColorSpan(Ui.TEXT), 0, have.length(), 0);
+        app.panel.note(s);
+    }
+
+    private void size(int high, boolean auto) {
+        int was = play.now().convert;
+        play.fit.pick(high, auto);
+        if (high == was && trouble == null) return;
+        dropCard();
+        requestFocus();
+        saveProgress(false);
+        engine.size(high);
+        app.say(Fit.name(high), R.drawable.ic_monitor, 2500);
+        refresh();
     }
 
     /** Versions that turned out not to have this episode. */
@@ -1260,6 +1294,9 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         dropCard();
         requestFocus();
         saveProgress(false);
+        play.fit.pick(0, play.fit.auto);
+        play.fit.broken = false;
+        play.sound = -1;
         engine.version(n);
         used();
         app.say(name, R.drawable.ic_version, 2500);
@@ -1324,7 +1361,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (live) l.add(new SidePanel.Item("Multi view", R.drawable.ic_grid, null, () -> app.showMulti(play.item)));
         long left = sleepAt - System.currentTimeMillis();
         l.add(new SidePanel.Item("Sleep timer", R.drawable.ic_moon, left > 0 ? Tv.minutes((int) (left / 1000)) : "Off", this::sleep));
-        if (play.versions.size() > 1 && !play.swaps()) l.add(new SidePanel.Item("Versions", R.drawable.ic_version, play.now().label(), this::versions));
+        if (play.versions.size() > 1 && !play.swaps() && !play.sizes()) l.add(new SidePanel.Item("Versions", R.drawable.ic_version, play.now().label(), this::versions));
         if (engine.tracks(C.TRACK_TYPE_VIDEO).size() > 1) l.add(new SidePanel.Item("Quality", R.drawable.ic_film, null, this::quality));
         if (play.episode() != null) { mark(l, "Intro", Parts.INTRO); mark(l, "Recap", Parts.RECAP); mark(l, "Credits", Parts.CREDITS); }
         if (play.file == null) l.add(new SidePanel.Item("Close other connections", R.drawable.ic_unplug, null, this::onlyThis));
@@ -1397,7 +1434,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             p.setMargins(ui.px(96), ui.px(54), 0, 0);
             addView(details, p);
         }
-        details.show(engine.network(), engine.details(), engine.speeds(), engine.needs());
+        details.show(engine.network(), engine.details(), engine.speeds(), engine.needs(), engine.why());
     }
 
     // ---------------------------------------------------------------- remembering

@@ -55,6 +55,9 @@ final class Play {
     int chosen, back = -1;
     /** The version the viewer wants for every episode of the show, when that is not the one the list of episodes comes from. */
     Version wish;
+    /** Which size of the picture suits the line, and which of its sounds is wanted, or -1. */
+    final Fit fit = new Fit();
+    int sound = -1;
     /** It was not chosen just now, so one episode that does not open says nothing about the others. */
     boolean settled;
     List<Episode> episodes = Collections.emptyList();
@@ -221,14 +224,39 @@ final class Play {
         back = -1;
         settled = true;
         Playing.lower(this);
-        int n = -1;
-        if (wish != null && wish.convert > 0) { for (int i = 1; i < versions.size(); i++) if (versions.get(i).convert == wish.convert) n = i; }
-        else if (wish != null) n = add(wish);
+        int n = wish == null ? -1 : add(wish);
         if (n > 0) { version = chosen = n; back = 0; }             // should it not open, the show's own plays
+        int k = fit.now == 0 ? -1 : sized(fit.now);                // the line is no better than a moment ago
+        if (k > 0) { back = fit.broken ? -1 : version; version = chosen = k; } else fit.now = 0;
     }
 
+    /** Where the version lies whose file plays, also when the server makes something smaller of it. */
+    int real() {
+        Version v = now();
+        if (v == null || v.convert == 0) return version;
+        for (int i = 0; i < versions.size(); i++) if (versions.get(i).item == v.item && versions.get(i).convert == 0) return i;
+        return 0;
+    }
+
+    /** Where what plays now lies in this height, 0 for as it is; -1 when nobody makes it smaller. */
+    int sized(int high) {
+        int r = real();
+        if (high == 0 || versions.isEmpty()) return r;
+        Version of = versions.get(r);
+        if (!of.service.speaks()) return -1;
+        for (int i = 0; i < versions.size(); i++) {
+            Version v = versions.get(i);
+            if (v.convert != high) continue;
+            v.item = of.item; v.service = of.service; v.ext = of.ext; v.episode = of.episode; v.all = of.all;
+            return i;
+        }
+        return -1;
+    }
+    boolean sizes() { return file == null && past == null && !live() && sized(Fit.HIGH[Fit.HIGH.length - 1]) > 0; }
+    private int files() { int n = 0; for (Version v : versions) if (v.convert == 0) n++; return n; }
+
     /** Whether another version can be chosen while it plays. */
-    boolean swaps() { return file == null && past == null && item != null && (kind == Item.MOVIE ? versions.size() > 1 : episode() != null && (item.next != null || versions.size() > 1)); }
+    boolean swaps() { return file == null && past == null && item != null && (kind == Item.MOVIE ? files() > 1 : episode() != null && (item.next != null || files() > 1)); }
 
     /** The same episode in another version's list, or -1. */
     int same(List<Episode> l) {
@@ -254,11 +282,10 @@ final class Play {
 
     /** What plays now is what the viewer wants: for the film, or for every episode of the show. */
     void want(Tv tv) {
-        Version x = now();
+        Version x = versions.get(real());
         settled = false;
         if (kind == Item.MOVIE) { pick(tv, item, x.item); return; }
-        wish = version == 0 ? null : x;
-        if (x.convert > 0) return;                                   // for this show and this evening
+        wish = real() == 0 ? null : x;
         // The page of the show follows too, unless episodes would be missing there.
         boolean whole = true;
         if (wish != null) {

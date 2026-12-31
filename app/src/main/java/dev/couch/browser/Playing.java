@@ -1,7 +1,5 @@
 package dev.couch.browser;
 
-import android.media.MediaCodecInfo;
-import android.media.MediaCodecList;
 import android.net.Uri;
 
 import androidx.media3.common.C;
@@ -14,17 +12,12 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 /** Something that plays from the user's own server: how it is best opened here, what lies beside it, and what the server is told meanwhile. */
 @androidx.media3.common.util.UnstableApi
 final class Playing {
-    /** Heights the server can bring a film down to, and the bits a second that go with them. */
-    private static final int[] LOWER = {1080, 720, 480};
-    private static final int[] BITS = {12000000, 5000000, 2000000};
     private static final int ALL = 400000000;
 
     final TvDb.Service service;
@@ -33,6 +26,16 @@ final class Playing {
     final boolean converted;
     final List<MediaItem.SubtitleConfiguration> subtitles = new ArrayList<>();
     private final String item, source, session, live;
+    /** Of the film as it lies there: its height, and the bits a second it takes. 0 is not known. */
+    int high;
+    long bits;
+    /** The server can make something else of it. */
+    boolean makes;
+    /** Why the server converts it, in the names Jellyfin has for that. */
+    String reasons = "";
+    /** Every sound it has: name, more about it, language. And the one that is in what the server makes. */
+    final List<String[]> sounds = new ArrayList<>();
+    int sound;
     private boolean told;                   // that it began
     /** The small pictures along it, once known. */
     volatile Sheets sheets;
@@ -53,11 +56,11 @@ final class Playing {
         for (Play.Version v : p.versions) if (from == null && v.service.speaks() && v.convert == 0) from = v;
         if (from == null) return;
         if (p.versions.size() == 1 && (from.label.equals("Version") || from.label.isEmpty())) from.label = "Original";
-        for (int h : LOWER) {
+        for (int h : Fit.HIGH) {
             if (from.item.quality == 2 && h > 720 || from.item.quality == 1 && h > 480) continue;
             Play.Version v = new Play.Version();
             v.item = from.item; v.service = from.service; v.ext = from.ext; v.convert = h;
-            v.label = "Converted, " + (h == 1080 ? "Full HD" : h + "p");
+            v.label = Fit.name(h);
             p.versions.add(v);
         }
     }
@@ -70,25 +73,35 @@ final class Playing {
         Play.Episode e = v.episode != null ? v.episode : p.episode();
         String id = e != null ? e.id : Jellyfin.film(v.service, v.item.xid), file = e != null ? "" : Jellyfin.file(v.service, v.item.xid);
         int most = v.convert > 0 ? v.convert : small ? 720 : tv.num("maxheight", 0);
-        return open(v.service, id, file, p.live(), v.convert > 0, most);
+        return open(v.service, id, file, p.live(), v.convert > 0, most, p.sound, tv.set("audiolang", ""));
     }
 
     /** Convert: in any case; most: the height nothing may be above, or 0. */
-    static Playing open(TvDb.Service of, String id, String file, boolean live, boolean convert, int most) throws IOException {
+    static Playing open(TvDb.Service of, String id, String file, boolean live, boolean convert, int most) throws IOException { return open(of, id, file, live, convert, most, -1, ""); }
+
+    /** sound: which of its sounds, or -1 for the one in this language. What the server makes has only one of them. */
+    private static Playing open(TvDb.Service of, String id, String file, boolean live, boolean convert, int most, int sound, String spoken) throws IOException {
         final TvDb.Service s = HomeFilms.as(of);
-        JSONObject o = ask(s, id, file, live, convert, convert ? most : 0), m = pick(s, o, id, file);
+        JSONObject o = ask(s, id, file, live, convert, convert ? most : 0, -1), m = pick(s, o, id, file);
         if (m == null) throw new Http.Refused(404, "");
         JSONObject v = Jellyfin.picture(m);
-        if (!live && !convert && most > 0 && v != null && v.optInt("Height") > most * 1.1) { o = ask(s, id, file, false, true, most); JSONObject less = pick(s, o, id, file); if (less != null) m = less; }
+        boolean less = !live && !convert && most > 0 && v != null && v.optInt("Height") > most * 1.1;
+        if (less) { o = ask(s, id, file, false, true, most, -1); JSONObject n = pick(s, o, id, file); if (n != null) m = n; }
+        if (!live && !m.isNull("TranscodingUrl")) {
+            int i = heard(m, sound, spoken);
+            if (i >= 0) { JSONObject again = ask(s, id, file, false, convert || less, convert || less ? most : 0, i), n = pick(s, again, id, file); if (n != null) { o = again; m = n; } }
+        }
         String made = m.isNull("TranscodingUrl") ? "" : m.optString("TranscodingUrl"), session = o.optString("PlaySessionId"), line = m.isNull("LiveStreamId") ? "" : m.optString("LiveStreamId"), source = m.optString("Id");
         boolean direct = made.isEmpty() || !convert && m.optBoolean("SupportsDirectPlay");
         if (made.isEmpty() && !m.optBoolean("SupportsDirectPlay") && !m.optBoolean("SupportsDirectStream")) throw new Http.Refused(404, "");       // nothing it could give us
         String url = !direct ? Keys.bare(whole(s, made)) : Jellyfin.base(s) + "/Videos/" + id + "/stream?static=true&mediaSourceId=" + Http.enc(source) + "&playSessionId=" + Http.enc(session) + "&deviceId=" + Keys.device
                 + (line.isEmpty() ? "" : "&liveStreamId=" + Http.enc(line)) + (m.optString("ETag").isEmpty() ? "" : "&tag=" + Http.enc(m.optString("ETag")));
         Playing g = new Playing(s, HomeFilms.by(s, url), !direct, id, source, session, line);
+        g.about(m, v, less ? "VideoResolutionNotSupported" : made);
         JSONArray l = m.optJSONArray("MediaStreams");
         for (int i = 0; l != null && i < l.length(); i++) {
             JSONObject t = l.optJSONObject(i);
+            if ("Audio".equals(t.optString("Type"))) g.heard(t, m.optInt("DefaultAudioStreamIndex", -1));
             if (!"Subtitle".equals(t.optString("Type")) || !t.optBoolean("IsExternal") && (direct || !"External".equals(t.optString("DeliveryMethod")))) continue;
             String codec = t.optString("Codec").toLowerCase(Locale.ROOT), kind = codec.matches("ass|ssa") ? "ass" : codec.matches("vtt|webvtt") ? "vtt" : codec.matches("srt|subrip|mov_text|text|smi|sami") ? "srt" : null;
             if (kind == null) continue;                              // pictures of words can't come alone
@@ -100,6 +113,37 @@ final class Playing {
         return g;
     }
 
+    private void about(JSONObject source, JSONObject picture, String made) {
+        bits = source.optLong("Bitrate");
+        makes = source.optBoolean("SupportsTranscoding", true);
+        // A wide film is as large as a high one of the same width.
+        if (picture != null) high = Math.max(picture.optInt("Height"), picture.optInt("Width") * 9 / 16);
+        if (!converted) return;
+        String r = made.startsWith("/") || made.contains("?") ? Uri.parse(made).getQueryParameter("TranscodeReasons") : made;
+        reasons = r == null ? "" : r;
+    }
+
+    private void heard(JSONObject t, int now) {
+        String lang = t.isNull("Language") ? "" : t.optString("Language"), name = lang.isEmpty() || lang.equals("und") ? "" : new Locale(normal(lang)).getDisplayLanguage(Locale.ENGLISH), title = t.isNull("Title") ? "" : t.optString("Title");
+        if (t.optInt("Index", -2) == now) sound = sounds.size();
+        sounds.add(new String[]{name.isEmpty() ? title.isEmpty() ? "Sound " + (sounds.size() + 1) : title : title.isEmpty() || title.contains(name) ? title.isEmpty() ? name : title : name + ", " + title, Engine.channels(t.optInt("Channels")), normal(lang)});
+    }
+    private static String normal(String lang) { return lang.isEmpty() ? "" : androidx.media3.common.util.Util.normalizeLanguageCode(lang); }
+
+    /** The number of the sound to ask for, or -1 when what comes by itself is right. */
+    private static int heard(JSONObject m, int sound, String lang) {
+        JSONArray l = m.optJSONArray("MediaStreams");
+        int now = m.optInt("DefaultAudioStreamIndex", -1), n = 0, first = -1;
+        for (int i = 0; l != null && i < l.length(); i++) {
+            JSONObject t = l.optJSONObject(i);
+            if (!"Audio".equals(t.optString("Type"))) continue;
+            int index = t.optInt("Index", -1);
+            if (sound >= 0 ? n == sound : !lang.isEmpty() && !t.isNull("Language") && normal(t.optString("Language")).equals(normal(lang))) { if (index == now) return -1; if (first < 0) first = index; }
+            n++;
+        }
+        return first;
+    }
+
     private static String whole(TvDb.Service s, String path) { return path.matches("(?i)https?://.*") ? path : (path.startsWith("/media/") ? s.server : Jellyfin.base(s)) + (path.startsWith("/") ? "" : "/") + path; }
 
     private static JSONObject pick(TvDb.Service s, JSONObject o, String id, String file) {
@@ -108,45 +152,32 @@ final class Playing {
         return l == null || l.length() == 0 || !file.isEmpty() ? null : l.optJSONObject(0);
     }
 
-    private static JSONObject ask(TvDb.Service s, String id, String file, boolean live, boolean convert, int height) throws IOException {
-        int bits = ALL;
-        for (int i = 0; i < LOWER.length; i++) if (height > 0 && height <= LOWER[i]) bits = BITS[i];
+    private static JSONObject ask(TvDb.Service s, String id, String file, boolean live, boolean convert, int height, int sound) throws IOException {
+        int bits = Fit.bits(height);
+        if (bits == 0) bits = ALL;
         try {
-            JSONObject b = new JSONObject().put("UserId", Jellyfin.me(s)).put("DeviceProfile", profile(convert ? height : 0, bits)).put("MaxStreamingBitrate", bits).put("AutoOpenLiveStream", live)
+            JSONObject b = new JSONObject().put("UserId", Jellyfin.me(s)).put("DeviceProfile", profile(convert ? height : 0, bits, !Jellyfin.emby(s))).put("MaxStreamingBitrate", bits).put("AutoOpenLiveStream", live)
                     .put("EnableDirectPlay", !convert).put("EnableDirectStream", !convert || live).put("EnableTranscoding", true);
             if (!file.isEmpty()) b.put("MediaSourceId", file);
+            if (sound >= 0) b.put("AudioStreamIndex", sound);
             return new JSONObject(Jellyfin.send(s, "POST", "/Items/" + id + "/PlaybackInfo?userId=" + Jellyfin.me(s), b));
         } catch (JSONException e) { throw new IOException("not an answer"); }
     }
 
     // ---------------------------------------------------------------- what this TV can do
 
-    private static String[][] can;          // codec, widest picture
-    /** The decoders of the TV for pictures. Sound is no question: what the TV can't do, the app brings along. */
-    private static synchronized String[][] can() {
-        if (can != null) return can;
-        List<String[]> l = new ArrayList<>();
-        String[][] names = {{"video/avc", "h264"}, {"video/hevc", "hevc"}, {"video/x-vnd.on2.vp8", "vp8"}, {"video/x-vnd.on2.vp9", "vp9"}, {"video/av01", "av1"}, {"video/mpeg2", "mpeg2video"}, {"video/mp4v-es", "mpeg4"}, {"video/3gpp", "h263"}, {"video/wvc1", "vc1"}};
-        try {
-            for (String[] n : names) {
-                int wide = 0;
-                for (MediaCodecInfo i : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) if (!i.isEncoder()) for (String t : i.getSupportedTypes()) if (t.equalsIgnoreCase(n[0])) {
-                    MediaCodecInfo.VideoCapabilities v = i.getCapabilitiesForType(t).getVideoCapabilities();
-                    wide = Math.max(wide, v == null ? 1920 : v.getSupportedWidths().getUpper());
-                }
-                if (wide > 0) l.add(new String[]{n[1], "" + wide});
-            }
-        } catch (RuntimeException e) { Tv.log("decoders", e); }
-        if (l.isEmpty()) for (String c : new String[]{"h264", "hevc", "mpeg4"}) l.add(new String[]{c, "3840"});      // it does not say; nearly all have these
-        return can = l.toArray(new String[0][]);
-    }
-
-    static JSONObject profile(int height, int bits) throws JSONException {
+    /** ranges: the server knows the kinds of HDR by name. */
+    static JSONObject profile(int height, int bits, boolean ranges) throws JSONException {
         StringBuilder video = new StringBuilder();
         JSONArray limits = new JSONArray();
-        for (String[] c : can()) {
-            video.append(video.length() > 0 ? "," : "").append(c[0]);
-            limits.put(new JSONObject().put("Type", "Video").put("Codec", c[0]).put("Conditions", new JSONArray().put(limit("Width", c[1]))));
+        for (Decoders.One c : Decoders.of().all) {
+            video.append(video.length() > 0 ? "," : "").append(c.codec);
+            JSONArray l = new JSONArray().put(limit("Width", "" + c.wide));
+            if (c.codec.matches("hevc|vp9|av1")) {
+                if (!c.ten) l.put(limit("VideoBitDepth", "8"));
+                else if (ranges) for (String r : Decoders.of().not(c)) l.put(new JSONObject().put("Condition", "NotEquals").put("Property", "VideoRangeType").put("Value", r).put("IsRequired", false));
+            }
+            limits.put(new JSONObject().put("Type", "Video").put("Codec", c.codec).put("Conditions", l));
         }
         limits.put(new JSONObject().put("Type", "Video").put("Codec", "h264").put("Conditions", new JSONArray().put(limit("VideoBitDepth", "8")).put(limit("Height", height > 0 ? "" + height : "2160"))));
         JSONObject direct = new JSONObject().put("Type", "Video").put("Container", "mkv,webm,mp4,m4v,mov,ts,mpegts,avi,flv,3gp,mpeg").put("VideoCodec", video.toString()).put("AudioCodec", "aac,mp3,mp2,ac3,eac3,dts,dca,truehd,mlp,flac,alac,opus,vorbis,amr_nb,amr_wb,pcm_s16le,pcm_s24le,pcm_mulaw,pcm_alaw");

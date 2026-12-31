@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
     Backdrop.Art art;
     /** The colour of what is on the screen now. */
     int ground() { return screen instanceof Page ? ((Page) screen).ground : Ui.INK; }
-    private SidePanel panel;
+    SidePanel panel;
     private View focusBefore;
     private View pill;
     private WebView web;
@@ -909,6 +909,15 @@ public class MainActivity extends Activity {
         closePanel();
         hidePill();
         if (screen != null) { screen.setTag(R.id.stay, root.findFocus()); below.add(screen); root.removeView(screen); }
+        place(v);
+    }
+
+    /** Another page in the place of this one: Back goes where it went before. */
+    void instead(View v) {
+        closePanel();
+        hidePill();
+        root.removeView(screen);
+        ((Screen) screen).closed();
         place(v);
     }
 

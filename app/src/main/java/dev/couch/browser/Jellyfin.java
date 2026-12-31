@@ -511,7 +511,7 @@ final class Jellyfin {
 
     // ---------------------------------------------------------------- one title
 
-    static JSONObject item(TvDb.Service s, String id) throws IOException { return either(s, "/Items/" + id + "?userId=" + me(s), "/Users/" + me(s) + "/Items/" + id); }
+    static JSONObject item(TvDb.Service s, String id) throws IOException { return either(s, "/Items/" + id + "?userId=" + me(s) + (s.library() ? "&fields=LectusMarks,LectusAwards" : ""), "/Users/" + me(s) + "/Items/" + id); }
 
     /** The details in the shape the rest of the app reads. */
     static JSONObject info(TvDb.Service s, Item t) throws IOException, JSONException {

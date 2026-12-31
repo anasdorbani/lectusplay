@@ -20,10 +20,11 @@ final class Readout extends View {
     private List<String[]> net = Collections.emptyList(), film = Collections.emptyList();
     private float[] speed = new float[0];
     private float needs;
+    private String why;
 
     Readout(MainActivity app) { super(app); ui = app.ui; setBackground(ui.round(0xE6000000, 28)); }
 
-    void show(List<String[]> net, List<String[]> film, float[] speed, long needs) { this.net = net; this.film = film; this.speed = speed; this.needs = needs; invalidate(); }
+    void show(List<String[]> net, List<String[]> film, float[] speed, long needs, String why) { this.why = why; this.net = net; this.film = film; this.speed = speed; this.needs = needs; invalidate(); }
 
     private void rows(Canvas c, List<String[]> l, int x, int y, int name, int room) {
         for (String[] s : l) {
@@ -57,5 +58,10 @@ final class Readout extends View {
         c.drawRect(x, y + h, x + w, y + h + ui.px(2), p);
         rows(c, net, 32, 134, 166, 600);
         rows(c, film, 660, 134, 140, W - 660 - 24);
+        if (why == null) return;
+        p.setTextSize(ui.px(24));
+        p.setTypeface(ui.face(600));
+        p.setColor(Ui.TEXT);
+        c.drawText(why, x, ui.px(134 + 7 * ROW), p);
     }
 }

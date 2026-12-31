@@ -79,6 +79,10 @@ final class Discover {
 
     private final Tv tv;
     final Open open;
+    /** Everything about seasons, episodes and people. */
+    final Deep deep;
+    final Seasons seasons;
+    final Life life;
     /** Films in cinemas soon, on TV tonight, award winners and short ones; and the rows of Home as they were made ready last. */
     final Soon soon;
     final HomeRows.Kept rowsOfHome;
@@ -91,7 +95,7 @@ final class Discover {
     /** Titles of the user's service that TMDB described lately, for the big picture. */
     private final Map<String, Card> known = Collections.synchronizedMap(new LinkedHashMap<>());
 
-    Discover(Tv tv, android.content.res.AssetManager assets) { this.tv = tv; open = new Open(tv, assets); soon = new Soon(tv, this); rowsOfHome = new HomeRows.Kept(tv, this); }
+    Discover(Tv tv, android.content.res.AssetManager assets) { this.tv = tv; open = new Open(tv, assets); deep = new Deep(tv, this); seasons = new Seasons(deep, this); life = new Life(deep, this); soon = new Soon(tv, this); rowsOfHome = new HomeRows.Kept(tv, this); }
 
     boolean on() { return tv.on("discover", true); }
     boolean tmdb() { return !tv.set("tmdb.key", "").isEmpty(); }
@@ -123,7 +127,7 @@ final class Discover {
     private String call(String path, String query, String key) throws IOException {
         boolean old = key.length() < 60;                          // short keys go in the address, long tokens in a header
         String u = tv.base("tmdb", "https://api.themoviedb.org") + "/3/" + path + "?" + (old ? "api_key=" + Http.enc(key) + "&" : "") + query;
-        return old ? Http.text(u) : Http.text(u, "Authorization", "Bearer " + key);
+        return old ? Http.polite(u, 20000) : Http.polite(u, 20000, "Authorization", "Bearer " + key);
     }
 
     /** Null when the key works, otherwise what to say. */
@@ -233,8 +237,8 @@ final class Discover {
 
     private static List<Card> only(List<Card> l, byte kind) { List<Card> o = new ArrayList<>(); for (Card c : l) if (c.kind == kind) o.add(c); return o; }
 
-    private String[] traktHead() { return new String[]{"trakt-api-version", "2", "trakt-api-key", tv.set("trakt.id", ""), "Content-Type", "application/json"}; }
-    private String traktAt() { return tv.base("trakt", "https://api.trakt.tv"); }
+    String[] traktHead() { return new String[]{"trakt-api-version", "2", "trakt-api-key", tv.set("trakt.id", ""), "Content-Type", "application/json"}; }
+    String traktAt() { return tv.base("trakt", "https://api.trakt.tv"); }
 
     /** What people on Trakt are watching at this moment. */
     private List<Card> trakt(byte kind, boolean fetch) throws IOException, JSONException {
@@ -242,7 +246,7 @@ final class Discover {
         if (!trakt()) return l;
         boolean movie = kind == Item.MOVIE;
         String name = "trakt/trending/" + kind, got = tv.db.info(name, fetch ? HALF_DAY : EVER);
-        if (got == null && fetch) { got = Http.text(traktAt() + (movie ? "/movies" : "/shows") + "/trending?limit=60&extended=full", traktHead()); new JSONArray(got); tv.db.info(name, got); }
+        if (got == null && fetch) { got = Http.polite(traktAt() + (movie ? "/movies" : "/shows") + "/trending?limit=60&extended=full", 20000, traktHead()); new JSONArray(got); tv.db.info(name, got); }
         JSONArray a = got == null ? new JSONArray() : new JSONArray(got);
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i).optJSONObject(movie ? "movie" : "show");
@@ -611,7 +615,7 @@ final class Discover {
         boolean real = imdb.matches("tt\\d{5,10}");
         if (real && !tv.set("omdb.key", "").isEmpty()) try {
             String k = "omdb/" + imdb, got = tv.db.info(k, WEEK);
-            if (got == null) { got = Http.text(tv.base("omdb", "https://www.omdbapi.com") + "/?i=" + imdb + "&apikey=" + Http.enc(tv.set("omdb.key", ""))); new JSONObject(got); tv.db.info(k, got); }
+            if (got == null) { got = Http.polite(tv.base("omdb", "https://www.omdbapi.com") + "/?i=" + imdb + "&apikey=" + Http.enc(tv.set("omdb.key", "")), 20000); new JSONObject(got); tv.db.info(k, got); }
             JSONArray a = new JSONObject(got).optJSONArray("Ratings");
             s.omdb = a != null && a.length() > 0;
             for (int i = 0; a != null && i < a.length(); i++) {
@@ -623,28 +627,35 @@ final class Discover {
         if (real && trakt()) try {
             String at = (kind == Item.MOVIE ? "/movies/" : "/shows/") + imdb, k = "trakt" + at, got = tv.db.info(k, WEEK);
             if (got == null) {
-                got = new JSONObject().put("about", new JSONObject(Http.text(traktAt() + at + "?extended=full", traktHead()))).put("said", new JSONArray(Http.text(traktAt() + at + "/comments/likes?limit=10", traktHead()))).toString();
+                got = new JSONObject().put("about", new JSONObject(Http.polite(traktAt() + at + "?extended=full", 20000, traktHead()))).put("said", new JSONArray(Http.polite(traktAt() + at + "/comments/likes?limit=10", 20000, traktHead()))).toString();
                 tv.db.info(k, got);
             }
             JSONObject t = new JSONObject(got);
             double v = t.getJSONObject("about").optDouble("rating", 0);
             if (v > 0) m.put("Trakt", Math.round(v * 10) + "%");
-            JSONArray a = t.getJSONArray("said");
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject x = a.getJSONObject(i), u = x.optJSONObject("user"), us = x.optJSONObject("user_stats");
-                if (x.optBoolean("spoiler")) continue;
-                Review w = new Review();
-                w.who = u == null ? "Someone" : u.optString("username");
-                w.from = "Trakt";
-                w.text = tidy(x.optString("comment"));
-                w.mark = us == null || us.isNull("rating") ? 0 : us.optInt("rating");
-                w.day = x.optString("created_at").length() >= 10 ? x.optString("created_at").substring(0, 10) : "";
-                if (w.text.length() > 20) s.reviews.add(w);
-            }
+            s.reviews.addAll(trakt(t.opt("said")));
         } catch (IOException | JSONException e) { Tv.log("trakt", e); }
         for (String n : new String[]{"Rotten Tomatoes", "IMDb", "Metacritic", "TMDB", "TVmaze", "Trakt", "CinemaScore"}) if (m.containsKey(n)) s.marks.put(n, m.get(n));
         if (!s.marks.isEmpty()) tv.db.info(marksKey(kind, name, year), new JSONObject(s.marks).toString());
         return s;
+    }
+
+    /** What people wrote at Trakt, without what gives a story away. */
+    static List<Review> trakt(Object said) {
+        List<Review> l = new ArrayList<>();
+        for (JSONObject x : Deep.list(said)) {
+            if (x.optBoolean("spoiler")) continue;
+            Review w = new Review();
+            w.who = Play.text(Deep.in(x, "user"), "username");
+            if (w.who.isEmpty()) w.who = "Someone";
+            w.from = "Trakt";
+            w.text = tidy(Play.text(x, "comment").replaceAll("(?is)\\[spoiler\\].*?(\\[/spoiler\\]|$)", ""));
+            w.mark = Deep.in(x, "user_stats").optInt("rating");
+            String day = Play.text(x, "created_at");
+            w.day = day.length() >= 10 ? day.substring(0, 10) : "";
+            if (w.text.length() > 20) l.add(w);
+        }
+        return l;
     }
 
     private static String marksKey(byte kind, String name, int year) { return "marks/" + kind + "/" + Titles.same(name) + "/" + year; }
@@ -658,7 +669,7 @@ final class Discover {
         return m;
     }
 
-    private static String tidy(String s) { return s.replaceAll("<[^>]{1,200}>", "").replaceAll("\\[/?spoiler\\]", "").replaceAll("[*_]{1,3}(?=\\S)|(?<=\\S)[*_]{1,3}", "").replace("\r", "").replaceAll("\n{3,}", "\n\n").trim(); }
+    private static String tidy(String s) { return s.replaceAll("<[^>]{1,200}>", "").replaceAll("[*_]{1,3}(?=\\S)|(?<=\\S)[*_]{1,3}", "").replace("\r", "").replaceAll("\n{3,}", "\n\n").trim(); }
 
     private static void wrote(Scores s, JSONObject r) {
         JSONArray a = r == null ? null : r.optJSONArray("results");

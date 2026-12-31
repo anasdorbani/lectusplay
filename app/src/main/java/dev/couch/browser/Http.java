@@ -21,7 +21,14 @@ final class Http {
     static final class Refused extends IOException {
         final int code;
         final String body;
-        Refused(int code, String body) { super("answer " + code); this.code = code; this.body = body; }
+        /** Seconds to leave it alone, as it says itself; -1 when it does not. */
+        final int rest;
+        Refused(int code, String body) { this(code, body, null); }
+        Refused(int code, String body, String rest) {
+            super("answer " + code);
+            this.code = code; this.body = body;
+            this.rest = rest == null ? -1 : rest.trim().matches("\\d{1,9}") ? Integer.parseInt(rest.trim()) : 60;       // it may be a day and time
+        }
     }
 
     static final String NAME = "LectusPlay/1.0 (Android)";
@@ -205,7 +212,7 @@ final class Http {
             String body = "";
             try { body = new String(all(r.body().byteStream(), 4096), StandardCharsets.UTF_8); } catch (IOException ignored) { }
             r.close();
-            throw new Refused(r.code(), body);
+            throw new Refused(r.code(), body, r.header("Retry-After"));
         }
         return r;
     }
@@ -234,7 +241,7 @@ final class Http {
     /** For those who ask to be told what is calling, such as Wikipedia. */
     static byte[] modern(String url, int most) throws IOException {
         try (Response r = connect(null, url, 25000, "User-Agent", "LectusPlay/1.0 (Android TV app)")) {
-            if (r.code() >= 400) throw new Refused(r.code(), "");
+            if (r.code() >= 400) throw new Refused(r.code(), "", r.header("Retry-After"));
             return all(r.body().byteStream(), most);
         }
     }
@@ -246,6 +253,31 @@ final class Http {
 
     static String text(String url, String... headers) throws IOException {
         try (InputStream in = open(url, 20000, headers)) { return new String(all(in, 8 << 20), StandardCharsets.UTF_8); }
+    }
+
+    /** Until when each place on the web wants to be left alone. */
+    private static final java.util.Map<String, Long> resting = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** From one of the open places. One that says it is too much is left alone as long as it wants, or a minute; a few seconds are waited for.
+     *  It always hears the same plain name, never the one a user may have set for their provider. */
+    static String polite(String url, int wait, String... headers) throws IOException {
+        String place = url.split("/", 4)[2];
+        String[] h = java.util.Arrays.copyOf(headers, headers.length + 2);
+        h[headers.length] = "User-Agent";
+        h[headers.length + 1] = "LectusPlay/1.0 (Android TV app)";
+        for (int turn = 0; ; turn++) {
+            Long until = resting.get(place);
+            if (until != null && until > android.os.SystemClock.elapsedRealtime()) throw new Refused(429, "");
+            try {
+                if (url.contains("wikipedia.org/")) return new String(modern(url, 8 << 20), StandardCharsets.UTF_8);
+                try (InputStream in = open(url, wait, h)) { return new String(all(in, 8 << 20), StandardCharsets.UTF_8); }
+            } catch (Refused e) {
+                if (e.code != 429 && (e.code != 503 || e.rest < 0)) throw e;
+                int s = e.rest < 0 ? 60 : Math.min(e.rest, 86400);
+                if (turn > 0 || s > 5) { resting.put(place, android.os.SystemClock.elapsedRealtime() + s * 1000L); throw e; }
+                android.os.SystemClock.sleep(s * 1000L);
+            }
+        }
     }
 
     static String post(String url, String json, String... headers) throws IOException {

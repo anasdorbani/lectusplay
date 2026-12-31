@@ -48,6 +48,9 @@ final class SidePanel extends FrameLayout {
         static Item shift(String label, String value, Shift s) { Item i = new Item(label, 0, value, null); i.shift = s; return i; }
         /** A row of small buttons, one of them chosen. The panel stays open. */
         static Item chips(String label, String[] options, int chosen, Pick p) { Item i = new Item(label, 0, null, null); i.options = options; i.chosen = chosen; i.pick = p; return i; }
+        boolean warn;
+        /** What is at the end of the row is too much just now. */
+        Item warn(boolean on) { warn = on; return this; }
         Item keep() { keep = true; return this; }
         boolean front;
         /** The panel opens with this one highlighted. */
@@ -164,7 +167,7 @@ final class SidePanel extends FrameLayout {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
         p.leftMargin = icon == null ? 0 : ui.px(24);
         r.addView(label, p);
-        TextView value = ui.text(i.value == null ? "" : i.shift != null ? "\u2039  " + i.value + "  \u203a" : i.value, i.value != null && i.value.length() > 14 ? 24 : 28, 500, Ui.DIM);
+        TextView value = ui.text(i.value == null ? "" : i.shift != null ? "\u2039  " + i.value + "  \u203a" : i.value, i.value != null && i.value.length() > 14 ? 24 : 28, 500, i.warn ? Loading.WARN : Ui.DIM);
         r.addView(value, ui.lp(-2, -2, 16, 0));
         values.put(i, value);
         if (i.end != null) r.addView(i.end, ui.lp(18, 18, 16, 0));
@@ -178,7 +181,7 @@ final class SidePanel extends FrameLayout {
         r.setOnFocusChangeListener((v, lit) -> {
             r.setBackground(lit ? ui.round(hi, 20) : null);
             label.setTextColor(lit ? on : Ui.TEXT);
-            value.setTextColor(lit ? soft : Ui.DIM);
+            value.setTextColor(lit ? soft : i.warn ? Loading.WARN : Ui.DIM);
             if (icon != null) icon.setImageTintList(ColorStateList.valueOf(lit ? on : Ui.TEXT));
         });
         return r;
@@ -186,7 +189,7 @@ final class SidePanel extends FrameLayout {
 
     void focusFirst() { View v = chosen != null ? chosen : first; if (v != null) v.requestFocus(); }
 
-    void note(String s) { note.setText(s); note.setVisibility(VISIBLE); }
+    void note(CharSequence s) { note.setText(s); note.setVisibility(VISIBLE); }
 
     /** Keeps the highlight inside the panel: looks only here, or something of the page behind could be nearer than the next row. */
     @Override public View focusSearch(View from, int direction) {
