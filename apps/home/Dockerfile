@@ -16,9 +16,14 @@ COPY apps/home/know know
 COPY apps/home/convert convert
 COPY apps/home/moving moving
 COPY apps/home/record record
+COPY apps/home/together together
+COPY apps/cast/Cargo.toml ../cast/
+COPY apps/cast/src ../cast/src
 COPY apps/core ../core
 COPY apps/lectusplay/rust/src/api ../lectusplay/rust/src/api
 COPY app/src/main/assets/known.txt /w/app/src/main/assets/
+COPY apps/screens/web ../screens/web
+COPY design/brand/faces.json /w/design/brand/
 RUN case "$TARGETARCH" in arm64) t=aarch64 ;; *) t=x86_64 ;; esac; t=$t-unknown-linux-musl; \
   rustup target add $t && bash -c "source ../pack/musl.sh && cargo build --release --locked --target $t" && cp target/$t/release/lectusplay-home /lectusplay-home
 

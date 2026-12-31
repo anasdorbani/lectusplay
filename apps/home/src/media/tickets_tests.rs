@@ -187,8 +187,8 @@ fn made_for_the_screen() {
     let base = url.strip_suffix("list.m3u8").unwrap();
     let (_, _, list) = get(&h, "GET", &format!("{base}main.m3u8"), "");
     assert_eq!(next(&list), "0.ts");
-    let (code, head, _) = get(&h, "GET", &format!("{base}0.ts"), "Range: bytes=0-10\r\n");
-    assert!(code == 206 && head.contains("video/mp2t") && head.contains("access-control-allow-origin: *"), "{head}");
+    let (code, head, said) = get(&h, "GET", &format!("{base}0.ts"), "Range: bytes=0-10\r\n");
+    assert!(code == 206 && head.contains("video/mp2t") && head.contains("access-control-allow-origin: *"), "{head}\n{said}");
     // Subtitles in the form this screen wants, in UTF-8.
     let words = path(&one["words"][0]["url"]);
     assert!(words.ends_with(".vtt"), "{one}");

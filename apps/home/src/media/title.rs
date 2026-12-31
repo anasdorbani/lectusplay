@@ -108,3 +108,53 @@ pub struct Card {
     pub year: i32,
     pub icon: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keep::Keep;
+
+    #[test]
+    fn of_a_service() {
+        let d = std::env::temp_dir().join(format!("lp-title-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let h = Home::new(Keep::open(&d, "x").unwrap(), None, &d);
+        let set = |k: &str, v: &str| h.keep.write(&[(k.into(), Json::read(v).unwrap())]).unwrap();
+        ["person|0", "person|7"].iter().for_each(|k| set(k, if k.ends_with('0') { "{\"name\":\"Mia\",\"admin\":true}" } else { "{\"name\":\"Leo\"}" }));
+        let t = Thing::read(&json!({"sid": "aa", "kind": 1, "id": "7:a|b"}));
+        assert!(!t.is_for(&h, "0"), "there is no such service");
+        set("service|aa", "{\"name\":\"Atlas\"}");
+        assert!(t.is_for(&h, "0") && t.is_for(&h, "7") && !t.is_for(&h, "55"));
+        // How far somebody is; the first seconds do not count.
+        let (c, k) = (Card { name: "The Kid".into(), year: 1921, icon: "http://a.example/p.jpg".into() }, "seen|7|aa:1:7:a|b");
+        assert!(t.write(&h, "7", &c, 5_000, 600_000).is_ok());
+        assert!(h.keep.value(k).is_none());
+        assert!(t.write(&h, "7", &c, 65_000, 600_000).is_ok());
+        assert_eq!(h.keep.value(k).unwrap(), r#"{"done":false,"icon":"http://a.example/p.jpg","len":600,"name":"The Kid","pos":65,"ver":"aa:1:7:a|b","year":1921}"#);
+        assert!(t.write(&h, "7", &c, 590_000, 600_000).is_ok());
+        assert!(h.keep.value(k).unwrap().contains("\"done\":true"));
+        // A channel has no place.
+        assert!(Thing::read(&json!({"sid": "aa", "kind": 0, "id": "9"})).write(&h, "7", &c, 65_000, 600_000).is_ok());
+        assert!(h.keep.value("seen|7|aa:0:9").is_none());
+
+        let sees = |l: &str, t: Value| {
+            set("limit|7", l);
+            may_see(&h, "7", &t)
+        };
+        assert!(sees("{\"services\":[\"aa\"]}", json!({"key": "aa:1:7"})) && !sees("{\"services\":[]}", json!({"key": "aa:1:7"})));
+        let only = r#"{"groups":{"aa:1":{"mode":"only","ids":["5"]}}}"#;
+        assert!(
+            sees(only, json!({"key": "aa:1:7", "group": "5"})) && !sees(only, json!({"key": "aa:1:7", "group": "6"})) && !sees(only, json!({"key": "aa:1:7"})) && sees(only, json!({"key": "aa:0:7"}))
+        );
+        let age = r#"{"age":12,"unrated":false}"#;
+        assert!(
+            sees(age, json!({"key": "aa:1:7", "age": 12}))
+                && !sees(age, json!({"key": "aa:1:7", "age": 13}))
+                && !sees(age, json!({"key": "aa:1:7"}))
+                && !sees(age, json!({"key": "aa:0:7", "age": 0, "adult": true}))
+        );
+        assert!([json!(null), json!({"key": "aa"}), json!({"key": 5})].iter().all(|t| !may_see(&h, "7", t) && may_see(&h, "0", t)));
+        drop(h);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

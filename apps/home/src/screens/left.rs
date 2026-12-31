@@ -80,7 +80,10 @@ mod tests {
         assert_eq!(left("2027-01-16T12:00:00"), Some(23 * 60));
         // Until half past eight, and again from six in the morning; what was given on that day moves it.
         set("limit|7", "{\"until\":\"20:30\"}");
-        assert_eq!((left("2027-01-17T20:00:00"), left("2027-01-17T21:00:00"), left("2027-01-18T05:59:00").map(|l| l < 0), left("2027-01-18T06:00:00")), (Some(1800), Some(-1800), Some(true), Some(52_200)));
+        assert_eq!(
+            (left("2027-01-17T20:00:00"), left("2027-01-17T21:00:00"), left("2027-01-18T05:59:00").map(|l| l < 0), left("2027-01-18T06:00:00")),
+            (Some(1800), Some(-1800), Some(true), Some(52_200))
+        );
         assert_eq!(left("2027-01-16T20:30:00"), Some(600));
         // After midnight it still belongs to the evening before.
         set("limit|7", "{\"until\":\"0:30\"}");

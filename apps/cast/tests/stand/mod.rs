@@ -8,11 +8,12 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const HERE: Ipv4Addr = Ipv4Addr::LOCALHOST;
+pub static LONG: AtomicU64 = AtomicU64::new(0);
 
 pub fn wait(what: &str, mut f: impl FnMut() -> bool) {
     let t = Instant::now();
@@ -140,9 +141,9 @@ impl Drop for Tv {
     }
 }
 
-/// How long a stand-in finds a film to be: it stands in its address, "...-<ms>.mp4".
+/// How long a stand-in finds a film to be: it stands in its address, "...-<ms>.mp4". All others are as long as [`LONG`].
 fn long(url: &str) -> u64 {
-    url.rsplit(['-', '/']).next().and_then(|n| n.split('.').next()).and_then(|n| n.parse().ok()).unwrap_or(0)
+    url.rsplit(['-', '/']).next().and_then(|n| n.split('.').next()).and_then(|n| n.parse().ok()).unwrap_or(LONG.load(SeqCst))
 }
 
 impl Tv {

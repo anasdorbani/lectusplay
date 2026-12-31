@@ -223,6 +223,11 @@ impl Together {
         self.rooms.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Then nobody has to look after them.
+    pub fn empty(&self) -> bool {
+        self.held().l.is_empty()
+    }
+
     /// The number of the last thing this device has to know. It waits as long as it has this one already.
     pub fn mark(&self, by: &By) -> u64 {
         let r = self.held();
@@ -235,7 +240,7 @@ impl Together {
         let now = (self.clock)();
         let mark = self.mark(by);
         let l = self.held();
-        let room = l.l.iter().find(|r| r.members.iter().any(|m| m.by.device == by.device)).map(|r| {
+        let room = l.l.iter().find(|r| r.members.iter().any(|m| m.is(by))).map(|r| {
             let waited = r.waited(now);
             let people: Vec<Value> =
                 r.members.iter().map(|m| json!({"who": m.by.who, "device": m.by.device, "name": m.by.name, "is": if m.lost { "lost" } else if m.ready { "in" } else { "loading" }})).collect();
@@ -323,7 +328,7 @@ impl Together {
         if matches!(what, "in" | "title") && (r.title != old.0 || !r.members.iter().map(|m| &m.by.who).eq(&old.1)) {
             return Err((409, "step"));
         }
-        let me = r.members.iter().position(|m| m.by.device == by.device);
+        let me = r.members.iter().position(|m| m.is(by));
         match what {
             "in" => {
                 if me.is_none() {
@@ -339,6 +344,8 @@ impl Together {
                     let i = l.l.iter().position(|r| r.id == id).ok_or((404, "room"))?;
                     let r = &mut l.l[i];
                     r.asks.retain(|a| a.who != by.who);
+                    // Somebody else took over this device.
+                    r.members.retain(|m| m.by.device != by.device);
                     r.members.push(Member { late: r.begun, ..Member::new(by, now) });
                     r.settle(now);
                     l.tell(format!("w:{}", by.who));
@@ -447,13 +454,24 @@ impl Together {
         }
     }
 
-    /// A device or a person was removed from the home, or somebody has a new limit: whoever may not be in a room any more leaves it.
+    /// A device or a person was removed from the home, or somebody has a new limit: whoever may not be in a room any more leaves it, and is asked no more.
     pub fn look_again(&self, there: impl Fn(&By) -> bool) {
         let now = (self.clock)();
         let l: Vec<(By, Value)> = self.held().l.iter().flat_map(|r| r.members.iter().map(|m| (m.by.clone(), r.title.clone()))).collect();
         let out: Vec<By> = l.into_iter().filter(|(b, t)| !there(b) || !self.house.may_see(&b.who, t)).map(|x| x.0).collect();
-        if out.is_empty() {
+        let asked: Vec<(String, String, Value)> = self.held().l.iter().flat_map(|r| r.asks.iter().map(|a| (r.id.clone(), a.who.clone(), r.title.clone()))).collect();
+        let not: Vec<(String, String, Value)> = asked.into_iter().filter(|(_, w, t)| !self.house.is(w) || !self.house.may_see(w, t)).collect();
+        if out.is_empty() && not.is_empty() {
             return;
+        }
+        for (id, who, _) in not {
+            let mut l = self.held();
+            if let Some(i) = l.l.iter().position(|r| r.id == id) {
+                l.l[i].asks.retain(|a| a.who != who);
+                l.l[i].settle(now);
+                l.tell(format!("w:{who}"));
+                l.touch(i);
+            }
         }
         out.iter().for_each(|b| self.held().leave(&b.device, "", now));
         self.house.told();
@@ -461,6 +479,9 @@ impl Together {
 }
 
 impl Member {
+    fn is(&self, by: &By) -> bool {
+        self.by.device == by.device && self.by.who == by.who
+    }
     fn new(by: &By, now: i64) -> Member {
         Member { by: by.clone(), ready: false, since: now, late: false, lost: false, heard: now, trip: 0, waited: vec![] }
     }

@@ -318,7 +318,7 @@ fn of_service(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, id: &str, 
         (false, false, _) => ("file", format!("play.{}", of.end)),
     };
     let mime = if name == "list.m3u8" { mime(LIST, &s.mimes) } else { of.mime };
-    let picture = t.picture.strip_prefix("/web/p/").unwrap_or("").to_string();
+    let picture = t.picture;
     let told = json!({
         "id": format!("{sid}:{key}"), "url": format!("{base}/{name}"), "mime": mime, "form": form, "sort": if live { "live" } else { "film" },
         "title": t.name, "line": if live { t.group } else if t.year > 0 { t.year.to_string() } else { String::new() },
