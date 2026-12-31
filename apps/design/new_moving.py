@@ -1,8 +1,8 @@
 # Moving over: everything from Jellyfin, Emby or Plex, for everybody at once. Nothing is changed there.
 from new_kit import *
-SRV=[('Jellyfin','192.168.1.30','#7B6CD9'),('Emby','','#52B54B'),('Plex','','#E5A00D')]
+SRV=[('Jellyfin','jellyfin.local','#7B6CD9'),('Emby','','#52B54B'),('Plex','','#E5A00D')]
 def servers(h,z,gap): return f'<div style="display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: {gap}px">'+''.join(f'<button aria-pressed="{str(i==0).lower()}" style="height: {h}px; border: 0; border-radius: 20px; background: {TILE if i else "rgba(124,58,237,.55)"}; color: #fff; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: {round(h*.16)}px; text-align: left; font-family: {FONT}">{dot(c,round(h*.16))}{t(n,z,700)}</button>' for i,(n,a,c) in enumerate(SRV))+'</div>'
-def signin(): return col(write('Address','192.168.1.30:8096',end=f'<span style="display: flex; align-items: center; gap: 8px; padding-right: 12px; font-size: 14px; color: {SOFT}">{dot(GREEN,8)}Found</span>')+write('Name of its admin','sam')+write('Password','••••••••••',end=small('eye','Show the password')),18)
+def signin(): return col(write('Address','jellyfin.local:8096',end=f'<span style="display: flex; align-items: center; gap: 8px; padding-right: 12px; font-size: 14px; color: {SOFT}">{dot(GREEN,8)}Found</span>')+write('Name of its admin','sam')+write('Password','••••••••••',end=small('eye','Show the password')),18)
 SAFE='Nothing is changed or deleted there.'
 page('NewMoveFrom','Moving over, computer: a server at home is found by itself',1440,900,step('Bring everything from',col(servers(112,20,14)+signin()+line(bright('Go on',54,None,17)+t(SAFE,15,500,SOFT),20),26),620))
 page('NewMoveFromPhone','Moving over, phone',390,844,stepph('Bring everything from',col(servers(96,17,10)+signin(),24))+low(t(SAFE,14,500,SOFT,extra='text-align: center')+bright('Go on',56,None,17)))

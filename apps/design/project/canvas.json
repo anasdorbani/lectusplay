@@ -1861,6 +1861,230 @@
    "h": 844,
    "title": "The same home on the phone",
    "radius": 36
+  },
+  "NewChHoldTv.dc.html": {
+   "x": 0,
+   "y": 45010,
+   "w": 1920,
+   "h": 1080,
+   "title": "Hold OK on a channel, TV: above what the programme can do, then what is only yours, then what counts for everyone (admins)",
+   "radius": 24
+  },
+  "NewChGroupTv.dc.html": {
+   "x": 2000,
+   "y": 45010,
+   "w": 1920,
+   "h": 1080,
+   "title": "In a group, TV: as many as you like; Back is enough",
+   "radius": 24
+  },
+  "NewChHiddenTv.dc.html": {
+   "x": 4000,
+   "y": 45010,
+   "w": 1920,
+   "h": 1080,
+   "title": "Hidden, TV: for a moment its row stays as Undo; moving on closes the gap",
+   "radius": 24
+  },
+  "NewHiddenTv.dc.html": {
+   "x": 6000,
+   "y": 45010,
+   "w": 1920,
+   "h": 1080,
+   "title": "Bringing hidden channels back, TV: OK, and it stands in its old place again",
+   "radius": 24
+  },
+  "NewGroupsTv.dc.html": {
+   "x": 8000,
+   "y": 45010,
+   "w": 1920,
+   "h": 1080,
+   "title": "Groups, TV: your own first with your face, then a thin line, then the service\u2019s. Hidden at the end",
+   "radius": 24
+  },
+  "NewGroupOrderTv.dc.html": {
+   "x": 10000,
+   "y": 45010,
+   "w": 1920,
+   "h": 1080,
+   "title": "Ordering, TV: OK picked the group up, up and down move it, OK puts it down",
+   "radius": 24
+  },
+  "NewGroupFillTv.dc.html": {
+   "x": 12000,
+   "y": 45010,
+   "w": 1920,
+   "h": 1080,
+   "title": "What is in a group, TV: ticks at the left, the order at the right",
+   "radius": 24
+  },
+  "NewChHoldDesk.dc.html": {
+   "x": 14000,
+   "y": 45010,
+   "w": 1440,
+   "h": 960,
+   "title": "A right press on a channel, computer: the same two lists",
+   "radius": 24
+  },
+  "NewGroupsDesk.dc.html": {
+   "x": 15520,
+   "y": 45010,
+   "w": 1440,
+   "h": 960,
+   "title": "Groups, computer: under the name of the group; a right press on your own changes it",
+   "radius": 24
+  },
+  "NewGroupFillDesk.dc.html": {
+   "x": 17040,
+   "y": 45010,
+   "w": 1440,
+   "h": 900,
+   "title": "Your groups, computer: groups, all channels, and the order by dragging",
+   "radius": 24
+  },
+  "NewChHoldPhone.dc.html": {
+   "x": 18560,
+   "y": 45010,
+   "w": 390,
+   "h": 844,
+   "title": "Hold a channel, phone",
+   "radius": 36
+  },
+  "NewChGroupPhone.dc.html": {
+   "x": 19030,
+   "y": 45010,
+   "w": 390,
+   "h": 844,
+   "title": "In a group, phone",
+   "radius": 36
+  },
+  "NewChHiddenPhone.dc.html": {
+   "x": 19500,
+   "y": 45010,
+   "w": 390,
+   "h": 844,
+   "title": "Hidden, phone: its row stays as Undo for a moment",
+   "radius": 36
+  },
+  "NewHiddenPhone.dc.html": {
+   "x": 19970,
+   "y": 45010,
+   "w": 390,
+   "h": 844,
+   "title": "Bringing hidden channels back, phone",
+   "radius": 36
+  },
+  "NewGroupsPhone.dc.html": {
+   "x": 20440,
+   "y": 45010,
+   "w": 390,
+   "h": 844,
+   "title": "Groups, phone: your own first",
+   "radius": 36
+  },
+  "NewGroupOrderPhone.dc.html": {
+   "x": 20910,
+   "y": 45010,
+   "w": 390,
+   "h": 844,
+   "title": "Your groups, phone: hold and drag; a press opens what is in it",
+   "radius": 36
+  },
+  "NewGroupFillPhone.dc.html": {
+   "x": 21380,
+   "y": 45010,
+   "w": 390,
+   "h": 844,
+   "title": "What is in a group, phone",
+   "radius": 36
+  },
+  "NewChNameTv.dc.html": {
+   "x": 0,
+   "y": 46510,
+   "w": 1920,
+   "h": 1080,
+   "title": "Another name, TV: for everyone here; search still finds the old one",
+   "radius": 24
+  },
+  "NewGuidePickTv.dc.html": {
+   "x": 2000,
+   "y": 46510,
+   "w": 1920,
+   "h": 1080,
+   "title": "Which guide belongs to it, TV: the likeliest first; what each says is on now stands under the running picture",
+   "radius": 24
+  },
+  "NewGuideTimeTv.dc.html": {
+   "x": 4000,
+   "y": 46510,
+   "w": 1920,
+   "h": 1080,
+   "title": "The guide is an hour off, TV: left and right move it by half an hour, the programmes move along",
+   "radius": 24
+  },
+  "NewChannelDesk.dc.html": {
+   "x": 6000,
+   "y": 46510,
+   "w": 1440,
+   "h": 900,
+   "title": "A channel, computer: name, guide and hours on one page, the running picture beside them",
+   "radius": 24
+  },
+  "NewChannelsDesk.dc.html": {
+   "x": 7520,
+   "y": 46510,
+   "w": 1440,
+   "h": 900,
+   "title": "Settings, Channels and guide: everything that was changed, to bring it back",
+   "radius": 24
+  },
+  "NewChNamePhone.dc.html": {
+   "x": 9040,
+   "y": 46510,
+   "w": 390,
+   "h": 844,
+   "title": "Another name, phone",
+   "radius": 36
+  },
+  "NewGuidePickPhone.dc.html": {
+   "x": 9510,
+   "y": 46510,
+   "w": 390,
+   "h": 844,
+   "title": "Which guide belongs to it, phone: compare with the running picture",
+   "radius": 36
+  },
+  "NewGuideTimePhone.dc.html": {
+   "x": 9980,
+   "y": 46510,
+   "w": 390,
+   "h": 844,
+   "title": "Hours of the guide, phone",
+   "radius": 36
+  },
+  "NewEpisodesTv.dc.html": {
+   "x": 0,
+   "y": 48010,
+   "w": 1920,
+   "h": 1080,
+   "title": "A show, TV: one icon turns the episodes round, and this show stays so for you",
+   "radius": 24
+  },
+  "NewEpisodesDesk.dc.html": {
+   "x": 2000,
+   "y": 48010,
+   "w": 1440,
+   "h": 900,
+   "title": "A show, computer",
+   "radius": 24
+  },
+  "NewEpisodesPhone.dc.html": {
+   "x": 3520,
+   "y": 48010,
+   "w": 390,
+   "h": 844,
+   "title": "A show, phone",
+   "radius": 36
   }
  },
  "order": [
@@ -2094,7 +2318,35 @@
   "NewMenuGives.dc.html",
   "NewMenuDesk.dc.html",
   "NewYoursPhone.dc.html",
-  "NewMenuGivesPhone.dc.html"
+  "NewMenuGivesPhone.dc.html",
+  "NewChHoldTv.dc.html",
+  "NewChGroupTv.dc.html",
+  "NewChHiddenTv.dc.html",
+  "NewHiddenTv.dc.html",
+  "NewGroupsTv.dc.html",
+  "NewGroupOrderTv.dc.html",
+  "NewGroupFillTv.dc.html",
+  "NewChHoldDesk.dc.html",
+  "NewGroupsDesk.dc.html",
+  "NewGroupFillDesk.dc.html",
+  "NewChHoldPhone.dc.html",
+  "NewChGroupPhone.dc.html",
+  "NewChHiddenPhone.dc.html",
+  "NewHiddenPhone.dc.html",
+  "NewGroupsPhone.dc.html",
+  "NewGroupOrderPhone.dc.html",
+  "NewGroupFillPhone.dc.html",
+  "NewChNameTv.dc.html",
+  "NewGuidePickTv.dc.html",
+  "NewGuideTimeTv.dc.html",
+  "NewChannelDesk.dc.html",
+  "NewChannelsDesk.dc.html",
+  "NewChNamePhone.dc.html",
+  "NewGuidePickPhone.dc.html",
+  "NewGuideTimePhone.dc.html",
+  "NewEpisodesTv.dc.html",
+  "NewEpisodesDesk.dc.html",
+  "NewEpisodesPhone.dc.html"
  ],
  "notes": {
   "row0": {
@@ -2292,6 +2544,27 @@
    "text": "New, 11: the menu",
    "kind": "title1",
    "maxW": 8380
+  },
+  "row28": {
+   "x": 0,
+   "y": 44780,
+   "text": "New, 12: live TV, what is only yours",
+   "kind": "title1",
+   "maxW": 21770
+  },
+  "row29": {
+   "x": 0,
+   "y": 46280,
+   "text": "New, 12: live TV, what counts for everyone",
+   "kind": "title1",
+   "maxW": 10370
+  },
+  "row30": {
+   "x": 0,
+   "y": 47780,
+   "text": "New, 12: newest or oldest episode first",
+   "kind": "title1",
+   "maxW": 3910
   }
  },
  "designSystems": []

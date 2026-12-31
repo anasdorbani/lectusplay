@@ -13,4 +13,7 @@ NEW=[('New, 1: the library, for the admin',['NewLibDesk','NewLibPhone','NewLibTv
  ('New, 10: together, other screens, guests',['NewTogetherAskTv','NewTogetherTv','NewTogetherDesk','NewTogetherWho','NewScreensDesk','NewGuestDesk','NewTogetherStart','NewScreensPhone','NewScreensNow','NewGuestPhone','NewGuestSees']),
  ('New, 10: Home itself, for admins',['NewServerDesk','NewBackup','NewBackupBack','NewAppsKeys','NewKeyMade','NewNews','NewLog','NewServerPhone','NewBackupPhone','NewLogPhone']),
  ('New, 10: people',['NewWhoTv','NewPeopleDesk','NewPersonRights','NewPeoplePhone']),
- ('New, 11: the menu',['NewMenuTv','NewYoursTv','NewMenuGives','NewMenuDesk','NewYoursPhone','NewMenuGivesPhone'])]
+ ('New, 11: the menu',['NewMenuTv','NewYoursTv','NewMenuGives','NewMenuDesk','NewYoursPhone','NewMenuGivesPhone']),
+ ('New, 12: live TV, what is only yours',['NewChHoldTv','NewChGroupTv','NewChHiddenTv','NewHiddenTv','NewGroupsTv','NewGroupOrderTv','NewGroupFillTv','NewChHoldDesk','NewGroupsDesk','NewGroupFillDesk','NewChHoldPhone','NewChGroupPhone','NewChHiddenPhone','NewHiddenPhone','NewGroupsPhone','NewGroupOrderPhone','NewGroupFillPhone']),
+ ('New, 12: live TV, what counts for everyone',['NewChNameTv','NewGuidePickTv','NewGuideTimeTv','NewChannelDesk','NewChannelsDesk','NewChNamePhone','NewGuidePickPhone','NewGuideTimePhone']),
+ ('New, 12: newest or oldest episode first',['NewEpisodesTv','NewEpisodesDesk','NewEpisodesPhone'])]

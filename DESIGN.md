@@ -35,3 +35,28 @@ One player on every device, calm: it belongs to the picture. The TV's measures a
 ## Moving pictures
 
 Video on a page has no box. It lies behind the page, its edges melt into black (`Veil`), and it only ever moves or grows; it is never cut or started again. While it is on its way, the channel's sign breathes in its place, in the channel's colour. What moves takes 340 ms with one curve, `Veil.EASE`; a highlight glides in 150 ms.
+
+## The library, music and the rest
+
+Drawn on the boards `New*` (`apps/design/new_*.py`). The same logic on every platform; nobody needs to know a technical word. Say movies, seen, Home, picture, smaller; never codec, transcode, match, metadata.
+
+- **The menu's six places** are Search, Home, Live TV, Movies, Shows and Yours (the heart). Yours holds My list, Music, Photos, Books, Recordings, Downloads and History as large words on top, each only when something is in it, and opens where it was left. A main place with nothing in it goes away, and Music, then Photos, then Books moves up into it. Downloads are only on phones, tablets and computers. On a phone the chosen word stands first.
+- **Settings have two groups**: Your home (for admins: Library, TV services, People, Your devices, Away from home, Home itself) and This device. What works by itself is no setting; rare things are behind More.
+- **Library.** A folder is a row: icon of its kind, how many, faces of who sees it. Adding asks what is in it, then where it is. Looking through it is one line with a thin bar. A missing disk says "Not connected. Nothing is lost". Taking a folder out never touches files.
+- **Unsure titles** come one by one: a picture out of the file, its name, up to one row of posters. One press decides and the next comes; None of these and Later stay. What a person changed says "Changed by you", with a way back, and is never overwritten.
+- **A title's page**: the wide picture melts into black, its drawn name if there is one, one line of facts, Play, one pill for version and edition only when there are several, then cast in rounds, trailer and extras, its collection, more like this, and one quiet line about where the facts come from. A person's page shows only what is in this home. A collection is in the order of its story and plays the next unseen one.
+- **Moving over**: the old server is found, people are matched by name, everything is ticked. It goes on when the page is closed; again makes nothing twice.
+- **Lists in the player** lie at the right on soft darkness, the highlighted row white, everything else hidden meanwhile. The picture is Automatic; what needs more than the connection gives is orange, with one sentence why Home makes it smaller.
+- **Downloads.** One button, four states: arrow, ring, on this device, waiting for Wi-Fi. The size (Best, Good, Small) is asked once. Of a show the next three are kept and seen ones go. Without a connection Home shows only what is here and says so once.
+- **Recordings.** Record and Whole series stand side by side and ask nothing more. Too many at once is one sentence with the other time as the main button. When space ends, the oldest seen one goes first.
+- **Moving in time** shows one picture above the place, with time and chapter; small gaps in the line are chapters.
+- **Music.** Covers are square and bring the light. While music plays, one small bar stays at the bottom; a press opens the page with cover and words, where a press on a line goes there. On the TV only cover, light and words stay.
+- **Photos** are by day, newest first, albums on top, uncut when opened. **Books** are upright; headphones on the cover mean it is read aloud. Its line is the chapter, not the book.
+- **Away from home** says where it stands in one sentence and offers only the next step. An address of one's own is one row further and off at first.
+- **Together** is a few faces at the top right of the player; who did what stands there for a moment. **Play on** is one list, whatever is behind it. A guest's link has an end, shows one title and can be taken back.
+- **Home itself**: who watches now, the week as one plain chart, then rows. Every dot has a word beside it. Putting a copy back makes one of today first.
+- **People**: any number, five in a row. Several may be admin, the last admin stays one.
+- **Channels: a face or a house.** What only this person sees (hidden, own groups, order) carries their face; what counts for the whole home (name, guide, hours) carries the house, in two short lists, Only you and Everyone here; the second only admins see. Hold OK, a long press or the right button opens them. Hiding is done at once: the row says so and is itself Undo until one moves on. Hidden channels wait at the end of the groups and in Settings.
+- **Own groups** stand before the service's, with a thin line between. A channel can be in several. Ordering is picking it up, moving and putting it down: OK on the TV, holding elsewhere.
+- **A channel's guide** by hand: the likeliest first, each with what it says is on now, beside the running picture to compare. Hours move by half an hour, and the programmes move along at once.
+- **A show's episodes** turn round with one icon, newest or oldest first; it is kept for this show and person.
