@@ -113,7 +113,7 @@ pub fn is_video(name: &str) -> bool {
 pub fn is_sound(name: &str) -> bool {
     SOUND.contains(&split_name(name).1.as_str())
 }
-fn wanted(name: &str) -> bool {
+pub fn wanted(name: &str) -> bool {
     let e = split_name(name).1;
     let e = e.as_str();
     VIDEO.contains(&e) || SUBS.contains(&e) || PICTURES.contains(&e) || SOUND.contains(&e) || MORE_SUBS.contains(&e) || e == "nfo"
@@ -145,8 +145,8 @@ pub struct Walked {
     pub tree: Tree,
     /// Its disk is not there: the tree is the old one.
     pub gone: bool,
-    /// Some files are still being written: look again soon.
-    pub waits: bool,
+    /// Where files are still being written: look again soon.
+    pub waiting: HashSet<String>,
     pub stopped: bool,
     count: u64,
 }
@@ -329,7 +329,7 @@ impl Walk<'_> {
             }
             let age = self.now - t.changed.max(t.touched);
             if self.settle > 0 && !self.old.is_empty() && (-5..self.settle).contains(&age) {
-                w.waits = true;
+                w.waiting.insert(way.into());
                 d.files.extend(was.cloned());
                 continue;
             }
@@ -340,10 +340,9 @@ impl Walk<'_> {
         d.files.sort_by(|a, b| a.name.cmp(&b.name));
         d.subs.sort();
         // While a file is still written the folder has to be read again, whatever its time says.
-        if w.waits {
+        if w.waiting.contains(way) {
             d.changed = 0;
         }
-        let _ = way;
         Ok(old.filter(|o| ***o == d).cloned().unwrap_or_else(|| Arc::new(d)))
     }
 }

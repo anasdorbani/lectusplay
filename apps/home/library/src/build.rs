@@ -1,10 +1,11 @@
 //! From what the names say to the items of the library: the same film twice is one with versions, episodes find their show, and all that was known before stays.
 
 use crate::beside::{self, Whose};
+use crate::hand::Hand;
 use crate::known::{Kept, number};
 use crate::shape::{One, Says};
 use crate::tree::{Entry, Tree, entry, hex, join, split};
-use crate::{File, Folder, Item, merge, names};
+use crate::{File, Folder, Item, Layer, Mark, merge, names};
 use lectusplay_convert::{Inside, Range};
 use lectusplay_core::folder::{same, show_ids, split_name};
 use lectusplay_know::{Facts, Picture, Sort};
@@ -36,20 +37,21 @@ struct Builder<'a> {
     trees: &'a BTreeMap<String, Tree>,
     old: &'a Old,
     attic: &'a Attic,
+    hand: &'a Hand,
     /// Which item had a file.
     had: HashMap<&'a str, &'a str>,
     taken: HashSet<String>,
     out: Old,
 }
 
-pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usize, Arc<Vec<One>>)], old: &Old, attic: &Attic) -> Old {
+pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usize, Arc<Vec<One>>)], old: &Old, attic: &Attic, hand: &Hand) -> Old {
     let mut had = HashMap::new();
     for k in attic.values().map(|x| &x.1).chain(old.values()) {
         for f in &k.item.files {
             had.insert(f.id.as_str(), k.item.id.as_str());
         }
     }
-    let mut b = Builder { folders, trees, old, attic, had, taken: HashSet::new(), out: HashMap::with_capacity(old.len()) };
+    let mut b = Builder { folders, trees, old, attic, hand, had, taken: HashSet::new(), out: HashMap::with_capacity(old.len()) };
     let (mut films, mut episodes, mut videos, mut extras) = (vec![], vec![], vec![], vec![]);
     for (n, l) in shapes {
         let Some(tree) = trees.get(&folders[*n].id) else { continue };
@@ -136,11 +138,14 @@ impl<'a> Builder<'a> {
         // First those that still have the file they are named after.
         for own in [true, false] {
             for (g, o) in groups.iter().zip(&mut out).filter(|x| x.1.is_none()) {
-                let best = g
-                    .iter()
-                    .filter_map(|(f, _)| self.had.get(f).map(|i| (*i, *f)))
-                    .filter(|(i, f)| (!own || i == f) && !self.taken.contains(*i))
-                    .min_by_key(|(i, _)| (self.was(i).map_or(0, |k| k.item.added), *i));
+                // The first of them, when it still is one: somebody who joins films keeps the one that was named first.
+                let lead = g.first().filter(|(f, _)| own && self.had.get(f) == Some(f) && !self.taken.contains(*f)).map(|(f, _)| (*f, *f));
+                let best = lead.or_else(|| {
+                    g.iter()
+                        .filter_map(|(f, _)| self.had.get(f).map(|i| (*i, *f)))
+                        .filter(|(i, f)| (!own || i == f) && !self.taken.contains(*i))
+                        .min_by_key(|(i, _)| (self.was(i).map_or(0, |k| k.item.added), *i))
+                });
                 if let Some((i, _)) = best {
                     self.taken.insert(i.into());
                     *o = Some(i.into());
@@ -195,15 +200,20 @@ impl<'a> Builder<'a> {
             let plain = if plain.is_empty() { title.to_lowercase() } else { plain };
             // Without a year the same name elsewhere can be another film.
             let key = (a.folder, plain, year, if year == 0 { own.clone().unwrap_or_else(|| a.dir().into()) } else { String::new() });
+            let alone = self.hand.parted.contains(&a.id);
             let other = |g: &Group| ids.iter().any(|(k, v)| g.ids.get(k).is_some_and(|x| x != v));
-            let at = ids.iter().find_map(|(k, v)| by_id.get(&(a.folder, k.clone(), v.clone()))).or_else(|| by_name.get(&key).filter(|g| !other(&groups[**g]))).copied();
+            let at = ids.iter().find_map(|(k, v)| by_id.get(&(a.folder, k.clone(), v.clone()))).or_else(|| by_name.get(&key).filter(|g| !other(&groups[**g]))).filter(|_| !alone).copied();
             let at = at.unwrap_or_else(|| {
                 groups.push(Group { title: title.clone(), year, ids: BTreeMap::new(), own: None, files: vec![] });
                 groups.len() - 1
             });
-            by_name.entry(key).or_insert(at);
+            if !alone {
+                by_name.entry(key).or_insert(at);
+            }
             for (k, v) in ids {
-                by_id.entry((a.folder, k.clone(), v.clone())).or_insert(at);
+                if !alone {
+                    by_id.entry((a.folder, k.clone(), v.clone())).or_insert(at);
+                }
                 groups[at].ids.entry(k.clone()).or_insert_with(|| v.clone());
             }
             if groups[at].own.is_none() {
@@ -211,6 +221,28 @@ impl<'a> Builder<'a> {
             }
             groups[at].files.push(a);
         }
+        // What somebody said is one film.
+        let of: HashMap<String, usize> =
+            if self.hand.joined.is_empty() { HashMap::new() } else { groups.iter().enumerate().flat_map(|(n, g)| g.files.iter().map(move |f| (f.id.clone(), n))).collect() };
+        for l in &self.hand.joined {
+            let mut at: Vec<usize> = vec![];
+            for g in l.iter().filter_map(|f| of.get(f)) {
+                if !at.contains(g) {
+                    at.push(*g);
+                }
+            }
+            for n in at.iter().skip(1) {
+                let files = std::mem::take(&mut groups[*n].files);
+                groups[at[0]].files.extend(files);
+            }
+            // The one that was named first gives its number.
+            if let Some(g) = at.first().map(|n| &mut groups[*n])
+                && let Some(n) = l.iter().find_map(|f| g.files.iter().position(|x| x.id == *f))
+            {
+                g.files[..=n].rotate_right(1);
+            }
+        }
+        groups.retain(|g| !g.files.is_empty());
         let ids = {
             let files: Vec<Vec<(&str, i64)>> = groups.iter().map(|g| g.files.iter().map(|f| (f.id.as_str(), f.entry.added)).collect()).collect();
             self.names(&files)
@@ -273,6 +305,22 @@ impl<'a> Builder<'a> {
             }
             s.parts.push(a);
         }
+        // What somebody said is one show.
+        for l in &self.hand.shows {
+            let mut to: Option<usize> = None;
+            for key in l {
+                let Some(n) = shows.iter().position(|s| !s.parts.is_empty() && show_key(&s.title, s.year) == *key) else { continue };
+                let Some(to) = to else {
+                    to = Some(n);
+                    continue;
+                };
+                let parts = std::mem::take(&mut shows[n].parts);
+                shows[to].parts.extend(parts);
+                let dirs = std::mem::take(&mut shows[n].dirs);
+                shows[to].dirs.extend(dirs);
+            }
+        }
+        shows.retain(|s| !s.parts.is_empty());
         let ids = self.show_numbers(&shows);
         let mut called: HashSet<String> = HashSet::new();
         // Names that were given stay; then those of 0.3.0; then new ones.
@@ -323,12 +371,15 @@ impl<'a> Builder<'a> {
 
     fn show(&mut self, s: Show<'a>, id: String, old: String, owners: &mut Owners) {
         let mut seasons: BTreeMap<i32, BTreeMap<(i32, i32), Vec<At<'a>>>> = BTreeMap::new();
+        // Episodes somebody put in another place, by their files.
+        let placed: HashMap<&str, &Facts> = self.hand.facts.values().filter(|(o, _)| o.sort == Sort::Episode).flat_map(|(o, f)| o.files.iter().map(move |x| (x.as_str(), f))).collect();
         for a in s.parts {
             let Says::Episode(e) = &a.one.what else { continue };
             // An NFO that was read knows the place better than the name.
             let nfo = self.had.get(a.id.as_str()).and_then(|i| self.was(i)).filter(|k| k.item.sort == Sort::Episode).map(|k| &k.item.layers.nfo);
-            let season = nfo.and_then(|n| n.season).unwrap_or(e.season);
-            let number = nfo.and_then(|n| n.number).unwrap_or(e.number);
+            let hand = self.had.get(a.id.as_str()).and_then(|i| self.hand.facts.get(*i)).map(|h| &h.1).or_else(|| placed.get(a.id.as_str()).copied());
+            let season = hand.and_then(|h| h.season).or_else(|| nfo.and_then(|n| n.season)).unwrap_or(e.season);
+            let number = hand.and_then(|h| h.number).or_else(|| nfo.and_then(|n| n.number)).unwrap_or(e.number);
             seasons.entry(season).or_default().entry((number, if number == e.number { e.last } else { 0 })).or_default().push(a);
         }
         let first = seasons.values().flat_map(|x| x.values()).flatten().map(|a| a.entry.added).min().unwrap_or(0);
@@ -403,7 +454,8 @@ impl<'a> Builder<'a> {
     #[allow(clippy::too_many_arguments)]
     fn put(&mut self, sort: Sort, id: String, parent: &str, name: Facts, l: &[At<'a>], own: Option<&str>, show: String) {
         let was = self.was(&id);
-        let mut files: Vec<File> = l.iter().map(|a| self.file(a, l.len() > 1)).collect();
+        let folder = l[0].folder;
+        let mut files: Vec<File> = l.iter().map(|a| self.file(a, folder)).collect();
         files.sort_by_key(|f| std::cmp::Reverse(rank(f)));
         let first = &l[0];
         let mut p = vec![];
@@ -444,7 +496,6 @@ impl<'a> Builder<'a> {
         let mut k = Kept::default();
         if let Some(w) = was {
             (k.nfo, k.asked, k.source) = (w.nfo, w.asked, w.source.clone());
-            i.layers.hand = w.item.layers.hand.clone();
             i.layers.nfo = w.item.layers.nfo.clone();
             // Another name is another question.
             let o = &w.item.layers.name;
@@ -458,6 +509,12 @@ impl<'a> Builder<'a> {
             }
             i.members.clone_from(&w.item.members);
         }
+        if let Some((_, f)) = self.hand.facts.get(&i.id) {
+            i.layers.hand = f.clone().into();
+        }
+        if self.hand.matches.get(&i.id).is_some_and(|m| m.1 == "none") {
+            i.sure = -1.0;
+        }
         // Pictures beside it come from the listing each time; those the NFO names stay behind them.
         i.layers.nfo.pictures.retain(|p| !p.at.starts_with("file:"));
         i.layers.nfo.pictures.splice(0..0, pictures);
@@ -465,11 +522,11 @@ impl<'a> Builder<'a> {
             Some((stamp, way)) if stamp != k.nfo => k.todo = Some((stamp, way)),
             None if k.nfo > 0 => {
                 k.nfo = 0;
-                i.layers.nfo = Facts { pictures: i.layers.nfo.pictures.into_iter().filter(|p| p.at.starts_with("file:")).collect(), ..Facts::default() };
+                i.layers.nfo = Layer::from(Facts { pictures: std::mem::take(&mut i.layers.nfo.pictures).into_iter().filter(|p| p.at.starts_with("file:")).collect(), ..Facts::default() });
             }
             _ => {}
         }
-        i.layers.name = name;
+        i.layers.name = name.into();
         // Nothing new: the old one stays, which costs nothing.
         if let Some(w) = was
             && same_item(&w.item, &i)
@@ -482,7 +539,7 @@ impl<'a> Builder<'a> {
         self.out.insert(k.item.id.clone(), k);
     }
 
-    fn file(&self, a: &At, several: bool) -> File {
+    fn file(&self, a: &At, folder: usize) -> File {
         let was = self.had.get(a.id.as_str()).and_then(|i| self.was(i)).and_then(|k| k.item.files.iter().find(|f| f.id == a.id));
         let mut f = File {
             id: a.id.clone(),
@@ -491,7 +548,7 @@ impl<'a> Builder<'a> {
             changed: a.entry.changed,
             added: a.entry.added,
             node: a.entry.node,
-            edition: a.one.edition.clone(),
+            edition: self.hand.editions.get(&a.id).unwrap_or(&a.one.edition).clone(),
             parts: a.one.parts.clone(),
             ..File::default()
         };
@@ -499,13 +556,35 @@ impl<'a> Builder<'a> {
             f.inside = w.inside.clone();
             f.broken.clone_from(&w.broken);
             f.marks.clone_from(&w.marks);
-        } else if let Some(w) = was {
-            f.marks = w.marks.iter().filter(|m| m.by == "hand").cloned().collect();
         }
-        f.label = label(&f.inside, &a.one.label, several);
+        if a.folder != folder {
+            f.folder.clone_from(&self.folders[a.folder].id);
+        }
+        f.marks = marks(std::mem::take(&mut f.marks), self.hand.marks.get(&a.id));
+        f.label = label(&f.inside, &a.one.label);
         f.beside = beside::words_and_sounds(self.tree(a.folder), a.dir(), a.stem());
         f
     }
+}
+
+/// "thekeeperslog/2019": what a show is known by.
+pub fn show_key(name: &str, year: i32) -> String {
+    format!("{}/{year}", same(name))
+}
+
+/// What a person said counts before what the file says, and that before what was found.
+pub fn marks(mut l: Vec<Mark>, hand: Option<&Vec<Mark>>) -> Vec<Mark> {
+    l.retain(|m| m.by != "hand");
+    l.extend(hand.into_iter().flatten().cloned());
+    let rank = |m: &Mark| ["hand", "file"].iter().position(|b| *b == m.by).unwrap_or(2);
+    let best: HashMap<String, usize> = l.iter().fold(HashMap::new(), |mut b, m| {
+        let r = b.entry(m.what.clone()).or_insert(9);
+        *r = rank(m).min(*r);
+        b
+    });
+    l.retain(|m| best.get(&m.what) == Some(&rank(m)));
+    l.sort_by(|a, b| (a.from, a.to, &a.what).cmp(&(b.from, b.to, &b.what)));
+    l
 }
 
 /// Without `facts`, which are made of the rest.
@@ -518,7 +597,7 @@ fn same_item(a: &Item, b: &Item) -> bool {
 }
 
 /// "4K HDR", from what is in the file, or else from its name.
-pub fn label(i: &Inside, name: &str, _several: bool) -> String {
+pub fn label(i: &Inside, name: &str) -> String {
     let Some(p) = i.picture() else { return name.into() };
     let mut l = vec![];
     // Wide films are less high than their name says.

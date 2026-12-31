@@ -1,125 +1,9 @@
 //! Whole libraries in a temporary folder, from the files to the shelf.
 
-#[allow(dead_code)]
-#[path = "../../know/tests/stand/mod.rs"]
-mod stand;
-
+mod home;
+use home::*;
 use lectusplay_core::{Cancel, Kind, read_folder};
-use lectusplay_library::convert::{Chapter, Inside, Stream, What};
-use lectusplay_library::know::{Job, Look, Sort};
-use lectusplay_library::*;
-use std::fs;
-use std::io::Cursor;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
-/// Its own folder for each test, gone afterwards: "films" and "data".
-struct Dir(PathBuf);
-impl Dir {
-    fn new() -> Dir {
-        let d = std::env::temp_dir().join(format!("lp-library-{}-{}", std::process::id(), COUNT.fetch_add(1, SeqCst)));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(d.join("films")).unwrap();
-        Dir(d)
-    }
-    fn films(&self) -> PathBuf {
-        self.0.join("films")
-    }
-    fn put(&self, way: &str, what: impl AsRef<[u8]>) {
-        let p = self.films().join(way);
-        fs::create_dir_all(p.parent().unwrap()).unwrap();
-        fs::write(p, what).unwrap();
-    }
-    /// Files with their own way in them, so that no two are of one size and time by chance.
-    fn all(&self, ways: &[&str]) {
-        ways.iter().for_each(|w| self.put(w, w));
-    }
-}
-impl Drop for Dir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-/// A library with a program that pretends to read files, and what it told.
-struct Lib {
-    l: Arc<Library>,
-    told: Arc<Mutex<Vec<Event>>>,
-    read: Arc<AtomicUsize>,
-}
-impl std::ops::Deref for Lib {
-    type Target = Arc<Library>;
-    fn deref(&self) -> &Arc<Library> {
-        &self.l
-    }
-}
-impl Drop for Lib {
-    fn drop(&mut self) {
-        self.l.stop();
-    }
-}
-fn inside(p: &Path) -> Result<Inside, String> {
-    if p.to_string_lossy().contains("broken") {
-        return Err("It is cut off.".into());
-    }
-    let (wide, high) = if p.to_string_lossy().contains("2160p") { (3840, 1600) } else { (1920, 1080) };
-    let chapters = vec![Chapter { ms: 0, name: "Intro".into() }, Chapter { ms: 60_000, name: "Chapter 2".into() }, Chapter { ms: 500_000, name: "End Credits".into() }];
-    Ok(Inside { container: "matroska".into(), ms: 600_000, streams: vec![Stream { what: What::Video, codec: "h264".into(), wide, high, ..Stream::default() }], chapters, ..Inside::default() })
-}
-/// `outside`: "" for nobody, which is a port where nothing answers.
-fn open(d: &Dir, outside: &str) -> Lib {
-    let (told, read) = (Arc::new(Mutex::new(vec![])), Arc::new(AtomicUsize::new(0)));
-    let (t, r) = (told.clone(), read.clone());
-    let probe = Probe {
-        ready: Box::new(|| true),
-        read: Box::new(move |p| {
-            r.fetch_add(1, SeqCst);
-            inside(p)
-        }),
-    };
-    let outside = if outside.is_empty() { "http://127.0.0.1:9" } else { outside };
-    let o = Open { dir: d.0.join("data/library"), films: Some(d.films()), outside: outside.into(), told: Box::new(move |e| t.lock().unwrap().push(e)) };
-    Lib { l: Library::open_with(o, probe, 0).unwrap(), told, read }
-}
-fn until(what: &str, f: impl Fn() -> bool) {
-    let t = Instant::now();
-    while !f() {
-        assert!(t.elapsed() < Duration::from_secs(20), "waited in vain: {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-/// The first look is over, and all files were read.
-fn begun(d: &Dir, outside: &str) -> Lib {
-    let l = open(d, outside);
-    l.begin();
-    settled(&l);
-    l
-}
-fn looked(l: &Lib) {
-    let n = l.told.lock().unwrap().len();
-    l.scan(None, false);
-    until("a look", || l.told.lock().unwrap()[n..].iter().any(|e| matches!(e, Event::Scan(s) if s.words == "Looking for files")) && !l.state().on);
-    settled(l);
-}
-fn settled(l: &Lib) {
-    until("the look", || l.state().last > 0);
-    until("the files", || l.shelf().items.iter().flat_map(|i| &i.files).all(|f| f.inside.ms > 0 || !f.broken.is_empty()));
-}
-fn named(l: &Lib, sort: Sort, name: &str) -> Arc<Item> {
-    let s = l.shelf();
-    s.items.iter().find(|i| i.sort == sort && i.name() == name).unwrap_or_else(|| panic!("no {name} in {:?}", s.items.iter().map(|i| (i.sort, i.name())).collect::<Vec<_>>())).clone()
-}
-fn jpeg(wide: u32, high: u32) -> Vec<u8> {
-    let mut b = Cursor::new(vec![]);
-    image::RgbImage::from_fn(wide, high, |x, y| image::Rgb([x as u8, y as u8, 90])).write_to(&mut b, image::ImageFormat::Jpeg).unwrap();
-    b.into_inner()
-}
-fn size(s: &Shown) -> (u32, u32) {
-    image::ImageReader::open(&s.path).unwrap().with_guessed_format().unwrap().into_dimensions().unwrap()
-}
+use lectusplay_library::know::Job;
 
 const HOME: [&str; 16] = [
     "Metropolis (1927)/Metropolis (1927) - 2160p.mkv",
@@ -363,6 +247,48 @@ fn files_that_moved() {
     until("the other folder", || ids(&l).iter().all(Option::is_some) && !l.state().on);
     assert_eq!(ids(&l)[0], before[0]);
     assert_eq!(ids(&l)[3], before[3]);
+}
+
+/// A number is all an app keeps of a film: another film must never get it.
+#[test]
+fn two_films_never_have_one_number() {
+    let d = Dir::new();
+    // What goes, what comes in its place, and whether it is the same film.
+    let l = [
+        ("Old/Tide (1950).avi", "Old/Tide (1950) 1080p.mkv", true),
+        ("Old/Pier (1960).avi", "Old/Pier (1980).mkv", false),
+        ("Old/Lamps (2010).avi", "Old/More Lamps (2010).mkv", false),
+        ("Old/Fog (1970) [tmdbid-1].avi", "Old/Fog (1970) [tmdbid-2].mkv", false),
+        ("Box/title 1.mkv", "Box/title 2.mkv", false),
+        ("One (2001)/movie.avi", "Two (2002)/movie.mkv", false),
+        ("Three (2003)/movie.avi", "Three (2003)/movie.mkv", true),
+        ("Harbour.avi", "Harbour.mkv", false),
+        ("Log/Season 1/Log S01E01.avi", "Log/Season 1/Log S01E01.mkv", true),
+        ("Log/Season 1/Log S01E03.avi", "Log/Season 1/Log S01E04.mkv", false),
+        ("Log/Season 1/Log S02E05.avi", "Log/Season 1/Log S03E05.mkv", false),
+    ];
+    d.all(&l.map(|x| x.0));
+    let lib = begun(&d, "");
+    let file = |way: &str| lib.shelf().items.iter().flat_map(|i| &i.files).find(|f| f.way == way).map(|f| f.id.clone()).unwrap_or_else(|| panic!("{way}"));
+    let before = l.map(|x| file(x.0));
+    for x in l {
+        fs::remove_file(d.films().join(x.0)).unwrap();
+        d.put(x.1, format!("other {}", x.1));
+    }
+    looked(&lib);
+    for (x, id) in l.iter().zip(before) {
+        assert_eq!(file(x.1) == id, x.2, "{} and {}", x.0, x.1);
+    }
+    // Not even one of the same size and time, when the name is one that many have.
+    d.put("Four (2004)/movie.mkv", "same");
+    looked(&lib);
+    let (four, time) = (file("Four (2004)/movie.mkv"), fs::metadata(d.films().join("Four (2004)/movie.mkv")).unwrap().modified().unwrap());
+    // Kept somewhere else, so that the new one cannot get its place on the disk.
+    fs::rename(d.films().join("Four (2004)/movie.mkv"), d.0.join("away")).unwrap();
+    d.put("Five (2005)/movie.mkv", "same");
+    fs::File::options().write(true).open(d.films().join("Five (2005)/movie.mkv")).unwrap().set_modified(time).unwrap();
+    looked(&lib);
+    assert_ne!(file("Five (2005)/movie.mkv"), four);
 }
 
 #[test]

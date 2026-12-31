@@ -3,6 +3,8 @@
 
 mod beside;
 mod build;
+mod edit;
+mod hand;
 mod index;
 mod item;
 mod known;
@@ -13,26 +15,29 @@ mod names;
 mod names_test;
 mod nfo;
 mod pictures;
+mod sets;
 mod settings;
 mod shape;
 mod tree;
 mod types;
+mod watch;
 mod work;
 mod xml;
 pub use item::*;
 pub use lectusplay_convert as convert;
 pub use lectusplay_know as know;
+pub use names::order as sort_name;
 pub use types::*;
 
 use convert::Inside;
 use index::{Index, Piece};
-use know::{Found, Know, Look, Picture, Sort};
+use know::{Know, Look, Sort};
 use known::Known;
 use look::{Want, Wants};
 use pictures::Pictures;
 use serde_json::Value;
 use settings::Set;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -62,9 +67,9 @@ pub struct Library {
     index: Mutex<Index>,
     /// Whether the index could be believed.
     trusted: bool,
-    /// Numbers of files that were moved: "<folder>/<way>".
-    moved: Mutex<BTreeMap<String, tree::Id>>,
     wants: Mutex<Wants>,
+    /// The folders that tell by themselves what changes.
+    watched: Mutex<HashSet<String>>,
     bell: Condvar,
     work_lock: Mutex<()>,
     work: Condvar,
@@ -82,7 +87,6 @@ pub struct Library {
 }
 
 type Done = Result<(), String>;
-const NOT_THERE: &str = "This is not in the library any more.";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -122,6 +126,12 @@ impl Library {
         know.use_tmdb(&set.key);
         let mut known = Known { folders: set.folders.clone(), ..Known::default() };
         let (index, trusted) = Index::open(&o.dir, &mut known);
+        let moved = std::fs::read(o.dir.join("moved.json")).ok().and_then(|b| serde_json::from_slice::<BTreeMap<String, String>>(&b).ok()).unwrap_or_default();
+        known.moved = moved.into_iter().filter_map(|(k, v)| Some((k, tree::unhex(&v)?))).collect();
+        known.hand = hand::Hand::open(&o.dir)?;
+        known.sets = set.open.sets;
+        // What was said just before a kill may not be in the index yet.
+        known.hand_again(now());
         // A folder that was taken away while Home did not run.
         let ids: Vec<String> = known.trees.keys().filter(|t| !known.folders.iter().any(|f| f.id == **t)).cloned().collect();
         if !ids.is_empty() {
@@ -130,7 +140,6 @@ impl Library {
         }
         known.new_shape = true;
         let shelf = known.shelf(&Shelf::default());
-        let moved = std::fs::read(o.dir.join("moved.json")).ok().and_then(|b| serde_json::from_slice::<BTreeMap<String, String>>(&b).ok()).unwrap_or_default();
         Ok(Arc::new(Library {
             images: Pictures::open(o.dir.join("pictures"))?,
             quick: !o.outside.is_empty(),
@@ -143,8 +152,8 @@ impl Library {
             shelf: RwLock::new(Arc::new(shelf)),
             index: Mutex::new(index),
             trusted,
-            moved: Mutex::new(moved.into_iter().filter_map(|(k, v)| Some((k, tree::unhex(&v)?))).collect()),
             wants: Mutex::default(),
+            watched: Mutex::default(),
             bell: Condvar::new(),
             work_lock: Mutex::default(),
             work: Condvar::new(),
@@ -166,7 +175,7 @@ impl Library {
         for f in self.folders() {
             self.want(&f.id, if self.trusted { Want::Quick } else { Want::Full });
         }
-        for (name, run) in [("looker", Library::looker as fn(Arc<Library>)), ("reader", Library::reader), ("asker", Library::asker), ("keeper", Library::keeper)] {
+        for (name, run) in [("looker", Library::looker as fn(Arc<Library>)), ("reader", Library::reader), ("asker", Library::asker), ("keeper", Library::keeper), ("watcher", Library::watcher)] {
             let me = self.clone();
             match std::thread::Builder::new().name(format!("library {name}")).spawn(move || run(me)) {
                 Ok(h) => l.push(h),
@@ -229,22 +238,17 @@ impl Library {
             let mut k = lock(&self.known);
             let live = k.items.len() + k.trees.values().map(|t| t.len()).sum::<usize>();
             let all = x.is_old(live);
+            let moved = std::mem::take(&mut k.dirty_moved).then(|| k.moved.iter().map(|(k, v)| (k.clone(), tree::hex(v))).collect::<BTreeMap<_, _>>());
+            if let Some(b) = moved.and_then(|m| serde_json::to_vec(&m).ok())
+                && settings::write_whole(&self.dir.join("moved.json"), &b, false).is_err()
+            {
+                k.dirty_moved = true;
+            }
             (Piece::of(&mut k, all), all)
         };
         let Some(p) = p else { return };
         if let Err(e) = if all { x.write_all(p) } else { x.write(p) } {
             eprintln!("The library could not be written: {e}");
-        }
-    }
-    fn keep_moved(&self, new: Vec<(String, tree::Id)>) {
-        if new.is_empty() {
-            return;
-        }
-        let mut l = lock(&self.moved);
-        l.extend(new);
-        let j: BTreeMap<&String, String> = l.iter().map(|(k, v)| (k, tree::hex(v))).collect();
-        if let Ok(b) = serde_json::to_vec(&j) {
-            let _ = settings::write_whole(&self.dir.join("moved.json"), &b, false);
         }
     }
     /// What one of the threads does now; None for nothing.
@@ -422,6 +426,12 @@ impl Library {
                 k.change(&i, |k, _| k.asked = 0);
             }
         }
+        {
+            let mut k = lock(&self.known);
+            let sets = self.settings().sets;
+            k.dirty_sets |= std::mem::replace(&mut k.sets, sets) != sets;
+        }
+        self.publish();
         self.work.notify_all();
         Ok(())
     }
@@ -462,51 +472,5 @@ impl Library {
     fn shown(&self, at: &str, wide: u32, high: u32) -> Option<Shown> {
         let know = self.settings().outside.then_some(&self.know);
         self.images.shown(at, wide, high, know)
-    }
-
-    // ---- what a person says
-
-    pub fn look_for(&self, id: &str, q: &str, year: i32) -> Result<Vec<Found>, String> {
-        let s = self.shelf();
-        let i = s.find(id).ok_or(NOT_THERE)?;
-        let q = if q.trim().is_empty() { i.name() } else { q.trim() };
-        self.know.search(i.sort, q, year)
-    }
-    /// `from` "none": none of them, and never asked again; "": look anew.
-    pub fn matched(&self, _id: &str, _from: &str, _key: &str) -> Done {
-        Err("Not ready yet.".into())
-    }
-    /// The layer of a person. Null takes a field back; `edition: {<file>: ""}` names editions.
-    pub fn hand(&self, _id: &str, _change: Value) -> Done {
-        Err("Not ready yet.".into())
-    }
-    pub fn pictures(&self, id: &str, look: Look) -> Result<Vec<Picture>, String> {
-        let s = self.shelf();
-        Ok(s.find(id).ok_or(NOT_THERE)?.facts.pictures.iter().filter(|p| p.look == look).cloned().collect())
-    }
-    /// One of those `pictures` gave; "" goes back to what is chosen by itself.
-    pub fn choose_picture(&self, _id: &str, _look: Look, _at: &str) -> Done {
-        Err("Not ready yet.".into())
-    }
-    pub fn bring_picture(&self, _id: &str, _look: Look, bytes: &[u8]) -> Done {
-        self.images.bring(bytes)?;
-        Err("Not ready yet.".into())
-    }
-    pub fn join(&self, _ids: &[String]) -> Done {
-        Err("Not ready yet.".into())
-    }
-    pub fn part(&self, _id: &str) -> Done {
-        Err("Not ready yet.".into())
-    }
-    /// Makes one without an id, otherwise changes what is given. The id comes back.
-    pub fn set_collection(&self, _id: Option<&str>, _name: Option<&str>, _members: Option<Vec<String>>, _about: Option<&str>) -> Result<String, String> {
-        Err("Not ready yet.".into())
-    }
-    pub fn remove_collection(&self, _id: &str) -> Done {
-        Err("Not ready yet.".into())
-    }
-    /// Where the intro and the rest are in a file. What somebody set by hand stays when others are found.
-    pub fn set_marks(&self, _file: &str, _marks: Vec<Mark>) -> Done {
-        Err("Not ready yet.".into())
     }
 }

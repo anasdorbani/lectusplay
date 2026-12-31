@@ -1,8 +1,9 @@
 //! All that is known, while it is worked on. Readers never see this but a [`Shelf`] made of it.
 
+use crate::hand::{Hand, Of};
 use crate::shape::{self, One, unit_of};
 use crate::tree::{Entry, Id, NO_ID, Tree, hex, is_sound, is_video, join, split};
-use crate::{Folder, Item, Shelf, merge, names};
+use crate::{Folder, FolderKind, Item, Layer, Shelf, merge, names};
 use lectusplay_core::folder::{same, split_name};
 use lectusplay_know::Sort;
 use sha2::{Digest, Sha256};
@@ -64,11 +65,19 @@ pub struct Known {
     pub new_shape: bool,
     pub new_facts: BTreeSet<String>,
     pub rev: u64,
+    /// What people said.
+    pub hand: Hand,
+    /// The numbers of files that are not those of their ways, "<folder>/<way>": for when the index has to be made again.
+    pub moved: BTreeMap<String, Id>,
+    pub dirty_moved: bool,
+    /// Whether films of one set become a collection, and whether that has to be looked at again.
+    pub sets: bool,
+    pub dirty_sets: bool,
 }
 
 impl Known {
-    /// Puts a new tree in the place of the old one. Gives the numbers of files that are new, and where files went that were known: (folder, way, number).
-    pub fn put(&mut self, folder: &str, mut tree: Tree, now: i64) -> (Vec<Id>, Vec<(String, Id)>) {
+    /// Puts a new tree in the place of the old one. Gives the numbers of files that are new.
+    pub fn put(&mut self, folder: &str, mut tree: Tree, now: i64) -> Vec<Id> {
         let old = self.trees.remove(folder).unwrap_or_default();
         let has = |t: &Tree, way: &str| crate::tree::entry(t, way).is_some();
         // What went.
@@ -84,6 +93,10 @@ impl Known {
                 }
             }
         }
+        let kind = self.folders.iter().find(|f| f.id == folder).map(|f| f.kind).unwrap_or_default();
+        for g in &gone {
+            self.dirty_moved |= self.moved.remove(&format!("{folder}/{}", g.way)).is_some();
+        }
         self.gone.retain(|g| now - g.since < REMEMBER);
         self.fresh_gone.extend(gone.iter().cloned());
         self.gone.extend(gone);
@@ -95,7 +108,7 @@ impl Known {
             }
             fresh.extend(d.files.iter().filter(|e| e.id == NO_ID && (is_video(&e.name) || is_sound(&e.name))).map(|e| (dir.clone(), e.name.clone())));
         }
-        let (mut new, mut moved) = (vec![], vec![]);
+        let mut new = vec![];
         if !fresh.is_empty() {
             let mut used: HashSet<Id> = self.trees.values().chain([&tree]).flat_map(|t| t.values()).flat_map(|d| &d.files).map(|e| e.id).filter(|i| *i != NO_ID).collect();
             // It may have gone to another folder of the library before that one was looked at.
@@ -118,7 +131,14 @@ impl Known {
             for (dir, name) in fresh {
                 let Some(e) = tree.get_mut(&dir).map(Arc::make_mut).and_then(|d| d.files.iter_mut().find(|e| e.name == name)) else { continue };
                 let way = join(&dir, &name);
-                let known = self.gone.iter().chain(&elsewhere).filter(|g| !used.contains(&g.entry.id)).filter_map(|g| Some((again(g, folder, &way, e)?, g))).max_by_key(|x| x.0).map(|x| x.1.clone());
+                let known = self
+                    .gone
+                    .iter()
+                    .chain(&elsewhere)
+                    .filter(|g| !used.contains(&g.entry.id))
+                    .filter_map(|g| Some((again(g, folder, kind, &way, e, now)?, g)))
+                    .max_by_key(|x| x.0)
+                    .map(|x| x.1.clone());
                 e.id = match &known {
                     Some(g) => {
                         e.added = g.entry.added;
@@ -127,14 +147,15 @@ impl Known {
                     None => (0..).map(|n| if n == 0 { file_number(folder, &way) } else { number(&format!("{folder}/{way}\n{n}")) }).find(|i| !used.contains(i)).unwrap_or(NO_ID),
                 };
                 used.insert(e.id);
+                if e.id != file_number(folder, &way) {
+                    self.moved.insert(format!("{folder}/{way}"), e.id);
+                    self.dirty_moved = true;
+                }
                 match known {
                     Some(g) => {
                         self.gone.retain(|x| x.entry.id != g.entry.id);
                         if g.folder != folder {
                             self.take_out(&g);
-                        }
-                        if e.id != file_number(folder, &way) {
-                            moved.push((format!("{folder}/{way}"), e.id));
                         }
                     }
                     None => new.push(e.id),
@@ -150,7 +171,7 @@ impl Known {
             }
         }
         self.trees.insert(folder.into(), tree);
-        (new, moved)
+        new
     }
 
     /// A file that went to another folder, before the one it was in was looked at.
@@ -181,7 +202,8 @@ impl Known {
                 all.push((n, l.clone()));
             }
         }
-        let items = crate::build::build(&self.folders, &self.trees, &all, &self.items, &self.attic);
+        let mut items = crate::build::build(&self.folders, &self.trees, &all, &self.items, &self.attic, &self.hand);
+        self.dirty_sets = true;
         self.attic.retain(|id, (since, _)| !items.contains_key(id) && now - *since < 86_400);
         let old = std::mem::take(&mut self.items);
         for id in items.keys().filter(|id| !old.contains_key(*id)) {
@@ -189,6 +211,11 @@ impl Known {
             self.new_shape = true;
         }
         for (id, k) in old {
+            // Those are made of the others afterwards.
+            if k.item.sort == Sort::Collection {
+                items.insert(id, k);
+                continue;
+            }
             match items.get(&id) {
                 Some(n) if Arc::ptr_eq(&n.item, &k.item) && n.asked == k.asked && n.nfo == k.nfo => continue,
                 Some(_) => {}
@@ -200,6 +227,69 @@ impl Known {
             self.new_shape = true;
         }
         self.items = items;
+        self.strays();
+    }
+
+    /// Puts what people said on the items, when these come from the index.
+    pub fn hand_again(&mut self, now: i64) {
+        let h = &self.hand;
+        let other = |k: &Kept| {
+            h.facts.get(&k.item.id).map_or(k.item.layers.hand != Layer::default(), |f| *k.item.layers.hand != f.1)
+                || h.matches.get(&k.item.id).is_some_and(|m| if m.1 == "none" { k.item.sure >= 0.0 } else { (&k.source.0, &k.source.1) != (&m.1, &m.2) })
+        };
+        let ids: Vec<String> = self.items.values().filter(|k| other(k)).map(|k| k.item.id.clone()).collect();
+        let files = self.items.values().flat_map(|k| &k.item.files);
+        let files = files
+            .filter(|f| h.editions.contains_key(&f.id) || h.marks.contains_key(&f.id))
+            .any(|f| h.editions.get(&f.id).is_some_and(|e| *e != f.edition) || h.marks.contains_key(&f.id) != f.marks.iter().any(|m| m.by == "hand"));
+        for id in ids {
+            self.say_again(&id);
+        }
+        if files || !self.hand.joined.is_empty() || !self.hand.parted.is_empty() || !self.hand.shows.is_empty() {
+            self.build(now);
+        }
+    }
+    fn say_again(&mut self, id: &str) {
+        let facts = self.hand.facts.get(id).map(|f| f.1.clone()).unwrap_or_default();
+        let which = self.hand.matches.get(id).map(|m| (m.1.clone(), m.2.clone()));
+        self.change(id, |k, i| {
+            i.layers.hand = facts.into();
+            match which {
+                Some((from, _)) if from == "none" => {
+                    i.sure = -1.0;
+                    i.layers.outside = Layer::default();
+                }
+                Some(s) if s != k.source => k.asked = 0,
+                _ => {}
+            }
+        });
+    }
+    /// What was said of items that have another number now: they are found by their files.
+    fn strays(&mut self) {
+        let said = self.hand.facts.values().map(|x| &x.0).chain(self.hand.matches.values().map(|x| &x.0));
+        let lost: Vec<Of> = said.filter(|o| !self.items.contains_key(&o.id) && !o.files.is_empty()).cloned().collect();
+        if lost.is_empty() {
+            return;
+        }
+        let by_file: HashMap<&str, &Arc<Item>> = self.items.values().flat_map(|k| k.item.files.iter().map(|f| (f.id.as_str(), &k.item))).collect();
+        let now: Vec<(Of, String)> = lost
+            .into_iter()
+            .filter_map(|o| {
+                let i = o.files.iter().find_map(|f| by_file.get(f.as_str()))?;
+                let id = match o.sort {
+                    Sort::Show => &i.show,
+                    Sort::Season => &i.parent,
+                    _ => &i.id,
+                };
+                let id = self.items.get(id).filter(|k| k.item.sort == o.sort)?.item.id.clone();
+                Some((o, id))
+            })
+            .collect();
+        drop(by_file);
+        for (o, id) in now {
+            self.hand.is_now(&o.id, &id);
+            self.say_again(&id);
+        }
     }
 
     /// Changes one item. Nothing happens when it is gone.
@@ -209,6 +299,7 @@ impl Known {
         f(k, &mut item);
         let order = merge::finish(&mut item);
         self.new_shape |= order != k.order || item.files.len() != k.item.files.len();
+        self.dirty_sets |= item.facts.collection != k.item.facts.collection || item.sort != Sort::Collection && !same_pictures(&item, &k.item);
         k.order = order;
         if item != *k.item {
             k.item = Arc::new(item);
@@ -218,12 +309,15 @@ impl Known {
     }
 
     pub fn is_new(&self) -> bool {
-        self.new_shape || !self.new_facts.is_empty()
+        self.new_shape || self.dirty_sets || !self.new_facts.is_empty()
     }
 
     /// The next shelf. As long as no item came or went it shares the maps of the last.
     pub fn shelf(&mut self, last: &Shelf) -> Shelf {
         self.rev += 1;
+        if std::mem::take(&mut self.dirty_sets) {
+            crate::sets::gather(self);
+        }
         let changed = std::mem::take(&mut self.new_facts);
         if !std::mem::take(&mut self.new_shape) && last.folders == self.folders {
             let mut items = last.items.clone();
@@ -251,10 +345,10 @@ impl Known {
             more(&i.old, n);
         }
         for (n, i) in items.iter().enumerate() {
-            let tree = self.trees.get(&i.folder);
             for f in &i.files {
                 more(&f.id, n);
                 more(&f.id[..16.min(f.id.len())], n);
+                let tree = self.trees.get(i.folder_of(f));
                 for e in f.parts.iter().filter_map(|w| crate::tree::entry(tree?, w)) {
                     let id = hex(&e.id);
                     more(&id, n);
@@ -278,7 +372,7 @@ impl Known {
 }
 
 /// How sure it is that a new file is one that went: higher is surer.
-fn again(g: &Gone, folder: &str, way: &str, e: &Entry) -> Option<u8> {
+fn again(g: &Gone, folder: &str, kind: FolderKind, way: &str, e: &Entry, now: i64) -> Option<u8> {
     let (was, is) = (&g.entry, e);
     if g.folder == folder && g.way == way {
         return Some(9);
@@ -286,30 +380,56 @@ fn again(g: &Gone, folder: &str, way: &str, e: &Entry) -> Option<u8> {
     let name = was.name == is.name;
     if was.size > 0 && (was.size, was.changed) == (is.size, is.changed) {
         let node = was.node > 0 && was.node == is.node;
-        return match (name, node) {
+        // "movie.mkv" is in many folders: then the folder has to say the same, too.
+        let same_name = name && (!lectusplay_core::folder::is_weak(split_name(&is.name).0) || says(kind, split(&g.way)) == says(kind, split(way)));
+        return match (same_name, node) {
             (true, true) => Some(8),
             (_, true) => Some(7),
             (true, _) => Some(6),
             _ => None,
         };
     }
-    // A better copy of the same film or episode in its place.
+    // A better copy of the same film or episode in its place: only when both names say plainly that it is the same.
     let (a, b) = (split(&g.way), split(way));
-    (g.folder == folder && a.0 == b.0 && !a.0.is_empty() && is_video(way) && says(a) == says(b)).then_some(3)
+    if g.folder != folder || a.0 != b.0 || a.0.is_empty() || !is_video(way) {
+        return None;
+    }
+    let said = says(kind, a).filter(|x| Some(x) == says(kind, b).as_ref())?;
+    let ids = |n: &str| names::film(split_name(n).0).ids;
+    let (x, y) = (ids(a.1), ids(b.1));
+    let other = x.iter().any(|(k, v)| y.iter().any(|(l, w)| k == l && v != w));
+    // Without a year only when it is changed right away: later it can be another film of that name.
+    let sure = said.1 > 0 || said.2 >= 0 || g.since == now;
+    (sure && !other).then_some(3)
 }
-/// The film or episode a name means, for two in one folder.
-fn says((dir, name): (&str, &str)) -> (String, i32, i32, i32) {
-    let above: Vec<String> = dir.split('/').map(Into::into).collect();
+/// The film or episode a name means, or None when it does not say that plainly.
+fn says(kind: FolderKind, (dir, name): (&str, &str)) -> Option<(String, i32, i32, i32, String)> {
+    let above: Vec<String> = dir.split('/').filter(|a| !a.is_empty()).map(Into::into).collect();
     let stem = split_name(name).0;
-    if let Some(e) = names::episode(&above, stem, false) {
-        return (same(&e.show), 0, e.season, e.number);
+    if kind == FolderKind::Home || names::extra(stem, u64::MAX).is_some() || above.iter().any(|a| names::extras_folder(a).is_some()) {
+        return None;
     }
-    if let Some((_, k)) = names::extra(stem, u64::MAX) {
-        return (format!("{k}/{stem}"), 0, -1, 0);
+    if kind != FolderKind::Films
+        && let Some(e) = names::episode(&above, stem, kind == FolderKind::Shows)
+    {
+        return Some((same(&e.show), e.year, e.season, e.number, format!("{}-{}", e.last, e.date)));
     }
-    let f = names::film(stem);
+    let mut f = names::film(stem);
+    if lectusplay_core::folder::is_weak(stem) {
+        // "movie" is what its folder is, but "title 1" and "title 2" are not the same.
+        let own = names::film(above.last()?);
+        (f.title, f.year) = (own.title, own.year);
+        let end = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+        if end.len() < stem.len() {
+            return None;
+        }
+    }
     let part = names::part(stem).map_or(0, |p| p.1 as i32);
-    (same(&f.title), f.year, -1, part)
+    Some((same(&f.title), f.year, -1, part, String::new())).filter(|x| !x.0.is_empty())
+}
+
+fn same_pictures(a: &Item, b: &Item) -> bool {
+    a.facts.pictures.first() == b.facts.pictures.first()
 }
 
 /// SHA-256 in hex.

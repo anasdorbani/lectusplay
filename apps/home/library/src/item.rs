@@ -4,7 +4,8 @@ use lectusplay_convert::Inside;
 use lectusplay_know::{Facts, Sort};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::ops::{Deref, DerefMut};
+use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,10 +37,50 @@ pub struct Folder {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Layers {
-    pub hand: Facts,
-    pub nfo: Facts,
-    pub outside: Facts,
-    pub name: Facts,
+    pub hand: Layer,
+    pub nfo: Layer,
+    pub outside: Layer,
+    pub name: Layer,
+}
+
+/// Facts that take no room as long as there are none, which is so for most layers of most items.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(from = "Facts")]
+pub struct Layer(Option<Arc<Facts>>);
+static NOTHING: LazyLock<Facts> = LazyLock::new(Facts::default);
+impl Deref for Layer {
+    type Target = Facts;
+    fn deref(&self) -> &Facts {
+        self.0.as_deref().unwrap_or(&NOTHING)
+    }
+}
+impl DerefMut for Layer {
+    fn deref_mut(&mut self) -> &mut Facts {
+        Arc::make_mut(self.0.get_or_insert_default())
+    }
+}
+impl Layer {
+    /// Gives back the room of one that became empty.
+    pub(crate) fn tidy(&mut self) {
+        if self.0.as_deref().is_some_and(|f| *f == *NOTHING) {
+            self.0 = None;
+        }
+    }
+}
+impl From<Facts> for Layer {
+    fn from(f: Facts) -> Layer {
+        Layer((f != Facts::default()).then(|| Arc::new(f)))
+    }
+}
+impl Serialize for Layer {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        (**self).serialize(s)
+    }
+}
+impl PartialEq for Layer {
+    fn eq(&self, o: &Layer) -> bool {
+        **self == **o
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -76,6 +117,8 @@ pub struct Item {
 pub struct File {
     /// 32 hex.
     pub id: String,
+    /// The folder it lies in: the versions of an episode may come from several. "" for that of its item.
+    pub folder: String,
     /// Inside its folder, with "/".
     pub way: String,
     pub size: u64,
@@ -153,12 +196,16 @@ impl Shelf {
     }
     /// Where a file is on this computer.
     pub fn path(&self, i: &Item, f: &File) -> Option<std::path::PathBuf> {
-        let at = self.folder(&i.folder)?;
+        let at = self.folder(i.folder_of(f))?;
         Some(f.way.split('/').filter(|x| !x.is_empty() && *x != "..").fold(std::path::PathBuf::from(&at.path), |p, x| p.join(x)))
     }
 }
 
 impl Item {
+    /// The folder one of its files lies in.
+    pub fn folder_of<'a>(&'a self, f: &'a File) -> &'a str {
+        if f.folder.is_empty() { &self.folder } else { &f.folder }
+    }
     /// The one of this number, or the best.
     pub fn file(&self, id: &str) -> Option<&File> {
         let id = id.replace('-', "");

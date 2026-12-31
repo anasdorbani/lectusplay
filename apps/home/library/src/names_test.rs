@@ -17,6 +17,7 @@ fn films() {
         ("Metropolis [tmdbid=19]", "Metropolis", 0, "", "tmdb 19"),
         ("Metropolis (1927) Extended 1080p", "Metropolis", 1927, "Extended", ""),
         ("Nosferatu", "Nosferatu", 0, "", ""),
+        ("Concert.2021.05.06.1080p", "Concert 2021-05-06", 2021, "", ""),
         ("Lamps 3D (2010)", "Lamps 3D", 2010, "", ""),
         ("Lamps (2010) 3D HSBS 1080p", "Lamps", 2010, "", ""),
         ("Lamps 3D.HSBS", "Lamps", 0, "", ""),

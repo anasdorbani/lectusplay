@@ -225,6 +225,19 @@ fn ready(mut l: Line) -> Line {
     if let Some(i) = l.item.as_mut().map(Arc::make_mut) {
         // Kept for a moment where nothing else needs it: what the item is put in order by.
         l.off = Some(merge::finish(i));
+        // Lists that were read have room for more, which adds up to a third of all memory.
+        i.files.iter_mut().for_each(|f| {
+            f.inside.streams.shrink_to_fit();
+            f.inside.chapters.shrink_to_fit();
+            f.beside.shrink_to_fit();
+            f.parts.shrink_to_fit();
+            f.marks.shrink_to_fit();
+        });
+        i.files.shrink_to_fit();
+    }
+    if let Some(d) = l.dir.as_mut().map(Arc::make_mut) {
+        d.files.shrink_to_fit();
+        d.subs.shrink_to_fit();
     }
     l
 }

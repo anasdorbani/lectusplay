@@ -5,7 +5,7 @@ use lectusplay_know::Facts;
 
 /// The first layer that knows something wins, field by field. Numbers elsewhere and pictures are collected from all, the first layer first.
 pub fn merge(l: &Layers) -> Facts {
-    let mut f = l.hand.clone();
+    let mut f = (*l.hand).clone();
     for o in [&l.nfo, &l.outside, &l.name] {
         macro_rules! first {
             ($($x:ident)*) => { $(if f.$x.is_none() { f.$x.clone_from(&o.$x); })* };
@@ -48,7 +48,9 @@ pub fn merge(l: &Layers) -> Facts {
 
 /// Makes `facts` anew, and gives what the item is put in order by.
 pub fn finish(i: &mut Item) -> String {
-    i.facts = merge(&i.layers);
+    let l = &mut i.layers;
+    [&mut l.hand, &mut l.nfo, &mut l.outside, &mut l.name].into_iter().for_each(crate::Layer::tidy);
+    i.facts = merge(l);
     crate::names::order(i.facts.sort.as_deref().unwrap_or(i.name()))
 }
 
@@ -63,7 +65,7 @@ mod tests {
         let pic = |a: &str| Picture { look: Look::Poster, at: a.into(), ..Picture::default() };
         let who = |p: &str| Role { name: "Ada Example".into(), picture: p.into(), ..Role::default() };
         let l = Layers {
-            name: Facts { name: s("lamps"), year: Some(2010), ..Facts::default() },
+            name: Facts { name: s("lamps"), year: Some(2010), ..Facts::default() }.into(),
             outside: Facts {
                 name: s("Lamps"),
                 about: s("Of lamps."),
@@ -73,7 +75,8 @@ mod tests {
                 pictures: vec![pic("b")],
                 ids: [("tmdb".into(), "1".into())].into(),
                 ..Facts::default()
-            },
+            }
+            .into(),
             nfo: Facts {
                 about: s("From the NFO."),
                 rating: Some(3.0),
@@ -81,8 +84,9 @@ mod tests {
                 pictures: vec![pic("a")],
                 ids: [("tmdb".into(), "2".into()), ("imdb".into(), "tt1".into())].into(),
                 ..Facts::default()
-            },
-            hand: Facts { name: s("My lamps"), ..Facts::default() },
+            }
+            .into(),
+            hand: Facts { name: s("My lamps"), ..Facts::default() }.into(),
         };
         let f = merge(&l);
         assert_eq!((f.name.as_deref(), f.about.as_deref(), f.year, f.rating, f.votes), (Some("My lamps"), Some("From the NFO."), Some(2010), Some(3.0), None));

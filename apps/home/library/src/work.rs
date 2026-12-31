@@ -1,8 +1,8 @@
 //! What is done after the names, in the background: NFO files and what is in a file in one thread, what is known outside in another.
 
 use crate::build::label;
-use crate::known::Kept;
-use crate::{FolderKind, Item, Library, Mark, State, lock, nfo, now};
+use crate::known::{Kept, Known};
+use crate::{FolderKind, Item, Layer, Library, Mark, State, lock, nfo, now};
 use lectusplay_convert::Inside;
 use lectusplay_know::{Facts, Look, Sort};
 use std::collections::BTreeMap;
@@ -46,15 +46,20 @@ impl Library {
             let read = at.split_once('/').and_then(|(f, way)| self.place(f, way)).filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() <= nfo::LARGEST)).and_then(|p| std::fs::read(p).ok());
             let l = read.map(|b| nfo::read(&b, *sort)).unwrap_or_default();
             let mut f = if *sort == Sort::Episode { nfo::together(l) } else { l.into_iter().next() }.unwrap_or_default();
-            lock(&self.known).change(id, |k, i| {
+            let mut known = lock(&self.known);
+            // Somebody said that it is another title than the one the file speaks of.
+            if known.hand.is_other(id, &f) {
+                f = Facts::default();
+            }
+            known.change(id, |k, i| {
                 f.pictures.splice(0..0, i.layers.nfo.pictures.drain(..).filter(|p| p.at.starts_with("file:")));
                 // Another number, another question.
-                if f.ids != i.layers.nfo.ids && matches!(sort, Sort::Movie | Sort::Show) && i.sure >= 0.0 {
+                if !f.ids.is_empty() && f.ids != i.layers.nfo.ids && matches!(sort, Sort::Movie | Sort::Show) && i.sure >= 0.0 {
                     k.asked = 0;
                 }
                 let n = &i.layers.name;
                 again |= *sort == Sort::Episode && (f.season.is_some() && f.season != n.season || f.number.is_some() && f.number != n.number);
-                i.layers.nfo = f;
+                i.layers.nfo = f.into();
                 k.nfo = *stamp;
                 k.todo = None;
             });
@@ -70,12 +75,12 @@ impl Library {
         let mut l: Vec<(i64, String, String, PathBuf)> = {
             let k = lock(&self.known);
             let new = |i: &Arc<Item>| {
-                let root = k.folders.iter().find(|f| f.id == i.folder && !k.away.contains(&f.id)).map(|f| PathBuf::from(&f.path));
+                let root = |f: &str| k.folders.iter().find(|x| x.id == f && !k.away.contains(&x.id)).map(|f| PathBuf::from(&f.path));
                 let l: Vec<_> = i
                     .files
                     .iter()
                     .filter(|f| f.inside == Inside::default() && f.broken.is_empty())
-                    .filter_map(|f| Some((f.added, i.id.clone(), f.id.clone(), f.way.split('/').fold(root.clone()?, |p, x| p.join(x)))))
+                    .filter_map(|f| Some((f.added, i.id.clone(), f.id.clone(), f.way.split('/').fold(root(i.folder_of(f))?, |p, x| p.join(x)))))
                     .collect();
                 l
             };
@@ -106,9 +111,11 @@ impl Library {
                     match r {
                         Ok(x) => {
                             let named = std::mem::take(&mut f.label);
+                            let hand: Vec<Mark> = f.marks.iter().filter(|m| m.by == "hand").cloned().collect();
                             f.marks.retain(|m| m.by != "file");
                             f.marks.extend(marks_of(&x));
-                            f.label = label(&x, &named, true);
+                            f.marks = crate::build::marks(std::mem::take(&mut f.marks), Some(&hand));
+                            f.label = label(&x, &named);
                             f.inside = x;
                         }
                         Err(e) => f.broken = if e.is_empty() { "It cannot be read.".into() } else { e },
@@ -177,7 +184,12 @@ impl Library {
         let mut l: Vec<(bool, i64, &str)> = k
             .items
             .values()
-            .filter(|x| matches!(x.item.sort, Sort::Movie | Sort::Show) && x.todo.is_none() && x.item.sure >= 0.0 && !home.contains(&x.item.folder.as_str()))
+            .filter(|x| {
+                (matches!(x.item.sort, Sort::Movie | Sort::Show) || x.item.sort == Sort::Collection && !x.source.0.is_empty())
+                    && x.todo.is_none()
+                    && x.item.sure >= 0.0
+                    && !home.contains(&x.item.folder.as_str())
+            })
             .filter(|x| t - x.asked > if x.source.0.is_empty() { WEEK } else { MONTH } || x.item.sort == Sort::Show && !x.source.0.is_empty() && new.contains(x.item.id.as_str()))
             .map(|x| (x.asked > 0, -x.item.added, x.item.id.as_str()))
             .collect();
@@ -200,33 +212,50 @@ impl Library {
     /// An error is one of the line, not that nobody knows it.
     pub(crate) fn ask(&self, id: &str) -> Result<(), String> {
         let Some((sort, name, year, ids)) = self.question(id) else { return Ok(()) };
-        let given = lock(&self.known).items.get(id).filter(|k| k.item.sure >= 2.0).map(|k| k.source.clone());
-        let t = now();
-        let found = match given {
-            // Somebody said which one it is.
-            Some((from, key)) => Some((from, key, 2.0)),
-            None => self.know.best(sort, &name, year, &ids)?.map(|f| (f.from, f.key, f.sure.clamp(0.0, 1.0))),
-        };
-        let Some((from, key, sure)) = found else {
-            lock(&self.known).change(id, |k, i| {
-                (k.asked, k.source, i.sure) = (t, Default::default(), 0.0);
-                i.layers.outside = Facts::default();
-            });
-            return Ok(());
-        };
-        if sure < SURE {
-            lock(&self.known).change(id, |k, i| {
-                (k.asked, k.source, i.sure) = (t, Default::default(), sure);
-                i.layers.outside = Facts::default();
+        if sort == Sort::Collection {
+            let Some(key) = lock(&self.known).items.get(id).map(|k| k.source.1.clone()) else { return Ok(()) };
+            let got = self.know.collection(&key);
+            lock(&self.known).change(id, |k, i| match got {
+                Ok(f) => {
+                    (k.asked, i.sure) = (now(), 1.0);
+                    i.layers.outside = small(f).into();
+                }
+                // Not worth holding up the films: once more tomorrow.
+                Err(_) => k.asked = now() - MONTH + 86_400,
             });
             return Ok(());
         }
+        let said = |k: &Known| k.hand.matches.get(id).map(|m| (m.1.clone(), m.2.clone()));
+        let before = said(&lock(&self.known));
+        // Unless a person said something else in the meantime.
+        let keep = |source: (String, String), sure: f32, f: Facts| {
+            let mut k = lock(&self.known);
+            let same = said(&k) == before;
+            if same {
+                k.change(id, |k, i| {
+                    (k.asked, k.source, i.sure) = (now(), source, sure);
+                    i.layers.outside = f.into();
+                });
+            }
+            same
+        };
+        let given = lock(&self.known).hand.chosen(id);
+        let found = match given {
+            // Somebody said which one it is.
+            Some((from, key)) => Some((from, key, 1.0)),
+            None => self.know.best(sort, &name, year, &ids)?.map(|f| (f.from, f.key, f.sure.clamp(0.0, 1.0))),
+        };
+        let Some((from, key, sure)) = found else {
+            keep(Default::default(), 0.0, Facts::default());
+            return Ok(());
+        };
+        if sure < SURE {
+            keep(Default::default(), sure, Facts::default());
+            return Ok(());
+        }
         let f = small(self.know.facts(sort, &from, &key)?);
-        lock(&self.known).change(id, |k, i| {
-            (k.asked, k.source, i.sure) = (t, (from.clone(), key.clone()), sure);
-            i.layers.outside = f;
-        });
-        if sort == Sort::Show { self.ask_seasons(id, &from, &key) } else { Ok(()) }
+        let kept = keep((from.clone(), key.clone()), sure, f);
+        if kept && sort == Sort::Show { self.ask_seasons(id, &from, &key) } else { Ok(()) }
     }
 
     fn ask_seasons(&self, show: &str, from: &str, key: &str) -> Result<(), String> {
@@ -242,7 +271,7 @@ impl Library {
             let own: Vec<String> = k.items.values().filter(|k| k.item.sort == Sort::Episode && k.item.parent == id).map(|k| k.item.id.clone()).collect();
             k.change(&id, |k, i| {
                 (k.asked, i.sure) = (t, 1.0);
-                i.layers.outside = Facts { season: None, ..small(s) };
+                i.layers.outside = Layer::from(Facts { season: None, ..small(s) });
             });
             for e in own {
                 k.change(&e, |k, i| {
@@ -253,7 +282,7 @@ impl Library {
                     let fits: Vec<Facts> = l.iter().filter(|x| if by_day { x.date == day } else { x.number.is_some() && x.number >= first && x.number <= last }).cloned().collect();
                     i.sure = if fits.is_empty() { 0.0 } else { 1.0 };
                     // Its place is that of the file.
-                    i.layers.outside = nfo::together(fits).map(|f| Facts { season: None, number: None, last: None, ..small(f) }).unwrap_or_default();
+                    i.layers.outside = nfo::together(fits).map(|f| Facts { season: None, number: None, last: None, ..small(f) }).unwrap_or_default().into();
                 });
             }
         }
@@ -269,7 +298,7 @@ impl Library {
 }
 
 /// Without what nobody looks at: hundreds of pictures and people would fill the memory. The rest can be asked for again.
-fn small(mut f: Facts) -> Facts {
+pub fn small(mut f: Facts) -> Facts {
     let mut n: BTreeMap<Look, usize> = BTreeMap::new();
     f.pictures.retain(|p| {
         let n = n.entry(p.look).or_default();

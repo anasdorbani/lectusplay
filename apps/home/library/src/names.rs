@@ -102,7 +102,11 @@ pub struct Film {
 /// `raw` without its end.
 pub fn film(raw: &str) -> Film {
     let c = clean(raw);
-    let n = tidy(&c.text);
+    let mut n = tidy(&c.text);
+    // "Concert 2021-05-06": the year ends the name, but another day is another film.
+    if let Some(m) = DATE.captures(&spaced(&c.text)).filter(|m| n.year.to_string() == m[2]) {
+        n.title = format!("{} {}-{}-{}", n.title, &m[2], &m[3], &m[4]);
+    }
     let marks = n.extra | if c.deep { mark::THREE_D } else { 0 };
     let edition = if c.edition.is_empty() { n.tag.unwrap_or_default() } else { c.edition };
     Film { title: n.title, year: n.year, ids: c.ids, edition, quality: n.quality, marks, language: n.language }

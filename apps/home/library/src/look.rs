@@ -15,7 +15,6 @@ const LOOK_WORDS: &str = "Looking for files";
 /// What is to be looked at in one folder.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Want {
-    #[allow(dead_code)] // for what is watched
     Dirs(HashSet<String>),
     Quick,
     Full,
@@ -45,7 +44,7 @@ impl Want {
 pub struct Wants {
     pub now: BTreeMap<String, Want>,
     /// Files are still being written there: once more a little later.
-    later: BTreeMap<String, Instant>,
+    later: BTreeMap<String, (Instant, HashSet<String>)>,
 }
 
 impl Library {
@@ -66,10 +65,11 @@ impl Library {
         while !self.over.load(SeqCst) {
             let next = {
                 let mut l = lock(&self.wants);
-                let soon: Vec<String> = l.later.iter().filter(|x| *x.1 <= Instant::now()).map(|x| x.0.clone()).collect();
+                let soon: Vec<String> = l.later.iter().filter(|x| x.1.0 <= Instant::now()).map(|x| x.0.clone()).collect();
                 for f in soon {
-                    l.later.remove(&f);
-                    l.now.entry(f).or_insert(Want::Quick);
+                    let Some((_, dirs)) = l.later.remove(&f) else { continue };
+                    let w = l.now.remove(&f).map_or(Want::Dirs(dirs.clone()), |o| o.and(Want::Dirs(dirs)));
+                    l.now.insert(f, w);
                 }
                 match l.now.pop_first() {
                     Some(n) => Some(n),
@@ -92,6 +92,9 @@ impl Library {
                     night = t;
                 }
                 for f in self.folders() {
+                    if !deep && lock(&self.watched).contains(&f.id) {
+                        continue;
+                    }
                     self.want(&f.id, if deep { Want::Full } else { Want::Quick });
                 }
             }
@@ -111,23 +114,51 @@ impl Library {
         let since = now();
         let of = old.values().map(|d| d.files.iter().filter(|e| crate::tree::is_video(&e.name)).count() as u64).sum();
         let state = |done| State { on: true, folder: id.into(), done, of, since, last: 0, words: LOOK_WORDS.into() };
-        self.doing(0, Some(state(0)));
+        // A few folders are read in no time: nothing to tell.
+        let shown = !matches!(want, Want::Dirs(_));
+        if shown {
+            self.doing(0, Some(state(0)));
+        }
         let first = old.is_empty();
         let all = want == Want::All;
         let mode = match want {
-            Want::Dirs(l) => Mode::Only(l),
+            Want::Dirs(mut l) => {
+                // The way to a new folder leads over one that is known.
+                for d in l.clone() {
+                    let mut d = d.as_str();
+                    while !d.is_empty() && !old.contains_key(d) {
+                        d = crate::tree::split(d).0;
+                    }
+                    if !l.contains(d) {
+                        l.insert(d.into());
+                    }
+                }
+                Mode::Only(l)
+            }
             Want::Quick => Mode::Quick,
             _ => Mode::Full,
         };
-        let w = Walk { root: Path::new(&folder.path), old: &old, mode, now: since, settle: self.settle, stop: &|| self.over.load(SeqCst), on: &|n| self.doing(0, Some(state(n))) }.go();
+        let w = Walk {
+            root: Path::new(&folder.path),
+            old: &old,
+            mode,
+            now: since,
+            settle: self.settle,
+            stop: &|| self.over.load(SeqCst),
+            on: &|n| {
+                if shown {
+                    self.doing(0, Some(state(n)))
+                }
+            },
+        }
+        .go();
         if w.stopped {
             return;
         }
-        if w.waits {
-            lock(&self.wants).later.insert(id.into(), Instant::now() + Duration::from_secs(self.settle.max(1) as u64));
+        if !w.waiting.is_empty() {
+            lock(&self.wants).later.insert(id.into(), (Instant::now() + Duration::from_secs(self.settle.max(1) as u64), w.waiting));
         }
         let mut new = vec![];
-        let mut moved = vec![];
         {
             let mut k = lock(&self.known);
             // It may have been changed or taken away while this looked.
@@ -141,9 +172,8 @@ impl Library {
                 }
                 let mut tree = w.tree;
                 // Numbers that were given to moved files, when the index had to be made again.
-                let given = lock(&self.moved);
-                if !given.is_empty() {
-                    for (way, n) in given.range(format!("{id}/")..).take_while(|x| x.0.starts_with(&format!("{id}/"))) {
+                if !k.moved.is_empty() {
+                    for (way, n) in k.moved.range(format!("{id}/")..).take_while(|x| x.0.starts_with(&format!("{id}/"))) {
                         let (dir, name) = crate::tree::split(&way[id.len() + 1..]);
                         if let Some(d) = tree.get_mut(dir)
                             && d.get(name).is_some_and(|e| e.id == NO_ID)
@@ -153,7 +183,6 @@ impl Library {
                         }
                     }
                 }
-                drop(given);
                 if all {
                     // As if every file had come just now, but with its number.
                     let again: Vec<String> = k.items.values().filter(|x| x.item.folder == id).map(|x| x.item.id.clone()).collect();
@@ -170,20 +199,20 @@ impl Library {
                 let same = tree.len() == old.len() && tree.iter().zip(&old).all(|(a, b)| a.0 == b.0 && Arc::ptr_eq(a.1, b.1));
                 if !same || first || all {
                     let r = k.put(id, tree, since);
-                    moved = r.1;
                     k.build(since);
                     if !first {
-                        let came: HashSet<String> = r.0.iter().map(hex).collect();
+                        let came: HashSet<String> = r.iter().map(hex).collect();
                         new = k.items.values().filter(|x| matches!(x.item.sort, Sort::Movie | Sort::Episode) && x.item.files.iter().all(|f| came.contains(&f.id))).map(|x| x.item.id.clone()).collect();
                     }
                 }
             }
         }
-        self.keep_moved(moved);
         self.publish();
         self.save();
         lock(&self.last).1 = now();
-        self.doing(0, None);
+        if shown {
+            self.doing(0, None);
+        }
         if !new.is_empty() {
             new.sort();
             (self.told)(Event::Added(new));
