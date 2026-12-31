@@ -199,6 +199,10 @@ impl May {
             only: None,
         }
     }
+    /// Whether there is nothing that is not for them.
+    pub fn all(&self) -> bool {
+        !self.nothing && self.only.is_none() && self.age.is_none() && !self.known_only && self.everywhere()
+    }
     pub fn folder(&self, id: &str) -> bool {
         !self.nothing && !self.folders.as_ref().is_some_and(|r| r.hides(id))
     }

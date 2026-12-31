@@ -2,8 +2,7 @@
 
 use crate::cut::CLOCK;
 use crate::tools::{command, complaints, input, pour, run};
-use crate::{Inside, Tools};
-use std::fs::File;
+use crate::{Inside, Tools, net};
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -144,7 +143,7 @@ fn whole(b: &[u8]) -> u64 {
 }
 
 fn cues(path: &Path) -> Option<Vec<i64>> {
-    let mut e = Ebml { r: BufReader::new(File::open(path).ok()?) };
+    let mut e = Ebml { r: BufReader::new(net::open(path).ok()?) };
     let (id, at, long) = e.head()?;
     if id != 0x1A45_DFA3 {
         return None;
@@ -240,7 +239,7 @@ fn all<'a>(mut b: &'a [u8], name: &[u8; 4]) -> Vec<&'a [u8]> {
 }
 
 fn table(path: &Path) -> Option<Vec<i64>> {
-    let mut f = File::open(path).ok()?;
+    let mut f = net::open(path).ok()?;
     let mut at = 0u64;
     let moov = loop {
         f.seek(SeekFrom::Start(at)).ok()?;

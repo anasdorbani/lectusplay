@@ -313,14 +313,21 @@ impl Care {
     }
 }
 
+/// The devices of keys and links whose makers are not here, or no admins, any more: those end.
+pub(super) fn ended(home: &Home) -> Vec<String> {
+    guests::tidy(home);
+    keys::tidy(home)
+}
+
 /// `/v1/care/…` for an admin; `rest` is what stands behind it.
-pub(super) fn answer(home: &Home, admin: bool, method: &str, rest: &str, query: &str, body: &Value) -> Result<Value, No> {
+pub(super) fn answer(home: &Home, admin: bool, by: &str, method: &str, rest: &str, query: &str, body: &Value) -> Result<Value, No> {
     if !admin {
         return Err(no(403, "own"));
     }
     let c = &home.care;
     let word = |k: &str| body[k].as_str().unwrap_or("");
     match (method, rest.split('/').filter(|p| !p.is_empty()).collect::<Vec<_>>().as_slice()) {
+        ("GET", []) => Ok(json!({"name": c.name, "version": VERSION, "since": crate::keep::now() - c.began.elapsed().as_millis() as i64})),
         (_, ["watched"]) => tend::answer(home, method, query, body),
         ("GET", ["log"]) => {
             let part = |k: &str| super::part_of(query, k).unwrap_or("");
@@ -329,7 +336,7 @@ pub(super) fn answer(home: &Home, admin: bool, method: &str, rest: &str, query: 
         ("GET", ["help"]) => Ok(c.help(home)),
         ("GET", ["disks"]) => Ok(disks::answer(home)),
         (_, ["keys", rest @ ..]) => {
-            let (told, gone) = keys::answer(c, method, rest, body)?;
+            let (told, gone) = keys::answer(c, by, method, rest, body)?;
             if let Some(device) = gone {
                 super::media::gone(home, &device);
             }

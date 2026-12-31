@@ -408,6 +408,66 @@ fn places_go_home_later() {
 }
 
 #[test]
+fn the_system_of_a_phone_goes_on() {
+    let s = Stand::new();
+    let w = World::new(&s);
+    let d = Dir::new("handed");
+    let mut q = d.open(&w);
+    let (of, tv) = (film(HOME, "aaaa000011112222", "The Copper Gate"), film(TV, "7", "Lantern Road"));
+    let whole = mp4(3 << 20, 9);
+    s.made(whole.clone());
+    s.film("/movie/7.mkv", mp4(100_000, 7), "\"a\"");
+    let id = q.ask(ask("mia", &of)).unwrap();
+    s.home("ready", 1., "");
+    s.cut(1 << 20);
+    q.work(&Cancel::new());
+    s.cut(0);
+    q.ask(ask("mia", &tv)).unwrap();
+    // The app goes to sleep: only what Home has ready goes to the system, from where it is.
+    let l = q.hand_over(&Cancel::new());
+    assert!(l.len() == 1 && l[0].id == id && l[0].have == 1 << 20 && l[0].url.contains("/v1/downloads/00aa/file") && !l[0].tag.is_empty(), "{l:?}");
+    assert!(l[0].headers.iter().any(|h| h.1.contains(SECRET)), "{:?}", l[0].headers);
+    let n = s.asked("/v1/downloads/00aa/file");
+    q.again();
+    q.work(&Cancel::new());
+    assert!(q.get("mia", &of).unwrap().state == LoadState::Coming && s.asked("/v1/downloads/00aa/file") == n, "nobody fetches it twice");
+    assert_eq!(state(&q, "mia", &tv), (HERE, ""));
+    // The app was closed meanwhile; the system still says what it does.
+    drop(q);
+    q = d.open(&w);
+    q.handed(&[(id.clone(), 2 << 20)]);
+    assert!(q.get("mia", &of).unwrap().part > 0.6);
+    let file = d.at.join("brought");
+    let rest = |from: usize| {
+        fs::write(&file, &whole[from..]).unwrap();
+        format!("bytes {from}-{}/{}", whole.len() - 1, whole.len())
+    };
+    for (code, from, tag) in [(404, 1 << 20, l[0].tag.as_str()), (206, 1 << 20, "\"other\""), (206, 2 << 20, &l[0].tag), (206, (1 << 20) - 5, "")] {
+        assert!(!q.taken(&id, &file, code, &rest(from), tag), "{code} {from}");
+    }
+    assert!(!q.taken(&id, &file, 206, "bytes 7", &l[0].tag) && !q.taken("nothing", &file, 200, "", ""));
+    assert!(q.taken(&id, &file, 206, &rest(1 << 20), &l[0].tag));
+    q.work(&Cancel::new());
+    assert_eq!(state(&q, "mia", &of), (HERE, ""));
+    assert_eq!(fs::read(&q.play(&id, "mia").unwrap().file).unwrap(), whole);
+    // Only its last byte was asked for, to see that it is still the same there.
+    assert_eq!(s.ranges("/v1/downloads/00aa/file").last().unwrap(), &format!("bytes={}-", whole.len() - 1));
+    // Somebody else brings a whole one, as a server does that cannot go on in the middle.
+    let other = q.ask(ask("mia", &film(TV, "8", "Paper Boats"))).unwrap();
+    fs::write(&file, &whole).unwrap();
+    assert!(q.taken(&other, &file, 200, "", "") && !file.exists());
+    fs::write(&file, "<html>").unwrap();
+    assert!(!q.taken(&other, &file, 200, "", ""), "a page is no film");
+    assert_eq!(state(&q, "mia", &film(TV, "8", "Paper Boats")).0, WAITS);
+    // Nothing over a connection that costs, and none that Home still makes.
+    *w.net.lock().unwrap() = LoadNet::Paid;
+    q.ask(ask("mia", &film(HOME, "bbbb000011112222", "A Quiet River"))).unwrap();
+    assert!(q.hand_over(&Cancel::new()).is_empty());
+    *w.net.lock().unwrap() = LoadNet::Free;
+    assert!(q.hand_over(&Cancel::new()).is_empty(), "Home was not asked for it yet");
+}
+
+#[test]
 fn a_phone_that_moves_its_folder() {
     let s = Stand::new();
     let w = World::new(&s);

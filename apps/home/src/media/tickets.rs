@@ -10,9 +10,9 @@ use super::who::{May, Me, known};
 use super::{Ask, Home, No, Reply, Stock, find, item, pictures, profile, sound};
 use crate::keep::{hex, now, random};
 use crate::web::care::guests::MARK as GUEST;
-use crate::web::watch::{For, limit, stream};
+use crate::web::watch::{For, limit, stream, way};
 use crate::web::{home_address, send, word as said};
-use lectusplay_library::convert::{Can, Hls, How, Kind, Plan, SubDo, Want, What as Stream, decide, later};
+use lectusplay_library::convert::{Can, Inside, Hls, How, Kind, Plan, SubDo, Want, What as Stream, decide, later, probe};
 use lectusplay_library::know::{Look, Sort};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
@@ -68,7 +68,17 @@ enum What {
         sid: String,
         key: String,
         limit: Mutex<String>,
+        /// A film that this screen does not play as it is.
+        made: Option<Made>,
     },
+}
+
+/// How Home makes it: where it comes from, what is in it, and what becomes of it.
+struct Made {
+    from: std::path::PathBuf,
+    inside: Inside,
+    plans: Vec<(Plan, Want)>,
+    whole: bool,
 }
 
 pub struct Ticket {
@@ -119,7 +129,12 @@ fn end(home: &Home, which: impl Fn(&str, &Ticket) -> bool) {
     let over: Vec<_> = held(&home.tickets.0).extract_if(|k, t| which(k, t)).collect();
     for (id, t) in over {
         match &t.what {
-            What::Service { ticket, .. } => stream::over(&home.watch, ticket),
+            What::Service { ticket, made, .. } => {
+                if made.is_some() {
+                    stop(home, &id);
+                }
+                stream::over(&home.watch, ticket);
+            }
             What::Pieces(..) | What::Whole(..) => stop(home, &id),
             _ => {}
         }
@@ -257,7 +272,7 @@ fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, dr
     // Those with letters only: pictures of letters are drawn by Home.
     let letters = |c: &str| matches!(c, "subrip" | "ass" | "ssa" | "webvtt" | "mov_text" | "text" | "srt" | "vtt");
     let inside = f.inside.streams.iter().filter(|t| t.what == Stream::Subtitle && letters(&t.codec)).map(|t| (t.index, t.title.as_str(), t.language.as_str()));
-    let beside = f.beside.iter().zip(beside_from(f)..).filter(|(b, _)| !b.sound && !b.way.starts_with("data:") && letters(&end_of(&b.way))).map(|(b, n)| (n, b.title.as_str(), b.language.as_str()));
+    let beside = f.beside.iter().zip(beside_from(f)..).filter(|(b, _)| !b.sound && letters(&end_of(&b.way))).map(|(b, n)| (n, b.title.as_str(), b.language.as_str()));
     let l: Vec<_> = inside.chain(beside).filter(|_| !s.words.is_empty() && sort == "film").take(WORDS).collect();
     let words = l.iter().map(|(n, name, language)| json!({"url": format!("{base}/{n}.{}", s.words), "form": s.words, "name": if name.is_empty() { language } else { name }, "language": language}));
     // An episode without a picture has that of its season or its show, a song that of its album.
@@ -291,9 +306,8 @@ fn line(i: &Item) -> String {
     }
 }
 
-/// How a film or a song comes to this screen.
-fn how(stock: &Stock, s: &Screen, (x, i, f): (&Index, &Item, &File), drawn: Option<u32>, want: Want) -> Result<What, No> {
-    let song = item::media(i) == "Audio";
+/// What the screen plays, and in what kind of pieces.
+fn takes(s: &Screen, song: bool) -> Can {
     let mut can: Can = profile::can(&s.profile, song);
     let made = |kind, video: &[&str]| Hls { kind, video: video.iter().map(|v| v.to_string()).collect(), sound: vec!["aac".into()] };
     if song {
@@ -305,6 +319,24 @@ fn how(stock: &Stock, s: &Screen, (x, i, f): (&Index, &Item, &File), drawn: Opti
     if can.hls.is_empty() {
         can.hls.push(made(Kind::Ts, &["h264"]));
     }
+    can
+}
+/// The same for a channel: one kind of pieces, with all that the screen plays when it takes the channel itself.
+fn of_channel(s: &Screen) -> Can {
+    let mut can = takes(s, false);
+    let mut one = can.hls.iter().find(|h| h.kind == Kind::Ts).cloned().unwrap_or(Hls { kind: Kind::Ts, video: vec!["h264".into()], sound: vec!["aac".into()] });
+    if s.stream && !can.files.is_empty() {
+        let all = |of: fn(&lectusplay_library::convert::File) -> &Vec<String>| if can.files.iter().any(|f| of(f).is_empty()) { vec![] } else { can.files.iter().flat_map(of).cloned().collect() };
+        (one.video, one.sound) = (all(|f| &f.video), all(|f| &f.sound));
+    }
+    (can.hls, can.files) = (vec![one], vec![]);
+    can
+}
+
+/// How a film or a song comes to this screen.
+fn how(stock: &Stock, s: &Screen, (x, i, f): (&Index, &Item, &File), drawn: Option<u32>, want: Want) -> Result<What, No> {
+    let song = item::media(i) == "Audio";
+    let can = takes(s, song);
     let v = stock.convert().ok().filter(|v| v.all.tools().is_some() && f.inside.ms > 0);
     let Some(v) = v else {
         if parts::several(f) {
@@ -335,34 +367,67 @@ fn of_service(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, id: &str, 
     let host = For { watch: &home.watch, device: &me.device, who: who.into() };
     let t = home.watch.title(home, port, &sid, &key, &host)?;
     let more = format!("{CORS}{}", dlna(false, live));
-    let to = stream::Screen { head: more, mime: String::new(), base: format!("/s/{id}"), places: vec![] };
+    let to = stream::Screen { head: more, mime: String::new(), base: format!("/s/{id}"), places: vec![], stream: s.stream, can: of_channel(s) };
     let of = stream::for_screen(&home.watch, &me.device, t.play, live, t.service, to, &|sort| mime(sort, &s.mimes));
     let of = of.map_err(|w| (if w == "ffmpeg" { 503 } else { 502 }, w))?;
     // What it is was looked at: a channel in lists goes to those that know them, and a film only to those that play it.
+    let mut made = None;
     let (form, name) = match (live, of.list, s.stream) {
-        (_, true, true) => return Err((409, "form").into()),
+        (_, true, true) if !stream::cuts(&home.watch) => return Err((409, "form").into()),
+        (_, true, true) => ("stream", "play.ts".into()),
         (_, true, false) => ("ts", "list.m3u8".to_string()),
         (true, false, true) => ("stream", "play.ts".into()),
-        (true, false, false) if stream::cuts() => ("ts", "list.m3u8".into()),
+        (true, false, false) if stream::cuts(&home.watch) => ("ts", "list.m3u8".into()),
         (true, false, false) => return Err((503, "ffmpeg").into()),
-        (false, false, _) if of.inside.as_ref().is_some_and(|i| !fits(&s.profile, i)) => return Err((409, "form").into()),
+        (false, false, _) if of.inside.as_ref().is_some_and(|i| !fits(&s.profile, i)) => {
+            made = match anew(home, s, &of.id, port) {
+                Ok(m) => Some(m),
+                Err(w) => {
+                    stream::over(&home.watch, &of.id);
+                    return Err(w);
+                }
+            };
+            if s.stream { ("stream", "from/0/play.ts".into()) } else { (if made.as_ref().is_some_and(|m| m.plans[0].0.kind == Kind::Ts) { "ts" } else { "mp4" }, "list.m3u8".into()) }
+        }
         (false, false, _) => ("file", format!("play.{}", of.end)),
     };
-    let mime = if name == "list.m3u8" { mime(LIST, &s.mimes) } else { of.mime };
+    let mime = if name == "list.m3u8" {
+        mime(LIST, &s.mimes)
+    } else if made.is_some() {
+        mime("video/mp2t", &s.mimes)
+    } else {
+        of.mime
+    };
     let picture = t.picture;
     let told = json!({
         "id": format!("{sid}:{key}"), "url": format!("{base}/{name}"), "mime": mime, "form": form, "sort": if live { "live" } else { "film" },
         "title": t.name, "line": if live { t.group } else if t.year > 0 { t.year.to_string() } else { String::new() },
         "picture": if picture.is_empty() { String::new() } else { format!("{base}/picture.jpg") },
-        "ms": of.inside.map_or(0, |i| i.length), "words": [], "again": "",
+        "ms": made.as_ref().map(|m| m.inside.ms).or(of.inside.map(|i| i.length)).unwrap_or(0), "words": [],
+        "again": if made.as_ref().is_some_and(|m| m.whole) { format!("{base}/from/{{ms}}/play.ts") } else { String::new() },
     });
-    let what = What::Service { ticket: of.id, sid, key, limit: Mutex::new(limit(&home.keep, who).0) };
+    let what = What::Service { ticket: of.id, sid, key, limit: Mutex::new(limit(&home.keep, who).0), made };
     Ok((
         Ticket { device: me.device.clone(), who: who.into(), item: String::new(), file: String::new(), what, mime, picture, words: vec![], first: None, base, port, used: Mutex::new(Instant::now()) },
         told,
     ))
 }
-/// Whether a screen plays a film of a service as it is; Home does not change those.
+/// A film of a service that is made anew. ffmpeg reads it from Home, which asks the service, one question at a time.
+fn anew(home: &Home, s: &Screen, ticket: &str, port: u16) -> Result<Made, No> {
+    let no = || No::Why(503, "ffmpeg");
+    let v = home.library.get().ok_or_else(no)?.convert().map_err(|_| no())?;
+    let tools = v.all.tools().ok_or_else(no)?;
+    let from = way(&home.watch, ticket, port, false);
+    let inside = probe(&tools, &from).ok().filter(|i| i.ms > 0).ok_or((502, "stream"))?;
+    let mut can = takes(s, false);
+    can.files.clear();
+    let want = Want::default();
+    let mut plan = decide(&inside, &can, &want, &v.all.settings());
+    // Those in it are not known before it plays.
+    plan.subtitles = SubDo::None;
+    Ok(Made { from, inside, plans: vec![(plan, want)], whole: s.stream })
+}
+/// Whether a screen plays a film of a service as it is.
 fn fits(profile: &Value, i: &stream::Inside) -> bool {
     let can = profile::can(profile, false);
     let has = |l: &[String], x: &str| l.is_empty() || x.is_empty() || l.iter().any(|y| y == x);
@@ -399,6 +464,7 @@ pub fn give(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result<()>> {
     }
     *held(&t.used) = Instant::now();
     let r = match &t.what {
+        What::Service { made: Some(m), .. } if rest != "picture.jpg" => of_made(s, home, a, id, &t, m, rest, with),
         What::Service { ticket, .. } => of_theirs(s, home, a, &t, ticket, rest, with),
         _ => of_ours(s, home, a, id, &t, rest, with),
     };
@@ -477,7 +543,7 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
         }
         What::Pieces(plans) => {
             let rest = if rest == "list.m3u8" { "master.m3u8" } else { rest };
-            let run = Run { v: stock.convert()?, x: &x, i: &i, files: parts::each(f), plans, name: session_of(id) };
+            let run = Run::of(stock.convert()?, (&x, &i, f), plans, session_of(id))?;
             match run.answer(&rest.split('/').collect::<Vec<_>>(), "")? {
                 Reply::File { path, sort, .. } => file(s, &path, &sort, ""),
                 Reply::Text { sort: pieces::LIST, text } => Ok(short(s, 200, &t.mime, &text, "", with)),
@@ -486,12 +552,12 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
             }
         }
         What::Whole(plans) => {
-            let ms = rest.strip_prefix("from/").and_then(|r| r.strip_suffix("/play.ts")).and_then(|n| n.parse::<u64>().ok()).filter(|n| *n < 1 << 40).ok_or_else(no)?;
-            let (v, files) = (stock.convert()?, parts::each(f));
-            let (begins, at) = Run { v, x: &x, i: &i, files: files.clone(), plans, name: String::new() }.at(ms);
+            let ms = place(rest)?;
+            let mut run = Run::of(stock.convert()?, (&x, &i, f), plans, session_of(id))?;
+            let (begins, at) = run.at(ms);
             let mut plans = plans.clone();
             plans.iter_mut().enumerate().for_each(|(n, p)| p.1.from = if n == begins { at } else { 0 });
-            let run = Run { v, x: &x, i: &i, files, plans: &plans, name: session_of(id) };
+            run.plans = &plans;
             let mut all = false;
             let r = whole(s, &t.mime, &words, (begins, at), with, &run, &mut goes, &mut all);
             if all {
@@ -522,14 +588,14 @@ fn whole(s: &mut TcpStream, mime: &str, more: &str, (begins, at): (usize, u64), 
         s.write_all(head.as_bytes())?;
         // A TV that is paused reads nothing for a long time.
         s.set_write_timeout(Some(Duration::from_secs(4 * 3600)))?;
-        for p in begins..run.files.len() {
+        for p in begins..run.parts.len() {
             // Its list is only made when it comes.
             let Ok(film) = run.session(p, true) else { return Ok(()) };
             for n in film.from(if p == begins { at } else { 0 }) {
                 let Some(mut b) = b.take().or_else(|| read(p, n).ok()) else { return Ok(()) };
                 // For the screen it is one stream, whose time only goes on.
                 if p > begins {
-                    later(&mut b, run.files[begins..p].iter().map(|f| f.inside.ms as i64 * 90).sum());
+                    later(&mut b, run.parts[begins..p].iter().map(|f| f.1.ms as i64 * 90).sum());
                 }
                 for part in b.chunks(256 << 10) {
                     if !goes() {
@@ -550,13 +616,43 @@ fn whole(s: &mut TcpStream, mime: &str, more: &str, (begins, at): (usize, u64), 
     Ok(send())
 }
 
+/// A film of a service that Home makes anew.
+#[allow(clippy::too_many_arguments)]
+fn of_made(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, m: &Made, rest: &str, with: bool) -> Result<io::Result<()>, No> {
+    let v = home.library.get().ok_or((404, "path"))?.convert()?;
+    let run = |plans| Run { v, parts: vec![(m.from.clone(), m.inside.clone())], plans, name: session_of(id) };
+    let mut goes = || goes(home, id, t);
+    if !m.whole {
+        // Only one size: each would ask the service for the film once more.
+        let rest = if rest == "list.m3u8" { "main.m3u8" } else { rest };
+        return match run(&m.plans).answer(&[rest], "")? {
+            Reply::File { path, sort, .. } => Ok(send(s, &path, &sort, &format!("Cache-Control: no-store\r\n{CORS}"), &a.range, with, &mut goes)),
+            Reply::Text { text, .. } => Ok(short(s, 200, &t.mime, &text, "", with)),
+            _ => Err((404, "path").into()),
+        };
+    }
+    let at = place(rest)?;
+    let mut plans = m.plans.clone();
+    plans[0].1.from = at;
+    let mut all = false;
+    let r = whole(s, &t.mime, "", (0, at), with, &run(&plans), &mut goes, &mut all);
+    if all {
+        stop(home, id);
+    }
+    r
+}
+/// 90000 of "from/90000/play.ts".
+fn place(rest: &str) -> Result<u64, No> {
+    rest.strip_prefix("from/").and_then(|r| r.strip_suffix("/play.ts")).and_then(|n| n.parse::<u64>().ok()).filter(|n| *n < 1 << 40).ok_or(No::Why(404, "path"))
+}
+
 /// Something of a service.
 fn of_theirs(s: &mut TcpStream, home: &Home, a: &Ask, t: &Ticket, ticket: &str, rest: &str, with: bool) -> Result<io::Result<()>, No> {
     if rest == "picture.jpg" && !t.picture.is_empty() {
         return Ok(stream::picture_for(s, home, &t.picture, ticket, with));
     }
     if t.mime == LIST || SAME[9].contains(&t.mime.as_str()) {
-        match stream::cut(&home.watch, ticket, rest) {
+        match stream::cut(&home.watch, ticket, rest, t.port) {
             Some(Ok(p)) if rest == "list.m3u8" => return Ok(short(s, 200, &t.mime, &std::fs::read_to_string(p).map_err(|_| (503, "stream"))?, "", with)),
             Some(Ok(p)) => return Ok(send(s, &p, "video/mp2t", &format!("Cache-Control: no-store\r\n{CORS}"), &a.range, with, &mut || true)),
             Some(Err(code)) => return Err((code, "stream").into()),

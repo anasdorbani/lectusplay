@@ -6,7 +6,9 @@ import '../go.dart';
 import '../outside.dart';
 import '../parts.dart';
 import '../version_pick.dart';
+import 'down.dart' show downMenu, takeAlong;
 import '../record.dart' show plans;
+import 'care_guests.dart' show sharedOf, shareTitle;
 import 'library.dart' show Choice, choose;
 
 Resume? resumeOf(Library lib, String id) => lib.resume.where((r) => r.item.id == id).firstOrNull;
@@ -55,9 +57,11 @@ Future<void> options(BuildContext context, Item item, {VoidCallback? all, String
     if (r != null) (const Choice('Play from the start', icon: 'restart'), () => playItem(context, item, fromStart: true)),
     if (page) (const Choice('Details', icon: 'info'), () => Go.title(context, item)),
     (Choice(saved ? 'Remove from my list' : 'Save to my list', icon: saved ? 'heart_full' : 'heart'), () => lib.save(item.id, !saved)),
+    if (lib.downs.there && !show) lib.downs.of(item) == null ? (const Choice('Download', icon: 'download'), () => takeAlong(context, item, version: version)) : (const Choice('Your download', icon: 'download'), () => downMenu(context, lib.downs.of(item)!)),
     (Choice(done ? 'Mark as not watched' : 'Mark as watched', icon: done ? 'eye_off' : 'eye'), () => watched()),
     if (item.versions.length > 1) (const Choice('Versions', icon: 'version'), () => versions()),
     (const Choice('Trailer', icon: 'trailer'), () => Outside.trailer(context, item: item)),
+    if (sharedOf(lib, item) case final shared?) (const Choice('A link for a guest', icon: 'share'), () => shareTitle(context, item, shared)),
     if (r != null) (const Choice('Remove from Continue', icon: 'trash'), () => lib.forget(r))
     else if (been) (const Choice('Remove from history', icon: 'trash'), () => pages.forgetTitle(item.id)),
     if (all != null) (Choice('All of $allName', icon: 'grid'), all),

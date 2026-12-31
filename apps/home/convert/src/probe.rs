@@ -10,7 +10,7 @@ const LIMIT: Duration = Duration::from_secs(40);
 
 /// Never hangs: a file that takes too long is one that cannot be read.
 pub fn probe(t: &Tools, path: &Path) -> Result<Inside, String> {
-    if !path.is_file() {
+    if !crate::net::there(path) {
         return Err("The file is not there.".into());
     }
     let mut i = match &t.ffprobe {
@@ -45,7 +45,7 @@ pub fn probe(t: &Tools, path: &Path) -> Result<Inside, String> {
 fn webm(path: &Path) -> bool {
     use std::io::Read;
     let mut b = vec![];
-    std::fs::File::open(path).and_then(|f| f.take(128).read_to_end(&mut b)).is_ok() && b.windows(4).any(|w| w == b"webm")
+    crate::net::open(path).and_then(|f| f.take(128).read_to_end(&mut b)).is_ok() && b.windows(4).any(|w| w == b"webm")
 }
 
 fn first(s: &str) -> String {

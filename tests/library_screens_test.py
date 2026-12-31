@@ -13,7 +13,12 @@ from library_recordings_test import PASS, USER, Tv
 class More(Tv):
     """The same service with two films, one of them with sound that few screens play."""
     films = {}
+    lists = {}
     def do_GET(self):
+        # Another list of channels: one in HEVC, and two that come only in pieces.
+        if self.path == '/tv.m3u': return self.give(('#EXTM3U\n' + ''.join(f'#EXTINF:-1 group-title="Night",{n}\nhttp://127.0.0.1:{self.server.server_port}/{w}\n' for n, w in (('Lamp', 'lamp.ts'), ('Tide', 'tide/all.m3u8'), ('Reed', 'reed/all.m3u8')))).encode(), 'audio/x-mpegurl')
+        if self.path == '/lamp.ts': return self.stream(self.lamp)
+        if (m := re.fullmatch(r'/(tide|reed)/(all|list|s(\d+))\.(m3u8|ts)', self.path)): return self.pieces(*m.groups()[:3])
         path, _, q = self.path.partition('?'); q = dict(x.split('=', 1) for x in q.split('&') if '=' in x)
         if path == '/player_api.php' and q.get('action') == 'get_vod_categories': return self.give([dict(category_id='5', category_name='Films')])
         if path == '/player_api.php' and q.get('action') == 'get_vod_streams':
@@ -22,15 +27,35 @@ class More(Tv):
         m = re.fullmatch(rf'/movie/{USER}/{PASS}/(\d+)\.mkv', path)
         if not m: return super().do_GET()
         b = self.films[m[1]]; r = re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or ''); a, z = (int(r[1]), min(int(r[2] or len(b)), len(b) - 1)) if r else (0, len(b) - 1)
+        More.at_once += 1; More.most_films = max(More.most_films, More.at_once)
         self.send_response(206 if r else 200); self.send_header('Content-Type', 'video/x-matroska'); self.send_header('Accept-Ranges', 'bytes')
         if r: self.send_header('Content-Range', f'bytes {a}-{z}/{len(b)}')
         self.send_header('Content-Length', str(z + 1 - a)); self.end_headers()
         try: self.wfile.write(b[a:z + 1])
         except OSError: pass
+        finally: More.at_once -= 1
+    at_once, most_films, sizes = 0, 0, []
+    def pieces(self, name, what, n):
+        """A channel in pieces of two seconds, of which the last five are there; its first size is a bad one."""
+        if what == 'all': return self.give(b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9\nnone.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900,RESOLUTION=160x90\nlist.m3u8\n', 'application/vnd.apple.mpegurl')
+        if n: return self.give(self.lists[name][int(n) % len(self.lists[name])], 'video/mp2t')
+        now = int(time.time() / 2)
+        return self.give(f'#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:{now}\n'.encode() + b''.join(b'#EXT-X-DISCONTINUITY\n#EXTINF:2.0,\ns%d.ts\n' % i for i in range(now, now + 5)), 'application/vnd.apple.mpegurl')
 
 
 def film(container, video='h264', sound='aac'):
     return dict(DirectPlayProfiles=[dict(Type='Video', Container=container, VideoCodec=video, AudioCodec=sound)], TranscodingProfiles=[dict(Type='Video', Container='ts', Protocol='hls', VideoCodec='h264', AudioCodec='aac')])
+
+
+def channels(h, t, sid):
+    """The ids of the channels of a service by their names, as soon as they are there."""
+    at = {}
+    def there():
+        code, b, *_ = h.ask('/v1/live/channels?most=100', t)
+        at.update({c['name']: c['id'].split(':', 2)[2] for c in json.loads(b).get('channels', []) if c['id'].startswith(sid)})
+        return at
+    wait(there, 'the channels do not come', 40)
+    return at
 
 
 def inside(b, at):
@@ -82,8 +107,18 @@ def test(h, port, at):
     assert code == 200 and (one['form'], one['mime'], one['title'], one['line'], one['id']) == ('file', 'video/x-mkv', 'Paper Boats', '1927', f'{sid}:1:11') and one['ms'] > 0, l
     code, head, b = get(one['url'], Range='bytes=100-199'); assert (code, b, head['Content-Type']) == (206, More.films['11'][100:200], 'video/x-mkv') and head['Content-Range'].startswith('bytes 100-199/'), (code, head)
     code, head, b = get(one['picture']); assert (code, b) == (200, More.art) and head['Cross-Origin-Resource-Policy'] is None, (code, head)
-    assert ask([dict(sid=sid, kind=1, id='12')]) == (409, dict(why='form')) and ask([dict(sid=sid, kind=1, id='99')])[0] == 404
-    print('  a film of the service')
+    assert ask([dict(sid=sid, kind=1, id='99')])[0] == 404
+    # One with sound that this screen does not play: Home makes it anew, from any place, and asks the service one question at a time.
+    code, l = ask([dict(sid=sid, kind=1, id='12')], stream=True); one = l['items'][0]
+    assert code == 200 and (one['form'], one['mime']) == ('stream', 'video/mp2t') and 24000 < one['ms'] < 26000, l
+    codecs, long = inside(get(one['url'])[2], at); assert codecs == ['aac', 'h264'] and 23 < long < 27, (codecs, long)
+    codecs, long = inside(get(one['again'].replace('{ms}', '15000'))[2], at); assert codecs == ['aac', 'h264'] and 7 < long < 14, (codecs, long)
+    code, l = ask([dict(sid=sid, kind=1, id='12')], profile=film('mp4')); one = l['items'][0]; base = one['url'].rsplit('/', 1)[0]
+    assert code == 200 and (one['form'], one['again']) == ('ts', ''), l
+    l = lines(get(one['url'])[2]); assert len(l) >= 4 and inside(get(f'{base}/{l[-1]}')[2], at)[0] == ['aac', 'h264'], l
+    assert h.ask('/v1/tickets/' + one['url'].split('/')[4], t, method='DELETE')[0] == 200 and get(f'{base}/{l[0]}')[0] == 404
+    assert More.most_films <= 2, More.most_films
+    print('  a film of the service, as it is and made anew')
 
     # A channel for a screen that takes one long answer, and for one that takes lists of pieces.
     code, l = ask([dict(sid=sid, kind=0, id='1')], stream=True, mimes=['video/mpeg'], who=kim); one = l['items'][0]
@@ -98,6 +133,25 @@ def test(h, port, at):
     code, l = ask([dict(sid=sid, kind=0, id='2')], who=kim); assert (code, l) == (403, dict(why='limit')), (code, l)
     code, l = ask([dict(sid=sid, kind=0, id='2')]); assert code == 200, (code, l)
     print('  a channel, whole and in pieces')
+
+    # Channels that no screen here plays as they are: HEVC, and lists of pieces.
+    other = hashlib.sha256(f'm3u\nhttp://127.0.0.1:{port}/tv.m3u'.encode()).hexdigest()[:16]
+    h.put(t, {f'service|{other}': dict(type='m3u', name='Night TV', addresses=[], user='', url=f'http://127.0.0.1:{port}/tv.m3u', guide='', on=True, **{'pass': ''})})
+    # Its channels have numbers that only the app knows, made of their addresses.
+    ids = channels(h, t, other)
+    for name in ('Lamp', 'Tide', 'Reed'):
+        code, l = ask([dict(sid=other, kind=0, id=ids[name])], stream=True, profile=film('ts')); one = l['items'][0]
+        assert code == 200 and one['form'] == 'stream', (name, l)
+        code, head, b = get(one['url'], most=90000); assert code == 200, (name, code, b)
+        assert inside(b, at)[0] == ['aac', 'h264'], (name, inside(b, at))
+        code, l = ask([dict(sid=other, kind=0, id=ids[name])], profile=film('ts')); one = l['items'][0]; base = one['url'].rsplit('/', 1)[0]
+        l = lines(get(one['url'])[2]); assert code == 200 and l, (name, one)
+        if name == 'Reed': assert l[0].startswith('/s/') or '/u/' in l[0], l; continue
+        assert inside(get(f'{base}/{l[0]}')[2], at)[0] == ['aac', 'h264'], (name, l)
+    # A screen that knows HEVC gets it as it is.
+    code, l = ask([dict(sid=other, kind=0, id=ids['Tide'])], stream=True, profile=film('ts', 'h264,hevc')); b = get(l['items'][0]['url'], most=60000)[2]
+    assert inside(b, at)[0] == ['aac', 'hevc'], inside(b, at)
+    print('  channels in HEVC and channels in lists')
 
     # A new limit takes it away in the middle, and DELETE ends it.
     u = urllib.parse.urlsplit(one['url']); c = http.client.HTTPConnection(u.hostname, u.port, timeout=30); c.request('GET', u.path); r = c.getresponse(); assert r.read(1000)
@@ -123,9 +177,13 @@ def main(program):
     try:
         both = ('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10', '-f', 'lavfi', '-i', 'sine=f=330:r=48000')
         ff(*both, '-t', '120', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '20', '-b:v', '120k', '-c:a', 'aac', '-b:a', '32k', '-muxrate', '400k', '-f', 'mpegts', str(at / 'clip.ts'))
-        for n, sound in ((11, 'aac'), (12, 'ac3')): ff(*both, '-t', '5', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', sound, str(at / f'{n}.mkv')); More.films[str(n)] = (at / f'{n}.mkv').read_bytes()
+        for n, sound in ((11, 'aac'), (12, 'ac3')): ff(*both, '-t', '25', '-g', '20', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', sound, str(at / f'{n}.mkv')); More.films[str(n)] = (at / f'{n}.mkv').read_bytes()
         ff('-f', 'lavfi', '-i', 'color=teal:s=200x300', '-frames:v', '1', str(at / 'art.jpg')); More.art = (at / 'art.jpg').read_bytes()
         More.clip = (at / 'clip.ts').read_bytes()
+        hevc = ('-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error:keyint=20:repeat-headers=1', '-c:a', 'aac', '-b:a', '32k')
+        ff(*both, '-t', '120', *hevc, '-b:v', '120k', '-muxrate', '400k', '-f', 'mpegts', str(at / 'lamp.ts')); More.lamp = (at / 'lamp.ts').read_bytes()
+        for name, how in (('tide', hevc), ('reed', ('-c:v', 'libx264', '-preset', 'ultrafast', '-g', '20', '-c:a', 'aac'))):
+            ff(*both, '-t', '20', *how, '-f', 'segment', '-segment_time', '2', '-segment_format', 'mpegts', str(at / f'{name}%d.ts')); More.lists[name] = [(at / f'{name}{n}.ts').read_bytes() for n in range(9)]
         (at / 'films').mkdir()
         ff(*both, '-t', '30', '-c:v', 'mpeg4', '-c:a', 'ac3', str(at / 'films/Glass Harbour (1927).mkv'))
         # Written long ago, not in UTF-8.

@@ -51,7 +51,9 @@ class _ShellState extends State<Shell> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: LibraryOf.of(context).downs, builder: (context, _) => _shell(context));
+
+  Widget _shell(BuildContext context) {
     final lib = LibraryOf.of(context), room = Room.of(context);
     if (lib.services.isEmpty) return const AddScreen(first: true);
     final places = IndexedStack(index: at, sizing: StackFit.expand, children: [
@@ -70,7 +72,7 @@ class _ShellState extends State<Shell> {
 
   Widget _tab(int i, {required double width, required double height, double icon = 22, double text = 11}) {
     final (n, l) = tabs[i];
-    final on = i == at, c = on ? const Color(0xFFFFFFFF) : Hue.dim;
+    final on = i == at, c = on ? const Color(0xFFFFFFFF) : inks(LibraryOf.of(context).downs, n);
     return Press(label: l, chosen: on, onTap: () => go(i), radius: height * .4, child: AnimatedContainer(
       duration: const Duration(milliseconds: 200), curve: Curves.easeOut, width: width, height: height, decoration: BoxDecoration(color: on ? Hue.here : const Color(0x007C3AED), borderRadius: BorderRadius.circular(height * .4)),
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Ic(n, size: icon, color: c), const SizedBox(height: 3), Text(l, maxLines: 1, style: type(text, 600, c))])));
@@ -89,10 +91,13 @@ class _ShellState extends State<Shell> {
   /// A phone on its side is too low for a bar at the bottom.
   Widget _slim(BuildContext context) => Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(left: MediaQuery.paddingOf(context).left), child: SizedBox(width: 64, child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
     for (final (i, (icon, name)) in tabs.indexed) Press(label: name, chosen: i == at, onTap: () => go(i), radius: 16, child: AnimatedContainer(
-      duration: const Duration(milliseconds: 200), curve: Curves.easeOut, width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: i == at ? Hue.here : const Color(0x007C3AED), borderRadius: BorderRadius.circular(16)), child: Ic(icon, size: 22, color: i == at ? const Color(0xFFFFFFFF) : Hue.dim))),
+      duration: const Duration(milliseconds: 200), curve: Curves.easeOut, width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: i == at ? Hue.here : const Color(0x007C3AED), borderRadius: BorderRadius.circular(16)), child: Ic(icon, size: 22, color: i == at ? const Color(0xFFFFFFFF) : inks(LibraryOf.of(context).downs, icon)))),
     const Who(beside: true), // HOOK start.dart
   ]))));
 }
+
+/// Places that have nothing without a connection step back.
+Color inks(Downs d, String place) => d.alone && const {'search', 'tv', 'film', 'shows', 'phone'}.contains(place) ? const Color(0xFF4B4457) : Hue.dim;
 
 /// Space a main screen leaves for the bar: left on wide windows, bottom on the others.
 EdgeInsets barSpace(BuildContext context) => switch (Room.of(context)) {

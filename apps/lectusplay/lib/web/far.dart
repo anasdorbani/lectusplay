@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart' show TextInput;
@@ -303,7 +304,7 @@ class _Question {
   void sent() { asked = true; _wait?.cancel(); _wait = null; }
   /// Home is away: nobody waits for ever.
   void waits(void Function() over) => _wait ??= Timer(const Duration(seconds: 20), over);
-  Object error(String why) => what.startsWith('home_') ? FarLink.no(why) : why == 'away' ? _away : why;
+  Object error(String why) => const {'home_ask', 'home_set_admin'}.contains(what) ? NoHome(code: why, words: why.contains(' ') ? why : '') : what.startsWith('home_') ? FarLink.no(why) : why == 'away' ? _away : why;
 }
 
 /// What stays in this browser: choices, who watched last, which services are off, and what was searched. All that is Home's comes from there each time.
@@ -369,6 +370,17 @@ Future<List<int>> fetchBytes(String url, {Map<String, String> headers = const {}
   final r = await web.window.fetch(url.toJS, web.RequestInit(method: body == null ? 'GET' : 'POST', headers: {...headers, if (body != null) 'Content-Type': 'application/json'}.jsify() as web.HeadersInit, body: body == null ? null : jsonEncode(body).toJS)).toDart;
   if (!r.ok) throw StateError('${r.status}');
   return (await r.arrayBuffer().toDart).toDart.asUint8List();
+}
+
+/// Home gives it as a file, so the page stays.
+Future<bool> loadFile(String url, String name) async { web.window.location.href = url; return true; }
+
+/// A piece of a file for Home.
+Future<(int, Object?)> putBytes(String url, Uint8List piece) async {
+  final r = await web.window.fetch(url.toJS, web.RequestInit(method: 'PUT', body: piece.toJS)).toDart, t = (await r.text().toDart).toDart;
+  Object? j;
+  try { j = jsonDecode(t); } on FormatException { /* no answer of Home */ }
+  return (r.status, j);
 }
 
 /// Another tab, which learns nothing of this one.

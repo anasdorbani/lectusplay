@@ -6,7 +6,7 @@ use super::query::inside;
 use super::shelf::{Index, fold};
 use super::who::Me;
 use super::{Ask, Home, No};
-use crate::records::Json;
+use crate::records::{Json, map, text};
 use crate::web::watch::{limit, services, stream};
 use lectusplay_library::know::Sort;
 use lectusplay_library::{File, FolderKind, Item, Library, Mark};
@@ -15,7 +15,8 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// Films with their year and episodes with their numbers, by the name in small letters.
 type Had = HashSet<(String, i32, i32)>;
@@ -24,6 +25,43 @@ struct Here {
     home: Weak<Home>,
     /// What the library had when its shelf had this number.
     had: Mutex<Option<(u64, Arc<Had>)>>,
+}
+
+/// What waiting apps hear of recordings.
+pub struct News {
+    /// Goes up with every change. It begins with the time, so that no app takes the number of an earlier Home for this one.
+    mark: AtomicU64,
+    /// Recordings that need a screen in a minute, and until when that is news.
+    needs: Mutex<Vec<(Instant, String, Airing)>>,
+}
+impl Default for News {
+    fn default() -> News {
+        News { mark: AtomicU64::new(crate::keep::now().max(0) as u64), needs: Mutex::default() }
+    }
+}
+impl News {
+    pub fn mark(&self) -> u64 {
+        self.mark.load(Ordering::SeqCst)
+    }
+    fn is(&self, home: &Home) {
+        self.mark.fetch_add(1, Ordering::SeqCst);
+        home.keep.tell();
+    }
+    /// `[{"id","sid","title","words"}]` for whoever watches there. A programme that is not for them has no name, but it needs the screen all the same.
+    pub fn needs(&self, home: &Home, who: &str) -> Json {
+        let who = if who.is_empty() { home.keep.admin() } else { who.into() };
+        let l: Vec<_> = {
+            let mut l = held(&self.needs);
+            l.retain(|n| n.0 > Instant::now());
+            l.clone()
+        };
+        let one = |(_, id, a): (Instant, String, Airing)| {
+            let title = if home.taped.get().is_some_and(|r| r.may_see(&who, &a)) { a.title } else { String::new() };
+            let what = if title.is_empty() { "Something".into() } else { format!("“{title}”") };
+            map([("id", text(&id)), ("sid", text(&a.sid)), ("title", text(&title)), ("words", text(&format!("{what} is recorded in a minute, and needs this screen.")))])
+        };
+        Json::List(l.into_iter().map(one).collect())
+    }
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -41,6 +79,9 @@ pub fn open(home: &Arc<Home>, data: &Path) {
     let mut since = home.keep.newer(u64::MAX, &mut |_, _, _| {});
     let h = Arc::downgrade(home);
     let hear = move || {
+        if let Some(home) = h.upgrade() {
+            super::again(&home);
+        }
         while let Some(home) = h.upgrade() {
             if !home.keep.waits_for(since, Duration::from_secs(5)) {
                 return;
@@ -48,7 +89,7 @@ pub fn open(home: &Arc<Home>, data: &Path) {
             let mut other = false;
             since = home.keep.newer(since, &mut |k, _, _| other |= ["service|", "chan|", "limit|", "person|", "rule|"].iter().any(|s| k.starts_with(s)));
             if other {
-                super::tickets::look(&home);
+                super::again(&home);
             }
             if let Some(r) = home.taped.get().filter(|_| other) {
                 r.services_changed();
@@ -101,7 +142,9 @@ fn may(home: &Home, who: &str, a: &Airing, group: &str, adult: bool) -> bool {
     {
         return false;
     }
-    l.int("age").is_none_or(|most| !(adult && most < 18) && a.age.is_none_or(|x| x as i64 <= most))
+    // Without an age it counts like a film without one.
+    let known_only = l.get("unrated") == Some(&Json::Bool(false));
+    l.int("age").is_none_or(|most| !(adult && most < 18) && a.age.map_or(!known_only, |x| x as i64 <= most))
 }
 
 /// The recordings that are not for somebody, as the folder and the way of their files: a channel that is hidden from a child stays so in the library.
@@ -242,6 +285,14 @@ impl lectusplay_record::Home for Here {
         let Some(h) = self.home.upgrade() else { return };
         let name = |id: &str| h.taped.get().and_then(|r| r.recordings().into_iter().find(|t| t.id == id)).map(|t| t.airing.title).unwrap_or_default();
         match e {
+            Event::Changed => h.taped_news.is(&h),
+            Event::Needs { id, airing, .. } => {
+                let mut l = held(&h.taped_news.needs);
+                l.retain(|n| n.1 != id);
+                l.push((Instant::now() + Duration::from_secs(60), id, *airing));
+                drop(l);
+                h.taped_news.is(&h);
+            }
             Event::Done { id, .. } => {
                 h.care.happened("recorded", serde_json::json!({"name": name(&id)}));
                 look(&h);
@@ -289,6 +340,9 @@ mod tests {
         assert_eq!((ok("7", "1", Some(18), true), ok("7", "2", None, false), ok("7", "", None, false), here.may_record("7")), (true, false, false, true));
         h.put("limit|7", r#"{"groups":{"ab:0":{"mode":"not","ids":["1"]}},"record":false}"#);
         assert_eq!((ok("7", "1", None, false), ok("7", "2", None, false), here.may_record("7")), (false, true, false));
+        // A child who sees only what has an age, sees no programme without one either.
+        h.put("limit|7", r#"{"age":12,"unrated":false}"#);
+        assert_eq!((ok("7", "1", None, false), ok("7", "1", Some(12), false), ok("7", "1", Some(16), false)), (false, true, false));
         h.put("limit|7", r#"{"services":["cd"]}"#);
         assert!(!ok("7", "1", None, false));
         // Only services of TV, with what the home says of their channels.
@@ -299,5 +353,13 @@ mod tests {
         assert_eq!(here.services().iter().map(|s| s.sid.as_str()).collect::<Vec<_>>(), ["ab"]);
         assert_eq!(here.channels(), [("chan|ab|x".to_string(), r#"{"name":"One"}"#.to_string())]);
         assert_eq!(here.watching("ab"), 0);
+
+        // What waiting apps hear, at once and with names only for who may see it.
+        let mark = h.home.taped_news.mark();
+        here.told(Event::Changed);
+        here.told(Event::Needs { sid: "ab".into(), id: "x".into(), words: String::new(), airing: Box::new(Airing { title: "Lamp Street".into(), ..of(None) }) });
+        assert_eq!(h.home.taped_news.mark(), mark + 2);
+        let l = h.home.taped_news.needs(&h.home, "7");
+        assert!(l.text().contains("Something is recorded") && l.text().contains(r#""sid":"ab""#) && !l.text().contains("Lamp"), "{}", l.text());
     }
 }

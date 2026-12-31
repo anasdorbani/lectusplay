@@ -7,6 +7,7 @@ import '../data.dart';
 import '../faces.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../people.dart' show People;
 
 /// "Who's watching?": everybody's picture, the last one highlighted.
 /// It only asks: lib/start.dart does what follows.
@@ -33,7 +34,6 @@ class WhoPage extends StatefulWidget {
 }
 
 class _WhoState extends State<WhoPage> {
-  static const most = 6;
   final nodes = <String, FocusNode>{};
   late String at = widget.me.id;
 
@@ -74,7 +74,7 @@ class _WhoState extends State<WhoPage> {
   Widget build(BuildContext context) => Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: Scaffold(body: LayoutBuilder(builder: (context, b) => _page(context, b.biggest))));
 
   Widget _page(BuildContext context, Size size) {
-    final pad = MediaQuery.paddingOf(context), more = widget.people.length < most && widget.onAdd != null, n = widget.people.length + (more ? 1 : 0), phone = size.shortestSide < 600, low = size.height < 480;
+    final pad = MediaQuery.paddingOf(context), more = widget.people.length < People.most && widget.onAdd != null, n = widget.people.length + (more ? 1 : 0), phone = size.shortestSide < 600, low = size.height < 480;
     final k = min(size.width / 1440, size.height / 900), ideal = (phone ? 130.0 : 180 * k).clamp(phone ? 110.0 : 140.0, 300.0), gap = (ideal * .22).roundToDouble();
     final title = phone ? (low ? 28.0 : 32.0) : (56 * k).clamp(44.0, 88.0), side = phone ? 28.0 : 48.0;
     final text = phone ? 17.0 : (ideal * .13).clamp(18.0, 34.0), label = MediaQuery.textScalerOf(context).scale(text) * 1.35 + ideal * .1;

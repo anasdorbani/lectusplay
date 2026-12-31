@@ -15,8 +15,8 @@ mixin _Limits on Library, Limits {
   @override
   String get countsAs => _x._hasHome ? _x._home.device : 'here';
 
-  LimitsIn? _limits() {
-    final l = limit, on = {for (final s in _x._services) s['id'] as int: sidOf(s['id'] as int)};
+  LimitsIn? _limits([String? who]) {
+    final l = who == null ? limit : limitOf(who), on = {for (final s in _x._services) s['id'] as int: sidOf(s['id'] as int)};
     if (!l.hides) return null;
     return LimitsIn(services: l.services == null ? null : Uint16List.fromList([for (final e in on.entries) if (l.uses(e.value)) e.key]), age: l.age, knownOnly: !l.unrated, groups: [
       for (final e in on.entries) for (var k = 0; k < 3; k++) if (l.rule(e.value, k) case final r?) GroupLimitIn(service: e.key, kind: k, only: r.only, ids: r.ids.toList()),

@@ -115,8 +115,8 @@ impl Films {
     }
 }
 
-pub fn json(l: &[Film]) -> String {
-    let films = l.iter().map(|f| {
+pub fn json<'a>(l: impl Iterator<Item = &'a Film>) -> String {
+    let films = l.map(|f| {
         let subs = f.subs.iter().enumerate().map(|(n, s)| map([("n", number(n)), ("name", text(&s.0)), ("ext", text(&s.1))])).collect();
         map([("id", text(&f.id)), ("name", text(&f.name)), ("folder", text(&f.folder)), ("ext", text(&f.ext)), ("size", number(f.size)), ("added", number(f.added)), ("subs", Json::List(subs))])
     });

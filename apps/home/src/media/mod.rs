@@ -1,5 +1,6 @@
 //! `/media`: what apps ask about the library, in the words of Jellyfin 12 (docs/library.md). This finds out who asks and what about; the files beside it answer, each one subject.
 
+mod around;
 mod ask;
 mod convert;
 pub(super) mod guest;
@@ -16,7 +17,8 @@ mod pictures;
 mod places;
 mod play;
 mod playlists;
-mod profile;
+mod podcasts;
+pub mod profile;
 mod query;
 mod sessions;
 mod shelf;
@@ -32,7 +34,7 @@ pub(super) mod title;
 mod users;
 mod who;
 
-use super::{Ask, Home, No, file, say, why};
+use super::{Ask, Home, No, say, send, why};
 use crate::records::{map, number, text};
 pub(super) use ask::Q;
 use item::Teller;
@@ -46,6 +48,7 @@ pub use shelf::Stock;
 use shelf::{Index, named};
 pub(super) use small::from_old;
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::io::{self};
 use std::net::TcpStream;
 use std::path::PathBuf;
@@ -116,7 +119,9 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
                 return Some(say(s, 304, JSON, &more, "", false));
             }
             let more = tag.map(|t| format!("{more}ETag: {t}\r\n")).unwrap_or(more);
-            file(s, home, &path, &sort, &more, &a.range, with)
+            // A device that is let go meanwhile gets no more of it.
+            let device = Me::of(home, a, &Q::of(&a.query)).map(|m| m.device).filter(|d| !d.is_empty());
+            send(s, &path, &sort, &more, &a.range, with, &mut || !home.keep.all().over && device.as_ref().is_none_or(|d| home.is_in(d)))
         }
         Err(No::Why(code, w)) => say(s, code, JSON, "", &why(w), with),
         Err(No::Said(code, w)) => say(s, code, JSON, "", &why(&w), with),
@@ -181,6 +186,9 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["items" | "songs" | "albums" | "artists" | "playlists", id, "instantmix"], "GET" | "HEAD") => music::mix(&c, id),
         (["artists", _], "GET" | "HEAD") => music::by_name(&c, own.get(1).copied().unwrap_or("")),
         (["audio", id, "lyrics"], "GET" | "HEAD") => music::words(&c, id),
+        (["audio", id, "fetch"], m @ ("GET" | "HEAD" | "POST")) => podcasts::fetch(&c, id, m == "POST"),
+        (["audio", id, "keep"], m @ ("POST" | "DELETE")) => podcasts::keep(&c, id, m == "POST"),
+        (["podcasts", "kept"], "GET" | "HEAD") => podcasts::kept(&c),
         (["audio", id, "universal"], "GET" | "HEAD") => sound::universal(&c, id),
         (["audio", id, "master.m3u8" | "main.m3u8"], "GET" | "HEAD") => sound::list(&c, id),
         (["audio", id, x], "GET" | "HEAD") if *x == "stream" || x.starts_with("stream.") => sound::stream(&c, id, x.strip_prefix("stream.").unwrap_or("")),
@@ -208,6 +216,10 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["items", id], "GET" | "HEAD") if *id != "root" => c.one(id),
         (["items", id, "localtrailers"], "GET" | "HEAD") => c.extras(id, true),
         (["items", id, "specialfeatures"], "GET" | "HEAD") => c.extras(id, false),
+        (["items", id, w @ ("thememedia" | "themesongs" | "themevideos")], "GET" | "HEAD") => around::themes(&c, id, w),
+        (["items", id, "intros"], "GET" | "HEAD") => around::intros(&c, id),
+        (["videos", id, "subtitles"], "POST") => around::bring(&c, id),
+        (["videos", id, "subtitles", n], "DELETE") => around::drop(&c, id, n),
         (["items", id, "playbackinfo"], "GET" | "HEAD" | "POST") => play::info(&c, id, &who::token(a, &q)),
         (["videos", id, "trickplay", wide, "tiles.m3u8"], "GET" | "HEAD") => later::list(&c, id, wide),
         (["videos", id, "trickplay", wide, x], "GET" | "HEAD") => later::sheet(&c, id, wide, x),
@@ -267,7 +279,31 @@ fn public(home: &Home, stock: &Stock, a: &Ask) -> Value {
 pub(super) fn gone(home: &Home, device: &str) {
     loads::gone(home, device);
     tickets::gone(home, device);
+    super::watch::gone(home, device);
+    if let Some(v) = home.library.get().and_then(|s| s.convert().ok()) {
+        v.gone(device);
+    }
     home.care.plays(home, device, None);
+}
+/// After a change of people, limits or services: whatever runs for somebody who may not any more ends.
+fn again(home: &Home) {
+    home.keep.left().iter().for_each(|d| gone(home, d));
+    super::care::ended(home).iter().for_each(|d| gone(home, d));
+    tickets::look(home);
+}
+
+/// The files that somebody may have, or nothing when that is all of them.
+pub(super) fn files_for(home: &Home, who: &str) -> Option<HashSet<PathBuf>> {
+    let (may, x) = (May::of(home, who), home.library.get().map(|s| s.now()));
+    if may.all() {
+        return None;
+    }
+    let Some(x) = x else { return Some(HashSet::new()) };
+    let there = x.shelf.items.iter().filter(|i| may.sees(&x, i)).flat_map(|i| {
+        let i = may.cut(&x, i);
+        i.files.iter().flat_map(parts::each).filter_map(|f| x.shelf.path(&i, &f)).collect::<Vec<_>>()
+    });
+    Some(there.collect())
 }
 
 /// An item that they may see, with only those files that they may see.
@@ -323,6 +359,7 @@ impl Call<'_> {
             if let Some(k) = kind {
                 o["CollectionType"] = k.into();
             }
+            o["LectusKind"] = json!(f.kind);
             o
         });
         let l: Vec<Value> = l.collect();
@@ -433,7 +470,7 @@ impl Call<'_> {
 
     fn extras(&self, id: &str, trailers: bool) -> Result<Reply, No> {
         let (i, t) = (self.find(id)?, self.teller(false));
-        let l = self.x.shelf.within(&i.id).filter(|e| self.may.sees(&self.x, e) && e.sort == lectusplay_library::know::Sort::Extra && (e.extra == "trailer") == trailers);
+        let l = self.x.shelf.within(&i.id).filter(|e| self.may.sees(&self.x, e) && e.sort == lectusplay_library::know::Sort::Extra && e.extra != "theme" && (e.extra == "trailer") == trailers);
         Ok(Reply::Json(l.map(|e| t.tell(e)).collect()))
     }
 }
@@ -451,6 +488,8 @@ mod loads_tests;
 mod music_tests;
 #[cfg(test)]
 mod places_tests;
+#[cfg(test)]
+mod podcasts_tests;
 #[cfg(test)]
 mod rights_tests;
 #[cfg(test)]

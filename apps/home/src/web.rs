@@ -31,6 +31,8 @@ pub struct Home {
     /// Records from the TV services.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub taped: std::sync::OnceLock<lectusplay_record::Recorder>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub taped_news: media::taped::News,
     /// Those who watch together.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub rooms: std::sync::OnceLock<rooms::Rooms>,
@@ -61,6 +63,8 @@ impl Home {
             moves: std::sync::OnceLock::new(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             taped: std::sync::OnceLock::new(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            taped_news: Default::default(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             rooms: std::sync::OnceLock::new(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -123,6 +127,9 @@ pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Vec<PathBuf
         Ok(l) => {
             home.keep.library_is(l.shelf().rev);
             let _ = home.library.set(media::Stock::new(l.clone()).converts(&data.join("library")));
+            if let Some(v) = home.library.get().and_then(|s| s.convert().ok()) {
+                let _ = home.watch.more.set(v.all.clone());
+            }
             own_films(home);
             let _ = home.moves.set(admin::Moves::new(home, data));
             media::later::open(home, &data.join("library"));
@@ -590,7 +597,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     if a.path == "/v1/join" && post {
         let b = body()?;
         let d = b.get("device").ok_or((400, "bad"))?;
-        let t = k.join(b.str("code"), b.str("key"), d.str("id"), d.str("name"), d.str("kind"))?;
+        let t = k.join_from((!a.at_home()).then_some(a.from), b.str("code"), b.str("key"), d.str("id"), d.str("name"), d.str("kind"))?;
         return Ok(Some(map([("token", text(&t))]).text()));
     }
     if a.path == "/v1/setup" && post {
@@ -642,11 +649,14 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let key = key.or_else(|| home.care.guests.with(&media::token(a)).map(|g| g.device).filter(|_| !itself));
     let device = if itself { String::new() } else { key.or_else(|| k.who(&a.token)).ok_or((401, "token"))? };
+    let (rules, by) = (keyed || !itself && k.rules(&device), k.owner(&device));
+    if !rules && crate::rights::whole(&a.method, &a.path, &device) {
+        return Err((403, "own").into());
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if ["/v1/away", "/v1/care", "/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
-        let all = !itself && (keyed || k.rules(&device));
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
-        return admin::answer(home, all, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
+        return admin::answer(home, rules, &by, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if media::taped::is_it(&a.path) {
@@ -675,14 +685,12 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if a.path == "/v1/playing" && a.method == "POST" && !itself {
-        let who = k.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.who).unwrap_or_default();
-        care::told(home, &device, &who, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?)?;
+        care::told(home, &device, &by, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?)?;
         return Ok(Some("{}".into()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if a.path == "/v1/quick" && a.method == "POST" && !itself {
-        let of = k.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.who).unwrap_or_default();
-        media::quick(home, &of, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?)?;
+        media::quick(home, &by, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?)?;
         return Ok(Some("{}".into()));
     }
     if let Some(who) = a.path.strip_prefix("/v1/logins/") {
@@ -716,7 +724,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             let (code, key) = k.code();
             map([("code", text(&code)), ("key", text(&key)), ("at", text(&reachable(a)))]).text()
         }
-        "/v1/logins" if get => Json::List(k.logins().iter().map(|(who, name)| map([("who", text(who)), ("name", text(name))])).collect()).text(),
+        "/v1/logins" if get => Json::List(k.logins_for(&by, rules).iter().map(|(who, name)| map([("who", text(who)), ("name", text(name))])).collect()).text(),
         "/v1/admins" if get => Json::List(k.admins().iter().map(|w| text(w)).collect()).text(),
         "/v1/devices" if get => {
             Json::List(k.devices().into_iter().map(|(id, d)| map([("id", text(&id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("seen", number(d.seen))])).collect()).text()
@@ -726,7 +734,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             if b.list("set").len() > MOST {
                 return Err(No::Why(413, "many"));
             }
-            k.sync(b.int("since").unwrap_or(0).max(0) as u64, b.list("set"))?
+            k.sync_of((!keyed).then_some(&*device), b.int("since").unwrap_or(0).max(0) as u64, b.list("set"))?
         }
         "/v1/wait" if get => {
             let since = part_of(&a.query, "since").and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -739,7 +747,11 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             let room = rooms::News::of(home, a)?;
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            let other = || room.as_ref().is_some_and(|r| r.is_new(home));
+            let taped = part_of(&a.query, "recordings").map(|n| n.parse().unwrap_or(0));
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let who = if taped.is_some() { media::title::person(home, a)?.1 } else { String::new() };
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let other = || room.as_ref().is_some_and(|r| r.is_new(home)) || taped.is_some_and(|m: u64| m != home.taped_news.mark());
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let other = || false;
             let n = k.wait_or(since, &known, came, library, &a.token, WAIT, &|| at.is_some_and(|m| m != home.away.told().1) || other()).ok_or((401, "token"))?;
@@ -754,6 +766,11 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             if let Some(r) = room.as_ref().filter(|r| r.is_new(home)) {
                 l.push(("together", r.view(home).1));
             }
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            if taped.is_some() {
+                let mark = home.taped_news.mark();
+                l.extend([("recordings", number(mark)), ("needs", home.taped_news.needs(home, &who))]);
+            }
             if let (Some(at), (list, mark)) = (at, home.away.told())
                 && at != mark
             {
@@ -761,8 +778,14 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             }
             Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).text()
         }
-        "/v1/films" if get => films::json(&home.films.as_ref().map(|f| f.all()).unwrap_or_default()),
-        p if p.starts_with("/v1/film/") && get => return Ok(None),
+        "/v1/films" if get => {
+            let l = home.films.as_ref().map(|f| f.all()).unwrap_or_default();
+            films::json(l.iter().filter(in_reach(home, &by, rules || itself)))
+        },
+        p if p.starts_with("/v1/film/") && get => {
+            let (id, l) = (p["/v1/film/".len()..].split('/').next().unwrap_or(""), home.films.as_ref().map(|f| f.all()).unwrap_or_default());
+            return if l.iter().filter(in_reach(home, &by, rules || itself)).any(|f| f.id == id) { Ok(None) } else { Err(No::Why(404, "film")) };
+        }
         p => match p.strip_prefix("/v1/devices/") {
             Some(id) if delete => {
                 if !k.let_go(id)? {
@@ -775,6 +798,16 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             _ => return Err(No::Why(404, "path")),
         },
     }))
+}
+
+/// Which films of the folder somebody may have: those that the library shows them.
+fn in_reach(home: &Home, who: &str, all: bool) -> impl Fn(&&films::Film) -> bool {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let l = if all { None } else { media::files_for(home, who) };
+    // The small Home of a TV or a phone has no library to ask.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let l = (!all && !home.keep.is_admin(who)).then(std::collections::HashSet::<PathBuf>::new);
+    move |f| l.as_ref().is_none_or(|l| l.contains(&f.path))
 }
 
 /// The page of Home, by an address or a name that only a home network has. Any other name could be somebody's trick to make a page of theirs count as ours.
@@ -864,6 +897,7 @@ fn film(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> io::Result<()> {
     file(s, home, path, films::sort_of(&path.extension().unwrap_or_default().to_string_lossy().to_lowercase()), "", &a.range, with)
 }
 
+const STILL: &str = "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox\r\n";
 /// A file, or the part of it that was asked for.
 fn file(s: &mut TcpStream, home: &Home, path: &std::path::Path, sort: &str, more: &str, asked: &str, with: bool) -> io::Result<()> {
     send(s, path, sort, more, asked, with, &mut || !home.keep.all().over)
@@ -884,9 +918,11 @@ fn send(s: &mut TcpStream, path: &std::path::Path, sort: &str, more: &str, asked
         Ok(Some((a, b))) => (206, a, b),
         Err(()) => return say(s, 416, json, &format!("Content-Range: bytes */{size}\r\n"), "", with),
     };
+    // Whatever is no film or sound is only shown and never runs, also a drawing with a script in it that is opened by itself.
+    let safe = if sort.starts_with("video/") || sort.starts_with("audio/") || more.contains("Content-Security-Policy") { "" } else { STILL };
     let part = if code == 206 { format!("Content-Range: bytes {from}-{}/{size}\r\n", to - 1) } else { String::new() };
     let head = format!(
-        "HTTP/1.1 {code} {}\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n{more}{tag}{part}\r\n",
+        "HTTP/1.1 {code} {}\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n{more}{safe}{tag}{part}\r\n",
         word(code),
         to - from
     );

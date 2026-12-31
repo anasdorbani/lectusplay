@@ -11,6 +11,7 @@ import '../parts.dart';
 import '../strip.dart';
 import 'depth_head.dart';
 import 'depth_parts.dart';
+import 'down.dart' show DownButton;
 import 'library.dart' show Heart;
 import 'marks.dart';
 import 'rows.dart';
@@ -112,7 +113,7 @@ class _EpisodeScreenState extends State<EpisodeScreen> {
     final more = Round('more', 'More', here ? _more : null, size: p.tall ? 44 : p.button, inner: p.tall ? 22 : p.button * .44, color: p.tall ? const Color(0x80000000) : Hue.glass);
     final head = DeepHead(
       picture: stills.firstOrNull ?? (e.picture.isNotEmpty ? e.picture : f?.still ?? ''), above: p.tall ? 'Season ${e.season}, episode ${e.number}' : '${show.name}, season ${e.season}, episode ${e.number}', name: name,
-      corner: [Heart(show, size: 44, inner: 22, color: const Color(0x80000000)), if (here) more],
+      corner: [Heart(show, size: 44, inner: 22, color: const Color(0x80000000)), if (here && lib.downs.there) DownButton(show, episode: e, version: widget.version, size: 44, inner: 22, color: const Color(0x80000000)), if (here) more],
       lines: [
         Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if ([if (date != null) day(date), if (minutes > 0) spell(minutes)].join(', ') case final s when s.isNotEmpty) Text(s, style: type(words, 600)),
@@ -129,7 +130,7 @@ class _EpisodeScreenState extends State<EpisodeScreen> {
       ]),
       buttons: [
         if (here) MainButton(seen ? 'Play again' : going ? 'Continue' : 'Play', _play, height: p.button, node: play),
-        if (!p.tall) ...[Heart(show, size: p.button, inner: p.button * .44), if (here) more],
+        if (!p.tall) ...[Heart(show, size: p.button, inner: p.button * .44), if (here && lib.downs.there) DownButton(show, episode: e, version: widget.version, size: p.button), if (here) more],
       ],
       aside: p.tall || before == null && after == null ? null : Wrap(spacing: 12, runSpacing: 10, children: [if (before != null) _pill(before!, false, lib.now), if (after != null) _pill(after!, true, lib.now)]));
     final page = Strands(rows, key: strands, left: p.left, right: p.right, gap: p.gap, between: p.between, head: p.head, bottom: p.pad.bottom + 28, up: () { play.requestFocus(); return play.context != null; }, above: head);

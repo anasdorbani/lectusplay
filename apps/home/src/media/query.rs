@@ -105,7 +105,8 @@ impl Filter {
     }
     fn fits(&self, x: &Index, p: &Places, n: u32, i: &Item) -> bool {
         let (k, f) = (kind(i), &i.facts);
-        let has = |l: &[String]| l.iter().any(|t| t.eq_ignore_ascii_case(k));
+        let own = super::podcasts::kind(i).unwrap_or(k);
+        let has = |l: &[String]| l.iter().any(|t| t.eq_ignore_ascii_case(k) || t.eq_ignore_ascii_case(own));
         let any = |set: &HashSet<String>, what: &str, l: &[String]| set.is_empty() || l.iter().any(|g| set.contains(&named(what, g)));
         // What belongs to another title only comes with that.
         if i.sort == Sort::Extra || !self.kinds.is_empty() && !has(&self.kinds) || has(&self.not) {

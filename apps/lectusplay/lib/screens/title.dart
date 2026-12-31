@@ -13,6 +13,7 @@ import '../strip.dart';
 import '../version_pick.dart';
 import 'depth_head.dart' show BigName;
 import 'depth_parts.dart';
+import 'down.dart' show DownButton;
 import 'front.dart' show Cinema;
 import 'library.dart' show Heart;
 import 'marks.dart' show Marks, reviews;
@@ -158,14 +159,20 @@ class _TitleScreenState extends State<TitleScreen> {
         const SizedBox(height: 8),
         Row(children: [
           Expanded(child: _button(52)),
-          if (item.versions.length < 2) ...[const SizedBox(width: 10), Round('trailer', 'Trailer', _trailer, size: 52, inner: 22)],
+          if (item.versions.length < 2 && !_keeps) ...[const SizedBox(width: 10), Round('trailer', 'Trailer', _trailer, size: 52, inner: 22)],
           if (item.versions.length > 1) ...[const SizedBox(width: 10), ConstrainedBox(constraints: BoxConstraints(maxWidth: size.width * .46), child: VersionPick(versions: item.versions, chosen: chosen, onPick: _use, height: 52))],
         ]),
-        if (item.versions.length > 1) Padding(padding: const EdgeInsets.only(top: 10), child: Press(label: 'Trailer', radius: 23, onTap: _trailer, child: Container(height: 46, decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(23)), child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 10, children: [const Ic('trailer', size: 20), Text('Trailer', style: type(15, 600))])))),
+        if (item.versions.length > 1 || _keeps) Padding(padding: const EdgeInsets.only(top: 10), child: Row(spacing: 10, children: [
+          Expanded(child: Press(label: 'Trailer', radius: 23, onTap: _trailer, child: Container(height: 46, decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(23)), child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 10, children: [const Ic('trailer', size: 20), Text('Trailer', style: type(15, 600))])))),
+          if (_keeps) Expanded(child: _along(46, wide: true)),
+        ])),
         if (item.plot.isNotEmpty) ...[const SizedBox(height: 14), Text(item.plot, maxLines: show ? 4 : null, overflow: show ? TextOverflow.ellipsis : null, style: type(16, 500, Hue.bright, 23))],
       ])),
     ]));
   }
+
+  bool get _keeps => LibraryOf.of(context).downs.there;
+  Widget _along(double size, {bool wide = false}) => DownButton(item, version: chosen, from: resume?.episode ?? first, size: size, wide: wide);
 
   /// One line of facts, from which age, and when the next episode comes. The service's own number only stands there while no mark is known.
   Widget _line(TextStyle style) {
@@ -197,7 +204,7 @@ class _TitleScreenState extends State<TitleScreen> {
             Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
               _button(button),
               if (item.versions.length > 1) VersionPick(versions: item.versions, chosen: chosen, onPick: _use, height: button),
-              Round('trailer', 'Trailer', _trailer, size: button, inner: button * .44), Heart(item, size: button, inner: button * .44), Round('more', 'More', _more, size: button, inner: button * .44),
+              Round('trailer', 'Trailer', _trailer, size: button, inner: button * .44), Heart(item, size: button, inner: button * .44), if (_keeps) _along(button), Round('more', 'More', _more, size: button, inner: button * .44),
             ]),
           ])),
         ]))),

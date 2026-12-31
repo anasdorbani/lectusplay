@@ -87,6 +87,25 @@ abstract class Homes extends ChangeNotifier implements Logins {
 
   /// Everything now; it says why when it does not work.
   Future<void> sync();
+
+  /// Any call of docs/home.md, such as `request('GET', '/v1/care/disks')`, on a device and in a browser. Gives the answer as it was read; what Home refuses is a [NoHome] with its short word as the code, and words that can be shown.
+  Future<dynamic> request(String method, String path, [Object? body]);
+
+  /// How an address of Home begins just now, for files that need no token.
+  Future<String> base();
+
+  /// Tries another address: it counts only when it proves to be this very Home, and is kept then. In a browser nothing can be tried.
+  Future<void> prove(String address);
+
+  static const _refused = {
+    'own': 'Only an admin may do this.', 'path': 'Your LectusPlay Home cannot do this. It needs the newest one, on a computer.', 'limit': 'Somebody with limits cannot do this.', 'last': 'Somebody has to stay admin.', 'many': 'That was too often. Wait a moment.',
+    'kind': 'This cannot be shared.', 'busy': 'LectusPlay Home is busy. Try again in a minute.', 'copy': 'This copy is not there any more.', 'ticket': 'That took too long. Begin again.', 'address': 'This is no address with https.', 'proxy': 'This is no address of your network.',
+    'disk': 'The disk of LectusPlay Home is full or cannot be written.', 'away': 'LectusPlay Home does not answer.',
+  };
+  static NoHome refusal(Object? answer) {
+    final m = answer is Map ? answer : const {}, why = '${m['why'] ?? 'failed'}', words = '${m['words'] ?? ''}';
+    return NoHome(code: why, words: words.isNotEmpty ? words : _refused[why] ?? 'LectusPlay Home could not do that.');
+  }
   Future<void> leave();
 }
 
@@ -158,7 +177,19 @@ class HomeSync extends Homes {
   /// The names of the services for limits and records, by their number here. A folder of this device has none.
   Map<int, String> get sids => {for (final MapEntry(:key, :value) in _names().entries) int.parse(key): value};
   @override
-  bool get admin => adminOf(_people) == '${_file['who'] ?? _people.first['id']}';
+  bool get admin { final who = '${_file['who'] ?? _people.first['id']}'; return adminOf(_people) == who || !adminElsewhere && (_file['rules'] as List? ?? const []).contains(who); }
+
+  @override
+  Future<dynamic> request(String method, String path, [Object? body]) async {
+    final a = await _link.plain(method: method, path: path, body: body == null ? '' : jsonEncode(body));
+    Object? j;
+    try { j = jsonDecode(a.body); } on FormatException { /* no answer of Home */ }
+    return a.code == 200 ? j : throw Homes.refusal(j);
+  }
+  @override
+  Future<String> base() => _link.base();
+  @override
+  Future<void> prove(String address) => _link.also(address: address);
 
   /// Who the admin is among rows with `id` and perhaps `admin`: nobody marked is '0', of several the smallest counts.
   static String adminOf(List<Map<String, dynamic>> people) {
@@ -235,7 +266,7 @@ class HomeSync extends Homes {
 
   Future<void> _joined() async {
     _records.clear(); _at.clear();
-    _host.homeFile.remove('home');
+    _host.homeFile..remove('home')..remove('rules');
     _state = _link.state();
     _away = false;
     try { await sync(); } on NoHome { /* it is joined, and comes as soon as Home answers */ }
@@ -334,6 +365,7 @@ class HomeSync extends Homes {
     guests = const [];
     _away = false;
     _as = null;
+    _host.homeFile.remove('rules'); // who else is an admin is only known there
     if (_host.homeFile.remove('home') != null) _came(services: false);
     notifyListeners();
   }
@@ -664,6 +696,8 @@ class HomeSync extends Homes {
     for (final r in came) {
       if (r.what == 'person') { _person(r, fresh.contains('person')); placed.add(r); }
     }
+    // Who else is an admin (docs/home.md, "Admin").
+    if (came.any((r) => r.what == 'rule')) { _file['rules'] = <dynamic>[for (final r in _records.values) if (r.what == 'rule' && r.value != null) r.who]; }
     // What the admin set. For somebody who is not here yet it waits until they come.
     final here_ = {for (final p in _people) '${p['id']}'}, more = [for (final r in _records.values) if (r.value != null && _set.contains(r.what) && here_.contains(r.who) && !known.contains(r.who)) r];
     for (final r in {...came.where((r) => _set.contains(r.what)), ...more}) {
@@ -735,7 +769,7 @@ class HomeSync extends Homes {
 
     await _link.placed(all: [for (final r in placed) PlacedIn(key: r.key, place: r.place, sign: r.sign)]);
     for (final s in removed) { _host.remove(s); }
-    _came(services: services, people: came.any((r) => r.what == 'person' || _set.contains(r.what)));
+    _came(services: services, people: came.any((r) => r.what == 'person' || r.what == 'rule' || _set.contains(r.what)));
     // The next episode is only looked up for what is near the front of Continue: it asks the service.
     ended.sort((a, b) => b.$3.compareTo(a.$3));
     for (final (who, at, _) in ended.take(12)) { unawaited(_host.homeNext(who, at).catchError((_) {})); }

@@ -14,6 +14,7 @@ import '../parts.dart';
 import '../shell.dart' show barSpace;
 import '../start.dart' show Who;
 import '../strip.dart';
+import 'down_home.dart';
 import 'front.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -63,6 +64,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final d = LibraryOf.of(context).downs;
+    return ListenableBuilder(listenable: d, builder: (context, _) => d.alone ? const DownHome() : _all(context));
+  }
+
+  Widget _all(BuildContext context) {
     final lib = LibraryOf.of(context), regions = lib.regions, been = lib.pages.history, phone = !Room.of(context).big;
     final said = {for (final s in lib.suggestions('home')) s.title: s};
     Shelf? shelf(Kind k, String name) => shelves[k]?.where((s) => s.name == name).firstOrNull;

@@ -4,9 +4,11 @@ import 'package:flutter/widgets.dart';
 
 import 'depth.dart';
 import 'discover.dart';
+import 'loads.dart';
 import 'source.dart';
 export 'depth.dart';
 export 'discover.dart';
+export 'loads.dart';
 export 'source.dart';
 
 /// What the screens see. Behind [Library] stands the Rust core ([Real], lib/real.dart), or sample titles ([Demo], lib/demo.dart).
@@ -262,6 +264,9 @@ abstract class Library extends ChangeNotifier {
   SignIn? login(int service);
   Future<List<Address>> addresses(int service);
   Stream<List<Step>> update(int service);
+
+  /// Films taken along on this device.
+  Downs get downs => Downs.none;
 
   // ---- other sources than TV services (sources agent; lib/source.dart, lib/screens/add.dart)
   MediaDoor door() => throw UnsupportedError('no media servers');

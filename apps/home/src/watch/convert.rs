@@ -1,6 +1,8 @@
 //! Sound that no browser plays (AC-3, DTS and the like) becomes AAC with ffmpeg, when it is there. The picture stays as it is, so this is little work even for a small server.
 //! ffmpeg gets a film from Home itself, and a channel through its input: it never sees an address or a login, and may open nothing else.
 
+use super::Watch;
+use lectusplay_library::convert::Live;
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
@@ -19,8 +21,11 @@ pub fn plays(codec: &str) -> bool {
     matches!(codec, "aac" | "mp3" | "opus" | "vorbis" | "flac" | "pcm" | "")
 }
 
-/// The program: named by hand, beside this one, or wherever programs are.
-pub fn there() -> Option<&'static PathBuf> {
+/// The program: named by hand, beside this one, wherever programs are, or the one that Home got itself.
+pub fn there(w: &Watch) -> Option<PathBuf> {
+    program().cloned().or_else(|| Some(w.more.get()?.tools()?.ffmpeg))
+}
+fn program() -> Option<&'static PathBuf> {
     static AT: OnceLock<Option<PathBuf>> = OnceLock::new();
     AT.get_or_init(|| {
         let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
@@ -46,6 +51,29 @@ pub enum From<'a> {
     Home(String, f64),
     /// What comes in, beginning with what was read already.
     Here(Vec<u8>, Box<dyn Read + Send + 'a>),
+    /// A list of pieces, all with addresses of Home itself.
+    List(String),
+}
+/// What is made of it.
+#[derive(Default)]
+pub struct Made {
+    pub sound: usize,
+    pub hevc: bool,
+    /// Another picture; without it the picture stays as it is.
+    pub picture: Option<Live>,
+}
+/// How ffmpeg reads a channel, for the two that do: this one and cut.rs.
+pub fn channel(c: &mut Command, list: Option<&str>, picture: Option<&Live>) {
+    c.args(["-hide_banner", "-nostdin", "-loglevel", "quiet"]);
+    c.args(picture.map_or(&[][..], |p| &p.before)).args(["-fflags", "+nobuffer+genpts"]);
+    match list {
+        Some(url) => c.args(["-protocol_whitelist", "http,tcp,crypto", "-format_whitelist", "hls,mpegts,mov,mp4,aac,mp3,ac3,eac3", "-allowed_extensions", "ALL", "-f", "hls", "-i", url]),
+        None => c.args(["-protocol_whitelist", "pipe,file", "-format_whitelist", "mpegts", "-probesize", "2000000", "-analyzeduration", "700000", "-f", "mpegts", "-i", "pipe:0"]),
+    };
+    match picture {
+        Some(p) => c.args(&p.after),
+        None => c.args(["-map", "0:v:0?", "-c:v", "copy"]),
+    };
 }
 
 /// It ends when this is let go of, or when somebody else ends it.
@@ -82,6 +110,10 @@ impl Works {
         self.0.push((device.into(), ticket.into(), turn, new.clone()));
         Some(new)
     }
+    /// Ends what is made for a ticket that is over.
+    pub fn over(&mut self, ticket: &str) {
+        self.0.extract_if(.., |x| x.1 == ticket).for_each(|x| x.3.stop());
+    }
 }
 
 struct Counted;
@@ -92,32 +124,35 @@ impl Drop for Counted {
 }
 
 /// Sends it until one of them leaves. `Ok(false)`: there was nothing to send, and nothing was said to the browser.
-pub fn run(s: &mut TcpStream, from: From, sound: usize, hevc: bool, work: &Work, head: &str) -> io::Result<bool> {
-    let Some(p) = there() else { return Ok(false) };
+pub fn run(s: &mut TcpStream, w: &Watch, from: From, made: Made, work: &Work, head: &str) -> io::Result<bool> {
+    let Some(p) = there(w) else { return Ok(false) };
+    let (sound, hevc) = (made.sound, made.hevc);
     let counted = Counted;
     if NOW.fetch_add(1, Ordering::SeqCst) >= MOST {
         return Ok(false);
     }
-    let live = matches!(from, From::Here(..));
-    let mut c = command(p);
+    let live = !matches!(from, From::Home(..));
+    let mut c = command(made.picture.as_ref().map_or(&p, |l| &l.program));
+    if live {
+        channel(&mut c, if let From::List(url) = &from { Some(url) } else { None }, made.picture.as_ref());
+    }
     let mut arg = |l: &[&str]| {
         c.args(l.iter().map(OsString::from));
     };
-    arg(&["-hide_banner", "-nostdin", "-loglevel", "quiet", "-protocol_whitelist", if live { "pipe" } else { "http,tcp" }]);
-    // No playlists of any kind: they could name other addresses.
-    arg(&["-format_whitelist", if live { "mpegts" } else { "matroska,webm,mov,mp4,mpegts,avi,flv,asf,mpeg,ogg" }]);
     match &from {
         From::Home(url, at) => {
+            arg(&["-hide_banner", "-nostdin", "-loglevel", "quiet", "-protocol_whitelist", "http,tcp"]);
+            // No playlists of any kind: they could name other addresses.
+            arg(&["-format_whitelist", "matroska,webm,mov,mp4,mpegts,avi,flv,asf,mpeg,ogg"]);
             if *at > 0. {
                 arg(&["-noaccurate_seek", "-ss", &format!("{at:.3}")]);
             }
             // The times stay those of the film, so the browser knows where it is.
-            arg(&["-copyts", "-start_at_zero", "-i", url]);
+            arg(&["-copyts", "-start_at_zero", "-i", url, "-map", "0:v:0?", "-c:v", "copy"]);
         }
-        // What it has is known already (inside.rs), so ffmpeg does not wait long to see it: a channel begins two seconds sooner.
-        From::Here(..) => arg(&["-fflags", "+nobuffer+genpts", "-probesize", "2000000", "-analyzeduration", "700000", "-fpsprobesize", "0", "-f", "mpegts", "-i", "pipe:0"]),
+        From::Here(..) | From::List(_) => {}
     }
-    arg(&["-map", "0:v:0?", "-map", &format!("0:a:{sound}?"), "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
+    arg(&["-map", &format!("0:a:{sound}?"), "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
     if live {
         arg(&["-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "pipe:1"]);
     } else {
@@ -126,7 +161,7 @@ pub fn run(s: &mut TcpStream, from: From, sound: usize, hevc: bool, work: &Work,
         }
         arg(&["-avoid_negative_ts", "disabled", "-f", "mp4", "-movflags", "+empty_moov+default_base_moof+frag_discont+delay_moov", "-frag_duration", "500000", "pipe:1"]);
     }
-    let mut child = c.stdin(if live { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).spawn()?;
+    let mut child = c.stdin(if matches!(from, From::Here(..)) { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).spawn()?;
     let (into, mut out) = (child.stdin.take(), child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?);
     {
         let mut w = work.0.lock().unwrap_or_else(|e| e.into_inner());

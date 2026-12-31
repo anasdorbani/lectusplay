@@ -4,7 +4,7 @@
 use super::copies::write_whole;
 use super::{Care, diary, held, no, sorry};
 use crate::keep::{hash, hex, now, random};
-use crate::web::No;
+use crate::web::{Home, No};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -43,7 +43,7 @@ pub fn needs(method: &str, path: &str) -> Needs {
     match (p, get) {
         (["hello" | "openapi"], true) => Needs::Free,
         (["care", "watched"], true) | (["screens", ..], true) => Needs::Now,
-        (["recordings", ..] | ["films"], true) => Needs::Read,
+        (["recordings", ..] | ["films"], true) if p != ["recordings", "settings"] => Needs::Read,
         (["screens" | "tickets", ..], _) | (["film", ..], true) => Needs::Play,
         // A key gives nobody else a way in.
         (["care", "keys", ..], _) => Needs::Never,
@@ -74,6 +74,8 @@ struct Key {
     hash: String,
     made: i64,
     used: i64,
+    /// The admin who made it; "" when a device of the whole home did.
+    by: String,
 }
 impl Key {
     fn may(&self, n: Needs) -> bool {
@@ -157,8 +159,20 @@ impl Keys {
     }
 }
 
+/// A key is worth no more than the admin who made it: it ends when they are none any more. Gives the devices whose keys ended.
+pub(super) fn tidy(home: &Home) -> Vec<String> {
+    let mut l = held(&home.care.keys.all);
+    let (stay, gone): (Vec<Key>, Vec<Key>) = l.iter().cloned().partition(|k| k.by.is_empty() || home.keep.is_admin(&k.by));
+    if !gone.is_empty() {
+        // Without a disk they are over as well, until the next start looks again.
+        let _ = home.care.keys.save(&stay);
+        *l = stay;
+    }
+    gone.iter().map(Key::device).collect()
+}
+
 /// `/v1/care/keys...`. The second is the device whose key was taken back.
-pub(super) fn answer(c: &Care, method: &str, rest: &[&str], body: &Value) -> Result<(Value, Option<String>), No> {
+pub(super) fn answer(c: &Care, by: &str, method: &str, rest: &[&str], body: &Value) -> Result<(Value, Option<String>), No> {
     let mut l = held(&c.keys.all);
     let mut new = l.clone();
     let at = |id: &str| l.iter().position(|k| k.id == id).ok_or(no(404, "key"));
@@ -172,7 +186,7 @@ pub(super) fn answer(c: &Care, method: &str, rest: &[&str], body: &Value) -> Res
                 return Err(no(429, "many"));
             }
             let secret = format!("{MARK}{}", hex(&random::<20>()));
-            let mut k = Key { id: hex(&random::<8>()), hash: hash(&secret), made: now(), ..Key::default() };
+            let mut k = Key { id: hex(&random::<8>()), hash: hash(&secret), made: now(), by: by.into(), ..Key::default() };
             k.take(body)?;
             let mut j = k.shown();
             j["key"] = secret.into();

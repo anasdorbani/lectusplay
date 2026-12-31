@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64, PlatformInt64Util;
 
@@ -80,6 +81,20 @@ class DemoHome extends Homes {
   void takesPart(String what, bool on) { on ? off.remove(what) : off.add(what); notifyListeners(); }
   @override
   Future<void> sync() async { said.add('sync'); _maybe(); }
+
+  /// What the pages that look after Home get, by "GET /v1/care/disks"; a function gets what was sent. The part behind a "?" may be left out.
+  Map<String, Object? Function(Object? body)> answers = {};
+  @override
+  Future<dynamic> request(String method, String path, [Object? body]) async {
+    if (method != 'GET') said.add('$method $path${body == null ? '' : ' ${jsonEncode(body)}'}');
+    _maybe();
+    final a = answers['$method $path'] ?? answers['$method ${path.split('?').first}'];
+    return a == null ? throw Homes.refusal(const {'why': 'path'}) : jsonDecode(jsonEncode(a(body)));
+  }
+  @override
+  Future<void> prove(String address) async { said.add('prove $address'); _maybe(); }
+  @override
+  Future<String> base() async => 'http://$address:18333';
   @override
   Future<void> leave() async { said.add('leave'); joined = false; notifyListeners(); }
   @override

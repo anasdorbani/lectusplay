@@ -158,7 +158,7 @@ impl Library {
         let know = Know::open(o.dir.join("know"), &o.outside);
         know.set_language(&set.open.language, &set.open.country);
         know.use_tmdb(&set.key);
-        let mut known = Known { folders: set.folders.clone(), ..Known::default() };
+        let mut known = Known { folders: set.folders.clone(), words: o.dir.join("words"), ..Known::default() };
         let (index, trusted) = Index::open(&o.dir, &mut known);
         let moved = std::fs::read(o.dir.join("moved.json")).ok().and_then(|b| serde_json::from_slice::<BTreeMap<String, String>>(&b).ok()).unwrap_or_default();
         known.moved = moved.into_iter().filter_map(|(k, v)| Some((k, tree::unhex(&v)?))).collect();

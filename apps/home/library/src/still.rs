@@ -4,6 +4,7 @@ use crate::convert::Tools;
 use crate::pictures::look_at;
 use crate::zip::part;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -19,6 +20,14 @@ const SIDE: usize = 2560;
 const SCALE: &str = "scale=w='min(2560,iw)':h='min(2560,ih)':force_original_aspect_ratio=decrease,format=yuvj420p";
 const JPEG: [&str; 11] = ["-frames:v", "1", "-an", "-sn", "-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1"];
 
+/// Photos, and nothing that could name other files: a list in a file that is called a photo opens none of them.
+const FILES: &str = "mov,mp4,m4a,3gp,3g2,mj2,image2,tiff_pipe,bmp_pipe,jpeg_pipe,png_pipe,webp_pipe,gif";
+fn input(p: &Path) -> [OsString; 6] {
+    let mut f = OsString::from("file:");
+    f.push(p);
+    ["-protocol_whitelist".into(), "file,pipe".into(), "-format_whitelist".into(), FILES.into(), "-i".into(), f]
+}
+
 pub fn jpeg(t: &Tools, path: &Path) -> Option<Vec<u8>> {
     let size = imagesize::size(path).ok()?;
     let side = size.width.max(size.height).min(SIDE);
@@ -26,13 +35,13 @@ pub fn jpeg(t: &Tools, path: &Path) -> Option<Vec<u8>> {
     let whole = |b: &Vec<u8>| look_at(b).is_some_and(|(w, h, _)| w.max(h) as usize * 10 >= side * 9);
     let ffmpeg = |more: &[&str]| {
         let mut c = Command::new(&t.ffmpeg);
-        c.args(["-v", "error", "-nostdin", "-threads", "2", "-i"]).arg(path).args(more).args(JPEG);
+        c.args(["-v", "error", "-nostdin", "-threads", "2"]).args(input(path)).args(more).args(JPEG);
         run(&mut c).filter(whole).map(plain)
     };
     // Since version 8 ffmpeg puts them together by itself.
     ffmpeg(&["-vf", SCALE]).or_else(|| {
         let mut c = Command::new(t.ffprobe.as_ref()?);
-        c.args(["-v", "error", "-of", "json", "-show_stream_groups"]).arg(path);
+        c.args(["-v", "error", "-of", "json", "-show_stream_groups"]).args(input(path));
         let how = together(&serde_json::from_slice(&run(&mut c)?).ok()?, tilt(path))?;
         ffmpeg(&["-filter_complex", &how, "-map", "[out]"])
     })
@@ -134,6 +143,18 @@ mod tests {
         for n in 0..b.len() {
             plain(b[..n].to_vec());
         }
+    }
+    #[test]
+    fn a_list_is_no_photo() {
+        let d = std::env::temp_dir().join(format!("lp-still-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64", "-frames:v", "1"]).args([d.join("a.png"), d.join("a.tif"), d.join("a.bmp")].iter().flat_map(|p| ["-frames:v".into(), "1".into(), p.as_os_str().to_owned()])).status();
+        if made.is_ok_and(|s| s.success()) {
+            std::fs::write(d.join("b.heic"), "ffconcat version 1.0\nfile a.png\n").unwrap();
+            let opens = |n: &str| run(Command::new("ffmpeg").args(["-v", "error", "-nostdin"]).args(input(&d.join(n))).args(JPEG)).is_some();
+            assert!(opens("a.png") && opens("a.tif") && opens("a.bmp") && !opens("b.heic"));
+        }
+        std::fs::remove_dir_all(&d).unwrap();
     }
     #[test]
     fn turns() {

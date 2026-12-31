@@ -7,14 +7,17 @@ import 'dart:ui' as ui show PlatformDispatcher;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64Util;
 
 import 'backup.dart';
 import 'browse.dart';
 import 'data.dart';
+import 'engine.dart' show Engine, deck;
 import 'home_sync.dart';
 import 'limits.dart';
 import 'loading.dart';
+import 'loads_net.dart';
 import 'pick.dart' show Folders;
 import 'people.dart';
 import 'releases.dart';
@@ -23,6 +26,7 @@ import 'rust/api/depth.dart' as deep;
 import 'rust/api/discover.dart' as out;
 import 'rust/api/library.dart';
 import 'rust/api/limits.dart';
+import 'rust/api/loads.dart' as loads;
 import 'rust/api/wants.dart';
 import 'rust/api/sources.dart' as src;
 import 'live_data.dart';
@@ -38,8 +42,10 @@ part 'real_depth.dart';
 part 'real_home.dart';
 part 'real_limits.dart';
 part 'real_live.dart';
+part 'real_loads.dart';
 part 'real_setup.dart';
 part 'real_sources.dart';
+part 'real_told.dart';
 
 /// The library over the Rust core. The core knows the service's lists; what belongs to the person (logins, places, list, choices) is in one file here.
 class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _Sources, _Limits implements Replays, Browse {
@@ -72,11 +78,20 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
       }
     }
     await l._openHome('${dir.path}/home.jsonl');
+    _tellHome(l); // stays for as long as the app
     await l._openFolders();
     if (outside != null) await l._openOutside('${dir.path}/outside');
     await l._knowAges(false);
     await l._tell();
     return l;
+  }
+
+  /// What is taken along, once [takeAlong] was asked: a browser keeps nothing.
+  RealDowns? _downs;
+  @override
+  Downs get downs => _downs ?? Downs.none;
+  Future<void> takeAlong(Directory dir, {Net? net}) async {
+    try { _downs = await RealDowns.start(this, dir.path, net: net); } catch (_) { /* its file cannot be written: then there are no buttons for it */ }
   }
 
   /// All of it can be read; else it throws.
@@ -241,7 +256,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
   @override
   Future<Item> item(String id) async {
     final t = await (await _ready).title(key: id);
-    if (t == null) return _kept(id) ?? (throw StateError('This title is no longer there.'));
+    if (t == null) return _downs?.title(id) ?? _kept(id) ?? (throw StateError('This title is no longer there.'));
     final i = _item(t), v = await _versions(id);
     try {
       if (i.kind == Kind.show) {
@@ -252,7 +267,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
       }
       final d = await _core.details(key: id);
       return _with(i, versions: v, plot: d.plot, cast: _people(d.people), wide: d.wide, minutes: d.seconds ~/ 60, times: d.times);
-    } catch (_) { return _with(i, versions: v); }
+    } catch (_) { return _downs?.title(id) ?? _with(i, versions: v); }
   }
 
   /// The one that was watched last comes first.
@@ -271,7 +286,13 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
     part: (((_history[show] as Map?)?['parts'] as Map?)?['${e.season}x${e.number}'] as num?)?.toDouble() ?? 0);
   @override
   Future<List<Episode>> episodes(Item show, int season) async {
-    final l = [for (final e in await _all(show.id)) if (e.season == season) _episode(show.id, e)], story = show.plot.trim();
+    final List<EpisodeOut> all;
+    try { all = await _all(show.id); } catch (_) {
+      final here = [for (final d in downs.ofShow(show, season)) d.episode!];
+      if (here.isEmpty) rethrow;
+      return here;
+    }
+    final l = [for (final e in all) if (e.season == season) _episode(show.id, e)], story = show.plot.trim();
     // Some services tell the show's story at each of its episodes: that is not theirs.
     return [for (final e in l) e.plot.isEmpty || e.plot.trim() != story ? e : Episode(id: e.id, season: e.season, number: e.number, name: e.name, picture: e.picture, date: e.date, minutes: e.minutes, part: e.part, rating: e.rating, times: e.times, marks: e.marks)];
   }
@@ -298,6 +319,8 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
   // ---- what is the person's own
 
   static Map<String, dynamic> _card(Item i) => {'kind': i.kind.index, 'name': i.name, 'poster': i.poster, 'wide': i.wide, 'year': i.year, 'genre': i.genre};
+  /// One that may have its pictures on this device: a record gets those that everybody finds.
+  Map<String, dynamic> _cardOf(Item i) => _card(_downs?.plain(i) ?? i);
   Item? _kept(String id) {
     final m = (_history[id] ?? _saved[id]) as Map?;
     return m == null || m['name'] == null ? null : _ofCard(id, m);
@@ -312,7 +335,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
   void save(String id, bool on) {
     if (!on) { _saved.remove(id); _keep(); notifyListeners(); return; }
     final i = _kept(id);
-    _saved[id] = i == null ? <String, dynamic>{} : _card(i);
+    _saved[id] = i == null ? <String, dynamic>{} : _cardOf(i);
     _newTitle(id);
     notifyListeners();
     if (i == null) {
@@ -401,7 +424,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
     _marked(item, done, episodes);
     final old = _history[item.id] as Map?;
     if (item.kind == Kind.movie || episodes.isEmpty) {
-      if (done) { _history[item.id] = <String, dynamic>{..._card(item), 'at': 0, 'length': 0, 'when': now.millisecondsSinceEpoch, 'version': old?['version'], 'parts': old?['parts'] ?? <String, dynamic>{}, 'done': true}; } else { _history.remove(item.id); }
+      if (done) { _history[item.id] = <String, dynamic>{..._cardOf(item), 'at': 0, 'length': 0, 'when': now.millisecondsSinceEpoch, 'version': old?['version'], 'parts': old?['parts'] ?? <String, dynamic>{}, 'done': true}; } else { _history.remove(item.id); }
       _keep(); notifyListeners();
       return;
     }
@@ -409,7 +432,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
     for (final e in episodes) { done ? parts['${e.season}x${e.number}'] = 1 : parts.remove('${e.season}x${e.number}'); }
     if (!done && old == null) return;
     // What comes after the last of them is next.
-    _history[item.id] = <String, dynamic>{..._card(item), 'at': 0, 'length': 0, 'when': now.millisecondsSinceEpoch, ...?old?.cast<String, dynamic>(), 'parts': parts,
+    _history[item.id] = <String, dynamic>{..._cardOf(item), 'at': 0, 'length': 0, 'when': now.millisecondsSinceEpoch, ...?old?.cast<String, dynamic>(), 'parts': parts,
       if (done) ...{'at': 0, 'when': now.millisecondsSinceEpoch, 'done': true, 'episode': {'id': last.id, 'season': last.season, 'number': last.number, 'name': last.name, 'picture': last.picture}}};
     _keep(); notifyListeners();
     if (done) _next(item.id, last).ignore();
@@ -425,6 +448,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
   Map<String, String> _headers(PlayOut p) => {'User-Agent': p.agent, if (p.referer.isNotEmpty) 'Referer': p.referer, for (final (k, v) in p.more?.headers ?? const <(String, String)>[]) k: v};
   @override
   Future<Playing> open({Item? item, Episode? episode, Channel? channel, Version? version, bool fromStart = false}) async {
+    if (item != null) { if (await _downs?.play(item, episode: episode, version: version, fromStart: fromStart) case final p?) return p; }
     if (plans.instead(channel?.id ?? item!.id, channel: channel) case final p?) return p; // a recording has the connection
     if (channel != null && !plans.asking) _seen(channel);
     final core = await _ready;
@@ -485,12 +509,13 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
     if (length.inSeconds < 1) return;
     final part = at.inSeconds / length.inSeconds, done = part > .92, old = _history[i.id] as Map?;
     _tellTrakt(s, part);
+    _downs?.watched(s, at.inSeconds, length.inSeconds, done);
     if (at.inSeconds < 20 && old == null) return;
     final parts = <String, dynamic>{...?old?['parts'] as Map?};
     if (e != null) parts['${e.season}x${e.number}'] = done ? 1 : part;
     _history[i.id] = <String, dynamic>{
-      ..._card(i), 'at': at.inSeconds, 'length': length.inSeconds, 'when': now.millisecondsSinceEpoch, 'version': s.version?.id, 'parts': parts, 'done': done,
-      if (e != null) 'episode': {'id': e.id, 'season': e.season, 'number': e.number, 'name': e.name, 'picture': e.picture},
+      ..._cardOf(i), 'at': at.inSeconds, 'length': length.inSeconds, 'when': now.millisecondsSinceEpoch, 'version': s.version?.id, 'parts': parts, 'done': done,
+      if (e != null) 'episode': {'id': e.id, 'season': e.season, 'number': e.number, 'name': e.name, 'picture': RealDowns._ours.hasMatch(e.picture) ? '' : e.picture},
     };
     _keep();
     notifyListeners();

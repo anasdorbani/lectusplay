@@ -444,6 +444,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LoadFollowOut> dco_decode_list_load_follow_out(dynamic raw);
 
   @protected
+  List<LoadHandOut> dco_decode_list_load_hand_out(dynamic raw);
+
+  @protected
   List<LoadOfferOut> dco_decode_list_load_offer_out(dynamic raw);
 
   @protected
@@ -498,6 +501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecordOut> dco_decode_list_record_out(dynamic raw);
 
   @protected
+  List<(String, PlatformInt64)> dco_decode_list_record_string_i_64(dynamic raw);
+
+  @protected
   List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
@@ -544,6 +550,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LoadFollowOut dco_decode_load_follow_out(dynamic raw);
+
+  @protected
+  LoadHandOut dco_decode_load_hand_out(dynamic raw);
 
   @protected
   LoadOfferOut dco_decode_load_offer_out(dynamic raw);
@@ -697,6 +706,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecordOut dco_decode_record_out(dynamic raw);
+
+  @protected
+  (String, PlatformInt64) dco_decode_record_string_i_64(dynamic raw);
 
   @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
@@ -1193,6 +1205,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<LoadHandOut> sse_decode_list_load_hand_out(SseDeserializer deserializer);
+
+  @protected
   List<LoadOfferOut> sse_decode_list_load_offer_out(
     SseDeserializer deserializer,
   );
@@ -1257,6 +1272,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecordOut> sse_decode_list_record_out(SseDeserializer deserializer);
 
   @protected
+  List<(String, PlatformInt64)> sse_decode_list_record_string_i_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<(String, String)> sse_decode_list_record_string_string(
     SseDeserializer deserializer,
   );
@@ -1305,6 +1325,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LoadFollowOut sse_decode_load_follow_out(SseDeserializer deserializer);
+
+  @protected
+  LoadHandOut sse_decode_load_hand_out(SseDeserializer deserializer);
 
   @protected
   LoadOfferOut sse_decode_load_offer_out(SseDeserializer deserializer);
@@ -1478,6 +1501,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecordOut sse_decode_record_out(SseDeserializer deserializer);
+
+  @protected
+  (String, PlatformInt64) sse_decode_record_string_i_64(
+    SseDeserializer deserializer,
+  );
 
   @protected
   (String, String) sse_decode_record_string_string(
@@ -2074,6 +2102,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_load_hand_out(
+    List<LoadHandOut> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_load_offer_out(
     List<LoadOfferOut> self,
     SseSerializer serializer,
@@ -2161,6 +2195,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_i_64(
+    List<(String, PlatformInt64)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_record_string_string(
     List<(String, String)> self,
     SseSerializer serializer,
@@ -2225,6 +2265,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_load_follow_out(LoadFollowOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_hand_out(LoadHandOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_load_offer_out(LoadOfferOut self, SseSerializer serializer);
@@ -2429,6 +2472,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_record_out(RecordOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_string_i_64(
+    (String, PlatformInt64) self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_string_string(

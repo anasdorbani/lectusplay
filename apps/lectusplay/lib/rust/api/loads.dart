@@ -53,6 +53,12 @@ abstract class Downloads implements RustOpaqueInterface {
 
   Future<List<LoadFollowOut>> follows({required String who});
 
+  /// What the system can fetch without anybody's work. The queue leaves these alone from now on.
+  Future<List<LoadHandOut>> handOver();
+
+  /// What it still has, and how much of each is here.
+  Future<void> handed({required List<(String, PlatformInt64)> all});
+
   /// A word whenever something to draw changed.
   Stream<bool> hear();
 
@@ -97,6 +103,15 @@ abstract class Downloads implements RustOpaqueInterface {
   /// False while it plays.
   Future<bool> takeAway({required String id, required String who});
 
+  /// It brought a file. False when it is of no use.
+  Future<bool> taken({
+    required String id,
+    required String file,
+    required int code,
+    required String range,
+    required String tag,
+  });
+
   /// The keys of everything that is wanted, whoever asked.
   Future<List<String>> titles();
 
@@ -136,6 +151,44 @@ class LoadFollowOut {
           of == other.of &&
           next == other.next &&
           seenGo == other.seenGo;
+}
+
+/// A file for the system of an iPhone to fetch while the app sleeps.
+class LoadHandOut {
+  final String id;
+  final String url;
+  final List<(String, String)> headers;
+
+  /// It asks for what comes after, if the file is still the one with this tag.
+  final PlatformInt64 have;
+  final String tag;
+
+  const LoadHandOut({
+    required this.id,
+    required this.url,
+    required this.headers,
+    required this.have,
+    required this.tag,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      url.hashCode ^
+      headers.hashCode ^
+      have.hashCode ^
+      tag.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoadHandOut &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          url == other.url &&
+          headers == other.headers &&
+          have == other.have &&
+          tag == other.tag;
 }
 
 class LoadOfferOut {

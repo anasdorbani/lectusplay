@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
 import '../demo_home.dart';
+import '../demo_care.dart';
 import '../engine.dart' show deck;
 import '../home_sync.dart';
 import '../home.dart';
@@ -24,7 +25,12 @@ import 'sign_in.dart' show Entry, Turning;
 import 'time_up.dart' show askAdmin;
 
 /// The Home of this library, or a sample one.
-Homes homeOf(Library lib) => lib is HomeHost ? (lib as HomeHost).home : DemoHome.one;
+Homes homeOf(Library lib) {
+  if (lib is HomeHost) return (lib as HomeHost).home;
+  final h = DemoHome.one;
+  if (h.answers.isEmpty) demoCare(h, lib.now, lib.people);
+  return h;
+}
 
 String _why(Object e) => e is NoHome ? e.words : 'That did not work. Try again.';
 void _open(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => page));

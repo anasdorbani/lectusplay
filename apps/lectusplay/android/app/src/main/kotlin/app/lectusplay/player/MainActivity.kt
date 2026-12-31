@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
         val m = flutterEngine.dartExecutor.binaryMessenger
         Recording.listen(this, m)
         HomeHere.listen(this, m)
+        Loading.listen(this, m)
         MethodChannel(m, "lectusplay/install").setMethodCallHandler { c, r ->
             when (c.method) {
                 "store" -> r.success(fromStore())

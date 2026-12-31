@@ -90,7 +90,11 @@ fn good_address(url: &str) -> Result<(), No> {
         return bad("Leave out the name and the password before the @.");
     }
     // Where computers in the cloud keep their own keys.
-    if host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|a| matches!(a.to_canonical(), std::net::IpAddr::V4(a) if a.is_link_local() || a.is_unspecified() || a.is_multicast())) {
+    let nowhere = |a: std::net::IpAddr| match a.to_canonical() {
+        std::net::IpAddr::V4(a) => a.is_link_local() || a.is_unspecified() || a.is_multicast(),
+        std::net::IpAddr::V6(a) => a.is_unicast_link_local() || a.is_unspecified() || a.is_multicast() || a.segments() == [0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254],
+    };
+    if host.trim_matches(['[', ']']).parse().is_ok_and(nowhere) || host.trim_end_matches('.').eq_ignore_ascii_case("metadata.google.internal") {
         return bad("Nothing can be sent there.");
     }
     Ok(())
@@ -377,6 +381,9 @@ mod tests {
             "http://0.0.0.0/",
             "https://a.example/\r\nX: 1",
             "http://[::ffff:169.254.169.254]/",
+            "http://[fe80::1]/",
+            "http://[fd00:ec2::254]/latest",
+            "http://metadata.google.internal/",
         ] {
             assert!(good_address(u).is_err(), "{u}");
         }

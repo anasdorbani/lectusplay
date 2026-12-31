@@ -385,3 +385,118 @@ fn strange_servers() {
     let n = s.len();
     assert!(l.add_podcast(&f, &at("/odd"), true).is_err() && s.len() == n);
 }
+
+/// What it says its file is, and from where it was asked.
+type Asked = Arc<Mutex<(String, Vec<String>)>>;
+/// A server of its own for one file, which breaks off after some bytes and can go on. `mark` is its ETag.
+fn breaks_off(all: &'static [u8], each: usize) -> (String, Asked) {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", l.local_addr().unwrap());
+    let state = Arc::new(Mutex::new(("\"m1\"".to_string(), vec![])));
+    let s2 = state.clone();
+    std::thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            let mut s = s;
+            let (mut b, mut x) = (vec![], [0; 1]);
+            while !b.ends_with(b"\r\n\r\n") && s.read(&mut x).unwrap_or(0) > 0 {
+                b.push(x[0]);
+            }
+            let q = String::from_utf8(b).unwrap().to_lowercase();
+            let from = q.split("range: bytes=").nth(1).and_then(|r| r.split('-').next()?.parse::<usize>().ok()).unwrap_or(0);
+            let mark = {
+                let mut m = s2.lock().unwrap();
+                m.1.push(format!("{from}"));
+                m.0.clone()
+            };
+            let head = if from > 0 { format!("206 X\r\nContent-Range: bytes {from}-{}/{}", all.len() - 1, all.len()) } else { "200 X".into() };
+            let _ = write!(s, "HTTP/1.1 {head}\r\nETag: {mark}\r\nContent-Length: {}\r\n\r\n", all.len() - from);
+            let _ = s.write_all(&all[from..(from + each).min(all.len())]);
+        }
+    });
+    (at, state)
+}
+
+#[test]
+fn it_goes_on_where_it_broke_off() {
+    let d = Dir::new();
+    let (s, p) = server();
+    let (l, f) = begun_for(&d, &s.at);
+    let all: &'static [u8] = (0..100_000u32).map(|n| (n * 7 % 251) as u8).collect::<Vec<_>>().leak();
+    let (at, state) = breaks_off(all, 40_000);
+    put(&p, "/f", feed("Long", "", &[item(&s.at, "Long", 1, "")]));
+    let to: &'static str = format!("Location: {at}/Long.mp3\r\n").leak();
+    p.lock().unwrap().insert("/Long.mp3".into(), (302, to, vec![]));
+    let id = l.add_podcast(&f, &format!("{}/f", s.at), false).unwrap();
+    let e = episode(&l, "Long");
+    // Not from there, as that is the own network; the test of going on needs one place for all.
+    l.fetch_episode(&e).unwrap();
+    until("a no", || matches!(l.episode(&e), Fetch::Failed(_)));
+    assert!(state.lock().unwrap().1.is_empty());
+    l.remove_podcast(&id).unwrap();
+    drop(l);
+
+    // The same with a library for which that server is outside.
+    let feed_at = |at: &str| feed("Long", "", &[item(at, "Long", 1, "")]);
+    let file = d.0.join("data/library/settings.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    v["podcasts"] = json!([{"id": "0123456789abcdef0123456789abcdef", "folder": f, "url": format!("{}/g", s.at), "typed": true, "since": 1}]);
+    fs::write(&file, v.to_string()).unwrap();
+    put(&p, "/g", feed_at(&at));
+    let (l, _) = begun_for(&d, &at);
+    until("the feed", || l.shelf().items.iter().any(|i| i.name() == "Long" && i.sort == Sort::PodcastEpisode));
+    let e = episode(&l, "Long");
+    l.fetch_episode(&e).unwrap();
+    here(&l, &e);
+    let i = l.shelf().find(&e).unwrap().clone();
+    let path = l.shelf().path(&i, &i.files[0]).unwrap();
+    assert!(fs::read(&path).unwrap() == all);
+    assert_eq!(state.lock().unwrap().1, ["0", "40000", "80000"]);
+
+    // Half of it from before, and another file there now: all of it anew, and never a mix.
+    fs::remove_file(&path).unwrap();
+    until("it is gone", || l.episode(&e) == Fetch::No);
+    drop(l);
+    let half = path.with_file_name(format!(".{}.new", &e[..8]));
+    let cast = d.0.join("data/library/podcasts/0123456789abcdef0123456789abcdef.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&cast).unwrap()).unwrap();
+    v["halves"] = json!({e.as_str(): "\"old\""});
+    fs::write(&cast, v.to_string()).unwrap();
+    fs::create_dir_all(half.parent().unwrap()).unwrap();
+    fs::write(&half, vec![1; 50_000]).unwrap();
+    state.lock().unwrap().1.clear();
+    let (l, _) = begun_for(&d, &at);
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(half.is_file(), "kept over a start");
+    l.fetch_episode(&e).unwrap();
+    here(&l, &e);
+    assert!(fs::read(&path).unwrap() == all && !half.exists());
+    assert_eq!(state.lock().unwrap().1, ["50000", "0", "40000", "80000"]);
+}
+
+#[test]
+fn moved_for_good() {
+    let d = Dir::new();
+    let (s, p) = server();
+    let go = |from: &str, code: u16, to: &str| {
+        let to: &'static str = format!("Location: {}{to}\r\n", s.at).leak();
+        p.lock().unwrap().insert(from.into(), (code, to, vec![]));
+    };
+    let today = |n: &str| item(&s.at, n, 1, "").replace("01 Mar 2025", "01 Mar 2099");
+    let good = feed("Tides", "<sy:updatePeriod>hourly</sy:updatePeriod>", &[today("One")]);
+    // For good, then for now: only the first is remembered.
+    go("/a", 301, "/b");
+    go("/b", 302, "/c");
+    put(&p, "/c", good.clone());
+    let (l, f) = begun_for(&d, &s.at);
+    l.add_podcasts(&f, format!("<opml><outline text=\"T\" xmlUrl=\"{}/a\"/></opml>", s.at).as_bytes()).unwrap();
+    let url = || l.podcasts()[0].url.clone();
+    until("the new address", || url().ends_with("/b"));
+    let n = s.count("/a");
+    // The new address stops working: after three times the old one is asked again, and that knows better now.
+    p.lock().unwrap().insert("/b".into(), (404, "", vec![]));
+    put(&p, "/a", good);
+    until("the old address", || url().ends_with("/a"));
+    until("it is well", || l.podcasts()[0].trouble.is_empty() && s.count("/a") > n);
+    assert_eq!(names(&l, &l.podcasts()[0].id), ["One"]);
+}

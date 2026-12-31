@@ -97,7 +97,7 @@ extension _More on _PlayerScreenState {
       if (!live) SideRow('Speed', () => side.open(_speedPage), icon: 'speed', value: '${_plain(e.speed)}×', end: next),
       SideRow('Picture shape', () => side.open(_shapePage), icon: 'shape', value: e.fit.label, end: next),
       if (e.chapters.length > 1) SideRow('Chapters', () => side.open(_chapterPage), icon: 'layers', value: _chapterAt(at) < 0 ? '' : _named(_chapterAt(at)), end: next),
-      if (_film != null) SideRow('Picture', () => side.open(_picturePage), icon: 'film', value: suit.auto ? 'Automatic' : Suit.name(suit.now), end: next)
+      if (_sizes) SideRow('Picture', () => side.open(_picturePage), icon: 'film', value: suit.auto ? 'Automatic' : Suit.name(suit.now), end: next)
       else if (e.qualities.length > 1) SideRow('Quality', () => side.open(_qualityPage), icon: 'film', value: e.quality?.name ?? 'Automatic', end: next),
       if (_show.isNotEmpty) for (final k in Skip.values) _mark(k),
       if (playing.episode != null) SideRow('Play the next episode by itself', () { lib.choose('autonext', _itself ? 'Off' : 'On'); news.stir(); }, icon: 'following', end: Switched(_itself)),

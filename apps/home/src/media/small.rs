@@ -32,7 +32,6 @@ impl Left {
 pub fn answer(c: &Call, p: &[&str]) -> Option<Result<Reply, No>> {
     let get = matches!(c.a.method.as_str(), "GET" | "HEAD");
     let none = || json!({"Items": [], "TotalRecordCount": 0, "StartIndex": 0});
-    let theme = |id: &str| json!({"Items": [], "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": id});
     let j = match (p, get) {
         (["items", "root"], true) => {
             let id = super::named("folder", "");
@@ -62,9 +61,7 @@ pub fn answer(c: &Call, p: &[&str]) -> Option<Result<Reply, No>> {
         (["livetv", "info"], true) => json!({"Services": [], "IsEnabled": false, "EnabledUsers": []}),
         (["livetv", "guideinfo"], true) => json!({"StartDate": ask::iso(now()), "EndDate": ask::iso(now())}),
         (["livetv", ..] | ["channels", ..], _) => none(),
-        (["items", id, "themesongs" | "themevideos"], true) => theme(id),
-        (["items", id, "thememedia"], true) => json!({"ThemeVideosResult": theme(id), "ThemeSongsResult": theme(id), "SoundtrackSongsResult": theme(id)}),
-        (["items", _, "intros"] | ["shows", "upcoming"] | ["trailers"], true) => none(),
+        (["shows", "upcoming"] | ["trailers"], true) => none(),
         (["items", _, "criticreviews"], true) => none(),
         (["items", _, "images"] | ["movies", "recommendations"] | ["userviews", "groupingoptions"], true) => json!([]),
         (["plugins"] | ["packages"] | ["scheduledtasks"] | ["syncplay", "list"] | ["web", "configurationpages"], true) => json!([]),

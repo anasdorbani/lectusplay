@@ -71,7 +71,7 @@ const App = {
   who(again) {
     Home.people().then(l => {
       App.people = l;
-      const ready = w => { Home.who = w.who; Kept.set('who', w.who); App.root(new Shelf('home')); App.listen(); };
+      const ready = w => { Home.who = w.who; Kept.set('who', w.who); App.root(new Shelf('home')); App.listen(); App.live(); };
       if (!l.length) return ready({ who: '0' });
       if (l.length === 1 && !l[0].pin) return ready(l[0]);
       const p = new Who(l, ready);
@@ -82,6 +82,12 @@ const App = {
       setTimeout(() => { if (!again && Home.token) App.who(false); }, 4000);
     });
   },
+  /** Whether there are channels for whoever watches. The first time Home may have to fetch them, which takes a while. */
+  live() {
+    const who = Home.who;
+    Menu.has('live', false);
+    Channels.ask('').then(r => { if (who === Home.who && Home.token) Menu.has('live', r.count > 0); }, () => {});
+  },
   /** Hears when films came or went. */
   listen() {
     const n = App.hears = (App.hears || 0) + 1;
@@ -90,6 +96,7 @@ const App = {
       if (App.hears !== n || !Home.token) return;
       Home.ask('GET', '/v1/wait?since=' + since + '&library=' + library + '&known=' + asks, null, 90000).then(r => {
         const news = library && r.library !== library;
+        if (r.rev !== since && since) { clearTimeout(App.soon); App.soon = setTimeout(() => { if (Home.token) Channels.ask('').then(x => Menu.has('live', x.count > 0), () => {}); }, 3000); }
         library = r.library || library; since = r.rev; asks = (r.asks || []).map(a => a.ask).join(',');
         if (news && App.page.menu && !App.panel) App.page.again();
         setTimeout(on, 1500);

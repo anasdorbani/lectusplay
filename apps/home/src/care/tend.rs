@@ -101,6 +101,10 @@ impl Eyes {
         }
         for (w, name) in self.people.iter().filter(|x| !new.contains_key(x.0)) {
             c.happened("person_gone", json!({"person": name, "who": w}));
+            // Podcast episodes that only they kept may go.
+            if let Some(l) = home.library.get().and_then(|s| s.library()) {
+                let _ = l.forget_keeper(w);
+            }
         }
         let name = |w: &String| new.get(w).cloned().unwrap_or_default();
         if new.len() > 1 {

@@ -36,12 +36,13 @@ class Tv(BaseHTTPRequestHandler):
         if path == '/art.png': return self.give(b'\x89PNG\r\n\x1a\n' + bytes(20), 'image/png')
         if path.startswith(f'/live/{USER}/{PASS}/') and not path.endswith('m3u8'): return self.stream()
         self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers()
-    def stream(self):
+    def stream(self, clip=None):
+        clip = clip or self.clip
         with Tv.lock: Tv.live += 1; Tv.most = max(Tv.most, Tv.live)
         try:
             self.send_response(200); self.send_header('Content-Type', 'video/mp2t'); self.end_headers()
-            step = len(self.clip) // 188 // 1200 * 188                  # a clip of 120 s, ten bites a second
-            for n in range(1200): self.wfile.write(self.clip[n * step:(n + 1) * step]); time.sleep(.1)
+            step = len(clip) // 188 // 1200 * 188                  # a clip of 120 s, ten bites a second
+            for n in range(1200): self.wfile.write(clip[n * step:(n + 1) * step]); time.sleep(.1)
         except OSError: pass
         finally:
             with Tv.lock: Tv.live -= 1
@@ -71,6 +72,11 @@ def test(h, port):
     wait(lambda: any(r['state'] == 'now' and r['bytes'] > 0 for r in call('GET', '')[1]['recordings']), 'it does not begin', 40)
     assert call('GET', '', who=kim)[1]['recordings'] == [] and call('GET', '?userId=8')[1]['recordings'] == []
     assert not (now := call('GET', '', who=leo)[1]['recordings'][0])['mine'], now
+    # Apps that wait hear of it, and only then.
+    mark = h.json('/v1/wait?since=0&recordings=0', t); assert mark['recordings'] > 0 and mark['needs'] == [], mark
+    code, l = call('POST', '', dict(kind='time', sid=sid, channel='1', start=(int(time.time()) + 3600) * 1000, stop=(int(time.time()) + 3700) * 1000, title='')); assert code == 200, l
+    n = h.json(f"/v1/wait?since={h.json('/v1/wait?since=0', t)['rev']}&recordings={mark['recordings']}", t); assert n['recordings'] != mark['recordings'], (mark, n)
+    assert 'recordings' not in h.json('/v1/wait?since=0', t) and call('DELETE', '/rule/' + l['id'])[0] == 200
     print('  who may record, and it runs')
 
     wait(lambda: call('GET', '')[1]['recordings'][0]['state'] == 'done', 'it is not done', 90)

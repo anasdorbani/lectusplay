@@ -12,6 +12,7 @@ import 'loading.dart';
 import 'intro.dart' show NestLogo;
 import 'look.dart';
 import 'parts.dart';
+import 'screens/down_page.dart' show showDowns;
 import 'screens/services.dart' as parts;
 import 'shell.dart';
 import 'start.dart' show Who;
@@ -31,6 +32,7 @@ class Strip extends StatefulWidget {
   final bool back;
   static const width = 76.0, open = 218.0;
   static const places = [('search', 'Search'), ('home', 'Home'), ('tv', 'Live TV'), ('film', 'Movies'), ('shows', 'Shows'), ('heart', 'My list'), ('clock', 'History'), if (!kIsWeb) ('phone', 'Remote')]; // a page cannot reach a TV
+  static List<(String, String)> of(Library lib) => [for (final p in places) ...[if (p.$1 == 'clock' && lib.downs.there) ('download', 'Downloads'), p]];
   @override
   State<Strip> createState() => _StripState();
 }
@@ -56,6 +58,7 @@ class _StripState extends State<Strip> {
     switch (icon) {
       case 'search': Go.search(context, section: switch (widget.here) { 'tv' => 'live', 'film' => 'movies', 'shows' => 'shows', _ => '' });
       case 'clock': Go.history(context);
+      case 'download': showDowns(context);
       case 'phone': Go.remote(context);
       case 'gear': Go.settings(context);
       default: Shell.to(context, tabs.indexWhere((t) => t.$1 == icon));
@@ -64,7 +67,7 @@ class _StripState extends State<Strip> {
 
   KeyEventResult _key(FocusNode _, KeyEvent k) {
     if (k is KeyUpEvent) return KeyEventResult.ignored;
-    final all = [if (widget.back) 'left', for (final p in Strip.places) p.$1, 'who', 'load', 'gear'], at = all.indexWhere((i) => nodes[i]?.hasFocus ?? false), key = k.logicalKey;
+    final all = [if (widget.back) 'left', for (final p in Strip.of(LibraryOf.read(context))) p.$1, 'who', 'load', 'gear'], at = all.indexWhere((i) => nodes[i]?.hasFocus ?? false), key = k.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) { _node(all[(at + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, all.length - 1)]).requestFocus(); return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
     if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.escape) { widget.leave?.call(); return KeyEventResult.handled; }
@@ -75,9 +78,9 @@ class _StripState extends State<Strip> {
   Widget build(BuildContext context) {
     final open = (over || keys) && !Room.touch, pad = MediaQuery.paddingOf(context), low = MediaQuery.sizeOf(context).height < 620;
     // The whole menu has to fit on a low window.
-    final step = min(46.0, (MediaQuery.sizeOf(context).height - pad.vertical - 26 - 22 - (low ? 34 : 49) - 14) / 11);
+    final step = min(46.0, (MediaQuery.sizeOf(context).height - pad.vertical - 26 - 22 - (low ? 34 : 49) - 14) / (LibraryOf.of(context).downs.there ? 12 : 11));
     Widget row(String icon, String name, {Widget? mark, VoidCallback? tap}) {
-      final on = icon == widget.here, c = on ? const Color(0xFFFFFFFF) : const Color(0xFF9A93A8);
+      final on = icon == widget.here, c = on ? const Color(0xFFFFFFFF) : LibraryOf.of(context).downs.alone ? inks(LibraryOf.of(context).downs, icon) : const Color(0xFF9A93A8);
       final r = Press(node: _node(icon), label: name, chosen: on, radius: 14, onTap: tap ?? () => _go(icon), child: _Warm(
         always: on && open, child: SizedBox(height: step, child: Row(children: [
           SizedBox(width: 46, child: Center(child: mark ?? Ic(icon, size: 22, color: c))),
@@ -102,7 +105,7 @@ class _StripState extends State<Strip> {
               ? Focus(focusNode: _node('left'), skipTraversal: true, canRequestFocus: false, child: Round('left', 'Back', () => Go.back(context), size: 46, inner: 22, color: const Color(0x00000000)))
               : Padding(padding: const EdgeInsets.only(left: 4), child: Opacity(opacity: open ? 1 : .62, child: NestLogo(height: 27, name: open))))),
             SizedBox(height: low ? 8 : 22),
-            for (final (i, (icon, name)) in Strip.places.indexed) ...[if (i == 6) const SizedBox(height: 14), row(icon, name)],
+            for (final (i, (icon, name)) in Strip.of(LibraryOf.of(context)).indexed) ...[if (i == 6) const SizedBox(height: 14), row(icon, name)],
             const Spacer(),
             SizedBox(height: step, child: OverflowBox(alignment: Alignment.centerLeft, minWidth: 0, maxWidth: 46, maxHeight: 46, child: Who(node: _node('who'), size: 28, beside: true))), // HOOK start.dart: also for one person, it is the way to add another
             ListenableBuilder(listenable: Loading.one, builder: (_, _) => row('load', LoadMark.words, mark: const LoadMark(), tap: () => LoadMark.show(context))),

@@ -1,0 +1,139 @@
+# What somebody with limits, such as a child, may ask Home for with a device of their own. One line for each call that docs/api.yaml or docs/home.md names: tests/rights_test.py fails for one that has none here.
+#   open  needs no token, or has one of its own (a guest, a device that wants in)
+#   may   for everybody, and keeps to their age, folders and services: what is hidden from them is not there (404)
+#   own   for everybody, about themselves only: nothing of others in it, and about others 403
+#   no    only for admins and devices of the whole home: 403, by the address and on the line of a browser
+open GET /v1/hello
+open GET /v1/openapi
+open POST /v1/join
+open POST /v1/setup
+open POST /v1/login
+open POST /v1/login/{nonce}
+open POST /v1/ask
+open POST /v1/prove
+open POST /v1/guest
+open GET /v1/guest
+open GET /v1/guest/picture/{item}/{look}
+open POST /v1/guest/play
+open POST /v1/guest/am
+open POST /v1/guest/name
+open GET /v1/guest/wait
+
+# Devices, people and records
+no POST /v1/code
+no GET /v1/ask/{ask}
+no POST /v1/ask/{ask}
+no GET /v1/devices
+no DELETE /v1/devices/{id}
+may GET /v1/admins
+no PUT /v1/admins/{who}
+own GET /v1/logins
+no PUT /v1/logins/{who}
+no DELETE /v1/logins/{who}
+own POST /v1/sync
+own GET /v1/wait
+own POST /v1/playing
+no GET /v1/away
+no PUT /v1/away
+
+# The library
+may GET /media/Items
+may GET /media/Items/{id}
+may GET /media/Items/{id}/Images/{look}
+may GET /media/Items/{id}/ThemeMedia
+may GET /media/Items/{id}/Intros
+may POST /media/Items/{id}/PlaybackInfo
+may GET /media/Items/{id}/Download
+may GET /media/Items/Latest
+may GET /media/UserViews
+may GET /media/Shows/{id}/Seasons
+may GET /media/Shows/{id}/Episodes
+may GET /media/Shows/NextUp
+may GET /media/Search/Hints
+may GET /media/Videos/{id}/stream
+no POST /media/Videos/{id}/Subtitles
+no DELETE /media/Videos/{id}/Subtitles/{index}
+may GET /media/Audio/{id}/universal
+may GET /media/Audio/{id}/Fetch
+may POST /media/Audio/{id}/Fetch
+own POST /media/Audio/{id}/Keep
+own DELETE /media/Audio/{id}/Keep
+own GET /media/Podcasts/Kept
+own GET /media/Users
+own GET /media/Sessions
+own GET /media/UserItems/Resume
+own POST /media/Sessions/Playing
+own POST /media/Sessions/Playing/Progress
+own POST /media/Sessions/Playing/Stopped
+own POST /media/UserPlayedItems/{id}
+own DELETE /media/UserPlayedItems/{id}
+own POST /media/UserFavoriteItems/{id}
+own DELETE /media/UserFavoriteItems/{id}
+may GET /v1/films
+may GET /v1/film/{id}
+may GET /v1/film/{id}/subs/{n}
+may POST /v1/tickets
+own DELETE /v1/tickets/{ticket}
+
+# Screens and watching together
+may GET /v1/screens
+may GET /v1/screens/{id}/now
+may POST /v1/screens/{id}/play
+may POST /v1/screens/{id}/tell
+own GET /v1/together
+may GET /v1/together/now
+may POST /v1/together
+own POST /v1/together/{room}/{what}
+own POST /v1/together/{room}/in
+no GET /v1/guests
+no POST /v1/guests
+no DELETE /v1/guests/{id}
+
+# Recordings: what a limit says of them counts besides
+may GET /v1/recordings
+may POST /v1/recordings
+own PUT /v1/recordings/{id}
+own DELETE /v1/recordings/{id}
+own POST /v1/recordings/stop/{id}
+own PUT /v1/recordings/rule/{id}
+own DELETE /v1/recordings/rule/{id}
+own POST /v1/recordings/order
+own POST /v1/recordings/skip/{id}
+own POST /v1/recordings/take/{id}
+no PUT /v1/recordings/settings
+no POST /v1/recordings/tuners
+no POST /v1/recordings/look
+
+# What Home itself is and does
+no GET /v1/library
+no POST /v1/library/scan
+no POST /v1/library/folders
+no DELETE /v1/library/folders/{id}
+no GET /v1/library/podcasts
+no POST /v1/library/podcasts
+no PUT /v1/library/podcasts/{id}
+no DELETE /v1/library/podcasts/{id}
+no GET /v1/converter
+no GET /v1/care
+no GET /v1/care/help
+no GET /v1/care/disks
+no GET /v1/care/log
+no GET /v1/care/watched
+no PUT /v1/care/watched
+no DELETE /v1/care/watched
+no GET /v1/care/copies
+no POST /v1/care/copies
+no PUT /v1/care/copies
+no DELETE /v1/care/copies/{id}
+no POST /v1/care/copies/{id}/back
+no POST /v1/care/copies/{id}/file
+no POST /v1/care/bring
+no GET /v1/care/hooks
+no POST /v1/care/hooks
+no PUT /v1/care/hooks/{id}
+no DELETE /v1/care/hooks/{id}
+no POST /v1/care/hooks/{id}/test
+no GET /v1/care/keys
+no POST /v1/care/keys
+no PUT /v1/care/keys/{id}
+no DELETE /v1/care/keys/{id}

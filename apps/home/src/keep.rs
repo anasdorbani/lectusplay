@@ -3,6 +3,7 @@
 use crate::login;
 use crate::logins::{Login, Try};
 use crate::records::{Json, Log, Record, is_over, map, number, text};
+use crate::rights::{self, Rights, Sees};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
@@ -22,7 +23,9 @@ const REMOVED: i64 = 400 * DAY;
 pub(crate) const LEFT: &str = "new-password";
 const OWN: &str = "own-films";
 const CODE: Duration = Duration::from_secs(300);
-const WRONG: u8 = 5;
+const WRONG: usize = 5;
+/// So many from outside, whoever sent them: then only the key opens from there.
+const WRONG_AWAY: usize = 50;
 const HOUR: Duration = Duration::from_secs(3600);
 /// Questions that wait at a time, and from one address in an hour.
 const ASKS: usize = 3;
@@ -54,7 +57,9 @@ struct Code {
     digits: String,
     key: String,
     made: Instant,
-    wrong: u8,
+    /// Wrong ones from the home, and where others came from.
+    wrong: usize,
+    away: Vec<IpAddr>,
 }
 
 /// A new device that wants to be let in.
@@ -119,6 +124,8 @@ pub(crate) struct All {
     pub records: HashMap<String, Kept>,
     order: BTreeMap<u64, String>,
     pub devices: BTreeMap<String, Device>,
+    /// Those that were let go, until somebody ends what still runs for them.
+    left: Vec<String>,
     code: Option<Code>,
     asks: Vec<Asker>,
     /// Who asked, and when.
@@ -202,6 +209,14 @@ fn gone_line(hash: &str, at: i64) -> String {
     map([("gone", text(hash)), ("at", number(at))]).text() + "\n"
 }
 
+/// One household has a whole network of IPv6 addresses, and counts as one.
+pub(crate) fn net_of(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(a) => std::net::Ipv6Addr::from(u128::from(a) >> 64 << 64).into(),
+        a => a,
+    }
+}
+
 /// A name as people may see it.
 pub(crate) fn tidy_name(name: &str) -> String {
     let n: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
@@ -248,13 +263,60 @@ impl All {
     }
     /// Several at once; Null is a removal.
     pub fn put_all(&mut self, l: &[(String, Json)]) -> io::Result<()> {
+        let had = self.reach(l.iter().map(|x| x.0.as_str()));
         let rev = self.rev;
         let l: Vec<_> = l.iter().zip(rev + 1..).map(|((k, v), rev)| (k, Record::new(now().max(self.records.get(k).map_or(0, |x| x.r.t + 1)), v), rev)).collect();
         self.log.add(&l.iter().map(|(k, r, rev)| r.line(k, &format!(",\"r\":{rev}")) + "\n").collect::<String>())?;
         for (k, r, rev) in l {
             self.set(k.clone(), r, rev);
         }
+        self.wider(had)
+    }
+
+    /// Who is an admin and which services the others may use, when one of these records says something about it.
+    fn reach<'a>(&self, keys: impl Iterator<Item = &'a str>) -> Option<HashMap<String, Option<Vec<String>>>> {
+        let mut keys = keys;
+        keys.any(|k| ["rule|", "person|", "limit|"].iter().any(|s| k.starts_with(s))).then(|| {
+            let who: HashSet<&String> = self.devices.values().filter(|d| d.app.is_empty() && !d.who.is_empty()).map(|d| &d.who).collect();
+            who.into_iter().map(|w| (w.clone(), if self.is_admin(w) { None } else { Some(rights::services(self.value(&format!("limit|{w}"))).unwrap_or_else(|| vec!["*".into()])) })).collect()
+        })
+    }
+    /// Somebody may have more than before. Their devices were never told of it, so those records count as new once more; whoever has them already changes nothing.
+    fn wider(&mut self, had: Option<HashMap<String, Option<Vec<String>>>>) -> io::Result<()> {
+        let Some(had) = had else { return Ok(()) };
+        let now = self.reach(["rule|"].into_iter()).unwrap_or_default();
+        let differs = |yes: &dyn Fn(&Option<Vec<String>>) -> bool| now.iter().any(|(w, n)| yes(n) && had.get(w).is_some_and(|h| h != n));
+        let (all, some) = (differs(&|n| n.is_none()), differs(&|n| n.is_some()));
+        if !all && !some {
+            return Ok(());
+        }
+        let l: Vec<(String, Record)> = self.records.iter().filter(|(k, _)| all || k.starts_with("service|") || k.starts_with("chan|")).map(|(k, x)| (k.clone(), x.r.clone())).collect();
+        let rev = self.rev;
+        self.log.add(&l.iter().zip(rev + 1..).map(|((k, r), rev)| r.line(k, &format!(",\"r\":{rev}")) + "\n").collect::<String>())?;
+        for ((k, r), rev) in l.into_iter().zip(rev + 1..) {
+            self.set(k, r, rev);
+        }
         Ok(())
+    }
+
+    pub fn value(&self, k: &str) -> Option<&str> {
+        self.records.get(k)?.r.v.as_deref()
+    }
+    /// What an app on this device may.
+    fn rights(&self, device: &str) -> Rights {
+        let d = self.devices.get(device);
+        let who = d.map_or(String::new(), |d| d.who.clone());
+        Rights { id: device.into(), admin: d.is_some_and(|d| d.app.is_empty() && (who.is_empty() || self.is_admin(&who))), who, app: true }
+    }
+    /// False when it was not here.
+    pub fn let_go(&mut self, id: &str) -> io::Result<bool> {
+        let Some(hash) = self.devices.get(id).map(|d| d.hash.clone()) else { return Ok(false) };
+        let at = now();
+        self.log.add(&(map([("device", text(id))]).text() + "\n" + &gone_line(&hash, at)))?;
+        self.devices.remove(id);
+        self.gone.insert(hash, at);
+        self.left.push(id.into());
+        Ok(true)
     }
 
     /// The questions that nobody answered yet.
@@ -420,6 +482,7 @@ impl Keep {
             wrong: vec![],
             over: false,
             devices,
+            left: vec![],
             code: None,
             asks: vec![],
             asked: vec![],
@@ -433,6 +496,13 @@ impl Keep {
         }
         if a.made_up.is_empty() {
             a.made_up = hex(&random::<16>());
+        }
+        // Whoever is no longer among the people has no device either.
+        let left: Vec<String> = a.devices.iter().filter(|(_, d)| a.records.get(&format!("person|{}", d.who)).is_some_and(|x| x.r.v.is_none()) && !a.is_admin(&d.who)).map(|x| x.0.clone()).collect();
+        for id in left {
+            if let Some(d) = a.devices.remove(&id) {
+                a.gone.insert(d.hash, now());
+            }
         }
         a.tidy(&id)?;
         Ok(Keep { left: dir.join(LEFT), own: dir.join(OWN), id, name: name.into(), all: Mutex::new(a), news: Condvar::new(), library: AtomicU64::new(0) })
@@ -448,7 +518,12 @@ impl Keep {
     }
 
     /// The first one needs neither code nor key.
+    #[cfg(test)]
     pub fn join(&self, code: &str, key: &str, id: &str, name: &str, kind: &str) -> Result<String, Why> {
+        self.join_from(None, code, key, id, name, kind)
+    }
+    /// `away` is where it comes from, when that is not the home. Wrong codes from there never end the code for those at home.
+    pub fn join_from(&self, away: Option<IpAddr>, code: &str, key: &str, id: &str, name: &str, kind: &str) -> Result<String, Why> {
         if !good(id, kind) {
             return Err(Why::Bad);
         }
@@ -460,7 +535,13 @@ impl Keep {
                 if hash(&c.key) != hash(key) {
                     return Err(Why::Code);
                 }
+            } else if away.is_some_and(|ip| c.away.len() >= WRONG_AWAY || c.away.iter().filter(|x| **x == net_of(ip)).count() >= WRONG) {
+                return Err(Why::Code);
             } else if c.digits != code.chars().filter(|c| !c.is_whitespace()).collect::<String>() {
+                if let Some(ip) = away {
+                    c.away.push(net_of(ip));
+                    return Err(Why::Code);
+                }
                 c.wrong += 1;
                 if c.wrong >= WRONG {
                     a.code = None;
@@ -576,21 +657,14 @@ impl Keep {
         };
         let digits = format!("{n:06}");
         let key = hex(&random::<16>());
-        self.all().code = Some(Code { digits: digits.clone(), key: key.clone(), made: Instant::now(), wrong: 0 });
+        self.all().code = Some(Code { digits: digits.clone(), key: key.clone(), made: Instant::now(), wrong: 0, away: vec![] });
         (digits, key)
     }
 
     pub fn let_go(&self, id: &str) -> Result<bool, Why> {
-        let mut a = self.all();
-        if !a.devices.contains_key(id) {
-            return Ok(false);
-        }
-        let (hash, at) = (a.devices[id].hash.clone(), now());
-        a.log.add(&(map([("device", text(id))]).text() + "\n" + &gone_line(&hash, at)))?;
-        a.devices.remove(id);
-        a.gone.insert(hash, at);
+        let was = self.all().let_go(id)?;
         self.news.notify_all();
-        Ok(true)
+        Ok(was)
     }
 
     /// Of every token there is, and of those that ended, for the proof that this is Home (away/).
@@ -639,11 +713,18 @@ impl Keep {
         self.news.notify_all();
         Ok(())
     }
-    /// Whether this device is the admin's, or of the whole home as it joined with a code.
+    /// The devices that were let go since this was asked.
     #[allow(dead_code)]
+    pub(crate) fn left(&self) -> Vec<String> {
+        std::mem::take(&mut self.all().left)
+    }
+    /// Who signed in on a device; nobody when it is of the whole home.
+    pub(crate) fn owner(&self, device: &str) -> String {
+        self.all().devices.get(device).map_or(String::new(), |d| d.who.clone())
+    }
+    /// Whether this device is the admin's, or of the whole home as it joined with a code.
     pub(crate) fn rules(&self, device: &str) -> bool {
-        let a = self.all();
-        a.devices.get(device).is_some_and(|d| d.app.is_empty() && (d.who.is_empty() || a.is_admin(&d.who)))
+        self.all().rights(device).admin
     }
     /// Home's own films as a service, so that every device gets them by itself. Written once and never again: whoever removed them or switched them off meant it, also when the removal is forgotten.
     #[allow(dead_code)]
@@ -741,6 +822,7 @@ impl Keep {
         if new.len() > MOST {
             return Err(Why::Bad);
         }
+        let had = a.reach(new.iter().map(|x| x.0.as_str()));
         let mut lines = String::new();
         let mut won: HashMap<String, Record> = HashMap::new();
         let mut back: HashSet<String> = HashSet::new();
@@ -808,6 +890,7 @@ impl Keep {
         for who in gone {
             a.gone(&who)?;
         }
+        a.wider(had)?;
         if a.rev > rev {
             self.news.notify_all();
         }
@@ -819,6 +902,10 @@ impl Keep {
     }
     /// Takes what a device brings and gives what is newer than `since`, as the text of the answer.
     pub fn sync(&self, since: u64, set: &[Json]) -> Result<String, Why> {
+        self.sync_of(None, since, set)
+    }
+    /// The same for a device, which gets and changes what is its business (rights.rs). What it may not change is no error: it hears how it really is.
+    pub fn sync_of(&self, device: Option<&str>, since: u64, set: &[Json]) -> Result<String, Why> {
         let now = now();
         let mut new = vec![];
         for x in set {
@@ -835,7 +922,25 @@ impl Keep {
         if a.over && !new.is_empty() {
             return Err(Why::Disk);
         }
-        let (rev, mine, mut back) = self.take(&mut a, new, now)?;
+        let r = device.map_or(Rights { id: String::new(), who: String::new(), admin: true, app: true }, |d| a.rights(d));
+        let (mut may, mut other, mut no) = (vec![], vec![], vec![]);
+        for (k, x) in new {
+            match rights::brought(&r, &k, x.v.as_deref(), a.value(&k)) {
+                Some(v) => {
+                    if v != x.v {
+                        other.push(k.clone());
+                    }
+                    may.push((k, Record { t: x.t, v }));
+                }
+                None => no.push((k, x.t)),
+            }
+        }
+        let (rev, mine, mut back) = self.take(&mut a, may, now)?;
+        back.extend(other);
+        // Without a record of it Home says that there is none.
+        let none: Vec<(String, i64)> = no.iter().filter(|(k, _)| !a.records.contains_key(k) && rights::denies(k)).cloned().collect();
+        back.extend(no.into_iter().map(|x| x.0).filter(|k| a.records.contains_key(k)));
+        let limit = a.value(&format!("limit|{}", r.who)).map(String::from);
         let since = if since > rev { 0 } else { since };
         let (mut out, mut n, mut upto, mut more) = (String::new(), 0, a.rev, false);
         let mut give = |k: &str, r: &Record| {
@@ -846,23 +951,37 @@ impl Keep {
             out.push_str(&r.line(k, ""));
             n < MOST && out.len() < BYTES
         };
+        let seen = |k: &str| {
+            let x = &a.records.get(k)?.r;
+            match rights::sees(&r, k, limit.as_deref()) {
+                Sees::Nothing => None,
+                Sees::Mark if x.v.is_some() => Some(Record { t: (x.t - 1).max(0), v: Some(rights::mark()) }), // the real one is newer, should this device ever get it
+                _ => Some(x.clone()),
+            }
+        };
         let mut before = since;
         for (&at, k) in a.order.range(since + 1..) {
-            if mine.contains(k) {
+            let x = if mine.contains(k) && !back.contains(k) { None } else { seen(k) };
+            let Some(x) = x else {
                 before = at;
                 continue;
-            }
+            };
             if more {
                 upto = before;
                 break;
             }
             back.remove(k);
-            more = !give(k, &a.records[k].r);
+            more = !give(k, &x);
             before = at;
         }
         more = upto != a.rev;
         for k in &back {
-            give(k, &a.records[k].r);
+            if let Some(x) = seen(k) {
+                give(k, &x);
+            }
+        }
+        for (k, t) in none {
+            give(&k, &Record { t, v: None });
         }
         Ok(format!("{{\"rev\":{upto},\"now\":{now}{},\"set\":[{out}]}}", if more { ",\"more\":true" } else { "" }))
     }
@@ -888,7 +1007,8 @@ impl Keep {
         loop {
             let me = me(&a)?;
             let left = end.saturating_duration_since(Instant::now());
-            let asks = a.open();
+            // Only who may let somebody in hears of it.
+            let asks = if a.rights(&me).admin { a.open() } else { vec![] };
             let same = asks.len() == known.len() && asks.iter().all(|x| known.contains(&x.id.as_str()));
             let new = from.max(now() - CAME);
             let others: Vec<Came> = if came.is_some() { a.came.iter().filter(|c| c.at > new && c.id != me && a.devices.contains_key(&c.id)).cloned().collect() } else { vec![] };
@@ -1244,6 +1364,172 @@ mod tests {
         let a = h.sync(h.newer(u64::MAX, &mut |_, _, _| {}), &[set("order|7", now(), "{\"of\":[]}")]).unwrap();
         assert!(h.kept("order|7").unwrap().1.is_none() && a.contains("\"v\":null"), "{a}");
         drop(h);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// A home with a TV of everybody, an admin (0), a child (5) that signed in on a tablet, and somebody else (6).
+    fn household(n: &str) -> (PathBuf, Keep, i64) {
+        let d = dir(n);
+        let h = Keep::open(&d, "x").unwrap();
+        h.join("", "", ID, "TV", "tv").unwrap();
+        h.all().let_in(ID2, "Tablet", "tablet", "5").unwrap();
+        let t = now() - 100_000;
+        let pin = format!("{{\"hash\":\"{}\",\"salt\":\"{}\"}}", "ab".repeat(32), "cd".repeat(16));
+        let l = [
+            ("person|0", r#"{"admin":true,"name":"Mia"}"#),
+            ("person|5", r#"{"kids":true,"name":"Leo"}"#),
+            ("person|6", r#"{"name":"Ann"}"#),
+            ("pin|0", &pin),
+            ("limit|5", r#"{"age":12,"services":["aa"]}"#),
+            ("limit|6", r#"{"age":16}"#),
+            ("service|aa", r#"{"name":"A","pass":"invented"}"#),
+            ("service|bb", r#"{"name":"B","pass":"invented"}"#),
+            ("chan|bb|1", "{}"),
+            ("seen|0|a", "{}"),
+            ("seen|5|a", "{}"),
+            ("used|6|9999-01-01|x", r#"{"min":3}"#),
+        ];
+        h.sync(0, &l.map(|(k, v)| set(k, t, v))).unwrap();
+        (d, h, t)
+    }
+    fn of(h: &Keep, device: &str, since: u64, l: &[Json]) -> BTreeMap<String, String> {
+        Json::read(&h.sync_of(Some(device), since, l).unwrap()).unwrap().list("set").iter().map(|x| (x.str("k").to_string(), format!("{} {}", x.int("t").unwrap(), x.get("v").unwrap().text()))).collect()
+    }
+
+    #[test]
+    fn a_device_has_what_is_its_persons() {
+        let (d, h, t) = household("of");
+        assert_eq!(of(&h, ID, 0, &[]).len(), 12, "the TV of everybody has all of it");
+        let l = of(&h, ID2, 0, &[]);
+        assert_eq!(l.keys().map(|k| k.as_str()).collect::<Vec<_>>(), ["limit|5", "limit|6", "person|0", "person|5", "person|6", "pin|0", "seen|5|a", "service|aa"]);
+        // That somebody has a PIN is known, and nothing of it. The real one would win over it on every device.
+        assert_eq!(l["pin|0"], format!("{} {}", t - 1, rights::mark()));
+        assert!(!l.contains_key("pin|6"));
+        // What it may not change stays, without an error, and it hears how it is.
+        let v = |k: &str, v: &str| set(k, now() - 50, v);
+        let rev = h.newer(u64::MAX, &mut |_, _, _| {});
+        let zero = rights::mark();
+        let bad = [
+            v("limit|5", "null"),
+            v("limit|6", "{}"),
+            v("pin|0", "null"),
+            v("pin|6", "{}"),
+            v("more|5|9999-01-01", r#"{"min":99}"#),
+            v("service|aa", "null"),
+            v("service|bb", "null"),
+            v("rule|5", "{}"),
+            v("seen|0|a", "null"),
+            v("seen|6|b", "{}"),
+            v("used|6|9999-01-01|x", r#"{"min":0}"#),
+            v("person|0", "null"),
+            v("person|9", r#"{"admin":true}"#),
+        ];
+        let l = of(&h, ID2, rev, &bad);
+        assert_eq!(h.newer(u64::MAX, &mut |_, _, _| {}), rev, "nothing was taken");
+        assert_eq!(l["limit|5"], format!("{t} {}", r#"{"age":12,"services":["aa"]}"#));
+        assert!(l["pin|0"].ends_with(&zero) && l["service|aa"].contains("invented") && l["person|0"].contains("Mia"));
+        assert!(["more|5|9999-01-01", "person|9", "pin|6"].iter().all(|k| l[*k].ends_with(" null")), "{l:?}");
+        assert!(["service|bb", "seen|0|a", "seen|6|b", "used|6|9999-01-01|x", "rule|5"].iter().all(|k| !l.contains_key(*k)), "{l:?}");
+        // The own things go on as they did, but for what the admin says.
+        let l = of(&h, ID2, rev, &[v("seen|5|b", "{}"), v("pin|5", r#"{"hash":"12","salt":"34"}"#), v("person|5", r#"{"admin":true,"kids":false,"name":"Leon"}"#)]);
+        assert_eq!(l.keys().collect::<Vec<_>>(), ["person|5"]);
+        assert!(l["person|5"].ends_with(r#" {"kids":true,"name":"Leon"}"#) && h.value("seen|5|b").is_some() && h.value("pin|5").is_some());
+        assert_eq!(h.admins(), ["0"]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_pin_of_others_is_never_written_over() {
+        let (d, h, _) = household("mark");
+        let real = h.value("pin|0");
+        // A device that was the child's joins once more, for the whole home, and brings all it has.
+        for k in ["pin|0", "pin|6"] {
+            let l = of(&h, ID, 0, &[set(k, now(), &rights::mark())]);
+            assert!(l["pin|0"].contains("abab") && l.get("pin|6").is_none_or(|v| v.ends_with(" null")), "{l:?}");
+        }
+        assert!(h.value("pin|0") == real && h.value("pin|6").is_none());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn who_may_more_hears_the_rest() {
+        let (d, h, _) = household("wider");
+        let rev = || h.newer(u64::MAX, &mut |_, _, _| {});
+        let had = rev();
+        // One service more, which the device passed by before.
+        of(&h, ID, 0, &[set("limit|5", now() - 40, r#"{"age":12,"services":["aa","bb"]}"#)]);
+        let l = of(&h, ID2, had, &[]);
+        assert!(["limit|5", "service|bb", "chan|bb|1"].iter().all(|k| l.contains_key(*k)) && !l.contains_key("seen|0|a"), "{l:?}");
+        let had = rev();
+        of(&h, ID, 0, &[set("limit|5", now() - 30, r#"{"age":13,"services":["aa","bb"]}"#)]);
+        assert_eq!(rev(), had + 1, "another age changes nothing about services");
+        let had = rev();
+        h.set_admin(ID, "5", true).unwrap();
+        let l = of(&h, ID2, had, &[]);
+        assert!(l["pin|0"].contains("abab") && l.contains_key("seen|0|a") && !l.contains_key("limit|5") | l["limit|5"].ends_with(" null"), "{l:?}");
+        drop(h);
+        // It is so after a new start as well.
+        assert_eq!(of(&Keep::open(&d, "x").unwrap(), ID2, 0, &[]).get("pin|0"), l.get("pin|0"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn only_who_may_let_in_hears_who_asks() {
+        let (d, h, _) = household("asks");
+        let tv = h.all().let_in(ID, "TV", "tv", "").unwrap();
+        let tablet = h.all().let_in(ID2, "Tablet", "tablet", "5").unwrap();
+        h.ask([192, 168, 1, 9].into(), "ffffffffffffffff", "New", "tv").unwrap();
+        let rev = h.newer(u64::MAX, &mut |_, _, _| {});
+        let asks = |t: &str| h.wait(rev, &[], None, None, t, Duration::from_millis(50)).unwrap().asks.len();
+        assert_eq!((asks(&tv), asks(&tablet)), (1, 0));
+        let begun = Instant::now();
+        asks(&tablet);
+        assert!(begun.elapsed() >= Duration::from_millis(50), "it waits, and does not ask again at once");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_person_who_goes_takes_the_devices_along() {
+        let (d, h, _) = household("left");
+        let app = h.all().let_app_in("aaaaaaaaaaaaaaaa", "Kodi", "tv", "5", "Kodi 21").unwrap();
+        let tablet = h.all().let_in(ID2, "Tablet", "tablet", "5").unwrap();
+        h.left();
+        of(&h, ID, 0, &[set("person|5", now(), "null")]);
+        assert!(h.who(&tablet).is_none() && h.device_of(&app).is_none() && h.devices().len() == 1);
+        assert_eq!(h.left().len(), 2);
+        drop(h);
+        // One that is still in a file of before.
+        let (d2, h, _) = household("left2");
+        h.all().records.get_mut("person|5").unwrap().r.v = None;
+        h.all().tidy(&h.id).unwrap();
+        drop(h);
+        let h = Keep::open(&d2, "x").unwrap();
+        assert_eq!(h.devices().len(), 1);
+        drop(h);
+        [d, d2].iter().for_each(|d| std::fs::remove_dir_all(d).unwrap());
+    }
+
+    #[test]
+    fn wrong_codes_from_outside_end_nothing_at_home() {
+        let (d, h, _) = household("away");
+        let code = h.code().0;
+        let wrong = if code == "000000" { "000001" } else { "000000" };
+        let out = |n: u8, code: &str| h.join_from(Some([203, 0, 113, n].into()), code, "", "ffffffffffffffff", "x", "phone").map(drop);
+        for n in 0..9 {
+            (0..5).for_each(|_| assert_eq!(out(n, wrong), Err(Why::Code)));
+        }
+        assert_eq!(out(1, &code), Err(Why::Code), "five wrong ones from there");
+        assert_eq!(out(20, &code), Ok(()));
+        // From many places, until only the key opens from outside. At home the digits still do.
+        let code = h.code().0;
+        let wrong = if code == "000000" { "000001" } else { "000000" };
+        (0..50).for_each(|n| assert_eq!(out(n, wrong), Err(Why::Code)));
+        assert_eq!(out(99, &code), Err(Why::Code));
+        assert!(h.join(&code, "", "eeeeeeeeeeeeeeee", "x", "phone").is_ok());
+        let (code, key) = h.code();
+        (0..50).for_each(|n| assert_eq!(out(n, if code == wrong { "999999" } else { wrong }), Err(Why::Code)));
+        assert!(h.join_from(Some([203, 0, 113, 1].into()), "", &key, "dddddddddddddddd", "x", "phone").is_ok());
+        assert_eq!(net_of("2001:db8:1:2:3::4".parse().unwrap()), net_of("2001:db8:1:2:ffff::".parse().unwrap()));
         std::fs::remove_dir_all(&d).unwrap();
     }
 

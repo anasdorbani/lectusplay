@@ -103,7 +103,10 @@ How Home answers them (`apps/home/src/media/music.rs`, `sound.rs`, `shots.rs`):
 - **Genres** of music are at `/MusicGenres`; `/Genres` has them only when `includeItemTypes` or `parentId` asks for that.
 - **Pictures.** A song without one has that of its album, whose tag is in `AlbumPrimaryImageTag`.
 - **Mixes** (`/Items/<id>/InstantMix`, the same under `Songs`, `Albums`, `Artists`, `Playlists`, and `/MusicGenres/<name>/InstantMix`): songs by the same artists or of the same genres, 200 when nobody says how many, in another order each hour. The mix of a song begins with it.
-- **Playing.** `/Audio/<id>/universal` gives the file when `container` (`flac`, `ts|mp3`) and `maxStreamingBitrate` allow it. Otherwise with `transcodingProtocol=hls` a list of pieces, and without it a whole AAC file (mp4), made once and kept up to 2 GB until the next start: a song takes a few seconds, `startTimeTicks` does not count there, and it is AAC whatever `audioCodec` says. `/Audio/<id>/stream` is the file as it is; with an ending or `audioCodec`, `audioBitRate` it is made the same way, unless `static=true`. In `PlaybackInfo` the lines for `Audio` of the `DeviceProfile` count.
+- **Playing.** `/Audio/<id>/universal` gives the file when `container` (`flac`, `ts|mp3`) and `maxStreamingBitrate` allow it. So a player that knows FLAC or Opus names them there and gets the file. Otherwise with `transcodingProtocol=hls` a list of pieces, and without it a whole AAC file (mp4), made once and kept up to 2 GB until the next start: a song takes a few seconds, and it is AAC whatever `audioCodec` says. With `startTimeTicks` a song that has to be made begins there: it is sent while it is made, so without `Content-Length` and with `Accept-Ranges: none`, and its times begin at 0. To go to another place in it, the app asks again. `/Audio/<id>/stream` is the file as it is; with an ending or `audioCodec`, `audioBitRate` it is made the same way, unless `static=true`. In `PlaybackInfo` the lines for `Audio` of the `DeviceProfile` count.
+- **How loud.** `NormalizationGain` is by how many dB to change a song so that it is as loud as others (-18 LUFS), from its tags or as Home measured it (`later`, setting `loudness`); on an album it is that of the whole album, which its songs have as `AlbumNormalizationGain`. Missing: not known yet, play it as it is. An app takes the album's when songs of one album follow each other, else the song's own. It must not go over full scale: turn up only as far as the player has a limiter.
+- **Without a gap.** The app gives its player the next song well before the end of this one. One that has to be made is asked for with `HEAD` on the same address when the song before it begins, then it is ready. Files that Home makes say exactly where the sound begins and ends (an edit list), so a player that heeds it leaves no gap; FLAC and Opus have none by themselves.
+- **Hearts.** `POST` and `DELETE /UserFavoriteItems/<id>` work for songs, albums and artists, `isFavorite=true` finds them. They are the records `love|` of home.md, which the apps can also write themselves.
 - **Places.** Songs, photos and books write no `seen|`, and none of the music can be on a list: they would push the films out of what somebody watches. Audiobooks write `seen|` like a film.
 - **An audiobook in several files** has `LectusParts`: `[{Id, Name, RunTimeTicks}]`, and each of them is a media source. `mediaSourceId=<Id>` plays that one, `Chapters`, `RunTimeTicks` and the place in `UserData` are those of the whole book. An app that tells a place in one file (`MediaSourceId` in `/Sessions/Playing...`) is understood.
 - **`Latitude`, `Longitude`** are only in the answer for one photo by itself (`/Items/<id>`), never in a list.
@@ -117,11 +120,18 @@ A folder of the kind `podcasts` (`FolderKind::Podcasts`) belongs to Home: it wri
 - **Numbers** are made of the address at first and of the `guid`. They stay when the address changes, and also when a feed gives its episodes new names but the file, or the title and the time, are the same.
 - **Following.** `add_podcast(folder, url, typed)` asks at once and gives the number, or a sentence for people; it can take half a minute. `add_podcasts(folder, opml)` takes an OPML file and gives how many are new; they are read in the background. `change_podcast(id, url, typed)`, `remove_podcast(id)` (its fetched episodes go too, also kept ones: ask first), `podcasts()` for admins.
 - **`typed`** may only be true when an admin typed the address. Only then may it lead into the own network, and only to that host and port. Redirects, episodes, covers, moved feeds and lists never lead there otherwise. **An address may hold a key**: never show `podcasts()` to others than admins, and never log it.
-- **How often.** Not more than once an hour, with `ETag` and `Last-Modified`; less when the feed says so (`ttl`, `sy:updatePeriod`, `Cache-Control`), when it has neither of the two tags (3 hours), or when it was quiet for a month (6 hours) or a year (a day). After errors 1, 2, 4 ... 24 hours, or as long as `Retry-After` says. After 410 not again. A feed that names a new address (`itunes:new-feed-url`) is followed there when there is a podcast.
-- **Fetching.** `fetch_episode(id)` each time one begins to play: it comes next, and is not cleared away for six hours. `episode(id)` says how far it is: `No`, `Waits`, `Comes {done, of}`, `Here`, `Failed(why)`. It plays when it is whole.
+- **How often.** Not more than once an hour, with `ETag` and `Last-Modified`; less when the feed says so (`ttl`, `sy:updatePeriod`, `Cache-Control`), when it has neither of the two tags (3 hours), or when it was quiet for a month (6 hours) or a year (a day). After errors 1, 2, 4 ... 24 hours, or as long as `Retry-After` says. After 410 not again. A feed that names a new address (`itunes:new-feed-url`), or whose server says it moved for good (301, 308), is followed there when there is a podcast; never from https to http, and back to the old one when the new one fails three times.
+- **Fetching.** `fetch_episode(id)` each time one begins to play: it comes next, and is not cleared away for six hours. `episode(id)` says how far it is: `No`, `Waits`, `Comes {done, of}`, `Here`, `Failed(why)`. It plays when it is whole. One that broke off goes on where it was, when the server can do that and the file is still the same, for up to two days.
 - **Keeping.** `keep_episode(id, who, on)`, `keepers(id)`, `forget_keeper(who)` when a person is taken out of the home.
-- **Limits.** `podcast_newest` (0 at first, at most 20): so many of the newest of each podcast come by themselves. `podcast_most` (200) episodes and `podcast_gb` (20) in all: then those go first that came by themselves and nobody played, then what was played longest ago, never what somebody keeps. When that is not enough, `Failed` says so.
+- **Limits.** `podcast_newest` (0 at first, at most 20): so many of the newest of each podcast come by themselves. `podcast_most` (200) episodes and `podcast_gb` (20) in all: then those go first that came by themselves and nobody played, then what was played longest ago, never what somebody keeps. 1 GB of the disk always stays free. When that is not enough, `Failed` says so.
 - New episodes are told with `Event::Added`; the first time nothing is.
+
+For apps (`apps/home/src/media/podcasts.rs`), all with 404 `item` when the person may not see the episode:
+
+- **Items.** A podcast is a `Folder` and an episode an `AudioBook` for apps made for Jellyfin. `LectusKind` says `Podcast` or `PodcastEpisode`, and `includeItemTypes` takes these two as well; a view has the kind of its folder there (`podcasts`). An episode has `SeriesId` and `SeriesName` of its podcast, and `LectusHere`: whether it was fetched. `/Items/Latest` has episodes only for that folder or that kind.
+- `POST /Audio/<id>/Fetch` each time an episode begins to play, `GET` for how far it is: `{State, Done?, Of?, Why?}`, `State` being `no`, `waits`, `comes`, `here` or `failed`, `Done` and `Of` in bytes.
+- `POST`, `DELETE /Audio/<id>/Keep`: for the person themselves, `{Kept}`; not for guests. `GET /Podcasts/Kept`: the items they keep.
+- `PlaybackInfo` of an episode that is not here fetches it and waits up to 20 seconds, for apps that know nothing of this.
 
 ## On the disk
 
@@ -142,11 +152,21 @@ The questions and answers are those of Jellyfin 12, as far as they are needed, s
 - **A show in several folders** has the episodes of all of them, and an episode one source for each file. Whoever may not see a folder gets none of its episodes, files and pictures, and they are not counted either; `LectusFolder` is then the first folder they may see. This goes by the `userId`, so an app on a device of the whole home must say who watches when that person has limits. For a browser Home adds it to the address of what is played.
 - **Order** is by name without "The" or "A" in front, which is what `SortName` says; `nameStartsWith` means the same.
 - **Converting.** `PlaybackInfo` with a `DeviceProfile` says how each file plays: as it is, or with a `TranscodingUrl`, a list of pieces that are made while they are watched. `DELETE /Videos/ActiveEncodings?playSessionId=` or `/Sessions/Playing/Stopped` ends it. Subtitles come in the form that is asked for: `/Videos/<id>/<source>/Subtitles/<number>/0/Stream.vtt` (or `srt`, `ass`).
+- **When an app says nothing.** One that was killed or lost its network cannot say that it is over. Home puts a film away 45 seconds after the last question for it, and after 20 already when somebody else needs its place. A pause, or a player that has much in store, does no harm: the next question for a piece wakes the film up again. Apps say it all the same when they can: then the place is free at once.
+- **Films in several files** (`cd1` and `cd2`, `part 1` and `part 2`) are one title: `RunTimeTicks`, `Size`, places, chapters and subtitles in letters are those of the whole. Its source has `LectusParts`: `[{Id, Name, RunTimeTicks}]`, and `SupportsDirectPlay` false: the `TranscodingUrl` is one list through all files, also for a device that could play each of them. An app that would rather go from file to file plays each `Id` as `mediaSourceId`; `/Videos/<id>/AdditionalParts` has all but the first, as Jellyfin does it. A place told for one file (`MediaSourceId`, or as `ItemId`) counts for the whole film. `PartCount` is only there when Home has no ffmpeg, as then the files are the only way. `/v1/downloads` makes one file at a time: with the number of the whole film it answers 409 `{"why":"parts"}`, and the app asks for each `Id` of `LectusParts` as `file`. There are no small pictures for the timeline of such a film.
 - `/Items` takes `includeItemTypes=Movie,Video` for films and what is only somebody's own, and `LectusEdition` may stand on a media source: the name of that version.
 - `GET /System/Info/Public` says `"LectusPlay": "<version>"`.
 - Places (`/Sessions/Playing...`, `/UserPlayedItems`, `/UserItems/.../UserData`, `/UserFavoriteItems`) become the records of home.md (`seen|`, `list|`). LectusPlay's own apps write those records themselves, and only tell Home what plays now.
 
 **Other apps.** Apps made for Jellyfin (Kodi, Swiftfin, Findroid, ...) can use Home when the admin switches "Other apps" on; it is off at first. Then signing in with a name and a password works there (`/Users/AuthenticateByName`; the password goes over the home network as with Jellyfin itself), or with Quick Connect, whose code is typed in LectusPlay under Your devices, and Home answers the call "Who is JellyfinServer?".
+
+## What goes with a film, for apps
+
+In `apps/home/src/media/around.rs`:
+
+- `GET /Items/<id>/ThemeMedia`, `ThemeSongs`, `ThemeVideos`, and `GET /Items/<id>/Intros`: as with Jellyfin, empty while `themes` or `before` is off, and only what the person may see. A theme is no special feature.
+- `POST /Videos/<id>/Subtitles?mediaSourceId=` `{Data, Language, Name, IsForced}` brings a subtitle (SRT, ASS or VTT as base64), `DELETE /Videos/<id>/Subtitles/<Index>` takes one away that was brought. For everybody without limits, as all see it; others get 403 `own`.
+- The `Name` of a media source is its edition and label ("Director's cut 4K"), or the name of the file when it has neither.
 
 ## `/v1/library`: what the admin does
 
@@ -168,6 +188,9 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 | `GET /v1/library/pictures/<id>?kind=` | what there is to choose from; `PUT` `{kind,url}` chooses, `{kind,data}` brings one (base64) |
 | `POST /v1/library/join` `{ids:[]}`, `POST /v1/library/part` `{id}` | several entries are one film, or one is several |
 | `GET`, `POST /v1/library/collections`; `PUT`, `DELETE .../<id>` | `{name, items:[ids], about, picture}` |
+| `GET /v1/library/podcasts` | `{podcasts:[...]}`: what is followed, with addresses that may hold a key |
+| `POST /v1/library/podcasts` `{folder?, url}` or `{folder?, opml}` | follows one, `{id}`, which can take half a minute; or all of an OPML file (its text), `{new}`. Without `folder` the first one for podcasts |
+| `PUT`, `DELETE /v1/library/podcasts/<id>` | `{url}` is its new address; or no longer follows it, and its episodes are deleted |
 
 ## `/v1/converter` and `/v1/quick`
 
@@ -176,7 +199,7 @@ For the admin, as `/v1/library`; also as `home_ask`.
 | Call | What |
 |---|---|
 | `GET /v1/converter` | `{tools:{version,probe}, settings, report, testing, getting:{on,part,words}, going:[...]}`: which ffmpeg (null for none), what the last test found, whether one is fetched now and how far (0 to 1), and what is converted now |
-| `PUT /v1/converter` | any of the settings: `hardware`, `device`, `most_at_once`, `most_away`, `software_threads`, `tone_map`, `hevc`, `draw_styled`, `quality`; and for what is made ahead of time `later` (`night`, `quiet`, `never`), `timelines`, `chapters`, `marks`, `later_gb`; `loads_gb` is the room for smaller files for downloads |
+| `PUT /v1/converter` | any of the settings: `hardware`, `device`, `most_at_once`, `most_away`, `software_threads`, `tone_map`, `hevc`, `draw_styled`, `quality`; and for what is made ahead of time `later` (`night`, `quiet`, `never`), `timelines`, `chapters`, `marks`, `loudness`, `later_gb`; `loads_gb` is the room for smaller files for downloads |
 | `POST /v1/converter/test` | tries what this computer can do; `testing` is false when it is over |
 | `POST /v1/converter/get` | fetches ffmpeg |
 
@@ -200,14 +223,15 @@ It is all in `library/later/<first two>/<number of the file>/` and can be made a
 
 In `apps/home/src/media/later.rs`:
 
-- **The list** goes to `Later` after the start and after a new shelf, at most once a minute: each season with its episodes in order, every film and video alone, the newest first. Another version of an episode is alone, too. No music, photos or extras. What is missing in the list is thrown away after a week.
+- **The list** goes to `Later` after the start and after a new shelf, at most once a minute: each season with its episodes in order, every film and video alone, the newest first. Another version of an episode is alone, too. Songs are only heard for how loud they are. No photos or extras. What is missing in the list is thrown away after a week.
 - **It waits**, too, while folders are looked through and while anybody plays something, also when nothing is converted for them.
 - **Marks** it found go into the library as `by: "found"`; what a person set or what the file says stays.
 - **What apps ask**, as with Jellyfin, only for files the person may see:
   - an item with `fields=Trickplay` (and one asked for alone) has `"Trickplay": {"<file>": {"320": {"Width", "Height", "TileWidth", "TileHeight", "ThumbnailCount", "Interval", "Bandwidth"}}}`, or no such field while there is none. `TileWidth` and `TileHeight` count pictures on a sheet, `Interval` is in milliseconds;
   - `GET /Videos/<id>/Trickplay/320/<n>.jpg?mediaSourceId=<file>` is a sheet. When there is none yet: 404, and that film comes next;
+  - `GET /Videos/<id>/Trickplay/320/tiles.m3u8?mediaSourceId=<file>` is the list of the sheets, for apps made for Jellyfin;
   - `Chapters[n].ImageTag` when there is a picture, and `GET /Items/<id>/Images/Chapter/<n>?tag=` gives it, without a token when the tag is right.
-- **For the admin**: `later` in `GET /v1/converter`: `{key, what, left, waits, bytes}`. `what` is `marks` or `pictures`; `waits` says why nothing happens: `never`, `night`, `busy`, `ffmpeg`, `full`, or `""`.
+- **For the admin**: `later` in `GET /v1/converter`: `{key, what, left, waits, bytes}`. `what` is `marks`, `pictures` or `loudness`; `waits` says why nothing happens: `never`, `night`, `busy`, `ffmpeg`, `full`, or `""`.
 
 ## `/v1/downloads`: films to take along
 
@@ -242,6 +266,7 @@ The admin sees all of them in `loads` of `GET /v1/converter`. `sound` and `subti
 - **One place.** `<chosen folder>/LectusPlay-<6 hex of this queue>/<id>/film.*` and `page.json`, pictures in `more`, with a `.nomedia`. Another folder may be chosen at any time: each file is copied, read again and only then taken away, and until then it plays from where it was. A card that is not there loses nothing (`waits` is `place`).
 - **Rules.** Only over Wi-Fi or cable; no more than so many GB; 1 GB stays free on the device; seen ones go ten minutes after the end, for each person alone, and never while somebody watches; after so many days when the owner wants that. Of a show the next ones by themselves: from the one somebody is in, or the one after the last they saw; those that are no longer among the next and were never begun go.
 - **Whose they are.** Two people who want the same film share the file, each has it only in their own list. Limits count at every look, also without a connection. When Home says that a person or this device is gone, the app calls `people` or `without`, and their files go; what plays at that moment goes when it ends.
+- **While an iPhone sleeps** an app may do nothing, but the system fetches whole files for it (URLSession). `hand_over` gives it every file that lies ready, with what is already here (`Range`, `If-Range`), and the queue leaves those alone; `handed` says what the system still has, and `taken` adds what it brought, after the same looks at tag, length and kind. Films of TV services are never handed over, for they count screens, nor what Home still makes.
 - **Places.** Those of Home are records (home.md): written with their own time, and the later one wins when the device is back. A media server is told what happened meanwhile, unless it knows something later.
 
 ## What `folder|` limits mean

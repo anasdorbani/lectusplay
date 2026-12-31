@@ -50,7 +50,7 @@ impl All {
             let from = self.named(&from);
             let size = fs::metadata(&from).map_or(0, |m| m.len());
             let room = (self.free)(&from).is_none_or(|f| f > size + size / 10 + LEAST);
-            let packed = self.tools.as_ref().filter(|_| set.pack && room).and_then(|t| files::pack(t, &from, &r.airing.title, &stop).ok());
+            let packed = self.tools().filter(|_| set.pack && room).and_then(|t| files::pack(&t, &from, &r.airing.title, &stop).ok());
             if stop() {
                 return;
             }
@@ -158,7 +158,7 @@ impl All {
     }
 
     pub(crate) fn look_for_adverts(&self) -> bool {
-        let Some(t) = &self.tools else { return false };
+        let Some(t) = &self.tools() else { return false };
         let r = {
             let s = held(&self.state);
             let l = s.recordings.values().filter(|r| s.set.adverts && r.state == State::Done && !r.looked && !r.mend);

@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -44,6 +44,10 @@ pub struct Converter {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     /// Ways that did not work for a kind of picture.
     bad: Mutex<HashSet<(Way, String)>>,
+    /// Those that were tried with the begin of a channel and worked.
+    good: Mutex<HashSet<(Way, String)>>,
+    /// So many channels are made anew now.
+    pub(crate) channels: AtomicUsize,
     keys: Mutex<Vec<(Place, Option<Keys>)>>,
     hurry: AtomicU8,
     /// A file for a download is made.
@@ -82,6 +86,8 @@ impl Converter {
             testing: Mutex::default(),
             sessions: Mutex::default(),
             bad: Mutex::default(),
+            good: Mutex::default(),
+            channels: AtomicUsize::new(0),
             keys: Mutex::default(),
             hurry: AtomicU8::new(0),
             making: AtomicBool::new(false),
@@ -99,6 +105,7 @@ impl Converter {
     pub fn set_settings(&self, s: Settings) {
         *lock(&self.set) = s;
         lock(&self.bad).clear();
+        lock(&self.good).clear();
         *lock(&self.report) = None;
         self.hurry.store(0, Ordering::Relaxed);
     }
@@ -216,6 +223,21 @@ impl Converter {
         }
     }
 
+    pub(crate) fn worked(&self, w: Way, i: &Inside) -> bool {
+        lock(&self.good).contains(&(w, kind(i)))
+    }
+    pub(crate) fn works_well(&self, w: Way, i: &Inside) {
+        lock(&self.good).insert((w, kind(i)));
+    }
+    /// One more channel, when there is room for it. A film that nobody asked for lately makes room by itself.
+    pub(crate) fn channel_room(&self) -> Result<(), String> {
+        let all: Vec<_> = lock(&self.sessions).values().filter(|o| o.plan.how == How::Converted).cloned().collect();
+        let films = all.iter().filter(|o| o.family().iter().any(|f| f.works() && f.idle() < NOBODY)).count();
+        let most = self.most();
+        let one = self.channels.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| (films + n < most).then_some(n + 1));
+        one.map(drop).map_err(|n| format!("This computer is already converting {}, and more is too much for it.", films + n))
+    }
+
     fn most(&self) -> usize {
         match self.settings().most_at_once {
             0 => {
@@ -244,7 +266,8 @@ impl Converter {
             let at_work = others.into_iter().filter(|o| o.family().iter().any(|f| f.works()));
             let mut l: Vec<(Duration, Arc<Session>)> = at_work.map(|o| (o.family().iter().map(|f| f.idle()).min().unwrap_or_default(), o)).collect();
             let most = self.most();
-            let Some(over) = (l.len() + 1).checked_sub(most).filter(|n| *n > 0) else { return Ok(()) };
+            let channels = self.channels.load(Ordering::SeqCst);
+            let Some(over) = (l.len() + channels + 1).checked_sub(most).filter(|n| *n > 0) else { return Ok(()) };
             l.sort_by_key(|x| std::cmp::Reverse(x.0));
             let left = |x: &&(Duration, Arc<Session>)| x.0 >= NOBODY || device(&x.1.key) == mine && (new || x.0 >= NOBODY / 2 || film(&x.1.key) == this);
             let gone: Vec<_> = l.iter().filter(left).take(over).collect();
@@ -257,7 +280,7 @@ impl Converter {
                 return Err(if most == 1 {
                     "This computer is already converting a film, and more than one is too much for it.".into()
                 } else {
-                    format!("This computer is already converting {} films, and more are too much for it.", l.len())
+                    format!("This computer is already converting {} films, and more are too much for it.", l.len() + channels)
                 });
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -287,7 +310,7 @@ impl Converter {
         if i.ms == 0 {
             return Err("Nobody can say how long this film is.".into());
         }
-        if !source.is_file() {
+        if !crate::net::there(source) {
             return Err("The film is not there.".into());
         }
         let mut now = plan.clone();
@@ -329,8 +352,8 @@ impl Converter {
     }
 
     fn keys(&self, t: &Tools, path: &Path, i: &Inside) -> Option<Keys> {
-        let m = path.metadata().ok()?;
-        let place = (path.to_path_buf(), m.len(), m.modified().ok());
+        let m = path.metadata().ok();
+        let place = (path.to_path_buf(), m.as_ref().map_or(0, |m| m.len()), m.and_then(|m| m.modified().ok()));
         if let Some(k) = lock(&self.keys).iter().find(|k| k.0 == place) {
             return k.1.clone();
         }

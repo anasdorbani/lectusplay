@@ -67,8 +67,9 @@ class Home:
         assert code == 200, (path, code, b)
         return json.loads(b)
     def put(self, token, records):
-        now = int(time.time() * 1000)
-        self.json('/v1/sync', token, dict(since=0, set=[dict(k=k, t=now, v=v) for k, v in records.items()]))
+        """As an app does it, which knows what was there: later than that, also within the same millisecond."""
+        now, had = int(time.time() * 1000), {r['k']: r['t'] for r in self.json('/v1/sync', token, dict(since=0, set=[]))['set']}
+        self.json('/v1/sync', token, dict(since=0, set=[dict(k=k, t=max(now, had.get(k, 0) + 1), v=v) for k, v in records.items()]))
 
 
 def names(j): return [i['Name'] for i in j['Items']]
@@ -169,6 +170,7 @@ def test(h):
     admin(h, t)
     two_folders(h, t, sid)
     others(h, t, gate)
+    in_parts(h, t)
 
 
 def wait(what, why, secs=90):
@@ -216,6 +218,33 @@ def converted(h, t, gate):
         assert any(g['key'] == key for g in h.json('/v1/converter', t)['going']) and h.ask(f'/media/Videos/ActiveEncodings?playSessionId={key}', t, method='DELETE')[0] == 204
         assert h.ask(base + lines(l)[0])[0] == 404
     print('  packed anew and converted, in pieces')
+
+def in_parts(h, t):
+    """A film in two files is one that plays through."""
+    f = h.at / 'films/Night Ferry (1932)'; f.mkdir()
+    for n, hz, long, words in ((1, 300, 20, 'All aboard.'), (2, 600, 12, 'We are there.')):
+        ff('-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=10', '-f', 'lavfi', '-i', f'sine=f={hz}:r=48000', '-t', str(long), '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '20', '-c:a', 'aac', str(f / f'Night Ferry (1932) cd{n}.mkv'))
+        (f / f'Night Ferry (1932) cd{n}.srt').write_text(f'1\n00:00:01,000 --> 00:00:02,000\n{words}\n')
+    ok = h.ask('/v1/library/scan', t, dict(all=False)); assert ok[0] == 200, ok
+    found = lambda: [i for i in h.json('/media/Items?recursive=true&includeItemTypes=Movie&searchTerm=ferry&fields=MediaSources', t)['Items'] if i.get('RunTimeTicks')]
+    i, = wait(found, 'the film in two files does not come')
+    second, = h.json(f"/media/Videos/{i['Id']}/AdditionalParts", t)['Items']
+    profile = dict(DirectPlayProfiles=[dict(Type='Video', Container='mkv', VideoCodec='h264', AudioCodec='aac')], TranscodingProfiles=[dict(Type='Video', Container='ts', Protocol='hls', VideoCodec='h264', AudioCodec='aac')], SubtitleProfiles=[dict(Format='srt', Method='External')])
+    s, = h.json(f"/media/Items/{i['Id']}/PlaybackInfo", t, dict(DeviceProfile=profile, SubtitleStreamIndex=2))['MediaSources']
+    assert round(s['RunTimeTicks'] / 1e7) == 32 and s['SupportsDirectPlay'] is False and [p['Id'] for p in s['LectusParts']][1] == second['Id'], s
+    base = '/media' + s['TranscodingUrl'].split('master.m3u8')[0]
+    lines = lambda b: [l for l in b.decode().splitlines() if l and l[0] != '#']
+    inner = lines(h.ask('/media' + s['TranscodingUrl'])[1])[0]; text = h.ask(base + inner)[1]; l = lines(text)
+    assert text.count(b'#EXT-X-DISCONTINUITY\n') == 1 and 31 < sum(float(x[8:].split(',')[0]) for x in text.decode().splitlines() if x.startswith('#EXTINF:')) < 33, text
+    for n in (0, -1): assert probe(h, h.ask(base + inner.rsplit('/', 1)[0] * ('/' in inner) + '/' * ('/' in inner) + l[n])[1], 'part.ts') == ['h264', 'aac'], l
+    words = h.ask(f"/media/Videos/{i['Id']}/{s['Id']}/Subtitles/2/0/Stream.srt", t)[1].decode()
+    assert '00:00:01,000' in words and '00:00:21,0' in words and words.index('All aboard') < words.index('We are there'), words
+    # Each file by itself.
+    for p, (n, _) in zip(s['LectusParts'], ((1, 0), (2, 0))): assert h.ask(f"/media/Videos/{i['Id']}/stream?static=true&mediaSourceId={p['Id']}", t)[1] == (f / f'Night Ferry (1932) cd{n}.mkv').read_bytes(), n
+    # Taken along one by one: half a film must not look like a whole one.
+    take = lambda file: h.ask('/v1/downloads/sizes', t, dict(item=i['Id'], file=file, profile=profile))
+    assert take('')[0] == 409 and [take(p['Id'])[0] for p in s['LectusParts']] == [200, 200], take('')
+    print('  a film in two files plays through')
 
 def admin(h, t):
     j = h.json('/v1/library', t)

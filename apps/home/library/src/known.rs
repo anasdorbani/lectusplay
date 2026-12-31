@@ -75,6 +75,8 @@ pub struct Known {
     /// What people said.
     pub hand: Hand,
     pub podcasts: Vec<crate::casts::Cast>,
+    /// Where brought subtitles are.
+    pub words: std::path::PathBuf,
     /// The numbers of files that are not those of their ways, "<folder>/<way>": for when the index has to be made again.
     pub moved: BTreeMap<String, Id>,
     pub dirty_moved: bool,
@@ -365,7 +367,7 @@ impl Known {
                     items[*i] = k.item.clone();
                 }
             }
-            return Shelf { rev: self.rev, folders: self.folders.clone(), items, by_id: last.by_id.clone(), inside: last.inside.clone() };
+            return Shelf { rev: self.rev, folders: self.folders.clone(), items, words: self.words.clone(), by_id: last.by_id.clone(), inside: last.inside.clone() };
         }
         let mut l: Vec<&Kept> = self.items.values().collect();
         l.sort_by(|a, b| (&a.order, a.item.facts.year, &a.item.id).cmp(&(&b.order, b.item.facts.year, &b.item.id)));
@@ -422,7 +424,7 @@ impl Known {
             )
         };
         inside.values_mut().for_each(|l| l.sort_by(|a, b| place(a).cmp(&place(b))));
-        Shelf { rev: self.rev, folders: self.folders.clone(), items, by_id: Arc::new(by_id), inside: Arc::new(inside) }
+        Shelf { rev: self.rev, folders: self.folders.clone(), items, words: self.words.clone(), by_id: Arc::new(by_id), inside: Arc::new(inside) }
     }
 }
 

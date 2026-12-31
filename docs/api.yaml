@@ -161,6 +161,29 @@ paths:
       summary: 'Quick search'
       parameters: [{name: searchTerm, in: query, schema: {type: string}}, {name: limit, in: query, schema: {type: integer}}]
       responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Podcasts/Kept:
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'The episodes of podcasts that a person keeps'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items/{id}/ThemeMedia:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'The music and short films for the page of a title'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Items/{id}/Intros:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: read
+      tags: [Library]
+      summary: 'The short film before a film'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
   /media/Items/{id}/PlaybackInfo:
     parameters: [{name: id, in: path, required: true, schema: {type: string}}]
     post:
@@ -194,6 +217,49 @@ paths:
       summary: 'A song, converted when the device does not play it'
       parameters: [{name: container, in: query, schema: {type: string}}, {name: audioCodec, in: query, schema: {type: string}}]
       responses: {'200': {description: Good, content: {'audio/*': {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Audio/{id}/Fetch:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get:
+      x-right: play
+      tags: [Playing]
+      summary: 'How far an episode of a podcast is on its way here'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {State: {type: string, enum: ['no', waits, comes, here, failed]}, Done: {type: integer}, Of: {type: integer}, Why: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'Fetches an episode of a podcast now'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {State: {type: string, enum: ['no', waits, comes, here, failed]}, Done: {type: integer}, Of: {type: integer}, Why: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Audio/{id}/Keep:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'Keeps an episode of a podcast for a person'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {Kept: {type: boolean}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: play
+      tags: [Playing]
+      summary: 'Keeps it no longer'
+      parameters: [{name: userId, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {Kept: {type: boolean}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Videos/{id}/Subtitles:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: play
+      tags: [Playing]
+      summary: 'Brings a subtitle for a film; not for people with limits'
+      requestBody: {content: {application/json: {schema: {type: object, required: [Data], properties: {Data: {type: string, description: 'SRT, ASS or VTT as base64'}, Language: {type: string}, Name: {type: string}, IsForced: {type: boolean}}}}}}
+      responses: {'204': {description: Done}, default: {$ref: '#/components/responses/Problem'}}
+  /media/Videos/{id}/Subtitles/{index}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}, {name: index, in: path, required: true, schema: {type: integer}}]
+    delete:
+      x-right: play
+      tags: [Playing]
+      summary: 'Takes away a subtitle that somebody brought; not for people with limits'
+      responses: {'204': {description: Done}, default: {$ref: '#/components/responses/Problem'}}
   /media/Sessions/Playing:
     post:
       x-right: play
@@ -361,6 +427,12 @@ paths:
       tags: [Looking after Home]
       summary: 'A text for whoever helps, without names'
       responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {name: {type: string}, text: {type: string}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/care:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Which program this is, and since when it runs'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {name: {type: string}, version: {type: string}, since: {type: integer, format: int64}}}}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/care/disks:
     get:
       x-right: all
@@ -450,6 +522,31 @@ paths:
       tags: [Looking after Home]
       summary: 'Looks through the folders now'
       requestBody: {content: {application/json: {schema: {type: object, properties: {folder: {type: string}, all: {type: boolean}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/library/podcasts:
+    get:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'The podcasts Home follows; an address may hold a key'
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {podcasts: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Follows a podcast, or all of an OPML file'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {folder: {type: string}, url: {type: string}, opml: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {id: {type: string}, new: {type: integer}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/library/podcasts/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    put:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'Its new address'
+      requestBody: {content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: all
+      tags: [Looking after Home]
+      summary: 'No longer follows it, and deletes its episodes'
       responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/library/folders:
     post:

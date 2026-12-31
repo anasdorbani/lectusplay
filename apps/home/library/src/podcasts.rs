@@ -3,7 +3,7 @@
 use crate::casts::{Cast, Fetch, PodcastState, Sub, cast_id, later, pace};
 use crate::feed::{self, Feed, is_web};
 use crate::{Done, Event, FolderKind, Library, lock, now, reach};
-use lectusplay_core::Cancel;
+use lectusplay_core::{Cancel, place_of};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Condvar, Mutex};
@@ -62,7 +62,12 @@ struct Heard {
     /// Seconds: how long it is fresh, or how long to leave the place alone.
     wait: i64,
     trouble: String,
+    /// Where the address leads for good.
+    stays: Option<String>,
 }
+
+/// After so many failures in a row at a new address the old one is asked again.
+const BACK: u32 = 3;
 
 pub(crate) fn milli() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
@@ -219,6 +224,12 @@ impl Library {
         lock(&self.known).podcasts.extend(l);
         Ok(ids)
     }
+    /// To where its feed or its server says it is, and what it was before is not forgotten yet.
+    fn moves(&self, sub: &Sub, to: &str, typed: bool) {
+        if self.moved(&sub.id, to, typed).is_ok() {
+            self.cast(&sub.id, |c| c.before = Some((sub.url.clone(), sub.typed, now())));
+        }
+    }
     fn moved(&self, id: &str, url: &str, typed: bool) -> Done {
         {
             let mut s = lock(&self.set);
@@ -273,11 +284,17 @@ impl Library {
     fn ask_again(&self, id: &str) {
         let Some((sub, etag, modified)) = lock(&self.known).podcasts.iter().find(|c| c.sub.id == id).map(|c| (c.sub.clone(), c.etag.clone(), c.modified.clone())) else { return };
         let mut h = self.hear(&sub.url, sub.typed, &etag, &modified);
+        let taken = |to: &str| lock(&self.set).podcasts.iter().any(|p| p.url == to);
+        // A redirect that is meant for good is not asked for each time, unless it takes away the lock of https.
+        if let Some(to) = h.stays.take().filter(|t| (h.same || h.feed.is_some()) && *t != sub.url && !taken(t) && !(sub.url.starts_with("https:") && t.starts_with("http:"))) {
+            // What an admin typed counts for that one place only.
+            self.moves(&sub, &to, sub.typed && place_of(&to) == place_of(&sub.url));
+        }
         // It moved: only when there is a podcast at the new place, and never into the own network.
-        if let Some(to) = h.feed.as_ref().map(|f| f.moved.clone()).filter(|m| !m.is_empty() && *m != sub.url) {
+        if let Some(to) = h.feed.as_ref().map(|f| f.moved.clone()).filter(|m| !m.is_empty() && !taken(m)) {
             let there = self.hear(&to, false, "", "");
-            let taken = lock(&self.set).podcasts.iter().any(|p| p.url == to);
-            if there.feed.as_ref().is_some_and(|f| !f.episodes.is_empty()) && !taken && self.moved(id, &to, false).is_ok() {
+            if there.feed.as_ref().is_some_and(|f| !f.episodes.is_empty()) {
+                self.moves(&sub, &to, false);
                 h = there;
             }
         }
@@ -291,7 +308,7 @@ impl Library {
         l.extend([("If-None-Match", etag), ("If-Modified-Since", modified)].iter().filter(|h| !h.1.is_empty()).map(|(k, v)| (k.to_string(), v.to_string())));
         let near = if typed { url } else { "" };
         let bad = |trouble: String| Heard { trouble, ..Heard::default() };
-        let p = match reach::ask(url, &l, &[near, &self.pods.far], &self.pods.cancel) {
+        let p = match reach::ask(url, &l, "", &[near, &self.pods.far], &self.pods.cancel) {
             Ok(p) => p,
             Err(e) => return bad(e),
         };
@@ -300,7 +317,7 @@ impl Library {
         let again = again.parse::<i64>().unwrap_or_else(|_| if again.is_empty() { 0 } else { feed::time(&again) - now() }).clamp(0, 7 * 86_400);
         let cached = head("cache-control").to_lowercase();
         let fresh = cached.split(',').find_map(|c| c.trim().strip_prefix("max-age=")?.parse::<i64>().ok()).unwrap_or(0);
-        let mut h = Heard { etag: head("etag"), modified: head("last-modified"), wait: fresh, ..Heard::default() };
+        let mut h = Heard { etag: head("etag"), modified: head("last-modified"), wait: fresh, stays: p.stays.clone(), ..Heard::default() };
         match p.code {
             200 => {}
             304 => return Heard { same: true, ..h },
@@ -335,6 +352,7 @@ impl Library {
                     new = c.take(f, |e| keep.contains(e), t);
                 }
                 (c.failed, c.trouble, c.over) = (0, String::new(), false);
+                c.before = c.before.take().filter(|b| t - b.2 < 30 * 86_400);
                 pace(&c.feed, h.wait, !c.etag.is_empty() || !c.modified.is_empty(), t)
             } else {
                 c.failed += 1;
@@ -343,9 +361,13 @@ impl Library {
                 later(c.failed).max(h.wait)
             };
             c.next = ms + self.span(wait);
-            (new, c.new, c.sub.clone(), Some(c.feed.picture.clone()).filter(|p| !p.is_empty() && *p != c.picture_of))
+            let back = if c.failed >= BACK { c.before.take() } else { None };
+            (new, c.new, c.sub.clone(), Some(c.feed.picture.clone()).filter(|p| !p.is_empty() && *p != c.picture_of), back)
         });
-        let Some((new, other, sub, picture)) = got else { return };
+        let Some((new, other, sub, picture, back)) = got else { return };
+        if let Some((url, typed, _)) = back {
+            let _ = self.moved(id, &url, typed);
+        }
         {
             let k = lock(&self.known);
             let mut failed = lock(&self.pods.failed);
@@ -360,7 +382,7 @@ impl Library {
         }
         if let Some(url) = picture {
             let near = if sub.typed { sub.url.as_str() } else { "" };
-            let b = reach::ask(&url, &[], &[near, &self.pods.far], &self.pods.cancel).and_then(|p| if p.code == 200 { reach::whole(p, COVER) } else { Err(String::new()) });
+            let b = reach::ask(&url, &[], "", &[near, &self.pods.far], &self.pods.cancel).and_then(|p| if p.code == 200 { reach::whole(p, COVER) } else { Err(String::new()) });
             // One that could not be had is tried again the next time.
             if let Some(at) = b.ok().and_then(|b| self.images.bring(&b).ok()) {
                 self.cast(id, |c| (c.picture, c.picture_of, c.new) = (at, url, true));

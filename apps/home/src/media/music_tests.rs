@@ -142,9 +142,9 @@ fn albums_and_songs() {
     }
     let had = h.record(&format!("love|0|{sid}:1:{}", &id("Low Tide 2")[..16]));
     assert_eq!((had["kind"].as_str(), had["name"].as_str(), had["by"].as_str()), (Some("song"), Some("Low Tide 2"), Some("Ida Marsh")), "{had}");
-    let loved = |kind: &str, t: &str| h.names(&format!("/Items?recursive=true&isFavorite=true&includeItemTypes={kind}"), t);
-    assert_eq!((loved("Audio", &t), loved("MusicAlbum", &t), h.names("/Artists?isFavorite=true", &t)), ("Low Tide 2".into(), "Night Bus".into(), "Tom Reed".into()));
-    assert_eq!((h.get(&format!("/Items/{}", id("Night Bus")), &t)["UserData"]["IsFavorite"].as_bool(), loved("Audio", &ada)), (Some(true), "".into()));
+    let loved = |kind: &str, t: &str| h.names(&format!("/Items?recursive=true&userId={}&isFavorite=true&includeItemTypes={kind}", if t == ada { 8 } else { 0 }), t);
+    assert_eq!((loved("Audio", &t), loved("MusicAlbum", &t), h.names("/Artists?userId=0&isFavorite=true", &t)), ("Low Tide 2".into(), "Night Bus".into(), "Tom Reed".into()));
+    assert_eq!((h.get(&format!("/Items/{}?userId=0", id("Night Bus")), &t)["UserData"]["IsFavorite"].as_bool(), loved("Audio", &ada)), (Some(true), "".into()));
     assert_eq!(h.send("DELETE", &format!("/UserFavoriteItems/{}", id("Night Bus")), Value::Null, &t).0, 200);
     assert_eq!(loved("MusicAlbum", &t), "");
 }

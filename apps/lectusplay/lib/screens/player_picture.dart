@@ -10,6 +10,9 @@ extension _Picture on _PlayerScreenState {
     return best.isEmpty ? 0 : (best.reduce((a, b) => a + b) / best.length).round();
   }
 
+  /// The same for people, or 0 when nobody can say it: a film that comes in good time does not use all of the line, so a small number says nothing then.
+  int _line(int bits) { final now = _gives; return _tight > 0 || bits > 0 && now >= bits ? math.max(now, _tight) : 0; }
+
   /// Twice a second, and at once when it does not open.
   void _look() {
     final m = _film;
@@ -23,6 +26,7 @@ extension _Picture on _PlayerScreenState {
     }
     if (!e.waiting && !e.playing) return;
     if (!e.waiting && e.position > playing.from) _unseen = false;
+    if (e.waiting && !_unseen && e.bits > 0) _tight = math.max(_gives, e.bits);
     final to = suit.look(_ticks * 250, waits: e.waiting, begins: _unseen, speed: e.bits, line: _gives, ahead: e.ahead.inMilliseconds, high: m.high, bits: m.bits);
     if (to != _made) unawaited(_size(to));
   }
@@ -65,9 +69,12 @@ extension _Picture on _PlayerScreenState {
     _stir();
   }
 
+  /// Something smaller would help, or is what plays now.
+  bool get _sizes => _film != null && (_made > 0 || Suit.high.any((h) => Suit.helps(h, _film!.high, _film!.bits)));
   SidePage get _picturePage => SidePage('Picture', (c) {
-    final m = _film, line = _gives;
+    final m = _film;
     if (m == null) return const [];
+    final line = _line(m.bits);
     SideRow row(int high, int bits) => SideRow(Suit.name(high), () => _pick(high), value: bits > 0 ? Suit.speed(bits) : '', tone: line > 0 && bits > line ? Hue.wait : null, on: !suit.auto && suit.now == high);
     return [
       SideRow('Automatic', () => _pick(line > m.bits * 1.3 && m.bits > 0 && !suit.broken ? 0 : suit.now, auto: true), value: suit.auto ? '${Suit.name(suit.now)} now' : '', on: suit.auto),

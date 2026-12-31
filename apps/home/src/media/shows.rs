@@ -138,6 +138,9 @@ pub fn latest(c: &Call) -> Result<Reply, No> {
     for (n, i) in c.x.shelf.items.iter().enumerate() {
         let plays = matches!(i.sort, Sort::Movie | Sort::Episode | Sort::Video | Sort::Album | Sort::Photo | Sort::Book | Sort::AudioBook);
         let kind = super::item::kind(i);
+        // Every podcast has a new one each week: only where somebody looks for them.
+        let plays = plays || i.sort == Sort::PodcastEpisode && (folder.is_some() || kinds.iter().any(|k| k == "podcastepisode"));
+        let kind = super::podcasts::kind(i).filter(|_| !kinds.iter().any(|k| k == "audiobook")).unwrap_or(kind);
         let asked = kinds.is_empty() || kinds.iter().any(|k| k.eq_ignore_ascii_case(kind) || k == "series" && i.sort == Sort::Episode);
         if plays && asked && folder.as_ref().is_none_or(|f| folders(&c.x, i).contains(&f.as_str())) {
             all.push((i.added, n as u32));

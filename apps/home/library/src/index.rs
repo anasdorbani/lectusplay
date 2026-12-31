@@ -147,7 +147,7 @@ impl Index {
                 x.file.is_some()
             }
             Err(_) => {
-                *k = Known { folders: std::mem::take(&mut k.folders), ..Known::default() };
+                *k = Known { folders: std::mem::take(&mut k.folders), words: std::mem::take(&mut k.words), ..Known::default() };
                 if x.path.exists() {
                     let _ = fs::rename(&x.path, x.path.with_extension("old"));
                 }

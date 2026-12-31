@@ -7,6 +7,7 @@ import 'demo_setup.dart';
 import 'demo_sources.dart';
 import 'people.dart';
 import 'demo_live.dart';
+import 'demo_loads.dart';
 import 'limits.dart';
 
 String _p(String n) => 'assets/demo/$n.jpg';
@@ -16,7 +17,9 @@ Item _film(String id, String name, int year, String genre, double rating, int mi
 
 /// Sample titles that are free of copyright, for the design pictures and the tests. No service behind it.
 class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources, DemoDepth implements Browse {
-  Demo({this.at, this.empty = false});
+  Demo({this.at, this.empty = false, Downs? downs}) : downs = downs ?? DemoDowns();
+  @override
+  final Downs downs;
   final DateTime? at;
   final bool empty;
   @override

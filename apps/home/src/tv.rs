@@ -26,6 +26,8 @@ static FILES: &[(&str, &str, &[u8])] = files![
     "search.js" JS, "../../screens/web/search.js";
     "words.js" JS, "../../screens/web/words.js";
     "player.js" JS, "../../screens/web/player.js";
+    "live.js" JS, "../../screens/web/live.js";
+    "channel.js" JS, "../../screens/web/channel.js";
     "main.js" JS, "../../screens/web/main.js";
     "faces.json" "application/json; charset=utf-8", "../../../design/brand/faces.json";
     "500.woff2" "font/woff2", "page/500.woff2";

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Step;
 import 'package:lectusplay/data.dart' hide Source;
 import 'package:lectusplay/demo.dart';
+import 'package:lectusplay/demo_home.dart';
 import 'package:lectusplay/faces.dart';
 import 'package:lectusplay/look.dart';
 import 'package:lectusplay/main.dart';
@@ -18,7 +19,7 @@ import 'package:lectusplay/screens/sign_in.dart';
 import 'look.dart';
 
 final at = DateTime(2026, 12, 28, 20, 59);
-const pages = ['services', 'devices', 'people', 'player', 'subtitles', 'channels', 'look', 'accounts', 'backup', 'about'];
+const pages = ['services', 'devices', 'people', 'away', 'home', 'player', 'subtitles', 'channels', 'look', 'accounts', 'about'];
 
 Demo three() {
   final d = Demo(at: at);
@@ -220,6 +221,7 @@ void main() {
   });
 
   testWidgets('backup: saved, opened after asking, and refused when it is none', (t) async {
+    DemoHome.one.joined = false; addTearDown(() => DemoHome.one.joined = true); // a Home keeps copies itself
     final d = three(), save = BackupFile.save, open = BackupFile.open;
     addTearDown(() { BackupFile.save = save; BackupFile.open = open; });
     (String, String)? kept;

@@ -258,19 +258,30 @@ const Menu = {
     Menu.e.id = 'menu';
     const m = put(Menu.e, el('div', 'mark')).lastChild;
     put(m, mark(42));
-    const add = (name, words, place, y, go) => {
+    const add = (name, words, place, go) => {
       const e = put(el('div', 'go'), icon(name, 36), el('span', '', words)), n = Menu.l.length;
-      e.style.top = y + 'px';
       e.onmouseenter = () => { if (App.pointer) { Menu.open(); Menu.at = n; Menu.mark(); } };
       e.onclick = () => { Menu.at = n; Menu.close(); go(); };
       Menu.l.push({ e, place, go }); put(Menu.e, e);
     };
-    add('search', 'Search', 'search', 142, () => App.root(new Search()));
-    add('home', 'Home', 'home', 214, () => App.root(new Shelf('home')));
-    add('film', 'Movies', 'films', 286, () => App.root(new Shelf('films')));
-    add('shows', 'Shows', 'shows', 358, () => App.root(new Shelf('shows')));
-    add('heart', 'My list', 'yours', 430, () => App.root(new Grid({ place: 'yours', title: 'My list', none: 'Nothing here yet. The heart on a title puts it here.', more: { isFavorite: true, includeItemTypes: 'Movie,Video,Series', recursive: true } })));
-    add('person', 'Who is watching', 'who', 958, () => App.who(true));
+    add('search', 'Search', 'search', () => App.root(new Search()));
+    add('home', 'Home', 'home', () => App.root(new Shelf('home')));
+    add('live', 'Live TV', 'live', () => App.root(new Live()));
+    add('film', 'Movies', 'films', () => App.root(new Shelf('films')));
+    add('shows', 'Shows', 'shows', () => App.root(new Shelf('shows')));
+    add('heart', 'My list', 'yours', () => App.root(new Grid({ place: 'yours', title: 'My list', none: 'Nothing here yet. The heart on a title puts it here.', more: { isFavorite: true, includeItemTypes: 'Movie,Video,Series', recursive: true } })));
+    add('person', 'Who is watching', 'who', () => App.who(true));
+    Menu.has('live', false);
+  },
+  /** A place with nothing in it is not in the menu. */
+  has(place, yes) {
+    let y = 142;
+    Menu.l.forEach(m => {
+      if (m.place === place) m.off = !yes;
+      m.e.style.display = m.off ? 'none' : '';
+      m.e.style.top = (m.place === 'who' ? 958 : y) + 'px';
+      if (!m.off) y += 72;
+    });
   },
   open() { if (Menu.on) return; Menu.on = true; Menu.e.classList.add('on'); Menu.at = Math.max(0, Menu.l.findIndex(m => m.place === App.page.place)); Menu.mark(); },
   close() { if (!Menu.on) return; Menu.on = false; Menu.e.classList.remove('on'); },
@@ -278,7 +289,12 @@ const Menu = {
   /** Which place the page belongs to. */
   here(place) { Menu.l.forEach(m => m.e.classList.toggle('here', m.place === place)); },
   key(k) {
-    if (k === 'up' || k === 'down') { Menu.at = Math.max(0, Math.min(Menu.l.length - 1, Menu.at + (k === 'up' ? -1 : 1))); Menu.mark(); }
+    if (k === 'up' || k === 'down') {
+      let n = Menu.at;
+      do n += k === 'up' ? -1 : 1; while (Menu.l[n] && Menu.l[n].off);
+      if (Menu.l[n]) Menu.at = n;
+      Menu.mark();
+    }
     else if (k === 'ok') { const go = Menu.l[Menu.at].go; Menu.close(); go(); }
     else if (k === 'right') { Menu.close(); App.page.mark(); }
     else if (k === 'back') { if (App.pages.length > 1) { Menu.close(); App.back(); } else if (App.page.place === 'home') App.leave(); else { Menu.close(); App.root(new Shelf('home')); } }

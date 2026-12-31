@@ -103,10 +103,15 @@ pub(crate) fn ffmpeg(t: &Tools, gently: bool) -> Command {
 const FILES: &str = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,mpegts,avi,flv,asf,mpeg,mpegvideo,ogg,rm,nut,wtv,mxf,dv,h264,hevc,m4v,mp3,aac,flac,wav,w64,aiff,ape,wv,tta,tak,ac3,eac3,dts,dtshd,truehd,caf,amr,au,dsf,iff,mpc,mpc8,srt,ass,webvtt,sup,microdvd,subviewer,sami,vobsub,jpeg_pipe,png_pipe";
 
 /// The file to read, and nothing but this file: whatever stands in it opens no other and no address.
-pub(crate) fn input(p: &Path) -> [OsString; 6] {
+pub(crate) fn input(p: &Path) -> Vec<OsString> {
+    if let Some(url) = crate::net::net(p) {
+        // Home itself, which asks the one place where the film is. A service that hangs up while nobody reads is asked again.
+        let l = ["-protocol_whitelist", "http,tcp", "-reconnect", "1", "-reconnect_delay_max", "5", "-format_whitelist", FILES, "-i", url];
+        return l.map(OsString::from).into();
+    }
     let mut f = OsString::from("file:");
     f.push(p);
-    ["-protocol_whitelist".into(), "file,pipe".into(), "-format_whitelist".into(), FILES.into(), "-i".into(), f]
+    ["-protocol_whitelist".into(), "file,pipe".into(), "-format_whitelist".into(), FILES.into(), "-i".into(), f].into()
 }
 
 pub(crate) struct Out {

@@ -8,7 +8,7 @@ use crate::source::{Source, held};
 use crate::store::Store;
 use crate::tape::{Stand, Tape};
 use crate::types::*;
-use lectusplay_convert::Tools;
+use lectusplay_convert::{Tools, find_tools};
 use lectusplay_core::Cancel;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -25,6 +25,9 @@ pub(crate) const DAY: i64 = 86_400_000;
 pub(crate) const GB: u64 = 1 << 30;
 /// So much of a disk is never used, whatever the settings say.
 pub(crate) const LEAST: u64 = 300 << 20;
+
+/// Without an ffmpeg it is looked for again so often.
+const AGAIN: Duration = Duration::from_secs(30);
 
 /// How many bytes of a disk are free, None when nobody knows.
 pub type Free = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
@@ -108,7 +111,8 @@ pub(crate) struct All {
     pub dir: PathBuf,
     pub data: PathBuf,
     pub clock: Clock,
-    pub tools: Option<Tools>,
+    /// What was found, and when somebody looked.
+    pub ffmpeg: Mutex<(Option<Tools>, Instant)>,
     pub free: Free,
     pub state: Mutex<Kept>,
     pub sources: Mutex<Vec<Arc<Source>>>,
@@ -223,6 +227,14 @@ impl All {
     pub(crate) fn archive(&self, sid: &str, channel: &str) -> u32 {
         self.source(sid).and_then(|s| s.channel(channel)).map_or(0, |c| c.title.archive_days as u32)
     }
+    /// An ffmpeg may come later: the admin lets Home get it.
+    pub fn tools(&self) -> Option<Tools> {
+        let mut t = held(&self.ffmpeg);
+        if t.0.is_none() && t.1.elapsed() > AGAIN {
+            *t = (find_tools(&self.data.join("tools")), Instant::now());
+        }
+        t.0.clone()
+    }
     pub fn may_see(&self, who: &str, a: &Airing) -> bool {
         let c = self.source(&a.sid).and_then(|s| s.channel(&a.channel));
         self.home.may_see(who, a, c.as_ref().map_or("", |c| c.group.as_str()), c.as_ref().is_some_and(|c| c.title.adult))
@@ -289,7 +301,7 @@ impl All {
                 let watching = self.home.watching(sid);
                 let shared = held(&self.feeds).iter().any(|f| f.0.sid == *sid && f.0.channel == p.airing.channel && !f.0.is_over());
                 if watching > 0 && !shared && self.lines(sid) + watching >= self.screens(&self.set(), sid) {
-                    self.home.told(Event::Needs { sid: sid.clone(), id: p.id.clone(), words: format!("“{}” is recorded in a minute, and needs this screen.", p.airing.title) });
+                    self.home.told(Event::Needs { sid: sid.clone(), id: p.id.clone(), words: format!("“{}” is recorded in a minute, and needs this screen.", p.airing.title), airing: Box::new(p.airing.clone()) });
                 }
             }
         }
@@ -467,7 +479,7 @@ impl Recorder {
             dir,
             data: o.data,
             clock,
-            tools: o.tools,
+            ffmpeg: Mutex::new((o.tools, Instant::now())),
             free: o.free.unwrap_or_else(|| Box::new(free)),
             state: Mutex::new(state),
             sources: Mutex::default(),

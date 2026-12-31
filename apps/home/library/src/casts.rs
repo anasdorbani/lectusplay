@@ -64,6 +64,10 @@ pub struct Cast {
     pub dir: String,
     /// The episodes that are here, by their numbers.
     pub got: BTreeMap<String, Got>,
+    /// Those that broke off, and the mark of what is here: it goes on from there when the server still has the same.
+    pub halves: BTreeMap<String, String>,
+    /// The address before it moved, whether an admin typed that, and when it moved: for when the new one turns out to be wrong.
+    pub before: Option<(String, bool, i64)>,
     /// Those that were fetched by themselves once: not again when they were cleared away.
     pub once: BTreeSet<String>,
 }

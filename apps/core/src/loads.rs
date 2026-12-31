@@ -2,6 +2,7 @@
 //! What only the app knows comes in through [`LoadWorld`]: the clock, the network, the room, who may see what. One film after the other; whatever is cut off goes on where it was.
 
 mod fetch;
+mod handed;
 mod item;
 mod moved;
 mod page;
@@ -9,6 +10,7 @@ mod places;
 mod rules;
 mod work;
 
+pub use handed::LoadHanded;
 pub use item::{LoadAsk, LoadEpisode, LoadOf, LoadSize};
 pub use page::LoadPage;
 pub(crate) use page::bare;
@@ -147,6 +149,8 @@ struct State {
     episodes: HashMap<String, (Instant, Vec<Episode>)>,
     /// The one that comes now, how fast, and what it had then.
     now: Option<work::Now>,
+    /// What the system fetches in place of this queue, and how far it is.
+    handed: BTreeMap<String, u64>,
 }
 
 pub struct Loads {
@@ -464,6 +468,8 @@ impl Loads {
             l.state = LoadState::Failed;
         } else if let Some(n) = s.now.as_ref().filter(|n| n.id == id) {
             (l.state, l.part, l.left) = (LoadState::Coming, of(n.have), n.left(o.bytes));
+        } else if let Some(have) = s.handed.get(id) {
+            (l.state, l.part) = (LoadState::Coming, of(*have));
         } else {
             l.waits = match net {
                 LoadNet::None => "net",

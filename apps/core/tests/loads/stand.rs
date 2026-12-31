@@ -132,7 +132,7 @@ impl Stand {
         self.count(|_| true)
     }
     pub fn ranges(&self, path: &str) -> Vec<String> {
-        self.i.log.lock().unwrap().iter().filter(|x| x.1 == path).map(|x| x.2.clone()).collect()
+        self.i.log.lock().unwrap().iter().filter(|x| x.1.split('?').next() == Some(path)).map(|x| x.2.clone()).collect()
     }
     /// The places it was told.
     pub fn told(&self) -> Vec<String> {

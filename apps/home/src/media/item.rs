@@ -22,6 +22,7 @@ pub fn kind(i: &Item) -> &'static str {
         Sort::Season => "Season",
         Sort::Episode => "Episode",
         Sort::Extra if i.extra == "trailer" => "Trailer",
+        Sort::Extra if super::around::is_music(i) => "Audio",
         Sort::Video | Sort::Extra => "Video",
         Sort::Collection => "BoxSet",
         Sort::Artist => "MusicArtist",
@@ -36,6 +37,7 @@ pub fn kind(i: &Item) -> &'static str {
 }
 pub fn media(i: &Item) -> &'static str {
     match i.sort {
+        Sort::Extra if super::around::is_music(i) => "Audio",
         Sort::Movie | Sort::Episode | Sort::Video | Sort::Extra => "Video",
         Sort::Song | Sort::AudioBook | Sort::PodcastEpisode => "Audio",
         Sort::Photo => "Photo",
@@ -44,7 +46,7 @@ pub fn media(i: &Item) -> &'static str {
     }
 }
 pub fn is_folder(i: &Item) -> bool {
-    matches!(i.sort, Sort::Show | Sort::Season | Sort::Collection | Sort::Artist | Sort::Album | Sort::PhotoAlbum)
+    matches!(i.sort, Sort::Show | Sort::Season | Sort::Collection | Sort::Artist | Sort::Album | Sort::PhotoAlbum | Sort::Podcast)
 }
 /// How long it is, in ticks.
 pub fn ticks(i: &Item) -> i64 {
@@ -111,6 +113,7 @@ impl<'a> Teller<'a> {
         self.place(&mut o, i);
         super::music::tell(self.home, self.x, self.may, &mut o, i);
         super::shots::tell(self.home, self.x, &mut o, i);
+        super::podcasts::tell(&mut o, i);
         if self.wants("overview") {
             o.some("Overview", f.about.as_deref());
         }
@@ -191,7 +194,7 @@ impl<'a> Teller<'a> {
         }
         if self.full {
             super::thanks::tell(self.x, self.may, &mut o, i);
-            let extras = |t: bool| self.x.shelf.within(&i.id).filter(|e| self.may.sees(self.x, e) && e.sort == Sort::Extra && (e.extra == "trailer") == t).count();
+            let extras = |t: bool| self.x.shelf.within(&i.id).filter(|e| self.may.sees(self.x, e) && e.sort == Sort::Extra && e.extra != "theme" && (e.extra == "trailer") == t).count();
             o.put("LocalTrailerCount", extras(true)).put("SpecialFeatureCount", extras(false)).put("PlayAccess", "Full").put("LockData", false).put("EnableMediaSourceDisplay", true);
         }
         if i.sort == Sort::Show {
@@ -282,7 +285,7 @@ impl<'a> Teller<'a> {
                 let of = |s: Sort| l.iter().map(|n| self.x.at(*n)).filter(|c| c.sort == s && self.may.sees(self.x, c)).count();
                 o.put("ChildCount", within(&i.id, Sort::Album)).put("AlbumCount", of(Sort::Album)).put("SongCount", of(Sort::Song));
             }
-            Sort::Album | Sort::PhotoAlbum => drop(o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count())),
+            Sort::Album | Sort::PhotoAlbum | Sort::Podcast => drop(o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count())),
             _ => {}
         }
     }

@@ -23,7 +23,9 @@ pub fn source(i: &Item, f: &File) -> Value {
     let sounds: Vec<&Stream> = f.inside.of(What::Audio).collect();
     let mut o = Made::default();
     o.put("Protocol", "File").put("Id", f.id.as_str()).put("Type", "Default").put("Path", name).put("Container", end_of(&f.way)).some("Size", Some(f.size + f.rest.iter().map(|r| r.size).sum::<u64>()).filter(|s| *s > 0));
-    o.put("Name", name.rsplit_once('.').map_or(name, |x| x.0)).word("LectusEdition", &f.edition).word("LectusFolder", i.folder_of(f)).put("ETag", format!("{:x}{:x}", f.changed, f.size));
+    // What sets a version apart is what somebody chooses by; the name of its file only when there is nothing.
+    let called = [&f.edition, &f.label].into_iter().filter(|w| !w.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+    o.put("Name", if called.is_empty() { name.rsplit_once('.').map_or(name, |x| x.0).to_string() } else { called }).word("LectusEdition", &f.edition).word("LectusFolder", i.folder_of(f)).put("ETag", format!("{:x}{:x}", f.changed, f.size));
     let long = if f.inside.ms == 0 { super::item::ticks(i) } else { f.ms().min(1 << 40) as i64 * 10_000 };
     o.some("RunTimeTicks", Some(long).filter(|t| *t > 0));
     o.some("LectusParts", super::parts::tell(f));

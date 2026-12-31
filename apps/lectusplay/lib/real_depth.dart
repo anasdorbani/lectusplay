@@ -16,7 +16,7 @@ mixin _Depth on _Setup {
       return await (episode.isEmpty ? c.details(key: key) : c.inside(key: key, episode: episode));
     } catch (_) {
       unawaited(Future(() => _deep.remove('$key $episode')));
-      return null;
+      return _i._downs?.said(key, episode);
     }
   }();
 

@@ -68,7 +68,7 @@ now = dict(library=True, rev=7, only=None, late=0)
 DISK = {'/': ['media', 'srv'], '/media': ['movies', 'music', 'old'], '/media/movies': ['4K', 'Classics'], '/media/movies/4K': [], '/media/movies/Classics': [], '/media/music': [], '/media/old': [], '/srv': []}
 def house():
     f = lambda i, name, kind, count, there=True, fixed=False: dict(id=i, name=name, path='/srv/' + i, kind=kind, there=there, count=count, fixed=fixed)
-    return dict(own=False, asks=[], folders=[f('films', 'Movies', 'films', 1240, fixed=True), f('shows', 'Shows', 'shows', 186), f('ours', 'Our videos', 'home', 312), f('music', 'Music', 'music', 4210), f('photos', 'Photos', 'photos', 18300), f('old', 'Old disk', 'films', 0, there=False)],
+    return dict(own=False, asks=[], folders=[f('films', 'Movies', 'films', 1240, fixed=True), f('shows', 'Shows', 'shows', 186), f('ours', 'Our videos', 'home', 312), f('music', 'Music', 'music', 4210), f('photos', 'Photos', 'photos', 18300), f('casts', 'Podcasts', 'podcasts', 64), f('old', 'Old disk', 'films', 0, there=False)],
         scan=dict(on=True, folder='films', done=412, of=1240, since=1, last=0, words='Reading what is in the files'),
         settings=dict(language='en', country='US', outside=True, nfo=False, tmdb=False, others=False, sets=True),
         unsure=[dict(id=f'u{n}', kind='movie', name=a, year=y, picture='', file=b) for n, (a, y, b) in enumerate((('the genral', 0, 'the.genral.mkv'), ('metropolis restored', 1927, 'old/metropolis.restored.1927.avi'), ('holiday', 0, 'holiday.mp4')))],

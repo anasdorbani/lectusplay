@@ -78,7 +78,7 @@ impl Loads {
         self.world.net() != LoadNet::None
     }
     /// Whether films may come now.
-    fn may_come(&self) -> bool {
+    pub(super) fn may_come(&self) -> bool {
         match self.world.net() {
             LoadNet::None => false,
             LoadNet::Free => true,
@@ -280,6 +280,12 @@ impl Loads {
         o.tries += 1;
     }
 
+    pub(super) fn fits_beside(&self, id: &str, o: &One) -> bool {
+        let s = self.state();
+        let used: u64 = s.all.iter().filter(|x| x.0 != id).map(|x| x.1.have).sum();
+        fits(&s.rules, used.saturating_add(o.have), o.bytes.saturating_sub(o.have), self.world.free(&s.root(&s.place))).is_ok()
+    }
+
     /// The next one that can go on now. `had` are those that had their turn in this round.
     fn next(&self, had: &mut BTreeSet<String>) -> Option<String> {
         if !self.may_come() {
@@ -294,7 +300,7 @@ impl Loads {
         let mut l: Vec<(bool, bool, i64, String)> = s
             .all
             .iter()
-            .filter(|(id, o)| (o.here == 0 && o.failed.is_empty() || o.here > 0 && !o.page) && !had.contains(*id) && o.again.is_none_or(|t| t <= now))
+            .filter(|(id, o)| (o.here == 0 && o.failed.is_empty() || o.here > 0 && !o.page) && !had.contains(*id) && !s.handed.contains_key(*id) && o.again.is_none_or(|t| t <= now))
             .map(|(id, o)| (o.here > 0, o.auto, o.turn, id.clone()))
             .collect();
         l.sort();
@@ -401,6 +407,7 @@ impl Loads {
                 let (rules, free) = (s.rules.clone(), self.world.free(&dir));
                 let used: u64 = s.all.iter().filter(|x| x.0 != id).map(|x| x.1.have).sum();
                 s.now.iter_mut().for_each(|n| n.have = at);
+                let may = may && !s.handed.contains_key(id);
                 let Some(o) = s.all.get_mut(id).filter(|x| !x.who.is_empty() && x.born == o.born && may) else { return Err(Cut::Stopped) };
                 if let Err(w) = fits(&rules, used.saturating_add(at), p.bytes.saturating_sub(at), free) {
                     o.waits = w;
@@ -505,6 +512,6 @@ impl Loads {
 }
 
 /// Who asks for it: any of those whose it is.
-fn first_of(o: &One) -> String {
+pub(super) fn first_of(o: &One) -> String {
     o.who.keys().next().cloned().unwrap_or_default()
 }

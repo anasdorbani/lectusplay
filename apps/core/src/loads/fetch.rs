@@ -63,7 +63,7 @@ fn tag_of(p: &Passed) -> String {
 }
 
 /// What kind of file begins like this. None for what is no film: a page, a playlist.
-fn kind_of(b: &[u8]) -> Option<&'static str> {
+pub(super) fn kind_of(b: &[u8]) -> Option<&'static str> {
     let at = |n: usize, w: &[u8]| b.get(n..n + w.len()) == Some(w);
     Some(match b {
         _ if at(4, b"ftyp") || at(4, b"moov") => "mp4",

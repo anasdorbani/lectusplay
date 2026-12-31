@@ -1,14 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../care.dart';
 import '../data.dart';
 import '../faces.dart';
 import '../go.dart';
 import '../limits.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../people.dart' show People;
 import '../setup.dart';
 import '../shell.dart';
 import '../strip.dart';
+import 'care_guests.dart';
+import 'care_parts.dart' show Further, askFirst, careWhy;
+import 'devices.dart' show homeOf;
 import 'kinds.dart';
 import 'login.dart' show LoginNames;
 import 'people.dart' show PersonEdit;
@@ -81,8 +86,42 @@ class PeopleList extends StatelessWidget {
     final lib = LibraryOf.of(context) as Limits, all = lib.people;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
       for (final p in all) _Row(Face.of(p, size: 46), p.name, under: lib.noteOf(p), high: 70, on: p.id == chosen, onTap: () => onTap == null ? Go.to(context, PeopleScreen(who: p.id)) : onTap!(p.id)),
-      if (all.length < 6) _Row(Container(width: 46, height: 46, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Hue.line, width: 2)), child: const Ic('plus', size: 20)), 'Add', high: 70, onTap: () => Go.to(context, const PersonEdit(null))),
+      if (all.length < People.most) _Row(Container(width: 46, height: 46, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Hue.line, width: 2)), child: const Ic('plus', size: 20)), 'Add', high: 70, onTap: () => Go.to(context, const PersonEdit(null))),
     ]);
+  }
+}
+
+/// Everybody by their faces, for Settings: five in a row, three on phones. One opens beside the subjects, or as a page.
+class PeopleGrid extends StatelessWidget {
+  const PeopleGrid({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryOf.of(context) as Limits;
+    return LayoutBuilder(builder: (context, box) {
+      final n = box.maxWidth < 560 ? 3 : 5, w = (box.maxWidth - 16) / n, big = (w * .7).clamp(64, 104).toDouble();
+      Widget one(String label, Widget face, String name, String note, bool admin, VoidCallback onTap) => SizedBox(width: w, child: Press(label: label, onTap: onTap, radius: 18, child: Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6), child: Column(children: [
+        face, const SizedBox(height: 11), Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(17, 600, _white, 23)),
+        if (note.isNotEmpty) Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(14.5, 500, admin ? Hue.lilac : Hue.soft, 20))]))));
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Wrap(runSpacing: 10, children: [
+          for (final p in lib.people) one([p.name, if (p.id == lib.me.id) 'you', lib.noteOf(p)].where((s) => s.isNotEmpty).join(', '), Face.of(p, size: big), p.name, p.id == lib.me.id ? 'You' : lib.noteOf(p) == 'Everything' ? '' : lib.noteOf(p), p.admin && p.id != lib.me.id, () => Further.here(context) ? Further.to(context, '', PersonPane(p.id)) : Go.to(context, PeopleScreen(who: p.id))),
+          if (lib.people.length < People.most) one('Add', Container(width: big, height: big, alignment: Alignment.center, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF131313)), child: const Ic('plus', size: 30)), 'Add', '', false, () => Go.to(context, const PersonEdit(null))),
+        ])),
+        if (mayCare(lib, homeOf(lib))) Padding(padding: const EdgeInsets.only(top: 22), child: _Row(_icon('link'), 'Links for guests', high: 60, end: const Ic('right', size: 20, color: Hue.dim), onTap: () => Further.to(context, 'Links for guests', const GuestsPane()))),
+      ]);
+    });
+  }
+}
+
+/// One of them inside Settings.
+class PersonPane extends StatelessWidget {
+  const PersonPane(this.who, {super.key});
+  final String who;
+  @override
+  Widget build(BuildContext context) {
+    final p = LibraryOf.of(context).people.where((p) => p.id == who).firstOrNull;
+    return p == null ? const SizedBox.shrink() : _Person(p, onGone: () => Further.back(context));
   }
 }
 
@@ -127,8 +166,9 @@ mixin _Groups<T extends StatefulWidget> on State<T> {
 }
 
 class _Person extends StatefulWidget {
-  const _Person(this.person, {this.alone = false});
+  const _Person(this.person, {this.alone = false, this.onGone});
   final Person person;
+  final VoidCallback? onGone;
   final bool alone;
   @override
   State<_Person> createState() => _PersonState();
@@ -151,7 +191,7 @@ class _PersonState extends State<_Person> with _Groups, LoginNames {
     final lib = LibraryOf.read(context);
     if (!await sure(context, 'Remove ${p.name}?', 'Their list, history and favourites are deleted too.', 'Remove') || !mounted) return;
     lib.removePerson(p.id);
-    if (widget.alone) Navigator.of(context).maybePop();
+    if (widget.onGone case final f?) { f(); } else if (widget.alone) { Navigator.of(context).maybePop(); }
   }
 
   void _edit() => Go.to(context, PersonEdit(p));
@@ -194,7 +234,7 @@ class _PersonState extends State<_Person> with _Groups, LoginNames {
       ..._signs(lib),
       turn('record', 'Recording', l.record, 'record'),
       turn('gear', 'May change settings', l.settings, 'settings'),
-      if (!p.kids) _Row(_icon('key'), 'Make admin', high: 67, onTap: _handOver),
+      if (!p.kids) ...mayCare(lib, homeOf(lib)) ? [_right()] : [_Row(_icon('key'), 'Make admin', high: 67, onTap: _handOver)],
     ];
   }
 
@@ -203,13 +243,24 @@ class _PersonState extends State<_Person> with _Groups, LoginNames {
     return [
       _Row(_icon('padlock'), 'PIN', high: 67, value: lib.hasPin ? 'On' : 'Off', onTap: _pin),
       ..._signs(lib),
-      if (lib.people.length > 1) _Row(_icon('users'), 'Ask who’s watching at the start', high: 67, said: 'Ask who’s watching at the start, ${asks ? 'on' : 'off'}', end: _Switch(asks), onTap: () => lib.choose('askwho', '${!asks}')),
-      _Row(_icon('eye_off'), 'Adult titles', high: 67, value: adult ? 'After the PIN' : 'Hidden', said: 'Adult titles, ${adult ? 'on' : 'off'}', end: _Switch(adult), onTap: () async {
+      if (p.id != lib.me.id && mayCare(lib, homeOf(lib))) _right(),
+      if (p.id == lib.me.id && lib.people.length > 1) _Row(_icon('users'), 'Ask who’s watching at the start', high: 67, said: 'Ask who’s watching at the start, ${asks ? 'on' : 'off'}', end: _Switch(asks), onTap: () => lib.choose('askwho', '${!asks}')),
+      if (p.id == lib.me.id) _Row(_icon('eye_off'), 'Adult titles', high: 67, value: adult ? 'After the PIN' : 'Hidden', said: 'Adult titles, ${adult ? 'on' : 'off'}', end: _Switch(adult), onTap: () async {
         if (!adult && !await (lib.hasPin ? askPin(context) : makePin(context))) return;
         lib.choose('adult', '${!adult}');
       }),
     ];
   }
+
+  /// At a Home several people can be admin. Home itself keeps the last one.
+  Widget _right() => _Row(_icon('users'), 'Admin', high: 67, value: 'May change everything here', said: 'Admin, may change everything here, ${p.admin ? 'on' : 'off'}', end: _Switch(p.admin), onTap: _busy ? null : () async {
+    final lib = LibraryOf.read(context) as Limits;
+    if (!await askFirst(context, p.admin ? 'Take the right from ${p.name}?' : 'Make ${p.name} an admin, too?', p.admin ? '${p.name} keeps everything of their own, and changes nothing here any more.' : '${p.name} may then change services, people and Home itself, like you.${lib.pinOf(p.id) ? '' : ' Without a PIN anybody here can come in as ${p.name}.'}', p.admin ? 'Take it' : 'Make admin') || !mounted || !await _again(lib) || !mounted) return;
+    setState(() => _busy = true);
+    try { await Care(homeOf(lib)).setAdmin(p.id, !p.admin); } catch (e) { if (mounted) say(context, careWhy(e)); }
+    if (mounted) setState(() => _busy = false);
+  });
+  bool _busy = false;
 
   /// The PIN is changed only by who knows the admin's, also when that was typed a while ago.
   Future<bool> _again(Limits lib) async => !lib.hasPin || (await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(builder: (_) => PinPage(check: lib.unlock))) ?? false);

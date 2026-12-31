@@ -108,9 +108,12 @@ impl All {
         let marked = |(k, r): &(String, Record)| k.starts_with("person|") && r.v.as_deref().and_then(Json::read).is_some_and(|v| v.yes("admin"));
         who == self.admin() && self.is_here(who) && self.admins().len() < 2 && !new.iter().any(marked)
     }
-    /// Somebody is no longer among the people: what they might goes too, and one of the other admins gets the mark when it was theirs.
+    /// Somebody is no longer among the people: their devices and what they might go too, and one of the other admins gets the mark when it was theirs.
     pub fn gone(&mut self, who: &str) -> io::Result<()> {
         self.forget_login(who)?;
+        for id in self.devices.iter().filter(|(_, d)| d.who == who).map(|x| x.0.clone()).collect::<Vec<_>>() {
+            self.let_go(&id)?;
+        }
         let mut l = vec![];
         if self.records.get(&format!("rule|{who}")).is_some_and(|x| x.r.v.is_some()) {
             l.push((format!("rule|{who}"), Json::Null));
@@ -291,6 +294,10 @@ impl Keep {
 
     pub fn logins(&self) -> Vec<(String, String)> {
         self.all().logins.iter().map(|(w, l)| (w.clone(), l.name.clone())).collect()
+    }
+    /// Those that this one may know of.
+    pub fn logins_for(&self, who: &str, admin: bool) -> Vec<(String, String)> {
+        self.logins().into_iter().filter(|(w, _)| admin || w == who).collect()
     }
 
     /// A device that joined without a login may change all, the app has asked for the PIN; one of the admin too, and any other only that person's own.

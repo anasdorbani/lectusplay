@@ -2,7 +2,7 @@
 
 use super::ask::{self, field, safe, word};
 use super::source::{beside_from, end_of, source};
-use super::{Call, No, Reply, convert, item, parts, profile};
+use super::{Call, No, Reply, convert, item, parts, podcasts, profile};
 use lectusplay_library::convert::{How, Want};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
@@ -19,7 +19,7 @@ pub fn which(i: &Item, id: &str, wanted: Option<&str>) -> Result<File, No> {
 }
 
 pub fn info(c: &Call, id: &str, token: &str) -> Result<Reply, No> {
-    let i = c.find(id)?;
+    let i = podcasts::ready(c, c.find(id)?);
     let body: Value = serde_json::from_slice(&c.a.body).unwrap_or(Value::Null);
     let wanted = Some(word(&body, "MediaSourceId")).filter(|w| !w.is_empty()).or(c.q.get("mediasourceid"));
     // Without a word about it, all of them, the one that was asked with first.
@@ -145,7 +145,7 @@ pub fn words(c: &Call, id: &str, source: &str, n: &str, end: &str) -> Result<Rep
     let f = &which(&i, id, Some(source))?;
     let no = No::Why(404, "subtitles");
     let n = n.parse::<u32>().map_err(|_| (404, "subtitles"))?;
-    let b = n.checked_sub(beside_from(f)).and_then(|n| f.beside.get(n as usize)).filter(|b| !b.sound && !b.way.starts_with("data:") && end_of(&b.way) == end);
+    let b = n.checked_sub(beside_from(f)).and_then(|n| f.beside.get(n as usize)).filter(|b| !b.sound && end_of(&b.way) == end);
     if parts::several(f) && matches!(end, "srt" | "vtt") && parts::drawn(f, n) {
         let path = parts::words((c.stock, &c.x), &i, f, n, end)?;
         return Ok(Reply::File { path, sort: sort_of(end).into(), more: "Cache-Control: no-store\r\n".into(), tag: None });
@@ -154,8 +154,7 @@ pub fn words(c: &Call, id: &str, source: &str, n: &str, end: &str) -> Result<Rep
         let path = convert::words(c.stock, &c.x, &i, f, n, end)?;
         return Ok(Reply::File { path, sort: sort_of(end).into(), more: "Cache-Control: no-store\r\n".into(), tag: None });
     };
-    let at = File { way: b.way.clone(), ..File::default() };
-    let path = c.x.shelf.path(&i, &at).ok_or(no)?;
+    let path = c.x.shelf.beside(&i, f, b).ok_or(no)?;
     Ok(Reply::File { path, sort: sort_of(&end_of(&b.way)).into(), more: "Cache-Control: no-store\r\n".into(), tag: None })
 }
 

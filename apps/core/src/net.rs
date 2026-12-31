@@ -307,6 +307,8 @@ pub struct Passed {
     pub headers: Vec<(String, String)>,
     /// Where it came from in the end.
     pub url: String,
+    /// Where the address leads for good, when a server said that (301, 308).
+    pub stays: Option<String>,
     body: Body,
 }
 impl Passed {
@@ -327,6 +329,7 @@ pub fn pass(url: &str, agent: &str, headers: &[(String, String)], range: &str, m
     let go = || {
         let mut u = Url::parse(url).ok_or(Fail::Bad)?;
         let first = u.host.clone();
+        let (mut stays, mut good) = (None, true);
         for _ in 0..6 {
             let mut l: Vec<(&str, &str)> = if u.host == first { headers.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect() } else { vec![] };
             if !range.is_empty() {
@@ -336,9 +339,13 @@ pub fn pass(url: &str, agent: &str, headers: &[(String, String)], range: &str, m
             body.most = u64::MAX;
             if let (301..=308, Some(to)) = (code, headers.iter().find(|h| h.0 == "location")) {
                 u = u.join(&to.1).ok_or(Fail::Bad)?;
+                good &= matches!(code, 301 | 308);
+                if good {
+                    stays = Some(u.whole());
+                }
                 continue;
             }
-            return Ok(Passed { code, headers, url: u.whole(), body });
+            return Ok(Passed { code, headers, url: u.whole(), stays, body });
         }
         Err(Fail::Bad)
     };

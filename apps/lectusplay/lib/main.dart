@@ -40,6 +40,7 @@ Future<void> main(List<String> args) async {
   await RustLib.init();
   await HomeHere.one.begin((await getApplicationSupportDirectory()).path);
   final library = await Real.start(await getApplicationSupportDirectory(), releases: Releases(mine: version), outside: '');
+  await library.takeAlong(await getApplicationSupportDirectory());
   plans = await Plans.start(library, await getApplicationSupportDirectory());
   Theme8.one.begin(library.choice('theme', 'Purple'));
   unawaited(SystemNotices.start());

@@ -121,9 +121,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: what is on it, test: app, only: films channels finds child others }
-          - { name: changes, test: app, only: services login changes forgotten }
-          - { name: what plays, test: play, only: '' }
+          - { name: what is on it, test: web_app, only: films channels finds child others }
+          - { name: changes, test: web_app, only: services login changes forgotten }
+          - { name: what plays, test: web_play, only: '' }
+          - { name: a link for a guest, test: guest, only: '' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -144,7 +145,7 @@ jobs:
           PICTURES: ${{ runner.temp }}
         run: |
           pip install --quiet --break-system-packages playwright==1.56.0
-          CHROME=$(command -v google-chrome) python3 "tests/web_${{ matrix.test }}_test.py" apps/home/target/release/lectusplay-home
+          CHROME=$(command -v google-chrome) python3 "tests/${{ matrix.test }}_test.py" apps/home/target/release/lectusplay-home
       - name: How it looked
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

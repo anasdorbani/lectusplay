@@ -35,7 +35,7 @@ def folder(at):
     ff('-i', str(plain), '-i', str(marks), '-map_metadata', '1', '-c', 'copy', '-movflags', '+faststart', str(at.parent / 'with.mp4'))
     (at.parent / 'with.mp4').replace(plain)
     film(gate / 'The Copper Gate (1994)-trailer.mp4', seconds=9)
-    film(at / 'The Silver Gate (1996)/The Silver Gate (1996).mp4', seconds=13)
+    film(at / 'The Silver Gate (1996)/The Silver Gate (1996).mp4', '-vf', 'scale=1920:1080,noise=alls=60:allf=t', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '14M', seconds=20)
     (at / 'The Silver Gate (1996)/movie.nfo').write_text('<movie><title>The Silver Gate</title><year>1996</year><set><name>The Gates</name></set></movie>')
     (gate / 'movie.nfo').write_text('<movie><title>The Copper Gate</title><year>1994</year><plot>A gate nobody opens, until somebody does.</plot><rating>7.4</rating><mpaa>R</mpaa><genre>Drama</genre><director>Bo Lind</director><set><name>The Gates</name></set><actor><name>Ann Ode</name><role>The keeper</role></actor></movie>')
     colour(gate / 'poster.jpg', POSTER, '400x600'); colour(gate / 'fanart.jpg', WIDE, '1280x720')
@@ -116,23 +116,27 @@ async def main(home, token):
         # The chapters, and a smaller picture that Home makes. It goes on where it was.
         await m.tap('Play', exact=True)
         await m.plays(wide=640)
-        pictures = []
-        m.g.on('response', lambda r: pictures.append((r.url, r.status)) if '/web/p/' in r.url else None)
-        for x in range(500, 520): await m.g.mouse.move(x, 806)
-        await m.g.wait_for_timeout(2500)
-        await m.snap('moment')
-        print('        pictures', [s for _, s in pictures], flush=True)
         await m.tap('More', last=True)
         await m.tap(re.compile('^Chapters'))
         await m.sees(re.compile('^The gate'), re.compile('^Behind it'))
         await m.snap('chapters')
         await m.tap(re.compile('^The gate'))
         await m.plays(after=9.5, wide=640)
-        await m.g.keyboard.press('Escape')
+        await m.leave()
+        await m.tap(re.compile('^The Silver Gate'))
+        await m.tap('Play', exact=True)
+        await m.plays(wide=1920)
         await m.tap('More', last=True)
-        await m.tap(re.compile('^Picture'))
-        await m.sees(re.compile('^Automatic'), re.compile('^As it is'))
+        await m.tap(re.compile('^Picture, Auto'))
+        await m.sees(re.compile('^Automatic'), re.compile('^As it is'), re.compile('^Full HD'))
         await m.snap('picture')
+        await m.tap(re.compile('^Small'))
+        for _ in range(100):
+            v = await m.video()
+            if any(0 < x['wide'] < 1000 and x['at'] > 1 for x in v): break
+            await m.g.wait_for_timeout(200)
+        else: raise AssertionError(f'it stays large: {v}')
+        await m.snap('small')
         await m.leave()
         step('chapters and the size of the picture')
 
@@ -237,6 +241,25 @@ async def main(home, token):
         await m.plays(wide=None)
         await m.leave()
         step('a film in HEVC')
+
+        # The small pictures along a film, made by Home while nobody asks for much.
+        gate = next(f[0] for f in (await line(m, ['titles', 1, '', 2, 0, 50]))[0] if f[2] == 'The Copper Gate')
+        for _ in range(240):
+            if '/web/p/' in json.dumps((await line(m, ['play', gate]))[0][-1]): break
+            await m.g.wait_for_timeout(500)
+        else: raise AssertionError('no small pictures')
+        await m.tap('Movies', exact=True)
+        await m.tap('The Copper Gate')
+        pictures = []
+        m.g.on('response', lambda r: pictures.append(r.status) if '/web/p/' in r.url else None)
+        await m.tap('Play', exact=True)
+        await m.plays(wide=640)
+        for x in range(700, 720): await m.g.mouse.move(x, 806)
+        await m.g.wait_for_timeout(1500)
+        await m.snap('moment')
+        assert pictures and set(pictures) == {200}, pictures
+        await m.leave()
+        step('small pictures along the film')
         await chrome.close()
     assert not errors, '\n'.join(errors)
 

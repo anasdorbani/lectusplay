@@ -1,12 +1,13 @@
 //! The episodes of podcasts as files: fetched when somebody plays or keeps one, the newest by themselves when the admin likes that, and cleared away when there are too many.
 
 use crate::casts::{Fetch, Got, place};
+use crate::feed::Episode;
 use crate::hand::Said;
 use crate::podcasts::milli;
 use crate::{Done, Library, Sort, lock, now, reach};
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
@@ -20,6 +21,17 @@ const STEP: u64 = 32 << 20;
 const RECENT: i64 = 6 * 3600;
 /// Less than this in a minute is no answer.
 const SLOW: u64 = 200 << 10;
+/// So much of a disk stays free.
+const LEAVE: u64 = 1 << 30;
+/// How long half an episode is kept, for going on with it.
+const HALF: Duration = Duration::from_secs(2 * 86_400);
+
+fn half(id: &str) -> String {
+    format!(".{}.new", &id[..8])
+}
+fn no_room(_: std::io::Error) -> String {
+    "The episode could not be written. Is the disk full?".into()
+}
 
 impl Library {
     /// Somebody wants to hear this episode: it comes next. Ask [`Library::episode`] how far it is. Call it each time one begins to play, so that it is not cleared away meanwhile.
@@ -79,6 +91,10 @@ impl Library {
     /// Who keeps it.
     pub fn keepers(&self, id: &str) -> BTreeSet<String> {
         lock(&self.known).hand.keep.get(&id.replace('-', "").to_lowercase()).cloned().unwrap_or_default()
+    }
+    /// All episodes that they keep.
+    pub fn kept(&self, who: &str) -> Vec<String> {
+        lock(&self.known).hand.keep.iter().filter(|x| x.1.contains(who)).map(|x| x.0.clone()).collect()
     }
     /// A person is gone from the home: they keep nothing any more.
     pub fn forget_keeper(&self, who: &str) -> Done {
@@ -153,63 +169,41 @@ impl Library {
         };
         let root = self.root(&sub.folder).ok_or("The disk with the podcasts is not there.")?;
         let near = if sub.typed { sub.url.as_str() } else { "" };
-        let mut p = reach::ask(&e.url, &[], &[near, &self.pods.far], &self.pods.cancel)?;
-        if p.code != 200 {
-            return Err(format!("The server of this podcast said {}.", p.code));
-        }
-        // A page that says "sign in" is no episode.
-        let kind = p.head("content-type").to_lowercase();
-        if kind.starts_with("text/") || kind.contains("html") || kind.contains("json") || kind.contains("xml") {
-            return Err("The server of this podcast sent a page and not the episode.".into());
-        }
-        let said: u64 = p.head("content-length").parse().unwrap_or(0);
-        let mut room = said.max(1);
-        self.make_room(room, asked)?;
         let to = place(&root, &way);
-        let new = to.with_file_name(format!(".{}.new", &id[..8]));
-        let no_room = |_| "The episode could not be written. Is the disk full?".to_string();
-        fs::create_dir_all(to.parent().unwrap_or(&root)).map_err(no_room)?;
-        let mut f = fs::File::create(&new).map_err(no_room)?;
-        let mut go = || -> Result<u64, String> {
-            let (mut b, mut done, mut since) = (vec![0; 256 << 10], 0u64, (Instant::now(), 0u64));
-            loop {
-                let n = match p.read(&mut b) {
-                    Ok(0) => break,
-                    Ok(n) => n,
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(_) => return Err("The episode broke off.".into()),
-                };
-                done += n as u64;
-                if done > room {
-                    room = done + STEP;
-                    self.make_room(room, asked)?;
-                }
-                f.write_all(&b[..n]).map_err(no_room)?;
-                *lock(&self.pods.comes) = Some((id.into(), done, said));
-                if since.0.elapsed() > Duration::from_secs(60) {
-                    if done - since.1 < SLOW {
-                        return Err("The episode comes too slowly.".into());
+        let new = to.with_file_name(half(id));
+        let mut mark = lock(&self.known).podcasts.iter().find(|c| c.sub.id == cast).and_then(|c| c.halves.get(id).cloned()).unwrap_or_default();
+        let (mut again, mut tries) = (0, 0);
+        let size = loop {
+            let had = if mark.is_empty() { 0 } else { fs::metadata(&new).map_or(0, |m| m.len()) };
+            match self.pour(&e, near, &new, (had, &mut mark), asked) {
+                Ok(n) => break n,
+                Err((why, half)) => {
+                    let got = fs::metadata(&new).map_or(0, |m| m.len());
+                    // Only what has a mark can be gone on with, and only while something comes.
+                    let keep = half && got > 0 && !mark.is_empty();
+                    self.cast(&cast, |c| if keep { c.halves.insert(id.into(), mark.clone()) } else { c.halves.remove(id) });
+                    if !keep {
+                        let _ = fs::remove_file(&new);
                     }
-                    since = (Instant::now(), done);
+                    again = if got > had { 0 } else { again + 1 };
+                    tries += 1;
+                    // What was here may be of another file: then all of it once more.
+                    if !keep && had == 0 || again > 2 || tries > 8 || self.over.load(SeqCst) {
+                        return Err(why);
+                    }
+                    if !keep {
+                        mark.clear();
+                        continue;
+                    }
+                    self.pause(5 << (2 * again));
                 }
             }
-            if done == 0 {
-                return Err("The episode is empty.".into());
-            }
-            f.sync_all().map_err(no_room)?;
-            Ok(done)
         };
-        let r = go().and_then(|n| fs::rename(&new, &to).map(|()| n).map_err(no_room));
-        let size = match r {
-            Ok(n) => n,
-            Err(e) => {
-                let _ = fs::remove_file(&new);
-                return Err(e);
-            }
-        };
+        fs::rename(&new, &to).map_err(no_room)?;
         let got = Got { way, size, changed: changed(&to), added: now(), used: if asked { milli() } else { 0 } };
         let there = self.cast(&sub.id, |c| {
             c.got.insert(id.into(), got.clone());
+            c.halves.remove(id);
             c.new = true;
             if !asked {
                 c.once.insert(id.into());
@@ -222,6 +216,85 @@ impl Library {
         }
         self.casts_again();
         Ok(())
+    }
+
+    /// Seconds, but not when Home ends.
+    fn pause(&self, seconds: i64) {
+        let end = Instant::now() + Duration::from_millis(self.span(seconds) as u64);
+        while Instant::now() < end && !self.over.load(SeqCst) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    /// Fetches the file, or the rest of it when so much is here. Gives its size; otherwise why not, and whether it is worth going on with what is here.
+    /// `mark`: how its server knows that it is the same file still.
+    fn pour(&self, e: &Episode, near: &str, new: &Path, (had, mark): (u64, &mut String), asked: bool) -> Result<u64, (String, bool)> {
+        let no = |w: String| (w, false);
+        let head = if had > 0 { vec![("If-Range".to_string(), mark.clone())] } else { vec![] };
+        let range = if had > 0 { format!("bytes={had}-") } else { String::new() };
+        // Not reached at all: what is here stays.
+        let mut p = reach::ask(&e.url, &head, &range, &[near, &self.pods.far], &self.pods.cancel).map_err(|w| (w, true))?;
+        let begins = |r: &str| r.trim().strip_prefix("bytes ")?.split('-').next()?.trim().parse::<u64>().ok();
+        let from = match p.code {
+            200 => 0,
+            206 if had > 0 && begins(p.head("content-range")) == Some(had) => had,
+            // It is another file now.
+            206 | 416 => return Err(no("The episode broke off.".into())),
+            n => return Err((format!("The server of this podcast said {n}."), n >= 500 || n == 429)),
+        };
+        // A page that says "sign in" is no episode.
+        let kind = p.head("content-type").to_lowercase();
+        if kind.starts_with("text/") || kind.contains("html") || kind.contains("json") || kind.contains("xml") {
+            return Err(no("The server of this podcast sent a page and not the episode.".into()));
+        }
+        // A weak mark says only that it is much the same, which is not enough here.
+        let sure = Some(p.head("etag").trim()).filter(|t| t.starts_with('"')).unwrap_or(p.head("last-modified").trim());
+        // Behind a redirect nobody is told of the mark, so it is looked at here, too.
+        if from > 0 && sure != mark {
+            return Err(no("The episode broke off.".into()));
+        }
+        *mark = Some(sure).filter(|m| m.len() < 500 && m.bytes().all(|b| (b' '..0x7f).contains(&b))).unwrap_or("").into();
+        let said = p.head("content-length").parse::<u64>().map_or(0, |n| n.saturating_add(from));
+        let mut room = said.max(1);
+        let dir = new.parent().unwrap_or(new);
+        fs::create_dir_all(dir).map_err(|e| no(no_room(e)))?;
+        self.make_room(room, asked).and_then(|()| self.has_space(dir, room - from.min(room))).map_err(no)?;
+        let mut f = fs::OpenOptions::new().create(true).write(true).truncate(from == 0).open(new).map_err(|e| no(no_room(e)))?;
+        f.seek(SeekFrom::Start(from)).map_err(|e| no(no_room(e)))?;
+        let (mut b, mut done, mut since) = (vec![0; 256 << 10], from, (Instant::now(), from));
+        loop {
+            let n = match p.read(&mut b) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return Err(("The episode broke off.".into(), true)),
+            };
+            done += n as u64;
+            if done > room {
+                room = done + STEP;
+                self.make_room(room, asked).and_then(|()| self.has_space(dir, STEP)).map_err(no)?;
+            }
+            f.write_all(&b[..n]).map_err(|e| no(no_room(e)))?;
+            *lock(&self.pods.comes) = Some((e.id.clone(), done, said));
+            if since.0.elapsed() > Duration::from_secs(60) {
+                if done - since.1 < SLOW {
+                    return Err(("The episode comes too slowly.".into(), true));
+                }
+                since = (Instant::now(), done);
+            }
+        }
+        if done == 0 {
+            return Err(no("The episode is empty.".into()));
+        }
+        f.sync_all().map_err(|e| no(no_room(e)))?;
+        Ok(done)
+    }
+    /// The disk never becomes full because of episodes.
+    fn has_space(&self, dir: &Path, more: u64) -> Done {
+        match fs4::available_space(dir) {
+            Ok(n) if n < more.saturating_add(LEAVE) => Err("The disk is nearly full, so no more episodes are fetched.".into()),
+            // A disk that does not say it is tried.
+            _ => Ok(()),
+        }
     }
 
     /// Clears away until one of this size fits: first what came by itself and nobody played, then what was played longest ago. Never what somebody keeps or plays now.
@@ -294,9 +367,12 @@ impl Library {
         for (cast, folder, dir, ways) in l {
             let Some(root) = self.root(&folder) else { continue };
             let there: Vec<(String, PathBuf)> = fs::read_dir(place(&root, &dir)).into_iter().flatten().flatten().filter_map(|e| Some((e.file_name().into_string().ok()?, e.path()))).collect();
-            let coming = lock(&self.pods.comes).as_ref().map(|c| format!(".{}.new", &c.0[..8]));
-            // Left by a kill.
-            for (_, p) in there.iter().filter(|(n, _)| n.starts_with('.') && n.ends_with(".new") && Some(n) != coming.as_ref()) {
+            let mut good: Vec<String> = lock(&self.known).podcasts.iter().filter(|c| c.sub.id == cast).flat_map(|c| c.halves.keys()).map(|id| half(id)).collect();
+            let old = |p: &Path| fs::metadata(p).ok().and_then(|m| m.modified().ok()?.elapsed().ok()).is_some_and(|t| t > HALF);
+            good.retain(|n| !there.iter().any(|(t, p)| t == n && old(p)));
+            good.extend(lock(&self.pods.comes).as_ref().map(|c| half(&c.0)));
+            // Left by a kill, or by one nobody wants any more.
+            for (_, p) in there.iter().filter(|(n, _)| n.starts_with('.') && n.ends_with(".new") && !good.contains(n)) {
                 let _ = fs::remove_file(p);
             }
             let gone: Vec<&String> = ways.iter().filter(|w| !place(&root, w).is_file()).collect();

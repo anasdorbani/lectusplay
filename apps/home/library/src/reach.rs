@@ -43,7 +43,8 @@ pub fn is_far(ip: IpAddr) -> bool {
 }
 
 /// `typed`: addresses an admin typed. Their own hosts and ports may be anywhere.
-pub fn ask(url: &str, headers: &[(String, String)], typed: &[&str], cancel: &Cancel) -> Result<Passed, String> {
+/// `range`: "bytes=5-", or "" for all of it.
+pub fn ask(url: &str, headers: &[(String, String)], range: &str, typed: &[&str], cancel: &Cancel) -> Result<Passed, String> {
     let home: Vec<(String, u16)> = typed.iter().filter_map(|t| place_of(t)).collect();
     let near = Arc::new(AtomicBool::new(false));
     let n = near.clone();
@@ -57,7 +58,7 @@ pub fn ask(url: &str, headers: &[(String, String)], typed: &[&str], cancel: &Can
     if !crate::feed::is_web(url) {
         return Err("An address begins with http:// or https://.".into());
     }
-    pass(url, AGENT, headers, "", &may, cancel).map_err(|p| if near.load(SeqCst) { NEAR.into() } else { p.words })
+    pass(url, AGENT, headers, range, &may, cancel).map_err(|p| if near.load(SeqCst) { NEAR.into() } else { p.words })
 }
 /// All of a short answer, also when it was packed though nobody asked for that.
 pub fn whole(mut p: impl Read, most: u64) -> Result<Vec<u8>, String> {

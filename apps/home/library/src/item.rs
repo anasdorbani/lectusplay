@@ -259,6 +259,8 @@ pub struct Shelf {
     pub items: Vec<Arc<Item>>,
     /// By every number something is called by: 32 hex, the first 16, those of its files, and the old name.
     pub by_id: Arc<HashMap<String, usize>>,
+    /// Where Home keeps subtitles that were brought.
+    pub words: std::path::PathBuf,
     /// Seasons of a show, episodes of a season (those of a podcast the newest first), extras of a title, songs of an album: in their order.
     pub inside: Arc<HashMap<String, Vec<usize>>>,
 }
@@ -296,6 +298,16 @@ impl File {
             at += r.inside.ms;
         }
         l
+    }
+}
+
+impl Shelf {
+    /// Where something beside a file is: in its folder, or in the data of Home when it was brought.
+    pub fn beside(&self, i: &Item, f: &File, b: &Beside) -> Option<std::path::PathBuf> {
+        if b.way.starts_with("data:") {
+            return crate::around::words_in(&self.words, &b.way);
+        }
+        self.path(i, &File { folder: f.folder.clone(), way: b.way.clone(), ..File::default() })
     }
 }
 

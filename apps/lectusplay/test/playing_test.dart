@@ -85,6 +85,13 @@ void main() {
       expect(Tube.opened.last.$2, greaterThanOrEqualTo(at));
       await end(t);
     });
+    testWidgets('a small number is no slow line while nothing stops', (t) async {
+      Tube.gave = const [2e6, 2e6, 2e6];
+      await play(t); await run(t, 5); await page(t, 'Picture');
+      expect(find.textContaining('You have'), findsNothing);
+      expect([for (final r in t.widgetList<SideRow>(find.byType(SideRow))) if (r.tone != null) r.text], isEmpty);
+      await end(t);
+    });
     testWidgets('a pause is no stop, and a server that makes nothing smaller is not asked again', (t) async {
       await play(t, lib: Maker()..can = false); await run(t, 10);
       Tube.last.pause(); await run(t, 30);

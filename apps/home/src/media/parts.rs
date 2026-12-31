@@ -6,7 +6,7 @@ use super::play::which;
 use super::shelf::Index;
 use super::source::beside_from;
 use super::{Call, No, Reply, Stock, named};
-use lectusplay_library::convert::{Can, Plan, Session, Settings, Sub, Want, What, decide};
+use lectusplay_library::convert::{Can, Inside, Plan, Session, Settings, Want, What, decide};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -126,38 +126,37 @@ pub fn plans(x: &Index, i: &Item, f: &File, can: &Can, want: &Want, subtitle: Op
 /// A film as it plays for somebody: its files, how each of them plays, and the name of that in the converter.
 pub struct Run<'a> {
     pub v: &'a Convert,
-    pub x: &'a Index,
-    pub i: &'a Item,
-    pub files: Vec<File>,
+    pub parts: Vec<(PathBuf, Inside)>,
     pub plans: &'a [(Plan, Want)],
     pub name: String,
 }
-impl Run<'_> {
-    fn path(&self, n: usize) -> Result<PathBuf, No> {
-        self.x.shelf.path(self.i, self.files.get(n).ok_or((404, "path"))?).filter(|p| p.is_file()).ok_or(No::Why(404, "file"))
+impl<'a> Run<'a> {
+    pub fn of(v: &'a Convert, (x, i, f): (&Index, &Item, &File), plans: &'a [(Plan, Want)], name: String) -> Result<Run<'a>, No> {
+        let one = |p: File| Ok((x.shelf.path(i, &p).filter(|p| p.is_file()).ok_or((404, "file"))?, p.inside));
+        Ok(Run { v, parts: each(f).into_iter().map(one).collect::<Result<_, No>>()?, plans, name })
     }
     /// Part `n`, which begins now, or only when somebody asks for a piece of it.
     pub fn session(&self, n: usize, now: bool) -> Result<Arc<Session>, No> {
-        let (path, (plan, want)) = (self.path(n)?, self.plans.get(n).ok_or((404, "path"))?);
+        let ((path, inside), (plan, want)) = self.parts.get(n).zip(self.plans.get(n)).ok_or((404, "path"))?;
         let name = if n == 0 { self.name.clone() } else { format!("{}/p{n}", self.name) };
         let all = &self.v.all;
-        if now { all.session(&name, &path, &self.files[n].inside, plan, want) } else { all.ready(&name, &path, &self.files[n].inside, plan, want) }.map_err(|w| No::Said(503, w))
+        if now { all.session(&name, path, inside, plan, want) } else { all.ready(&name, path, inside, plan, want) }.map_err(|w| No::Said(503, w))
     }
     /// The part this place is in, and where in it, in milliseconds.
     pub fn at(&self, ms: u64) -> (usize, u64) {
         let mut left = ms;
-        for (n, f) in self.files.iter().enumerate() {
-            if left < f.inside.ms || n + 1 == self.files.len() {
+        for (n, (_, i)) in self.parts.iter().enumerate() {
+            if left < i.ms || n + 1 == self.parts.len() {
                 return (n, left);
             }
-            left -= f.inside.ms;
+            left -= i.ms;
         }
         (0, 0)
     }
 
     /// The lists and pieces by their names; `after` is put behind every address in a list.
     pub fn answer(&self, rest: &[&str], after: &str) -> Result<Reply, No> {
-        if self.files.len() < 2 {
+        if self.parts.len() < 2 {
             let s = self.session(0, true)?;
             s.touch();
             return convert::part(&s, rest, after);
@@ -169,7 +168,7 @@ impl Run<'_> {
                 convert::part(&self.session(0, false)?, rest, after)
             }
             ["words.m3u8"] | ["main.m3u8"] | [_, "main.m3u8"] => {
-                let lists = (0..self.files.len()).map(|n| match convert::part(&self.session(n, n == begins)?, rest, after)? {
+                let lists = (0..self.parts.len()).map(|n| match convert::part(&self.session(n, n == begins)?, rest, after)? {
                     Reply::Text { text, .. } => Ok(text),
                     _ => Err(No::Why(404, "path")),
                 });

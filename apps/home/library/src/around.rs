@@ -7,7 +7,7 @@ use crate::settings::write_whole;
 use crate::{Beside, Done, Item, Library, lock, nfo, now};
 use lectusplay_core::{LANGUAGE_CODES, language_of_code};
 use lectusplay_know::Sort;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Larger ones are no text.
@@ -112,10 +112,13 @@ impl Library {
     }
     /// Where brought subtitles are, by their `way`. Only names this library gave.
     pub fn words_at(&self, way: &str) -> Option<PathBuf> {
-        let n = way.strip_prefix("data:")?;
-        let good = n.split_once('.').is_some_and(|(a, b)| a.len() == 32 && a.bytes().all(|c| c.is_ascii_hexdigit()) && ["srt", "ass", "vtt"].contains(&b));
-        good.then(|| self.dir.join("words").join(n)).filter(|p| p.is_file())
+        words_in(&self.dir.join("words"), way)
     }
+}
+pub fn words_in(dir: &Path, way: &str) -> Option<PathBuf> {
+    let n = way.strip_prefix("data:")?;
+    let good = n.split_once('.').is_some_and(|(a, b)| a.len() == 32 && a.bytes().all(|c| c.is_ascii_hexdigit()) && ["srt", "ass", "vtt"].contains(&b));
+    good.then(|| dir.join(n)).filter(|p| p.is_file())
 }
 
 #[cfg(test)]

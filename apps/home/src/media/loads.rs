@@ -58,6 +58,10 @@ fn order(home: &Home, may: &May, b: &Value) -> Result<Order, No> {
     let i = shots::spread(&i).unwrap_or_else(|| i.into_owned());
     let f = &which(&i, &id, Some(word(b, "file")).filter(|f| !f.is_empty()))?;
     let index = |k: &str| ask::int(b, k).and_then(|n| u32::try_from(n).ok());
+    // Half a film must not look like a whole one on the way.
+    if parts::several(f) {
+        return Err((409, "parts").into());
+    }
     Ok(Order {
         film: later::film(&x.shelf, &i, f).ok_or((404, "file"))?,
         can: profile::can(ask::field(b, "profile"), item::media(&i) == "Audio"),

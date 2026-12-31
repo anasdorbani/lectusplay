@@ -12,6 +12,7 @@ mod page;
 #[path = "../../core/src/records.rs"]
 #[allow(dead_code)]
 mod records;
+mod rights;
 pub use logins::leave_password;
 pub mod service;
 mod web;

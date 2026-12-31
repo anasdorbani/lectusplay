@@ -107,7 +107,7 @@ def test(h, at):
 
     for kind, i in (('Audio', first), ('MusicAlbum', low), ('MusicArtist', ida)):
         assert get(f"/Items/{i['Id']}")['UserData']['IsFavorite'] is False
-        assert h.json(f"/media/UserFavoriteItems/{i['Id']}", t, method='POST')['IsFavorite'] and names(dict(Items=of(kind, 'isFavorite=true'))) == [i['Name']]
+        assert json.loads(h.ask(f"/media/UserFavoriteItems/{i['Id']}", t, method='POST')[1])['IsFavorite'] and names(dict(Items=of(kind, 'isFavorite=true'))) == [i['Name']]
         assert of(kind, 'isFavorite=true', leo) == []
     print('  songs, albums and artists that somebody likes')
 

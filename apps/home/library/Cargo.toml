@@ -14,6 +14,8 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sha2 = "0.10"
 getrandom = "0.2"
+# How much room a disk has.
+fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 regex = "1"
 # The hour of the night where the computer stands.
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }

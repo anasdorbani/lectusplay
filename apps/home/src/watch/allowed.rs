@@ -1,24 +1,15 @@
-//! Which records a browser gets, and which it may bring. The apps on devices have all of them (docs/home.md); a browser has those of the person who signed in, and never the login of a service.
+//! How records look in a browser. Which ones it gets and may bring is in rights.rs, as for every device; here a browser gets them without the login of a service and without foreign addresses.
 
 use super::seal::Seal;
 use crate::records::{Json, text};
+pub use crate::rights::Rights;
+use crate::rights::{self, Sees};
 use std::collections::HashMap;
 
 /// Stands where a login is that stays with Home.
 const KEPT: &str = "kept-by-home";
 const KEPT_URL: &str = "http://kept.by.home/";
 pub const PICTURE: &str = "/web/p/";
-
-/// Who asks.
-#[derive(Clone)]
-pub struct Rights {
-    /// The device.
-    pub id: String,
-    /// Who signed in on it.
-    pub who: String,
-    /// They are the admin, or somebody let it in for the whole home, as a TV.
-    pub admin: bool,
-}
 
 /// The numbers of the services, the same as long as they are there.
 pub fn numbers<'a>(sids: impl Iterator<Item = &'a str>) -> HashMap<String, u16> {
@@ -35,23 +26,15 @@ pub fn numbers<'a>(sids: impl Iterator<Item = &'a str>) -> HashMap<String, u16> 
     o
 }
 
-/// The services of a limit, when it names any.
-fn services(limit: Option<&str>) -> Option<Vec<String>> {
-    let l = Json::read(limit?)?;
-    let Some(Json::List(l)) = l.get("services") else { return None };
-    Some(l.iter().filter_map(|x| if let Json::Text(t) = x { Some(t.clone()) } else { None }).collect())
-}
-
 /// A record on its way out: nothing when it is none of this one's business. `limit` is that of who signed in.
 pub fn out(r: &Rights, k: &str, v: Option<&str>, limit: Option<&str>, numbers: &HashMap<String, u16>, seal: &Seal) -> Option<Option<String>> {
+    if rights::sees(r, k, limit) != Sees::All {
+        return None;
+    }
     let mut p = k.split('|');
     let (kind, of) = (p.next()?, p.next()?);
-    let mine = r.admin || of == r.who;
     match kind {
         "service" => {
-            if !r.admin && services(limit).is_some_and(|l| !l.iter().any(|s| s == of)) {
-                return None;
-            }
             let Some(v) = v else { return Some(None) };
             let Some(Json::Map(mut m)) = Json::read(v) else { return None };
             for (k, with) in [("pass", KEPT), ("url", KEPT_URL), ("guide", KEPT_URL)] {
@@ -75,14 +58,8 @@ pub fn out(r: &Rights, k: &str, v: Option<&str>, limit: Option<&str>, numbers: &
             m.insert("n".into(), Json::Number(numbers.get(of)?.to_string()));
             Some(Some(Json::Map(m).text()))
         }
-        "person" | "limit" | "used" | "more" | "last" | "bell" | "play" if mine => Some(v.map(String::from)),
-        "pin" | "rule" if r.admin => Some(v.map(String::from)),
-        "seen" | "list" | "love" if mine => Some(v.map(|v| icon(v, &|u| if u.starts_with("http") || u.starts_with("home:/") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None }))),
-        "hide" | "group" | "order" | "episodes" if mine => Some(v.map(String::from)),
-        "set" => Some(v.map(String::from)),
-        // Names and guides of the channels of a service.
-        "chan" if r.admin || services(limit).is_none_or(|l| l.iter().any(|s| s == of)) => Some(v.map(String::from)),
-        _ => None,
+        "seen" | "list" | "love" => Some(v.map(|v| icon(v, &|u| if u.starts_with("http") || u.starts_with("home:/") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None }))),
+        _ => Some(v.map(String::from)),
     }
 }
 
@@ -102,55 +79,34 @@ fn icon(v: &str, to: &dyn Fn(&str) -> Option<String>) -> String {
 
 /// A record that a browser brings, as it is kept; nothing when it may not. `had` is what is there now.
 pub fn brought(r: &Rights, k: &str, v: Option<&str>, had: Option<&str>, seal: &Seal) -> Option<Option<String>> {
-    let p: Vec<&str> = k.split('|').collect();
-    let (kind, of) = (*p.first()?, *p.get(1)?);
-    let mine = r.admin || of == r.who;
+    let v = rights::brought(r, k, v, had)?;
+    Some(match (k.split('|').next()?, v) {
+        ("seen" | "list" | "love", Some(v)) => Some(icon(&v, &|u| seal.open("p", u.strip_prefix(PICTURE)?))),
+        ("service", Some(v)) => Some(whole(&v, had)?),
+        (_, v) => v,
+    })
+}
+/// A service with the login that Home has kept.
+fn whole(v: &str, had: Option<&str>) -> Option<String> {
     let had = had.and_then(Json::read);
-    match kind {
-        "seen" | "list" | "love" if mine => Some(v.map(|v| icon(v, &|u| seal.open("p", u.strip_prefix(PICTURE)?)))),
-        "last" | "bell" | "play" | "hide" | "group" | "order" | "episodes" if mine => Some(v.map(String::from)),
-        // What this browser counts itself, and never less than it said before: nobody gets back time that way.
-        "used" if mine && p.get(3) == Some(&r.id.as_str()) => {
-            let min = |j: Option<&Json>| j.and_then(|j| j.int("min")).unwrap_or(0);
-            let new = Json::read(v?)?;
-            (min(Some(&new)) >= min(had.as_ref())).then(|| v.map(String::from))
+    let Json::Map(mut m) = Json::read(v)? else { return None };
+    m.remove("n");
+    for k in ["pass", "url", "guide"] {
+        if matches!(m.get(k), Some(Json::Text(t)) if t == KEPT || t == KEPT_URL) {
+            m.insert(k.into(), text(had.as_ref()?.str(k)));
         }
-        "set" => Some(v.map(String::from)),
-        // The own face and name, but not what one may.
-        "person" if of == r.who && !r.admin => {
-            let (Json::Map(mut m), Some(had)) = (Json::read(v?)?, had) else { return None };
-            for k in ["admin", "kids"] {
-                match had.get(k) {
-                    Some(x) => m.insert(k.into(), Json::Bool(matches!(x, Json::Bool(true)))),
-                    None => m.remove(k),
-                };
-            }
-            Some(Some(Json::Map(m).text()))
-        }
-        "person" | "limit" | "pin" | "more" | "chan" if r.admin => Some(v.map(String::from)),
-        "service" if r.admin => {
-            let Some(v) = v else { return Some(None) };
-            let Json::Map(mut m) = Json::read(v)? else { return None };
-            m.remove("n");
-            for k in ["pass", "url", "guide"] {
-                if matches!(m.get(k), Some(Json::Text(t)) if t == KEPT || t == KEPT_URL) {
-                    m.insert(k.into(), text(had.as_ref()?.str(k)));
-                }
-            }
-            if let Some(Json::List(l)) = m.get_mut("links") {
-                for x in l {
-                    if let Some(i) = x.str("url").strip_prefix(KEPT_URL) {
-                        let url = text(had.as_ref()?.list("links").get(i.parse::<usize>().ok()?)?.str("url"));
-                        if let Json::Map(x) = x {
-                            x.insert("url".into(), url);
-                        }
-                    }
-                }
-            }
-            Some(Some(Json::Map(m).text()))
-        }
-        _ => None,
     }
+    if let Some(Json::List(l)) = m.get_mut("links") {
+        for x in l {
+            if let Some(i) = x.str("url").strip_prefix(KEPT_URL) {
+                let url = text(had.as_ref()?.list("links").get(i.parse::<usize>().ok()?)?.str("url"));
+                if let Json::Map(x) = x {
+                    x.insert("url".into(), url);
+                }
+            }
+        }
+    }
+    Some(Json::Map(m).text())
 }
 
 #[cfg(test)]
@@ -159,7 +115,7 @@ mod tests {
 
     const TV: &str = r#"{"addresses":["http://tv.example:8080"],"guide":"http://tv.example/xmltv?password=secret","name":"TV","pass":"secret","type":"xtream","url":"","user":"sam77"}"#;
     fn who(who: &str, admin: bool) -> Rights {
-        Rights { id: "ab".repeat(8), who: who.into(), admin }
+        Rights { id: "ab".repeat(8), who: who.into(), admin, app: false }
     }
 
     #[test]

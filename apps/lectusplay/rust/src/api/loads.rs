@@ -84,6 +84,16 @@ pub struct LoadRoomOut {
     pub moving: bool,
 }
 
+/// A file for the system of an iPhone to fetch while the app sleeps.
+pub struct LoadHandOut {
+    pub id: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    /// It asks for what comes after, if the file is still the one with this tag.
+    pub have: i64,
+    pub tag: String,
+}
+
 /// How far somebody is.
 pub struct LoadPlaceIn {
     pub key: String,
@@ -198,15 +208,27 @@ impl LoadWorld for World {
             let t = c.all().find_key(&k).ok_or("This title is no longer there.")?;
             // What the lists say already; its service may know no more.
             let mut d = c.said(&k).unwrap_or_default();
-            let own = |a: &mut String, b: Option<String>| if a.is_empty() { *a = b.unwrap_or_default() };
+            let own = |a: &mut String, b: Option<String>| {
+                if a.is_empty() {
+                    *a = b.unwrap_or_default()
+                }
+            };
             own(&mut d.picture, t.icon);
             own(&mut d.plot, t.plot);
             own(&mut d.cast, t.people);
             if d.rating <= 0. {
                 d.rating = t.rating;
             }
-            let Some(e) = &of.episode else { return Ok(LoadPage { times: d.times.clone(), details: d, ..LoadPage::default() }) };
-            let one = c.episode_list(&k)?.iter().find(|x| x.id == e.id).cloned().unwrap_or_else(|| Episode { id: e.id.clone(), season: e.season, number: e.number, title: e.name.clone(), ..Episode::default() });
+            let Some(e) = &of.episode else {
+                return Ok(LoadPage { times: d.times.clone(), details: d, ..LoadPage::default() });
+            };
+            let one = c.episode_list(&k)?.iter().find(|x| x.id == e.id).cloned().unwrap_or_else(|| Episode {
+                id: e.id.clone(),
+                season: e.season,
+                number: e.number,
+                title: e.name.clone(),
+                ..Episode::default()
+            });
             let details = MovieDetails { plot: one.plot.clone(), seconds: one.seconds, rating: one.rating, ..MovieDetails::default() };
             Ok(LoadPage { details, times: one.times.clone(), episode: Some(one), show: Some(d), ..LoadPage::default() })
         })
@@ -354,7 +376,12 @@ impl Downloads {
         for p in all {
             let Some(l) = p.limits else { continue };
             let core = self.world.core.blocking_read();
-            let seen = if titles.is_empty() { HashSet::new() } else { let c = core.made(core.limits.beside(Some(l), &p.who).now()); titles.iter().filter(|k| c.find_key(k).is_some()).cloned().collect() };
+            let seen = if titles.is_empty() {
+                HashSet::new()
+            } else {
+                let c = core.made(core.limits.beside(Some(l), &p.who).now());
+                titles.iter().filter(|k| c.find_key(k).is_some()).cloned().collect()
+            };
             may.insert(p.who, seen);
         }
         lock(&self.world.told).may = may;
@@ -380,7 +407,9 @@ impl Downloads {
         let item = o.episode.as_ref().map_or(&o.title, |e| &e.id);
         match self.world.server(o.service, &who) {
             None => Ok(vec![LoadOfferOut { size: 0, bytes: 0, same: true }]),
-            Some(m) => m.and_then(|m| m.load_sizes(item, &Cancel::new())).map(|l| l.into_iter().map(|s| LoadOfferOut { size: s.size as u8, bytes: s.bytes as i64, same: s.same }).collect()).map_err(words),
+            Some(m) => {
+                m.and_then(|m| m.load_sizes(item, &Cancel::new())).map(|l| l.into_iter().map(|s| LoadOfferOut { size: s.size as u8, bytes: s.bytes as i64, same: s.same }).collect()).map_err(words)
+            }
         }
     }
     /// `size` 0 to 2, anything else for the one of the rules.
@@ -440,6 +469,21 @@ impl Downloads {
         if let Some(of) = of.read() {
             self.loads.watched(&who, &of, LoadPlace { pos: at, len: length, done, at: when });
         }
+    }
+
+    // ---- while the app sleeps (ios/Runner/Loads.swift)
+
+    /// What the system can fetch without anybody's work. The queue leaves these alone from now on.
+    pub fn hand_over(&self) -> Vec<LoadHandOut> {
+        self.loads.hand_over(&self.cancel).into_iter().map(|h| LoadHandOut { id: h.id, url: h.url, headers: h.headers, have: h.have as i64, tag: h.tag }).collect()
+    }
+    /// What it still has, and how much of each is here.
+    pub fn handed(&self, all: Vec<(String, i64)>) {
+        self.loads.handed(&all.into_iter().map(|(id, n)| (id, n.max(0) as u64)).collect::<Vec<_>>());
+    }
+    /// It brought a file. False when it is of no use.
+    pub fn taken(&self, id: String, file: String, code: u16, range: String, tag: String) -> bool {
+        self.loads.taken(&id, Path::new(&file), code, &range, &tag)
     }
 
     // ---- rules and room

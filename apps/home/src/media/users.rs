@@ -3,15 +3,19 @@
 use super::ask::{field, iso, plain, word};
 use super::who::{name_of, person_id, person_of};
 use super::{Ask, Home, No, Reply, Stock, server};
-use crate::keep::{Why, hex, now, random};
+use crate::keep::{Why, hex, net_of, now, random};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::net::IpAddr;
 use std::sync::Mutex;
 
 /// Digits count for ten minutes, and only so many wait at once.
 const LASTS: i64 = 600_000;
 const WAITING: usize = 30;
+/// So many of them from outside, and from one place.
+const WAITING_AWAY: usize = 20;
+const WAITING_FROM: usize = 5;
 
 /// What an app says of itself: `MediaBrowser Client="Kodi", Device="Box", DeviceId="...", Version="21"`.
 #[derive(Clone, Default)]
@@ -57,6 +61,8 @@ struct Waits {
     code: String,
     app: App,
     at: i64,
+    from: IpAddr,
+    away: bool,
     who: Option<String>,
 }
 /// Apps that show six digits now.
@@ -119,7 +125,14 @@ fn begin(stock: &Stock, a: &Ask) -> Result<Reply, No> {
         return Err((401, "others").into());
     }
     let mut l = stock.quick.all();
-    if l.len() >= WAITING {
+    let (from, away) = (net_of(a.from), !a.at_home());
+    // Whoever asks again and again takes nobody else's place.
+    if l.iter().filter(|w| w.from == from).count() >= WAITING_FROM
+        && let Some(n) = l.iter().position(|w| w.from == from && w.who.is_none())
+    {
+        l.remove(n);
+    }
+    if l.len() >= WAITING || away && l.iter().filter(|w| w.away).count() >= WAITING_AWAY {
         return Err((429, "many").into());
     }
     let code = loop {
@@ -128,7 +141,7 @@ fn begin(stock: &Stock, a: &Ask) -> Result<Reply, No> {
             break c;
         }
     };
-    l.push(Waits { secret: hex(&random::<32>()), code, app: App::of(a), at: now(), who: None });
+    l.push(Waits { secret: hex(&random::<32>()), code, app: App::of(a), at: now(), away, from, who: None });
     Ok(Reply::Json(l.last().map(state).unwrap_or(Value::Null)))
 }
 fn state(w: &Waits) -> Value {

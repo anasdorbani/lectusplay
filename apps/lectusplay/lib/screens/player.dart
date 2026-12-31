@@ -118,6 +118,9 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
 
   // ---- moving along the line: the pointer is on it, and keys show the place for a moment
   bool _aims = false;
+
+  /// What the line gave when the picture last stopped; 0 when it never did.
+  int _tight = 0;
   Timer? _shows;
   bool get _jumping => _shows?.isActive ?? false;
 
@@ -656,7 +659,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   Widget _faded(bool on, Widget child) => IgnorePointer(ignoring: !on, child: ExcludeFocus(excluding: !on, child: AnimatedOpacity(opacity: on ? 1 : 0, duration: Duration(milliseconds: on ? 140 : 260), curve: Curves.easeOut, child: child)));
 
   /// The picture above the line needs the room.
-  bool get _card => playing.more?.timeline != null && (_aims || landing != null || _jumping);
+  bool get _card => (playing.more?.timeline != null || e.chapters.isNotEmpty) && (_aims || landing != null || _jumping);
   Widget _away(bool on, Widget child) => AnimatedOpacity(opacity: on ? 0 : 1, duration: const Duration(milliseconds: 140), child: child);
 
   /// What lies at this place: its picture, the time, and the name of the chapter.

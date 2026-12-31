@@ -61,7 +61,7 @@ fn shelf(mut items: Vec<Item>, folders: Vec<Folder>) -> Shelf {
             inside.entry(i.parent.clone()).or_default().push(n);
         }
     }
-    Shelf { rev: 1, folders, items: items.into_iter().map(Arc::new).collect(), by_id: Arc::new(by_id), inside: Arc::new(inside) }
+    Shelf { rev: 1, folders, items: items.into_iter().map(Arc::new).collect(), by_id: Arc::new(by_id), inside: Arc::new(inside), ..Shelf::default() }
 }
 
 /// The code and the body, without the head.

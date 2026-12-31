@@ -38,7 +38,7 @@ pub fn shelf(items: Vec<Item>) -> Shelf {
     }
     let folder = |id: &str, name: &str, path: &str, kind| Folder { id: id.into(), name: name.into(), path: path.into(), kind, fixed: false };
     let folders = vec![folder("films", "Films", "/here/media/Films", FolderKind::Films), folder("ab12", "Shows", "/there/shows", FolderKind::Shows)];
-    Shelf { rev: 1, folders, items: items.into_iter().map(Arc::new).collect(), by_id: Arc::new(by_id), inside: Arc::new(inside) }
+    Shelf { rev: 1, folders, items: items.into_iter().map(Arc::new).collect(), by_id: Arc::new(by_id), inside: Arc::new(inside), ..Shelf::default() }
 }
 
 pub fn title(n: usize, sort: Sort, name: &str, year: i32, imdb: &str, way: &str, size: u64) -> Item {

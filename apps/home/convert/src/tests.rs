@@ -714,3 +714,25 @@ fn songs() {
     let mixed = song::together(&[(1000, a), (1000, b)]).unwrap();
     assert!((l - a).abs() < 0.01 && mixed > a && mixed < b && song::together(&[]).is_none());
 }
+
+/// A channel is only made anew when its picture has to be, and then all of what comes in can go through what is said here.
+#[test]
+fn a_channel() {
+    let d = dir("channel");
+    let f = d.0.join("a.ts");
+    ff(&format!("-f lavfi -i testsrc2=s=640x360:r=25:d=6 -f lavfi -i sine=f=440:r=48000:d=6 -c:v libx265 -preset ultrafast -x265-params log-level=error -c:a aac {}", f.display()));
+    let c = converter(&d, off());
+    let of = |codec: &str| Can { files: vec![], hls: vec![Hls { kind: Kind::Ts, video: vec![codec.into()], sound: vec!["aac".into()] }], ..Can::default() };
+    assert!(c.live(&f, &of("hevc")).unwrap().is_none());
+    let l = c.live(&f, &of("h264")).unwrap().unwrap();
+    let to = d.0.join("b.ts");
+    let made = Command::new(&l.program).args(["-v", "error", "-y"]).args(&l.before).arg("-i").arg(&f).args(&l.after).args(["-map", "0:a:0", "-c:a", "copy"]).arg(&to).status().unwrap();
+    let i = probe(&tools(), &to).unwrap();
+    assert!(made.success() && i.picture().is_some_and(|p| p.codec == "h264" && p.high == 360) && (5500..6800).contains(&i.ms), "{i:?}");
+    // It counts as long as somebody holds it.
+    let one = converter(&d, Settings { most_at_once: 1, ..off() });
+    let first = one.live(&f, &of("h264")).unwrap();
+    assert!(one.live(&f, &of("h264")).is_err());
+    drop(first);
+    assert!(one.live(&f, &of("h264")).unwrap().is_some());
+}

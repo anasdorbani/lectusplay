@@ -142,7 +142,7 @@ fn two_files_are_one_film() {
     // Even a device that takes the file itself gets pieces, or the film would end in the middle.
     let mut plays = tv();
     plays["DirectPlayProfiles"] = json!([{"Type": "Video", "Container": "mkv", "VideoCodec": "mpeg4", "AudioCodec": "ac3"}]);
-    let s = info(json!({"MediaSourceId": gate, "DeviceProfile": plays, "StartTimeTicks": 250_000_000}));
+    let s = info(json!({"MediaSourceId": gate, "DeviceProfile": plays, "StartTimeTicks": 250_000_000, "SubtitleStreamIndex": 2}));
     assert_eq!((seconds(&s["RunTimeTicks"]), s["SupportsDirectPlay"].as_bool(), s["SupportsTranscoding"].as_bool()), (32, Some(false), Some(true)), "{s}");
     let parts = s["LectusParts"].as_array().unwrap();
     assert_eq!(parts.iter().map(|p| (p["Name"].as_str().unwrap(), seconds(&p["RunTimeTicks"]))).collect::<Vec<_>>(), [("cd1", 20), ("cd2", 12)]);
@@ -183,7 +183,7 @@ fn two_files_are_one_film() {
     assert_eq!((more["TotalRecordCount"].as_i64(), p["Id"].as_str(), seconds(&p["RunTimeTicks"])), (Some(1), Some(&*second), 12), "{more}");
     // Where somebody is in the second file counts for the whole film.
     let (code, _) = h.send("POST", "/Sessions/Playing/Stopped", json!({"ItemId": second, "MediaSourceId": second, "PositionTicks": 50_000_000}), &t);
-    let at = h.get(&format!("/Items/{gate}"), &t)["UserData"]["PlaybackPositionTicks"].clone();
+    let at = h.get(&format!("/Items/{gate}?userId=0"), &t)["UserData"]["PlaybackPositionTicks"].clone();
     assert_eq!((code, seconds(&at)), (204, 25));
-    assert_eq!(seconds(&h.get(&format!("/Videos/{gate}/AdditionalParts"), &t)["Items"][0]["UserData"]["PlaybackPositionTicks"]), 5);
+    assert_eq!(seconds(&h.get(&format!("/Videos/{gate}/AdditionalParts?userId=0"), &t)["Items"][0]["UserData"]["PlaybackPositionTicks"]), 5);
 }

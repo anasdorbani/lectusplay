@@ -224,6 +224,7 @@ void main() {
     });
 
     testWidgets('remove and hand over', (t) async {
+      DemoHome.one.joined = false; addTearDown(() => DemoHome.one.joined = true); // at a Home several can be admin, test/care_test.dart
       final h = House();
       await look(t, 'admin-hand-over', computer, library: h, home: const PeopleScreen(who: '0'), then: () async {
         expect(label('Remove Sam'), findsNothing);

@@ -93,7 +93,7 @@ pub fn loudness(t: &Tools, source: &Path, i: &Inside, cancel: &dyn Fn() -> bool)
     })?;
     // The last one counts for all of it; -70 is what it says of silence.
     let last = kept.rsplit("lavfi.r128.I=").next().and_then(|l| l.lines().next()?.trim().parse::<f32>().ok()).ok_or("ffmpeg does not say how loud it is.")?;
-    Ok(Some(LOUD - last).filter(|_| last.is_finite() && last > -69.))
+    Ok((last.is_finite() && last > -69.).then_some(LOUD - last))
 }
 /// The same for an album, from its songs: how long each one is and what it needs.
 pub fn together(l: &[(u64, f32)]) -> Option<f32> {

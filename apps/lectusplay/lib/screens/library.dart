@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../browse.dart';
 import '../data.dart';
+import 'down_page.dart' show showDowns;
 import '../go.dart';
 import '../home_data.dart';
 import '../look.dart';
@@ -89,7 +90,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final l = lib.list;
       return Front(
         name: 'My list', lead: l.isEmpty ? const [] : items(l.take(6)),
-        actions: phone || Room.of(context) == Room.upright ? [Round('clock', 'History', () => Go.history(context), size: button, inner: 22), Round('search', 'Search', () => Go.search(context), size: button, inner: 22)] : const [],
+        actions: phone || Room.of(context) == Room.upright ? [if (lib.downs.there) Round('download', 'Downloads', () => showDowns(context), size: button, inner: 22), Round('clock', 'History', () => Go.history(context), size: button, inner: 22), Round('search', 'Search', () => Go.search(context), size: button, inner: 22)] : const [],
         empty: const _Nothing('heart', 'Tap the heart on a film, a show or a channel to keep it here.'),
         lanes: [
           Lane('movies', 'Movies', slots: items(l.where((i) => i.kind == Kind.movie))), Lane('shows', 'Shows', slots: items(l.where((i) => i.kind == Kind.show))),

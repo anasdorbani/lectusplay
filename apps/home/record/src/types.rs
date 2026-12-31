@@ -235,6 +235,8 @@ pub enum Event {
         sid: String,
         id: String,
         words: String,
+        /// For who may hear of it.
+        airing: Box<Airing>,
     },
 }
 

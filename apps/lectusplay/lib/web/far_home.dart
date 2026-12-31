@@ -107,9 +107,10 @@ class FarLink implements HomeLink {
   @override
   Future<AskedOut> askIn({required String address, required String name, required String kind}) async {
     final j = await _say('POST', '/v1/ask', body: {'device': _device(name, kind)}), link = 'http://${j['at']}/a#${j['ask']}';
-    try { final (code, s) = await _call('POST', '/web/qr', body: link); if (code == 200 && s is String) squares[link] = _of(s); } on NoHome { /* the digits are enough */ }
+    await _draw(link);
     return AskedOut(address: address, ask: '${j['ask']}', secret: '${j['secret']}', digits: '${j['match']}', link: link);
   }
+  Future<void> _draw(String link) async { try { final (code, s) = await _call('POST', '/web/qr', body: link); if (code == 200 && s is String) squares[link] = _of(s); } on NoHome { /* the words are enough */ } }
   static List<bool> _of(String s) => [for (final c in s.codeUnits) c == 0x31];
 
   @override
@@ -155,6 +156,21 @@ class FarLink implements HomeLink {
   Future<void> putLogin({required String who, required LoginKept login}) => _api.ask('home_set_login', [who, jsonEncode(_login(login))]);
   @override
   Future<void> removeLogin({required String who}) => _api.ask('home_remove_login', [who]);
+
+  /// The same calls as a device makes, over the line. What Home refuses comes as its short word, or as a sentence.
+  @override
+  Future<PlainOut> plain({required String method, required String path, required String body}) async {
+    if (path == '/v1/hello') { final (code, j) = await _call(method, path); return PlainOut(code: code, body: jsonEncode(j)); }
+    final sent = body.isEmpty ? null : jsonDecode(body), who = path.startsWith('/v1/admins/') ? path.substring(11) : '';
+    try {
+      final x = path == '/v1/admins' ? await _api.ask('home_admins', const []) : who.isNotEmpty ? await _api.ask('home_set_admin', [who, (sent as Map)['admin'] == true]) : await _api.ask('home_ask', [method, path, sent]);
+      // The page draws no QR codes itself.
+      if (method == 'POST' && path == '/v1/guests' && x is Map) await _draw('${x['link']}');
+      return PlainOut(code: 200, body: jsonEncode(x));
+    } on NoHome catch (e) { return PlainOut(code: 400, body: jsonEncode(e.words.isEmpty ? {'why': e.code} : {'why': 'failed', 'words': e.words})); }
+  }
+  @override
+  Future<String> base() async => web.window.location.origin;
 
   // Its home is the one it came from, and all of it is there.
   @override

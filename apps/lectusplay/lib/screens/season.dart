@@ -12,6 +12,7 @@ import '../parts.dart';
 import '../strip.dart';
 import 'depth_head.dart';
 import 'depth_parts.dart';
+import 'down.dart';
 import 'library.dart' show Choice, choose;
 import 'marks.dart';
 import 'options.dart' show resumeOf;
@@ -42,10 +43,11 @@ class OrderButton extends StatelessWidget {
 
 /// What can be done with one episode.
 Future<void> episodeMenu(BuildContext context, Item show, Episode e, {Version? version, bool page = true}) async {
-  final lib = LibraryOf.read(context), seen = e.part >= 1;
+  final lib = LibraryOf.read(context), seen = e.part >= 1, here = lib.downs.of(show, e);
   final l = [
     if (page) (const Choice('Details', icon: 'info'), () => Go.episode(context, show, e)),
     (const Choice('Play from the start', icon: 'restart'), () => Go.play(context, item: show, episode: e, version: version, fromStart: true)),
+    if (lib.downs.there && e.id.isNotEmpty) here == null ? (const Choice('Download', icon: 'download'), () => takeAlong(context, show, episodes: [e], version: version)) : (Choice(here.here ? 'Take away from this ${thisDevice(context)}' : 'Stop the download', icon: here.here ? 'trash' : 'stop'), () => lib.downs.away(here)),
     (Choice(seen ? 'Mark as not watched' : 'Mark as watched', icon: seen ? 'eye_off' : 'eye'), () async => lib.pages.mark(show, !seen, episodes: [e])),
     (const Choice('Mark everything up to here', icon: 'check_list'), () async {
       final all = <Episode>[];
@@ -150,6 +152,7 @@ class _SeasonScreenState extends State<SeasonScreen> {
     final going = resumeOf(lib, show.id)?.episode, to = _next(l), seen = l.isNotEmpty && l.every((e) => e.part >= 1);
     final button = MainButton(to == null ? 'Play' : to.part > 0 && to.part < 1 || to.id == going?.id ? 'Continue E${to.number}' : 'Play E${to.number}', to == null ? _soon : () => _play(to), height: p.button, node: play, busy: begin);
     final check = Round('check', seen ? 'Mark all as not watched' : 'Mark all as watched', l.isEmpty ? null : _all, size: p.tall ? 44 : p.button, inner: p.tall ? 22 : p.button * .44, ink: seen ? Hue.lilac : _white);
+    final along = lib.downs.there && l.isNotEmpty ? DownButton(show, episodes: l, version: widget.version, size: p.tall ? 44 : p.button, inner: p.tall ? 22 : null) : null;
     final own = facts.picture.isEmpty ? show.poster : facts.picture, w = p.tall ? 116.0 : p.flat ? 120.0 : 240 * p.k, size = p.words;
     final cover = ClipRRect(borderRadius: BorderRadius.circular(p.phone ? 12 : 16), child: SizedBox(width: w, height: w * 1.5, child: Pic(own, width: w, other: ColoredBox(color: tone(show.name)))));
     final name = facts.name.isNotEmpty && !RegExp(r'^Season \d+$').hasMatch(facts.name) ? facts.name : '';
@@ -167,7 +170,7 @@ class _SeasonScreenState extends State<SeasonScreen> {
     final back = Round('left', 'Back', () => Go.back(context), inner: 22);
     if (p.tall) {
       return Padding(padding: EdgeInsets.fromLTRB(20, max(p.pad.top, 12), 20, 22), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [back, const Spacer(), check]), const SizedBox(height: 14),
+        Row(spacing: 10, children: [back, const Spacer(), ?along, check]), const SizedBox(height: 14),
         Row(spacing: 18, children: [cover, Expanded(child: words)]),
         if (story != null) Padding(padding: const EdgeInsets.only(top: 16), child: story), const SizedBox(height: 16), button,
       ]));
@@ -177,7 +180,7 @@ class _SeasonScreenState extends State<SeasonScreen> {
       Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         cover, SizedBox(width: p.flat ? 24 : 44 * p.k),
         Expanded(child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: 620 * p.k), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          words, if (story != null) Padding(padding: const EdgeInsets.only(top: 12), child: story), SizedBox(height: p.flat ? 12 : 22 * p.k), Wrap(spacing: 12, children: [button, check]),
+          words, if (story != null) Padding(padding: const EdgeInsets.only(top: 12), child: story), SizedBox(height: p.flat ? 12 : 22 * p.k), Wrap(spacing: 12, children: [button, ?along, check]),
         ])))),
       ]),
     ]));

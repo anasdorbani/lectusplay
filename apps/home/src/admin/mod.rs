@@ -2,6 +2,7 @@
 
 mod item;
 mod moving;
+mod podcasts;
 
 use super::{Home, No};
 use lectusplay_library::know::Look;
@@ -25,7 +26,7 @@ fn away(home: &Home, method: &str, query: &str, body: &Value) -> Result<Value, N
 }
 
 /// `path` may have a "?" with more behind it.
-pub(super) fn answer(home: &Home, admin: bool, method: &str, path: &str, body: &Value) -> Result<Value, No> {
+pub(super) fn answer(home: &Home, admin: bool, by: &str, method: &str, path: &str, body: &Value) -> Result<Value, No> {
     if !admin {
         return Err((403, "own").into());
     }
@@ -34,7 +35,7 @@ pub(super) fn answer(home: &Home, admin: bool, method: &str, path: &str, body: &
         return away(home, method, query, body);
     }
     if let Some(rest) = path.strip_prefix("/v1/care/") {
-        return super::care::answer(home, admin, method, rest, query, body);
+        return super::care::answer(home, admin, by, method, rest, query, body);
     }
     let stock = home.library.get().ok_or((404, "path"))?;
     if let Some(rest) = path.strip_prefix("/v1/converter") {
@@ -68,6 +69,7 @@ pub(super) fn answer(home: &Home, admin: bool, method: &str, path: &str, body: &
             Ok(json!({}))
         }
         ("PUT", ["settings"]) if body.is_object() => done(l.set_settings(body.clone())),
+        (m, ["podcasts", rest @ ..]) => podcasts::answer(&l, m, rest, body),
         ("GET", ["unsure"]) => Ok(json!({"items": l.unsure().iter().map(|i| item::small(home, i)).collect::<Vec<_>>()})),
         ("GET", ["match", id]) => {
             let found = l.look_for(id, q.get("q").unwrap_or(""), q.int("year").and_then(|y| y.try_into().ok()).unwrap_or(0)).map_err(said)?;
@@ -125,7 +127,7 @@ fn all(l: &Library) -> Value {
 }
 
 /// Spaces and lines are left out, and what a page puts in front ("data:image/png;base64,").
-fn from_base64(s: &str) -> Option<Vec<u8>> {
+pub(super) fn from_base64(s: &str) -> Option<Vec<u8>> {
     let s = s.rsplit(',').next()?.trim_end();
     let (mut out, mut held, mut n) = (Vec::with_capacity(s.len() / 4 * 3), 0u32, 0);
     for b in s.bytes().filter(|b| !b.is_ascii_whitespace() && *b != b'=') {

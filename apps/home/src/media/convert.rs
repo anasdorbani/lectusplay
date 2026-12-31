@@ -2,7 +2,7 @@
 
 use super::ask::safe;
 use super::often::Often;
-use super::parts::{self, Run};
+use super::parts::Run;
 use super::play::which;
 use super::shelf::Index;
 use super::source::beside_from;
@@ -112,6 +112,12 @@ impl Convert {
         let over: Vec<_> = held(&self.asked).extract_if(.., |a| a.is(device, key)).map(|a| a.name()).collect();
         over.iter().for_each(|k| self.all.stop(k));
     }
+    /// All that is made for a device that is no longer in the household.
+    pub fn gone(&self, device: &str) {
+        let over: Vec<_> = held(&self.asked).extract_if(.., |a| a.device == device).map(|a| a.name()).collect();
+        over.iter().for_each(|k| self.all.stop(k));
+        held(&self.flows).retain(|f| f.0 != device);
+    }
     /// It is watched, also while the player lives on what it fetched before.
     pub fn touch(&self, device: &str, key: &str) {
         let l: Vec<_> = held(&self.asked).iter().filter(|a| a.is(device, key)).map(|a| a.name()).collect();
@@ -128,7 +134,7 @@ impl Convert {
         if f.id != file {
             return Err((404, "file").into());
         }
-        what(&Run { v: self, x: &c.x, i, files: parts::each(&f), plans: &plans, name })
+        what(&Run::of(self, (&c.x, i, &f), &plans, name)?)
     }
 
     // ---- for the admin
@@ -141,7 +147,8 @@ impl Convert {
             "report": self.all.report(),
             "testing": self.testing.load(Ordering::SeqCst),
             "getting": {"on": self.getting.load(Ordering::SeqCst), "part": self.part.load(Ordering::SeqCst) as f64 / 1000., "words": *held(&self.failed)},
-            "going": self.all.all(),
+            // By the session of the app, without the number of its device.
+            "going": self.all.all().into_iter().map(|g| lectusplay_library::convert::Going { key: g.key.split_once('/').map_or(g.key.clone(), |k| k.1.into()), ..g }).collect::<Vec<_>>(),
             "later": self.later.get().map(|l| l.doing()),
             "loads": self.loads.get().map(|l| l.everything()),
         })
@@ -249,8 +256,8 @@ pub fn sub(x: &Index, i: &Item, f: &File, n: u32) -> Option<Sub> {
     match n.checked_sub(beside_from(f)) {
         None => Some(Sub::Inside(n)),
         Some(n) => {
-            let b = f.beside.get(n as usize).filter(|b| !b.sound && !b.way.starts_with("data:"))?;
-            x.shelf.path(i, &File { way: b.way.clone(), ..File::default() }).map(Sub::Beside)
+            let b = f.beside.get(n as usize).filter(|b| !b.sound)?;
+            x.shelf.beside(i, f, b).map(Sub::Beside)
         }
     }
 }

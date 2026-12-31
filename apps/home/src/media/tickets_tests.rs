@@ -203,3 +203,74 @@ fn made_for_the_screen() {
     let words = path(&one["words"][0]["url"]);
     assert!(words.ends_with(".vtt"), "{one}");
 }
+
+/// Songs and photos up to the bytes a screen gets.
+#[test]
+fn songs_and_photos() {
+    let Some(tools) = find_tools(std::path::Path::new("")) else {
+        eprintln!("no ffmpeg here");
+        return;
+    };
+    let h = At::with("songs", |d| {
+        std::fs::create_dir_all(d.join("films")).unwrap();
+        let make = |name: &str, of: &[&str]| {
+            let to = d.join("films").join(name);
+            let made = std::process::Command::new(&tools.ffmpeg).args(["-v", "error", "-y", "-f", "lavfi", "-i"]).args(of).arg(&to).status();
+            assert!(made.unwrap().success(), "{name}");
+            let mut f = film(name);
+            f.size = to.metadata().unwrap().len();
+            f.inside = if name.ends_with("jpg") { Default::default() } else { probe(&tools, &to).unwrap() };
+            f
+        };
+        let mut l = items();
+        for (sort, name, f) in [
+            (Sort::Song, "Tide", make("tide.flac", &["sine=d=6", "-ac", "2"])),
+            (Sort::Photo, "Pier", make("p.jpg", &["testsrc2=s=2600x1300:d=1", "-frames:v", "1"])),
+        ] {
+            let mut i = item(sort, name, "films");
+            i.files = vec![f];
+            l.push(i);
+        }
+        stock(d, l, false).converts(&d.join("data/library"))
+    });
+    let tv = h.home.keep.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
+    let ask = |name: &str, container: &str, codec: &str| {
+        let profile = json!({"DirectPlayProfiles": [{"Type": "Audio", "Container": container, "AudioCodec": codec}]});
+        let (code, mut all) = send(&h, "POST", "", json!({"items": [{"item": id(name)}], "profile": profile}), &tv);
+        assert_eq!(code, 200, "{all}");
+        all["items"][0].take()
+    };
+    // What comes after the head, and what was said of it.
+    let bytes = |url: &str, more: &str| {
+        let all = crate::web::tests::ask_bytes(h.port, &format!("GET {url} HTTP/1.1\r\nHost: {HOST}\r\n{more}\r\n"));
+        let at = all.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+        (String::from_utf8_lossy(&all[..at]).to_lowercase(), all[at..].to_vec())
+    };
+
+    // A screen that plays FLAC gets the file, byte for byte, and any part of it.
+    let one = ask("Tide", "flac", "flac");
+    let (url, flac) = (path(&one["url"]), std::fs::read(h.dir.join("films/tide.flac")).unwrap());
+    assert!(url.ends_with("/play.flac") && one["form"] == "file" && one["sort"] == "song" && one["mime"] == "audio/flac", "{one}");
+    let (head, b) = bytes(&url, "");
+    assert!(head.starts_with("http/1.1 200") && head.contains(&format!("content-length: {}\r\n", flac.len())) && b == flac, "{head}");
+    let (head, b) = bytes(&url, "Range: bytes=100-299\r\n");
+    assert!(head.starts_with("http/1.1 206") && b == flac[100..300], "{head}");
+
+    // One that does not gets AAC, as a whole file with parts of its own.
+    let one = ask("Tide", "mp3", "mp3");
+    let url = path(&one["url"]);
+    assert!(url.ends_with("/play.m4a") && one["form"] == "file" && one["mime"] == "audio/mp4", "{one}");
+    let (head, all) = bytes(&url, "");
+    let to = h.dir.join("made.m4a");
+    std::fs::write(&to, &all).unwrap();
+    let i = probe(&tools, &to).unwrap();
+    assert!(head.contains("accept-ranges: bytes") && i.streams[0].codec == "aac" && (5_900..6_200).contains(&i.ms), "{head}\n{i:?}");
+    assert_eq!(bytes(&url, "Range: bytes=50-149\r\n").1, all[50..150]);
+
+    // A photo comes as a JPEG no larger than a screen shows.
+    let (head, b) = bytes(&path(&ask("Pier", "", "")["url"]), "");
+    // Its height and width stand behind the mark ff c0.
+    let at = b.windows(2).position(|w| w == [0xff, 0xc0]).unwrap() + 5;
+    let two = |n: usize| u16::from_be_bytes([b[at + n], b[at + n + 1]]);
+    assert!(head.contains("image/jpeg") && b.starts_with(b"\xff\xd8\xff") && (two(2), two(0)) == (1920, 960), "{head}");
+}

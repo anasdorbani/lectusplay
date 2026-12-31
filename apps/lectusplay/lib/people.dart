@@ -16,14 +16,15 @@ mixin People on Library {
   /// Somebody else watches, or adult titles opened or closed: what is on the screens is made anew.
   void changed();
 
-  static const most = 6, first = '0';
+  /// More than anybody needs; a page stays quick with so many.
+  static const most = 50, first = '0';
   static const _lists = {'saved', 'history', 'bells'};
   bool _open = false;
 
   static const _one = {'id': first, 'name': 'Me', 'face': '', 'color': '', 'kids': false};
   List<Map<String, dynamic>> get _seen => (kept['people'] as List?)?.cast() ?? const [_one];
   List<Map<String, dynamic>> get _rows => ((kept['people'] ??= <dynamic>[<String, dynamic>{..._one}]) as List).cast();
-  Person _person(Map<String, dynamic> m) => Person(admin: '${m['id']}' == _admin, id: '${m['id']}', name: m['name'] as String? ?? 'Me', face: m['face'] as String? ?? '', color: m['color'] as String? ?? '', kids: m['kids'] == true);
+  Person _person(Map<String, dynamic> m) => Person(admin: _admins.contains('${m['id']}'), id: '${m['id']}', name: m['name'] as String? ?? 'Me', face: m['face'] as String? ?? '', color: m['color'] as String? ?? '', kids: m['kids'] == true);
 
   /// Who is the admin: the one that is marked; nobody, then the first; two after two devices came together, then the smaller number.
   String get _admin {
@@ -31,6 +32,9 @@ mixin People on Library {
     final ids = [for (final m in _seen) '${m['id']}'], l = [for (final m in _seen) if (m['admin'] == true) '${m['id']}']..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
     return l.firstOrNull ?? (ids.contains(first) ? first : ids.first);
   }
+
+  /// All of them: Home may have more than the one that is marked.
+  Set<String> get _admins => {_admin, if (!adminElsewhere) for (final id in kept['rules'] as List? ?? const []) '$id'};
 
   @override
   void handOver(String id) {
@@ -143,7 +147,7 @@ mixin People on Library {
   bool get unlocked => _open;
   @override
   bool unlock(String digits) {
-    if (!pinIs(_admin, digits)) return false;
+    if (!pinIs(_admin, digits) && !(me.admin && pinIs(me.id, digits))) return false;
     if (!_open) { _open = true; changed(); notifyListeners(); }
     return true;
   }

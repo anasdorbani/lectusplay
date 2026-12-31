@@ -16,6 +16,7 @@ class MainFlutterWindow: NSWindow {
     setFrameAutosaveName("LectusPlay")  // opens where it was closed
     RegisterGeneratedPlugins(registry: contentViewController as! FlutterViewController)
     Folders.register((contentViewController as! FlutterViewController).engine.binaryMessenger)
+    NetworkKind.register((contentViewController as! FlutterViewController).engine.binaryMessenger)
     (NSApp.delegate as? AppDelegate)?.hear((contentViewController as! FlutterViewController).engine.binaryMessenger)  // links
     super.awakeFromNib()
   }

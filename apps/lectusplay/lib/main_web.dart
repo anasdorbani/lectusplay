@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
+import 'care.dart' show CareFiles;
 import 'demo.dart';
 import 'engines/web.dart';
 import 'faces.dart';
@@ -33,6 +34,8 @@ Future<void> _open() async {
   await Faces.one.load();
   WebEngine.start();
   Outside.open = openTab;
+  CareFiles.save = loadFile;
+  CareFiles.put = putBytes;
   if (const bool.fromEnvironment('DEMO')) return runApp(LectusPlay(library: Demo(), start: true));
   fetched = fetchBytes;
   LicenseRegistry.addLicense(_licences);
