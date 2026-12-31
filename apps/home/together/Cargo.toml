@@ -1,0 +1,16 @@
+[package]
+name = "lectusplay-together"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Watching the same thing at the same time in different places, for LectusPlay Home."
+publish = false
+
+[dependencies]
+getrandom = "0.2"
+serde_json = "1"
+
+[profile.dev]
+opt-level = 1
+
+[workspace]

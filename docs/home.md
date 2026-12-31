@@ -263,6 +263,52 @@ A Chromecast, a DLNA TV or an AirPlay screen fetches what it plays by itself, wi
 
 **Who holds the remote.** The screen goes on when the phone sleeps. A Chromecast has the whole queue; a DLNA screen knows only the next item, and nobody writes down where somebody is as long as no `Player` is open. So Home is the best place for it: it is always there, it writes `seen|`, and any device can be the remote. An iPhone may not search by itself without a permission from Apple; then Home does.
 
+## Watching together
+The same title at the same time on several devices, at home or away. Home keeps the room: who is in it, where it is, and for whom it waits. Rooms are only in memory; when Home starts anew, everybody watches on alone. There is no chat. The part of Home is `apps/home/together`, which also has the rules for a device (`follow.rs`).
+
+**Calls.** All need the token and `?who=<person>`, and every good one gives the whole view, so an answer never has to be put together with an older one:
+`{"mark":7,"now":<ms>,"room":{...}|null,"asks":[{"room","from":"<who>","title":{...},"people":["<who>"]}]}`
+
+| Call | What it does |
+| --- | --- |
+| `GET /v1/together` | the view |
+| `GET /v1/together/now` | `{"now":<ms>}`, only for comparing the clocks |
+| `POST /v1/together {"title":{...},"at":0,"ask":["<who>"]}` | begins a room and asks these persons |
+| `POST /v1/together/<room>/in`, `/no`, `/out` | "Watch too", "Not now", "Watch on alone" |
+| `.../ask {"ask":["<who>"]}` | "One more" |
+| `.../pause {"at"}`, `.../go`, `.../to {"at"}` | anybody in it may |
+| `.../title {"title","at","step"}` | the next episode, or another title. At the end all apps ask for it: the first counts, the others get 409 `{"why":"step"}` and already have it |
+| `.../am {"is":"in"\|"loading","at","step","trip"}` | how it is with this device: at once when that changes and after every jump, else every 5 s |
+
+- `title` is what the apps need to find it, at most 4000 bytes. Home itself reads `ms` (its length) and `live`. Never an address or a login in it: everybody opens it with what their own device may use.
+- A room: `{"id","title","want","at","when","runs","step","waits":["<who>"],"people":[{"who","device","name","is":"in"|"loading"|"lost"}],"asked":["<who>"],"said":{"n","who","what"}}`. Times are milliseconds, `when` is by the clock of Home. While it `runs`, it is at `at` + (now - `when`), and before `when` still at `at`. `want` is what the button shows: with `want` and not `runs` it waits for those in `waits`.
+- `said` is the last thing somebody did (`in`, `no`, `out`, `pause`, `go`, `to`, `title`). With another `n` than before, "Noor paused" stands beside the faces for a moment.
+- `GET /v1/wait?...&together=<mark>&who=<person>` also gives `"together":<the view>` and answers at once when its mark is not this one. `&together=0` asks for the first one.
+- Errors: 403 `limit` (this person may not watch it; somebody asked who may not is left out without a word), 403 `asked` (nobody asked them), 404 `room` (over, or not in it: watch on alone), 409 `step` (ask again with what is there now), 409 `live`, 429 `many` (20 in a room, 50 rooms).
+- A device is in one room at a time. Another device of a person who is in needs no question.
+
+**Waiting.**
+- It begins when all who were asked said yes or no and are ready, after a minute without the rest, or at once when somebody presses play. All begin at the same moment: `when` is 0.7 to 3 s ahead, twice the slowest `trip`.
+- When a device has nothing to show, the room stands where that one stopped and goes on by itself. It waits for a minute at most. After three times in five minutes it waits for that device no more.
+- A device not heard of for 15 s is `lost`, and nobody waits for it; after 5 minutes it is out.
+- Whoever comes later joins where the room is, and nobody stops for that. The others wait for it only once it has played for 10 s.
+- After a jump or another title all are waited for again, so all begin at once.
+- A pause takes the place of the one who pressed when that is at most 2 s from the room.
+- A channel (`live`) has no place: nobody is waited for and nobody can jump (409 `live`); all see the same channel, as it comes to them.
+
+**Clocks.** `sent` and `got` by the device's own clock, which must not be one that is set meanwhile: `trip = got - sent`, `ahead = now - (sent + trip / 2)`. Of the last eight within ten minutes the one with the shortest `trip` counts. `/now` is asked three times at the start and then once a minute. The `now` in other answers is not used for this.
+
+**What a device does**, four times a second or more, with `to` the place of the room now and `d` its own place less `to`. Its own place is the middle one of the last five looks. The first line that fits counts:
+1. A `step` it has not done: jump to `to`, and when the room runs, as much further as a jump took it the last times (`cost`, 1 s at first, 5 s at most).
+2. Loading: nothing.
+3. The room stands or begins in a moment: jump to `to` when more than 2 s away, else stand still.
+4. More than 5 s ahead, or more than 1 s behind (2 s for a player without speeds): jump as in 1.
+5. More than 1 s ahead, or standing and more than 25 ms ahead, or without speeds more than 0.5 s ahead: stand still, the others come.
+6. Up to 80 ms, or up to 25 ms while it corrects, or without speeds: play as it is meant.
+7. Else 1 % faster or slower for each 100 ms begun, 5 % at most, with the pitch kept.
+
+`apps/home/together/tests/together.json` has examples for all of it; `tests/together.py` writes them.
+
 ## Films on the server
 Started with a folder, Home also gives its films: `GET /v1/films` lists them, `GET /v1/film/<id>` streams one (ranges, bearer token or `?token=`), `GET /v1/film/<id>/subs/<n>` gives a subtitle file beside it.
 `{"films":[{"id":"<16 hex>","name":"<file name without its end>","folder":"<folders above it, or empty>","ext":"mkv","size":<bytes>,"added":<ms>,"subs":[{"n":0,"name":"en","ext":"srt"}]}]}`
