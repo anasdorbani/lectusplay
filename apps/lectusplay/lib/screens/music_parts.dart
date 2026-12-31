@@ -9,7 +9,6 @@ import '../look.dart';
 import '../music.dart';
 import '../parts.dart';
 import '../sound.dart';
-import 'front.dart' show tone;
 import 'library.dart' show Choice, choose;
 import 'music_album.dart';
 import 'music_artist.dart';
@@ -61,7 +60,7 @@ class Named2 extends StatelessWidget {
   /// How high one is, for a row of them.
   static double high(double width, double text, {bool sub = true}) => width + 12 + (text * 1.35).roundToDouble() * (sub ? 2 : 1) + 2;
   @override
-  Widget build(BuildContext context) => SizedBox(width: width, child: Column(crossAxisAlignment: middle ? CrossAxisAlignment.center : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => SizedBox(width: width, child: Column(crossAxisAlignment: middle ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
     Press(label: [name, sub].where((s) => s.isNotEmpty).join(', '), onTap: onTap, hold: hold, node: node, lit: lit, lift: true, radius: middle ? width / 2 : width * .05 + 4, child: picture),
     const SizedBox(height: 12),
     ExcludeSemantics(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(text, 600))),

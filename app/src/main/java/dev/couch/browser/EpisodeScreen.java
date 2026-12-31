@@ -73,7 +73,7 @@ final class EpisodeScreen extends Page {
         bones.start();
         if (asks) tv.ask(() -> Told.episode(s, e.id), (t, why) -> { if (closed || t == null) return; server = t; fill(); });
         if (!app.discover.on()) { answered = true; return; }
-        tv.ask(() -> app.discover.seasons.episode(of.show.name, of.show.year, e), (t, why) -> { if (closed) return; answered = true; told = t; if (t != null && (e.pic == null || e.pic.isEmpty()) && !t.still.isEmpty()) behind(t.still, of.show.name); fill(); });
+        tv.outside(() -> app.discover.seasons.episode(of.show.name, of.show.year, e), (t, why) -> { if (closed) return; answered = true; told = t; if (t != null && (e.pic == null || e.pic.isEmpty()) && !t.still.isEmpty()) behind(t.still, of.show.name); fill(); });
     }
 
     private TextView words() { TextView t = ui.text("", 28, 500, Ui.SOFT); t.setLineSpacing(0, 1.25f); t.setEllipsize(android.text.TextUtils.TruncateAt.END); return t; }

@@ -4,10 +4,12 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:lectusplay/engines/media3_sound.dart';
+import 'package:lectusplay/engines/mpv.dart';
+import 'package:lectusplay/engines/mpv_sound.dart';
 import 'package:lectusplay/music.dart';
 import 'package:lectusplay/sound.dart';
 
-// A small app for tests/sound_android.py: music in the real service of Android, from a real Home, and every change as a line in the log. It has no page.
+// A small app for tests/sound_android.py and tests/sound_linux.py: music by the real player of the system, from a real Home, and every change as a line in the log. It has no page.
 const at = String.fromEnvironment('HOME_AT');
 
 Future<dynamic> ask(String method, String path, String token, [Object? body]) async {
@@ -23,7 +25,7 @@ Future<dynamic> ask(String method, String path, String token, [Object? body]) as
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  Media3Sounder.start();
+  if (Platform.isAndroid) { Media3Sounder.start(); } else { MpvEngine.start(); MpvSounder.start(); }
   final clock = Stopwatch()..start();
   void say(String s) => debugPrint('TRY ${clock.elapsedMilliseconds} $s'); // ignore: avoid_print
   runApp(const ColoredBox(color: Colors.black));

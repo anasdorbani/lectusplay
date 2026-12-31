@@ -307,7 +307,7 @@ class Sound extends ChangeNotifier {
       _made().speed(pace);
       await _made().open(first, from, on: true);
       if (mine == _asked) await _follow();
-    } catch (_) { if (mine == _asked) _lost(); }
+    } catch (e) { if (kDebugMode) debugPrint('sound: $e'); if (mine == _asked) _lost(); }
   }
 
   /// Tells the player what comes. A mistake here is no news: it is tried again with the next song.

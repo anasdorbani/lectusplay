@@ -79,7 +79,7 @@ async def main(home, there, at, old):
         await m.sees('Mia, ', 'Kim, ')
         await m.snap('moving-who')
         await m.tap('Go on', exact=True)
-        await m.sees('What everybody saw')
+        await expect(m.at('What everybody saw', role='checkbox')).to_be_checked()
         await m.snap('moving-what')
         await m.tap('Bring it all', exact=True)
         await m.says('Everything is here')

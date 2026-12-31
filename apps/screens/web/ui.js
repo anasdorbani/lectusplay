@@ -271,9 +271,12 @@ const Menu = {
     add('live', 'Live TV', 'live', () => App.root(new Live()));
     add('film', 'Movies', 'films', () => App.root(new Shelf('films')));
     add('shows', 'Shows', 'shows', () => App.root(new Shelf('shows')));
+    add('music', 'Music', 'music', () => App.root(new MusicPage()));
+    add('photos', 'Photos', 'photos', () => App.root(new PhotoPage()));
     add('heart', 'My list', 'yours', () => App.root(new Grid({ place: 'yours', title: 'My list', none: 'Nothing here yet. The heart on a title puts it here.', more: { isFavorite: true, includeItemTypes: 'Movie,Video,Series', recursive: true } })));
+    add('sound', 'Playing', 'playing', () => App.open(new Playing()));
     add('person', 'Who is watching', 'who', () => App.who(true));
-    Menu.has('live', false);
+    ['live', 'music', 'photos', 'playing'].forEach(p => Menu.has(p, false));
   },
   /** A place with nothing in it is not in the menu. */
   has(place, yes) {

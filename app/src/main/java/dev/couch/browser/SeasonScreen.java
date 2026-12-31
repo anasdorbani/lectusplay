@@ -64,7 +64,7 @@ final class SeasonScreen extends Page {
         ground(ui.tone(of.show.name, pic));
         words();
         Lists.focus(list, first());
-        if (app.discover.on()) tv.ask(() -> app.discover.seasons.season(of.show.name, of.show.year, number), (s, why) -> {
+        if (app.discover.on()) tv.outside(() -> app.discover.seasons.season(of.show.name, of.show.year, number), (s, why) -> {
             if (closed || s == null) return;
             told = s;
             if (!s.picture.isEmpty()) show(s.picture);

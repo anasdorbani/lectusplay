@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'care.dart' show CareFiles;
 import 'demo.dart';
 import 'engines/web.dart';
+import 'engines/web_sound.dart';
 import 'faces.dart';
 import 'home_sync.dart';
+import 'listen.dart';
 import 'look.dart';
 import 'main.dart' show LectusPlay, keepFresh;
 import 'outside.dart';
@@ -33,6 +35,7 @@ Future<void> _open() async {
   await readVersion();
   await Faces.one.load();
   WebEngine.start();
+  WebSounder.start();
   Outside.open = openTab;
   CareFiles.save = loadFile;
   CareFiles.put = putBytes;
@@ -56,6 +59,7 @@ Future<void> _open() async {
     for (final s in library.services) { if (off.contains(s.id) && s.on) library.use(s.id, false); }
   }
   plans = Plans(lib: library);
+  listen(library);
   Theme8.one.begin(library.choice('theme', 'Purple'));
   Start.opened = Kept.seen('opened');
   final Widget? first = me.inside || me.fresh ? null : LoginPage(found: [FoundHome(address: Uri.base.authority, id: me.id, name: me.name, new_: false, logins: me.logins)]);

@@ -321,6 +321,10 @@ fn value(x: &Index, p: &Places, by: By, n: u32) -> f64 {
     match by {
         By::Name => n as f64,
         By::Added => i.added as f64,
+        By::Date if i.sort == Sort::Photo => {
+            let taken = i.more.as_ref().and_then(|m| m.photo.as_ref()).and_then(|p| when(&p.taken));
+            taken.or_else(|| f.date.as_deref().and_then(when)).unwrap_or(0) as f64
+        }
         By::Date => f.date.as_deref().and_then(when).or_else(|| when(&format!("{:04}-01-01", f.year?))).unwrap_or(0) as f64,
         By::Year => f.year.unwrap_or(0) as f64,
         By::Rating => f.rating.filter(|r| r.is_finite()).unwrap_or(-1.) as f64,

@@ -10,6 +10,7 @@ import 'screens/collection.dart';
 import 'screens/devices.dart';
 import 'screens/episode.dart';
 import 'screens/history.dart';
+import 'screens/music_bar.dart' show OverBar;
 import 'screens/person.dart';
 import 'screens/player.dart';
 import 'screens/player_line.dart' show Waiting;
@@ -27,8 +28,8 @@ String whyNot(Object e) => switch (e) { String() => e, StateError() => e.message
 /// Every way from one screen to another, so that screens don't need to know each other.
 abstract final class Go {
   static Future<void> _to(BuildContext context, Widget screen, {bool fade = false}) => Navigator.of(context, rootNavigator: true).push(fade
-    ? PageRouteBuilder<void>(pageBuilder: (_, _, _) => screen, transitionDuration: const Duration(milliseconds: 220), transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child))
-    : MaterialPageRoute<void>(builder: (_) => screen));
+    ? PageRouteBuilder<void>(pageBuilder: (_, _, _) => OverBar(screen), transitionDuration: const Duration(milliseconds: 220), transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child))
+    : MaterialPageRoute<void>(builder: (_) => OverBar(screen)));
   static void back(BuildContext context) => Navigator.of(context).maybePop();
   static void title(BuildContext context, Item item) => _to(context, TitleScreen(item), fade: true);
   static Future<void> season(BuildContext context, Item show, int number, {Version? version}) => _to(context, SeasonScreen(show, number, version: version), fade: true);

@@ -20,6 +20,7 @@ mod playlists;
 mod podcasts;
 pub mod profile;
 mod query;
+mod read;
 mod sessions;
 mod shelf;
 mod shots;
@@ -49,7 +50,7 @@ use shelf::{Index, named};
 pub(super) use small::from_old;
 use std::borrow::Cow;
 use std::collections::HashSet;
-use std::io::{self};
+use std::io::{self, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -75,6 +76,12 @@ pub enum Reply {
         more: String,
         /// The mark of what a browser may have already.
         tag: Option<String>,
+    },
+    /// Made in memory, such as a page of a book.
+    Bytes {
+        sort: &'static str,
+        bytes: Vec<u8>,
+        more: String,
     },
     /// Made while it is fetched, so nobody knows how long it is. None when only the head was asked for.
     Flow(Option<sound::Flowing>),
@@ -113,6 +120,10 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Optio
         Ok(Reply::Text { sort, text }) => say(s, 200, sort, "Cache-Control: no-store\r\n", &text, with),
         Ok(Reply::Json(j)) => say(s, 200, JSON, "", &j.to_string(), with),
         Ok(Reply::Flow(f)) => sound::pour(s, home, f),
+        Ok(Reply::Bytes { sort, bytes, more }) => {
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\n{more}Connection: close\r\n\r\n", bytes.len());
+            s.write_all(head.as_bytes()).and_then(|()| if with { s.write_all(&bytes) } else { Ok(()) })
+        }
         Ok(Reply::File { path, sort, more, tag }) => {
             let tag = tag.map(|t| format!("\"{}\"", crate::keep::hash(&t)));
             if tag.as_ref().is_some_and(|t| a.had.contains(t.as_str())) {
@@ -163,6 +174,9 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         && rest[0] == "images"
     {
         return pictures::picture(home, me.as_ref(), id, rest, &q);
+    }
+    if let Some(r) = read::open(home, stock, &p, &own, &q).filter(|_| get) {
+        return r;
     }
     let me = me.ok_or((401, "token"))?;
     let mut who = me.named(home, &q)?;
@@ -225,6 +239,10 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["videos", id, "trickplay", wide, x], "GET" | "HEAD") => later::sheet(&c, id, wide, x),
         (["library", "mediafolders"], "GET" | "HEAD") => Ok(c.views()),
         (["items", id, "download" | "file"], "GET" | "HEAD") => play::stream(&c, id),
+        (["items", id, "save"], "GET" | "HEAD") => read::to_save(&c, id),
+        (["items", id, "read"], "GET" | "HEAD") => read::book_of(&c, id),
+        (["items", id, "read"], m @ ("POST" | "DELETE")) => read::place(&c, id, m == "POST"),
+        (["items", id, "read", n], "GET" | "HEAD") => read::part(&c, id, n),
         (["shows", id, "seasons"], "GET" | "HEAD") => shows::seasons(&c, id),
         (["shows", id, "episodes"], "GET" | "HEAD") => shows::episodes(&c, own.get(1).copied().unwrap_or(id)),
         (["videos", id, x], "GET" | "HEAD") if *x == "stream" || x.starts_with("stream.") => play::stream(&c, id),
@@ -490,6 +508,8 @@ mod music_tests;
 mod places_tests;
 #[cfg(test)]
 mod podcasts_tests;
+#[cfg(test)]
+mod read_tests;
 #[cfg(test)]
 mod rights_tests;
 #[cfg(test)]

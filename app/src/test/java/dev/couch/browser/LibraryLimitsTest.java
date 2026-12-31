@@ -239,6 +239,52 @@ public class LibraryLimitsTest {
         assertEquals(1, app.tv.db.services().size()); assertNotNull(told("service|" + sid));
     }
 
+    /** Whoever writes, and whenever: this Home is one service. Before, an update that ended after its service was gone brought it back beside the new one. */
+    @Test public void oneHomeIsOneService() throws Exception {
+        add();
+        Tv tv = app.tv;
+        TvDb.Service s = tv.services.get(0).copy(), n = HomeFilms.service(at, tv.home.id(), token, "Home");
+        for (int i = 0; i < 6; i++) {
+            until("free", () -> tv.doing == null);
+            tv.updateNow(tv.services.get(0)); Thread.sleep(i);
+            tv.db.getWritableDatabase().execSQL("DELETE FROM service");
+            until("it ends", () -> tv.doing == null); ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); Thread.sleep(300);
+            assertEquals("an update does not bring it back", 0, tv.db.services().size());
+            tv.db.save(s); tv.services = tv.db.services();
+        }
+        tv.services = new java.util.ArrayList<>();                   // as somebody saw it a moment ago
+        tv.add(n, (x, why) -> { });
+        lists();
+        assertEquals(1, tv.db.services().size());
+        // Many at the same moment.
+        tv.db.getWritableDatabase().execSQL("DELETE FROM service");
+        Thread[] all = new Thread[8];
+        for (int i = 0; i < 8; i++) { all[i] = new Thread(() -> tv.db.save(HomeFilms.service(at, tv.home.id(), token, "Home"))); all[i].start(); }
+        for (Thread t : all) t.join();
+        assertEquals(1, tv.db.services().size());
+        tv.db.save(HomeFilms.service(at, "another", token, "Other")); assertEquals("another Home is another", 2, tv.db.services().size());
+    }
+
+    /** Who already has it twice gets one, with what was watched on both. */
+    @Test public void twoBecomeOne() throws Exception {
+        add();
+        TvDb db = app.tv.db;
+        android.database.sqlite.SQLiteDatabase d = db.getWritableDatabase();
+        int one = app.tv.services.get(0).id, two = one + 1;
+        d.execSQL("INSERT INTO service(id,kind,name,server,user,pass,guide,foundguide,zone,status,updated,ids,sid) SELECT " + two + ",kind,name,server,user,pass,guide,foundguide,zone,status,0,ids,sid FROM service WHERE id=" + one);
+        d.execSQL("DELETE FROM watched"); d.execSQL("DELETE FROM saved");
+        for (Object[] x : new Object[][]{{one + ":1:a", 100, 5}, {two + ":1:a", 200, 9}, {one + ":1:b", 300, 9}, {two + ":1:b", 400, 5}, {two + ":1:c", 500, 1}})
+            d.execSQL("INSERT INTO watched(who,key,parent,title,sub,icon,kind,pos,len,time,done,ver) VALUES(0,?,?,'T','','',1,?,900,?,0,?)", new Object[]{x[0], x[0], x[1], x[2], x[0]});
+        d.execSQL("INSERT INTO saved(who,list,key,name,icon,time) VALUES(0,'mine','" + two + ":1:c','T','',1)");
+        assertEquals("[" + two + "]", db.single().toString());
+        assertEquals(1, db.services().size()); assertEquals(one, db.services().get(0).id);
+        StringBuilder b = new StringBuilder();
+        try (android.database.Cursor c = d.rawQuery("SELECT key,pos,parent,ver FROM watched ORDER BY key", null)) { while (c.moveToNext()) { b.append(c.getString(0)).append('=').append(c.getInt(1)).append(' '); assertEquals(c.getString(0), c.getString(2)); assertEquals(c.getString(0), c.getString(3)); } }
+        assertEquals((one + ":1:a=200 " + one + ":1:b=300 " + one + ":1:c=500 "), b.toString());
+        assertTrue(db.has(0, TvDb.MINE, one + ":1:c"));
+        assertEquals("nothing more to do", "[]", db.single().toString());
+    }
+
     /** Added on this TV: the other devices hear of it. A picture of Home goes along without the address this TV knows Home by. */
     @Test public void whatIsAddedHereReachesHome() throws Exception {
         add();

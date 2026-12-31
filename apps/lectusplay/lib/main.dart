@@ -12,17 +12,21 @@ import 'engine.dart';
 import 'engines/media3.dart';
 import 'engines/media3_sound.dart';
 import 'engines/mpv.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
+import 'engines/mpv_sound.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
 import 'faces.dart';
 import 'home.dart' show HomeHere;
 import 'links.dart';
+import 'listen.dart';
 import 'look.dart';
 import 'notices_system.dart' if (dart.library.js_interop) 'web/no_notices.dart';
+import 'pictures.dart';
 import 'real.dart';
 import 'record.dart';
 import 'releases.dart';
 import 'rust/frb_generated.dart';
 import 'screens/devices.dart' show HomeFront;
 import 'screens/live_card.dart';
+import 'screens/music_bar.dart';
 import 'screens/settings.dart';
 import 'screens/time_up.dart' show Guard;
 import 'start.dart';
@@ -37,13 +41,15 @@ Future<void> main(List<String> args) async {
   await Faces.one.load();
   if (const bool.fromEnvironment('DEMO')) return runApp(LectusPlay(library: Demo(), start: true));
   Platform.isAndroid ? Media3Engine.start() : MpvEngine.start();
-  if (Platform.isAndroid) Media3Sounder.start();
+  Platform.isAndroid ? Media3Sounder.start() : MpvSounder.start();
   LicenseRegistry.addLicense(licences);
   await RustLib.init();
+  await KeptPicture.begin(await getApplicationCacheDirectory());
   await HomeHere.one.begin((await getApplicationSupportDirectory()).path);
   final library = await Real.start(await getApplicationSupportDirectory(), releases: Releases(mine: version), outside: '');
   await library.takeAlong(await getApplicationSupportDirectory());
   plans = await Plans.start(library, await getApplicationSupportDirectory());
+  listen(library);
   Theme8.one.begin(library.choice('theme', 'Purple'));
   unawaited(SystemNotices.start());
   runApp(LectusPlay(library: library, start: true));
@@ -97,9 +103,10 @@ class LectusPlay extends StatelessWidget {
     title: 'LectusPlay', debugShowCheckedModeBanner: false, color: Hue.tile,
     theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF000000), fontFamily: 'Schibsted', colorScheme: const ColorScheme.dark(primary: Hue.purple, surface: Color(0xFF000000)), splashFactory: NoSplash.splashFactory,
       textSelectionTheme: const TextSelectionThemeData(cursorColor: Hue.lilac, selectionColor: Hue.here, selectionHandleColor: Hue.lilac)),
-    navigatorKey: _pages,
+    navigatorKey: _pages, navigatorObservers: [BarRoutes()],
     builder: (_, page) => ListenableBuilder(listenable: deck, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!), builder: (_, page) => Stack(fit: StackFit.expand, children: [
       page!,
+      MusicBar(_pages),
       LiveCard(_pages),
       Guard(_pages),
       HomeFront(_pages),

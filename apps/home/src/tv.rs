@@ -29,6 +29,8 @@ static FILES: &[(&str, &str, &[u8])] = files![
     "player.js" JS, "../../screens/web/player.js";
     "live.js" JS, "../../screens/web/live.js";
     "channel.js" JS, "../../screens/web/channel.js";
+    "music.js" JS, "../../screens/web/music.js";
+    "photos.js" JS, "../../screens/web/photos.js";
     "main.js" JS, "../../screens/web/main.js";
     "imdb.png" "image/png", "../../screens/web/imdb.png";
     "metacritic.png" "image/png", "../../screens/web/metacritic.png";

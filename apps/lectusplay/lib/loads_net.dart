@@ -64,14 +64,15 @@ class Net {
   Future<void> drop(String id) async { if (alone) await _system.invokeMethod<void>('drop', id); }
 
   String _shown = '';
+  bool get works => _shown.isNotEmpty;
 
   /// Something is on its way, by its name: Android shows it as long as it goes on in the background, an iPhone asks for a little more time. Null when nothing is.
-  Future<void> working(String? name, double part) async {
+  Future<void> working(String? name, double part, [String note = '']) async {
     if (!Platform.isAndroid && !Platform.isIOS) return;
-    final n = name == null ? '' : '$name ${(part * 100).floor()}';
+    final n = name == null ? '' : '$name ${(part * 100).floor()} $note';
     if (n == _shown) return;
     _shown = n;
-    try { await (name == null ? _system.invokeMethod<void>('off') : _system.invokeMethod<void>('on', {'title': name, 'part': (part * 100).floor()})); } catch (_) { /* it goes on as long as the app may */ }
+    try { await (name == null ? _system.invokeMethod<void>('off') : _system.invokeMethod<void>('on', {'title': name, 'part': (part * 100).floor(), 'note': note})); } catch (_) { /* it goes on as long as the app may */ }
   }
 
   /// This device, and a card in it. Only Android lets an app have a folder of its own on a card.

@@ -9,11 +9,11 @@ import '../parts.dart';
 import '../sound.dart';
 import '../start.dart';
 import 'music_now.dart';
+import 'player_line.dart' show Waiting;
 import 'music_parts.dart';
 
 /// Which page is on top, so that the bar knows its place: over the five places of a phone, at the foot of other pages, and away under sheets and beside films.
 class BarRoutes extends NavigatorObserver {
-  static final one = BarRoutes();
   static final _all = <Route<dynamic>>[];
   static final here = ValueNotifier<(bool deep, bool away)>((false, false));
   static const now = 'now';
@@ -69,7 +69,8 @@ class _MusicBarState extends State<MusicBar> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([_shown, BarRoutes.here, sound]), builder: (context, _) {
-    final s = sound.song, (deep, away) = BarRoutes.here.value, there = _shown.value && !away && s != null;
+    final (deep, away) = BarRoutes.here.value;
+    final s = sound.song, there = _shown.value && !away && s != null;
     if (s == null) return const SizedBox.shrink();
     final small = _phone(context), low = MediaQuery.viewPaddingOf(context), size = MediaQuery.sizeOf(context), side = small && size.width > size.height;
     final part = sound.length > Duration.zero ? sound.position.inMilliseconds / sound.length.inMilliseconds : 0.0;

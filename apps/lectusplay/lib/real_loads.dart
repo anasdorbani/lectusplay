@@ -36,7 +36,7 @@ class RealDowns extends Downs {
   void _online(int kind) { unawaited(_d.net(kind: _kind)); unawaited(reach()); _told(); notifyListeners(); }
 
   /// Ends the thread that fetches; for tests.
-  void close() { _over = true; _wait?.cancel(); _ask?.cancel(); _r.removeListener(_told); _r._home.removeListener(_told); deck.removeListener(_plays); _net.end(); _life?.dispose(); _d.close(); }
+  void close() { _over = true; _wait?.cancel(); _ask?.cancel(); _end?.cancel(); _r.removeListener(_told); _r._home.removeListener(_told); deck.removeListener(_plays); _net.end(); _life?.dispose(); _d.close(); }
   bool _over = false;
 
   // ---- who answers
@@ -79,6 +79,7 @@ class RealDowns extends Downs {
   }
 
   Future<bool> _anybody() async {
+    print('ANY ${_r._home.joined} ${_r._home.away} ${_r._home.same} $_born ${_r._home.address} ${[for (final s in _r._services) (s['on'], _Sources._kindOf(s), s['addresses'])]}');
     final h = _r._home, same = h.same, at = <String>{if (h.joined) h.address};
     if (h.joined && !h.away && same != null && same.isAfter(_born)) return true;
     for (final s in _r._services) {
@@ -213,11 +214,23 @@ class RealDowns extends Downs {
     _rules = DownRules(wifiOnly: u.wifiOnly, most: u.most, size: u.size, seenGo: u.seenGo, days: u.days);
     _room = DownRoom(used: m.used.toInt(), free: m.free.toInt(), place: m.place, there: m.there, moving: m.moving);
     final moves = l.where((d) => d.moves).firstOrNull;
-    unawaited(_net.working(moves?.item.name, moves?.part ?? 0));
+    _stay(l, moves);
     // The next of a show came into the list by itself: how far it is has to be known, too.
     if (l.any((d) => !had.containsKey(d.id))) _told();
     notifyListeners();
   });
+
+  DateTime? _still;
+  /// Android lets nobody begin its work from behind another app. So what was begun stays for a while when Home or the network is gone, and says what it waits for.
+  void _stay(List<Down> l, Down? moves) {
+    if (moves != null) { _still = null; unawaited(_net.working(moves.item.name, moves.part)); return; }
+    final waits = _net.works ? l.where((d) => d.state == DownState.waits && const {'server', 'net', 'wifi', 'away', 'row', 'home busy'}.contains(d.waits)).firstOrNull : null, since = _still ??= DateTime.now();
+    final on = waits != null && DateTime.now().difference(since) < stays;
+    unawaited(_net.working(on ? waits.item.name : null, waits?.part ?? 0, on ? whyWaits(waits, 'phone') : ''));
+    if (on) { _end ??= Timer(stays, () { _end = null; _soon(); }); }
+  }
+  static const stays = Duration(minutes: 10);
+  Timer? _end;
 
   Future<Item> _item(loads.LoadTitle t, String picture) async {
     final i = _items[t.key] ??= await () async {

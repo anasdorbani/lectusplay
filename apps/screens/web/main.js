@@ -15,6 +15,7 @@ const App = {
   },
   open(p) {
     Menu.close();
+    if (p instanceof Player || p instanceof LivePlayer) Music.stop();
     if (App.page) App.page.e.classList.add('away');
     App.pages.push(p); put(App.e, p.e);
     App.dress(); p.mark();
@@ -44,7 +45,7 @@ const App = {
     App.e.removeChild(App.panel.e); App.panel = null;
     if (App.page) App.page.mark();
   },
-  key(k) { (App.panel || (Menu.on ? Menu : App.page)).key(k); },
+  key(k) { if (!(App.page instanceof Shots) && Music.key(k)) return; (App.panel || (Menu.on ? Menu : App.page)).key(k); },
   leave() { if (App.framed) App.tell({ leave: true }); },
   tell(m) { m.lectusplay = 1; window.parent.postMessage(m, '*'); },
 
@@ -62,7 +63,7 @@ const App = {
   /** This device was let go. */
   gone() {
     if (!Home.token) return;
-    Home.token = '';
+    Music.stop(); Home.token = '';
     if (App.framed) App.tell({ gone: true }); else Kept.set('token', '');
     App.root(new Join());
   },
@@ -71,7 +72,7 @@ const App = {
   who(again) {
     Home.people().then(l => {
       App.people = l;
-      const ready = w => { Home.who = w.who; Kept.set('who', w.who); App.root(new Shelf('home')); App.listen(); App.live(); };
+      const ready = w => { Music.stop(); Home.who = w.who; Kept.set('who', w.who); App.root(new Shelf('home')); App.listen(); App.live(); App.kinds(); };
       if (!l.length) return ready({ who: '0' });
       if (l.length === 1 && !l[0].pin) return ready(l[0]);
       const p = new Who(l, ready);
@@ -88,6 +89,11 @@ const App = {
     Menu.has('live', false);
     Channels.ask('').then(r => { if (who === Home.who && Home.token) Menu.has('live', r.count > 0); }, () => {});
   },
+  /** Whether there are music and photos. */
+  kinds() {
+    const who = Home.who;
+    [['music', 'MusicAlbum'], ['photos', 'PhotoAlbum']].forEach(k => Home.media('/Items', { includeItemTypes: k[1], recursive: true, limit: 1 }).then(r => { if (who === Home.who && Home.token) Menu.has(k[0], r.TotalRecordCount > 0); }, () => {}));
+  },
   /** Hears when films came or went. */
   listen() {
     const n = App.hears = (App.hears || 0) + 1;
@@ -98,6 +104,7 @@ const App = {
         const news = library && r.library !== library;
         if (r.rev !== since && since) { clearTimeout(App.soon); App.soon = setTimeout(() => { if (Home.token) Channels.ask('').then(x => Menu.has('live', x.count > 0), () => {}); }, 3000); }
         library = r.library || library; since = r.rev; asks = (r.asks || []).map(a => a.ask).join(',');
+        if (news) App.kinds();
         if (news && App.page.menu && !App.panel) App.page.again();
         setTimeout(on, 1500);
       }, () => setTimeout(on, 10000));

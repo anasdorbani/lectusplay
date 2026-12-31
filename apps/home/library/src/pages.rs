@@ -12,8 +12,8 @@ use std::path::Path;
 
 /// The kinds of books, the best to read first.
 pub const BOOKS: [&str; 3] = ["epub", "pdf", "cbz"];
-const TEXT: u64 = 4 << 20;
-const PICTURE: u64 = 40 << 20;
+pub(crate) const TEXT: u64 = 4 << 20;
+pub(crate) const PICTURE: u64 = 40 << 20;
 
 /// None when it is no book.
 pub fn read(path: &Path) -> Option<(Inside, Tags)> {
@@ -51,10 +51,10 @@ fn picture(path: &Path, kind: &str) -> Option<Vec<u8>> {
 }
 
 /// The name without what stands before a colon, which each program chooses.
-fn plain(n: &str) -> &str {
+pub(crate) fn plain(n: &str) -> &str {
     n.rsplit(':').next().unwrap_or(n)
 }
-fn all<'a>(n: &'a [Node], name: &str, to: &mut Vec<&'a Node>) {
+pub(crate) fn all<'a>(n: &'a [Node], name: &str, to: &mut Vec<&'a Node>) {
     for k in n {
         if plain(&k.name) == name {
             to.push(k);
@@ -62,7 +62,7 @@ fn all<'a>(n: &'a [Node], name: &str, to: &mut Vec<&'a Node>) {
         all(&k.kids, name, to);
     }
 }
-fn list<'a>(n: &'a [Node], name: &str) -> Vec<&'a Node> {
+pub(crate) fn list<'a>(n: &'a [Node], name: &str) -> Vec<&'a Node> {
     let mut l = vec![];
     all(n, name, &mut l);
     l
@@ -70,11 +70,16 @@ fn list<'a>(n: &'a [Node], name: &str) -> Vec<&'a Node> {
 
 // ---- EPUB and OPF
 
-/// What it says, and where the cover is in it.
-fn epub(z: &mut Zip) -> Option<(Tags, Option<String>)> {
+/// Where the list of all that is in it stands.
+pub(crate) fn opf_at(z: &mut Zip) -> Option<String> {
     let c = z.read("META-INF/container.xml", TEXT).map(|b| xml::read(&nfo::text_of(&b))).unwrap_or_default();
     let at = list(&c, "rootfile").first().map(|n| n.mark("full-path").to_string()).filter(|p| !p.is_empty());
-    let at = at.or_else(|| z.names().find(|n| n.ends_with(".opf")).map(String::from))?;
+    at.or_else(|| z.names().find(|n| n.ends_with(".opf")).map(String::from))
+}
+
+/// What it says, and where the cover is in it.
+fn epub(z: &mut Zip) -> Option<(Tags, Option<String>)> {
+    let at = opf_at(z)?;
     let text = nfo::text_of(&z.read(&at, TEXT)?);
     let n = xml::read(&text);
     let dir = at.rsplit_once('/').map_or("", |x| x.0);
@@ -89,7 +94,7 @@ pub fn opf(text: &str) -> Tags {
 }
 
 /// "../Images/a%20b.jpg" seen from a folder.
-fn below(dir: &str, to: &str) -> String {
+pub(crate) fn below(dir: &str, to: &str) -> String {
     let mut l: Vec<&str> = dir.split('/').filter(|x| !x.is_empty()).collect();
     let to = percent(to.split('#').next().unwrap_or(""));
     for x in to.split('/') {
@@ -101,7 +106,7 @@ fn below(dir: &str, to: &str) -> String {
     }
     l.join("/")
 }
-fn percent(s: &str) -> String {
+pub(crate) fn percent(s: &str) -> String {
     let (b, mut out, mut i) = (s.as_bytes(), vec![], 0);
     while i < b.len() {
         let hex = if b[i] == b'%' { s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) } else { None };
@@ -210,10 +215,10 @@ fn words(s: &str) -> String {
 
 // ---- CBZ
 
-fn is_picture(n: &str) -> bool {
+pub(crate) fn is_picture(n: &str) -> bool {
     PICTURES.contains(&split_name(n).1.as_str()) || split_name(n).1 == "gif"
 }
-fn pages(z: &Zip) -> Vec<String> {
+pub(crate) fn pages(z: &Zip) -> Vec<String> {
     let mut l: Vec<(String, String)> = z
         .names()
         .filter(|n| is_picture(n) && !n.starts_with("__MACOSX") && !n.rsplit('/').next().unwrap_or("").starts_with('.'))

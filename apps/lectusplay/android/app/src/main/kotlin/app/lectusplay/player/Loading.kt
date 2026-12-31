@@ -26,7 +26,7 @@ class Loading : Service() {
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
-        val n = note(this, i?.getStringExtra("title") ?: "LectusPlay", i?.getIntExtra("part", 0) ?: 0)
+        val n = note(this, i?.getStringExtra("title") ?: "LectusPlay", i?.getIntExtra("part", 0) ?: 0, "")
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(NOTE, n)
         if (lock == null) lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LectusPlay:loading").apply { acquire(6 * 3600 * 1000L) }
         runs = true
@@ -50,12 +50,12 @@ class Loading : Service() {
         private var runs = false
         private var hears: ConnectivityManager.NetworkCallback? = null
 
-        private fun note(c: Context, title: String, part: Int): Notification {
+        private fun note(c: Context, title: String, part: Int, why: String): Notification {
             if (Build.VERSION.SDK_INT >= 26) c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("loading", "Downloads", NotificationManager.IMPORTANCE_LOW))
             @Suppress("DEPRECATION")
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, "loading") else Notification.Builder(c)
             val open = PendingIntent.getActivity(c, 0, c.packageManager.getLaunchIntentForPackage(c.packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            return b.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title).setContentText("$part %").setProgress(100, part, false).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).build()
+            return b.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title).setContentText(why.ifEmpty { "$part %" }).setProgress(100, part, false).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true).build()
         }
 
         /** 0 no connection, 1 one that is free, 2 one that costs. */
@@ -86,7 +86,8 @@ class Loading : Service() {
                     "on" -> {
                         val title = c.argument<String>("title") ?: "LectusPlay"
                         val part = c.argument<Int>("part") ?: 0
-                        if (runs) return@setMethodCallHandler r.success(runCatching { app.getSystemService(NotificationManager::class.java).notify(NOTE, note(app, title, part)) }.isSuccess)
+                        val why = c.argument<String>("note") ?: ""
+                        if (runs) return@setMethodCallHandler r.success(runCatching { app.getSystemService(NotificationManager::class.java).notify(NOTE, note(app, title, part, why)) }.isSuccess)
                         if (Build.VERSION.SDK_INT >= 33 && app.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) app.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 9)
                         i.putExtra("title", title).putExtra("part", part)
                         // The system refuses it while the app is not in front: then it goes on for as long as it may.

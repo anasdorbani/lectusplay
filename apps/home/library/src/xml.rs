@@ -81,7 +81,7 @@ fn close(open: &mut Vec<Node>) {
     }
 }
 /// The ">" that ends a tag, not one inside quotes.
-fn end_of(s: &str) -> Option<usize> {
+pub(crate) fn end_of(s: &str) -> Option<usize> {
     let mut quote = None;
     for (i, c) in s.char_indices() {
         match (c, quote) {
@@ -94,7 +94,7 @@ fn end_of(s: &str) -> Option<usize> {
     }
     None
 }
-fn marks(s: &str) -> Vec<(String, String)> {
+pub(crate) fn marks(s: &str) -> Vec<(String, String)> {
     let mut l = vec![];
     let mut rest = s.trim_start();
     while let Some((name, r)) = rest.split_once('=') {
@@ -105,6 +105,37 @@ fn marks(s: &str) -> Vec<(String, String)> {
         rest = r[e + 2..].trim_start();
     }
     l
+}
+
+/// Signs that books and web pages write by a name. Those of 160 to 255 stand in their order.
+fn named(n: &str) -> Option<char> {
+    const LATIN: &str = "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest \
+        Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig \
+        agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml";
+    const MORE: [(&str, char); 20] = [
+        ("mdash", '—'),
+        ("ndash", '–'),
+        ("hellip", '…'),
+        ("lsquo", '‘'),
+        ("rsquo", '’'),
+        ("sbquo", '‚'),
+        ("ldquo", '“'),
+        ("rdquo", '”'),
+        ("bdquo", '„'),
+        ("lsaquo", '‹'),
+        ("rsaquo", '›'),
+        ("bull", '•'),
+        ("dagger", '†'),
+        ("trade", '™'),
+        ("euro", '€'),
+        ("oelig", 'œ'),
+        ("OElig", 'Œ'),
+        ("emsp", '\u{2003}'),
+        ("ensp", '\u{2002}'),
+        ("thinsp", '\u{2009}'),
+    ];
+    let at = || LATIN.split_ascii_whitespace().position(|x| x == n).and_then(|i| char::from_u32(160 + i as u32));
+    MORE.iter().find(|x| x.0 == n).map(|x| x.1).or_else(at)
 }
 
 /// "&amp;" and the like as they are meant.
@@ -125,6 +156,7 @@ pub fn unescape(s: &str) -> String {
                 "quot" => '"',
                 "apos" => '\'',
                 "nbsp" => ' ',
+                x if named(x).is_some() => named(x)?,
                 x => char::from_u32(if let Some(h) = x.strip_prefix("#x").or(x.strip_prefix("#X")) { u32::from_str_radix(h, 16).ok()? } else { x.strip_prefix('#')?.parse().ok()? })?,
             };
             Some((c, e))

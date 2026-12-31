@@ -6,6 +6,7 @@ import 'parts.dart';
 import 'screens/home.dart';
 import 'screens/library.dart';
 import 'screens/live.dart';
+import 'screens/music_bar.dart' show OverBar;
 import 'screens/no_tv.dart';
 import 'screens/add.dart';
 import 'screens/update.dart';
@@ -51,7 +52,7 @@ class _ShellState extends State<Shell> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: LibraryOf.of(context).downs, builder: (context, _) => _shell(context));
+  Widget build(BuildContext context) => OverBar(ListenableBuilder(listenable: LibraryOf.of(context).downs, builder: (context, _) => _shell(context)));
 
   Widget _shell(BuildContext context) {
     final lib = LibraryOf.of(context), room = Room.of(context);

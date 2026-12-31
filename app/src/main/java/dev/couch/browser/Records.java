@@ -718,7 +718,7 @@ final class Records {
             if (!s.folder()) { c.user = n.user; c.pass = n.pass; c.guide = n.guide; }      // where Home is and the key to it: HomeFilms.follow
             if (!s.folder() && !new HashSet<>(Ways.all(c)).equals(new HashSet<>(Ways.all(n)))) { c.server = n.server; c.more = n.more; }
             boolean named = !c.name.equals(s.name), moved = !c.server.equals(s.server);
-            db.save(c);
+            if (!db.keep(c)) { tv.services = db.services(); continue; }      // taken out in this moment
             row(r, HERE);
             tv.services = db.services();
             if (named || moved) tv.reload(); else tv.changed();

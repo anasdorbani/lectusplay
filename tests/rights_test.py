@@ -155,6 +155,18 @@ def codes(h, t):
     assert call(h, 'DELETE', '/v1/devices/' + 'e' * 16, t)[0] == 200
 
 
+def digits(h, t):
+    """Apps made for Jellyfin that ask from outside, again and again, take nobody's place at home."""
+    assert call(h, 'PUT', '/v1/library/settings', t, dict(others=True))[0] == 200
+    begin = lambda head: call(h, 'POST', '/media/QuickConnect/Initiate', '', {}, {'Authorization': 'MediaBrowser Client="Kodi", Device="Box", DeviceId="b1", Version="21"', **head})
+    first = [begin({**OUT, 'X-Forwarded-For': '203.0.113.50'}) for _ in range(8)]
+    known = lambda j: call(h, 'GET', '/media/QuickConnect/Connect?secret=' + j['Secret'])[0]
+    assert all(c == 200 for c, _ in first) and [known(j) == 200 for _, j in first] == [False] * 3 + [True] * 5, first
+    for n in range(40): begin({**OUT, 'X-Forwarded-For': f'203.0.113.{100 + n}'})
+    code, q = begin({})
+    assert code == 200 and call(h, 'POST', '/v1/quick', t, dict(code=q['Code'], who='0'))[0] == 200 and h.json('/media/QuickConnect/Connect?secret=' + q['Secret'])['Authenticated']
+
+
 def drawings(h, t):
     """A drawing is shown, and never runs by itself."""
     i = until(lambda: next((i for i in h.json(FILMS, t)['Items'] if i['Name'] == 'A Quiet River' and i['ImageTags'].get('Primary')), None), 'the drawing was not found')
@@ -237,7 +249,7 @@ def main(program):
         try:
             t = household(h)
             assert call(h, 'PUT', '/v1/away', t, dict(own=dict(address='https://films.example.org', on=True, proxies=[])))[0] == 200
-            for f in every_call, let_in, by_sync, films, codes, drawings, keys, gone:
+            for f in every_call, let_in, by_sync, films, codes, digits, drawings, keys, gone:
                 try: f(h, t)
                 except AssertionError as e: bad.append(f.__name__); print(f'{f.__name__}: {str(e)[:600] or repr(e)} (line {e.__traceback__.tb_next.tb_lineno if e.__traceback__.tb_next else 0})')
         finally: h.stop()

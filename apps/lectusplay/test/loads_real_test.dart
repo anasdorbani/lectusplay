@@ -244,6 +244,7 @@ void main() {
     c.close(force: true);
     expect(all, contains('"pos":21'));
     expect(all, isNot(contains('file:')), reason: 'pictures of this device are nothing for others');
+    expect(all, allOf(contains('"icon":"home:/Items/'), isNot(contains('"icon":"http'))), reason: 'nor is an address of Home');
     await until(() => l.downs.of(show, eps[2])?.here ?? false, 'it goes on');
 
     // It goes with a press, but the file stays for the child, who took it along too.

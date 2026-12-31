@@ -398,7 +398,7 @@ final class Sync {
             for (byte k = 0; k < 3; k++) if (!keep[k]) put(d, w, s, row, k, off);
             s.updated = System.currentTimeMillis();
             for (TvDb.Service x : db.services()) if (x.id == s.id) { s.name = x.name; s.guide = x.guide; s.more = x.more; }      // may have been changed meanwhile
-            db.save(s);
+            db.keep(s);
         } catch (IOException e) {
             if (s.jellyfin() || s.folder()) throw Jellyfin.problem(e, s.server);
             throw new Problem("server", "No answer from " + Store.host(Ways.now(s)) + ". Check the address and your Wi-Fi.");

@@ -189,6 +189,16 @@ class HomeSync extends Homes {
   }
   @override
   Future<String> base() => _link.base();
+  String _base = '';
+
+  /// A picture of Home without the address this device knows it by, for the others (docs/home.md); and with the one of today, for this one.
+  static final _homes = RegExp(r'^https?://[^/]+/media/(?=Items/)');
+  static String pictureOut(Object? url) => '${url ?? ''}'.replaceFirst(_homes, 'home:/');
+  String pictureHere(String url) {
+    final p = pictureOut(url);
+    return !p.startsWith('home:/') ? url : '${_base.isNotEmpty ? _base : address.contains('://') ? address : 'http://$address'}/media/${p.substring(6)}';
+  }
+  bool _ofHome(String key) => _services.any((s) => key.startsWith('${s['id']}:') && (s['other'] as Map?)?['kind'] == 'home');
   @override
   Future<void> prove(String address) => _link.also(address: address);
 
@@ -468,6 +478,7 @@ class HomeSync extends Homes {
       }
       await _bringLogins();
       _away = false;
+      if (!kIsWeb) _base = await _link.base();
     } on NoHome catch (e) {
       _state = _link.state();
       if (e.code == 'gone') { _gone(); } else { _away = true; }
@@ -624,7 +635,7 @@ class HomeSync extends Homes {
           if (t == null) continue;
           var c = card as Map;
           if (c['name'] == null) { final x = await core.title(key: at); c = {'name': x?.name, 'poster': x?.picture, 'year': x?.year}; }
-          say('list|$who|$t', at, '1', {'icon': c['poster'] ?? '', 'name': c['name'] ?? '', 'year': c['year'] ?? 0});
+          say('list|$who|$t', at, '1', {'icon': _ofHome(at) ? pictureOut(c['poster']) : c['poster'] ?? '', 'name': c['name'] ?? '', 'year': c['year'] ?? 0});
         }
         for (final MapEntry(key: id, value: b) in [...?_own(who, 'bells')?.entries]) {
           if ((b as Map)['seen'] != true && _records['bell|$who|$id']?.value == null) say('bell|$who|$id', id, '1', {'date': b['date'] ?? '', 'name': b['name'] ?? ''});
@@ -635,7 +646,7 @@ class HomeSync extends Homes {
         final h = x as Map, t = _title(at, names);
         if (t == null || h['name'] == null) continue;
         final all = _of('seen', who, at)..sort((a, b) => b.time.compareTo(a.time)), when = h['when'] as int? ?? 0;
-        final card = {'icon': h['poster'] ?? '', 'name': h['name'], 'year': h['year'] ?? 0, 'ver': _title('${h['version'] ?? at}', names) ?? t}, sign = _signOf(h);
+        final card = {'icon': _ofHome(at) ? pictureOut(h['poster']) : h['poster'] ?? '', 'name': h['name'], 'year': h['year'] ?? 0, 'ver': _title('${h['version'] ?? at}', names) ?? t}, sign = _signOf(h);
         final ep = h['episode'] as Map?, done = h['done'] == true;
         if (h['kind'] != Kind.show.index) {
           if (all.firstOrNull?.sign != sign) say(all.firstOrNull?.key ?? 'seen|$who|$t', at, sign, {...card, 'done': done, 'len': h['length'], 'pos': h['at']}, time: when, old: first);

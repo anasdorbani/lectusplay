@@ -24,21 +24,24 @@ final class SmallScreens {
     @SuppressLint("ViewConstructor")
     static final class Choose extends Page {
         private final List<TvDb.Cat> cats = tv.db.cats();
-        private final LinearLayout langs, kinds, also;
+        private final LinearLayout also;
+        private LinearLayout langs, kinds;
         private View first;
 
         Choose(MainActivity app) {
             super(app, "Home");
-            for (java.util.Iterator<TvDb.Cat> i = cats.iterator(); i.hasNext(); ) if (tv.off(i.next().service)) i.remove();
+            for (java.util.Iterator<TvDb.Cat> i = cats.iterator(); i.hasNext(); ) { TvDb.Service s = tv.service(i.next().service); if (s == null || s.off || s.folder()) i.remove(); }      // one's own films are neither channels nor sorted by language
             theme();
             addView(ui.title("What do you watch?", 60), ui.at(Ui.LEFT, 50, -2, -2));
-            langs = part("Languages", Ui.LEFT);
-            kinds = part("Channels", 720);
-            also = part("Also", 1284);
             int[] n = new int[Titles.LANGS.length], g = new int[Titles.GENRES.length];
             for (TvDb.Cat c : cats) { if (c.adult) continue; if (c.lang < n.length) n[c.lang] += c.count; if (c.kind == Item.LIVE) for (int i = 0; i < g.length; i++) if ((c.genres >> i & 1) == 1) g[i] += c.count; }
-            for (int i : order(n)) check(langs, i == 0 ? "Not said" : Titles.LANGS[i], String.format(java.util.Locale.US, "%,d", n[i]), () -> shown(i, -1), on -> set(i, -1, on));
-            for (int i : order(g)) check(kinds, Titles.GENRES[i], String.format(java.util.Locale.US, "%,d", g[i]), () -> shown(-1, i), on -> set(-1, i, on));
+            List<Integer> spoken = order(n), sorts = order(g);
+            if (spoken.size() == 1 && spoken.get(0) == 0) spoken.clear();       // nobody said any
+            if (!spoken.isEmpty()) langs = part("Languages", Ui.LEFT);
+            if (!sorts.isEmpty()) kinds = part("Channels", spoken.isEmpty() ? Ui.LEFT : 720);
+            also = part("Also", Ui.LEFT + 564 * ((spoken.isEmpty() ? 0 : 1) + (sorts.isEmpty() ? 0 : 1)));
+            for (int i : spoken) check(langs, i == 0 ? "Not said" : Titles.LANGS[i], String.format(java.util.Locale.US, "%,d", n[i]), () -> shown(i, -1), on -> set(i, -1, on));
+            for (int i : sorts) check(kinds, Titles.GENRES[i], String.format(java.util.Locale.US, "%,d", g[i]), () -> shown(-1, i), on -> set(-1, i, on));
             check(also, "Hide repeats", "", () -> tv.on("merge", true), on -> tv.keep("merge", on));
             check(also, "Best quality first", "", () -> tv.on("best", true), on -> tv.keep("best", on));
             LinearLayout b = ui.line();
@@ -67,7 +70,7 @@ final class SmallScreens {
 
         private boolean match(TvDb.Cat c, int lang, int genre) { return lang >= 0 ? c.lang == lang : c.kind == Item.LIVE && (c.genres >> genre & 1) == 1; }
         private boolean shown(int lang, int genre) { for (TvDb.Cat c : cats) if (match(c, lang, genre) && !c.hidden) return true; return false; }
-        private void set(int lang, int genre, boolean on) { for (TvDb.Cat c : cats) if (match(c, lang, genre)) c.hidden = !on; for (LinearLayout l : new LinearLayout[]{langs, kinds}) for (int i = 0; i < l.getChildCount(); i++) ((Runnable) l.getChildAt(i).getTag()).run(); }
+        private void set(int lang, int genre, boolean on) { for (TvDb.Cat c : cats) if (match(c, lang, genre)) c.hidden = !on; for (LinearLayout l : new LinearLayout[]{langs, kinds}) if (l != null) for (int i = 0; i < l.getChildCount(); i++) ((Runnable) l.getChildAt(i).getTag()).run(); }
 
         private interface Is { boolean on(); }
         private interface Set { void on(boolean on); }

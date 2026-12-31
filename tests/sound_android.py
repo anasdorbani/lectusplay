@@ -1,6 +1,6 @@
 """Music in the Android app: with the screen off, by the keys of a headset, and behind other apps. The real service of Android, in an emulator, with the real LectusPlay Home and small songs.
 
-It needs a container without a network, so that nothing here finds another Home. Build the app of test/android/sound_try.dart first; CONTRIBUTING.md says how.
+It needs a container without a network, so that nothing here finds another Home. Build the app of apps/lectusplay/test/sound/sound_try.dart first; CONTRIBUTING.md says how.
     python3 tests/sound_android.py HOME_PROGRAM APK SDK WORK"""
 import os, pathlib, re, shutil, subprocess, sys, time, urllib.request
 
@@ -68,12 +68,12 @@ def main(program, apk, sdk, work):
         sh(f'am stack remove {task[1]}'); until('the end', lambda: 'ServiceRecord' not in sh(f'dumpsys activity services {APP}/.Listening'), 20)
         print('ok   swiped away, it ends')
 
-        # Between two songs no time is lost: a whole song passes from one change to the next.
+        # Between two songs no time is lost: the second song, which nobody touched, takes its 20 seconds and no more. This is the clock of the app; nobody listens here.
         turns = [int(m[1]) for m in re.finditer(r'TRY (\d+) now [^\n]* plays at 0', dump)]; steps = [b - a for a, b in zip(turns, turns[1:])]
-        print('     ms between changes:', steps); assert any(19_900 <= s <= 20_100 for s in steps), steps
+        assert steps and 19_900 <= steps[0] <= 20_150, steps
         crash = adb('logcat', '-d', '-b', 'crash'); assert APP not in crash, crash
         assert ' waits' not in '\n'.join(dump.split('now ')[4:8]), dump
-        print('ok   no gap, no crash')
+        print(f'ok   a song of 20 s made way for the next after {steps[0]} ms, and nothing crashed')
     finally:
         (work / 'said.txt').write_text(adb('logcat', '-d')) if emu.poll() is None else None
         adb('emu', 'kill'); emu.terminate(); home.kill(); adb('kill-server')

@@ -45,6 +45,11 @@ may GET /media/Items/{id}/ThemeMedia
 may GET /media/Items/{id}/Intros
 may POST /media/Items/{id}/PlaybackInfo
 may GET /media/Items/{id}/Download
+may GET /media/Items/{id}/Read
+may GET /media/Items/{id}/Read/{part}
+own POST /media/Items/{id}/Read
+own DELETE /media/Items/{id}/Read
+may GET /media/Items/{id}/Save
 may GET /media/Items/Latest
 may GET /media/UserViews
 may GET /media/Shows/{id}/Seasons
@@ -52,6 +57,7 @@ may GET /media/Shows/{id}/Episodes
 may GET /media/Shows/NextUp
 may GET /media/Search/Hints
 may GET /media/Videos/{id}/stream
+may GET /media/Videos/{id}/AdditionalParts
 no POST /media/Videos/{id}/Subtitles
 no DELETE /media/Videos/{id}/Subtitles/{index}
 may GET /media/Audio/{id}/universal

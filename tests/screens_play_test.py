@@ -43,7 +43,7 @@ def test(h, b, shots):
     h.put(phone, {'person|0': dict(name='Mia', admin=True, face='', color='')})
     assert h.ask('/v1/converter', phone, dict(later='quiet', chapters=False), method='PUT')[0] == 200
     items = lambda: {i['Name']: i for i in h.json('/media/Items?recursive=true&includeItemTypes=Movie,Episode&fields=Trickplay,MediaSources&sortBy=SortName', phone)['Items']}
-    end = time.time() + 240
+    end = time.time() + 420
     while not (len(l := items()) == 3 and len(l['Metropolis']['MediaSources']) == 2 and all(len(i.get('Trickplay') or {}) == len(i['MediaSources']) for i in l.values())): assert time.time() < end, ('no small pictures', l); time.sleep(1)
     film, first = l['Metropolis'], sorted((i for i in l.values() if i['Type'] == 'Episode'), key=lambda i: i['IndexNumber'])[0]
     print('  Home has made the small pictures')

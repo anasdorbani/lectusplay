@@ -323,7 +323,10 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
   Map<String, dynamic> _cardOf(Item i) => _card(_downs?.plain(i) ?? i);
   Item? _kept(String id) {
     final m = (_history[id] ?? _saved[id]) as Map?;
-    return m == null || m['name'] == null ? null : _ofCard(id, m);
+    if (m == null || m['name'] == null) return null;
+    final i = _ofCard(id, m), s = _serviceOf(id);
+    // Home may have another address than when this was written, or another device wrote it.
+    return s == null || _Sources._kindOf(s) != 'home' ? i : _with(Item(id: i.id, kind: i.kind, name: i.name, poster: _home.pictureHere(i.poster), year: i.year, genre: i.genre), wide: _home.pictureHere(i.wide));
   }
   static Item _ofCard(String id, Map m) {
     return Item(id: id, kind: Kind.values[m['kind'] as int], name: m['name'] as String, poster: m['poster'] as String, wide: m['wide'] as String? ?? '', year: m['year'] as int?, genre: m['genre'] as String? ?? '');

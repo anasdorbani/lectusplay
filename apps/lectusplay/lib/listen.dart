@@ -16,7 +16,7 @@ void listen(Library lib) {
 
 var _on = false;
 void _quiet() {
-  if (sound.playing && !_on && deck.playing != null) unawaited(deck.close());
+  if (sound.playing && !_on && deck.playing != null) deck.close();
   _on = sound.playing;
 }
 

@@ -8,6 +8,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'pictures.dart';
+
 
 /// The page is black, and what is highlighted lights it: a tiny blurred copy of its picture, stretched over the page. The same as Backdrop.java of the TV app, so there is no live blur.
 class Lit extends StatefulWidget {
@@ -181,7 +183,7 @@ abstract final class Glow {
   }
 }
 
-ImageProvider picture(String url) => url.startsWith('assets/') ? AssetImage(url) : url.startsWith('file:') ? FileImage(File(url.substring(5))) : NetworkImage(url) as ImageProvider; // "file:" and a path: beside a film in a folder
+ImageProvider picture(String url) => url.startsWith('assets/') ? AssetImage(url) : url.startsWith('file:') ? FileImage(File(url.substring(5))) : KeptPicture.folder == null ? NetworkImage(url) as ImageProvider : KeptPicture(url); // "file:" and a path: beside a film in a folder
 
 const _tones = [0xFF1E3A6E, 0xFF6B1722, 0xFF155E63, 0xFF7A4A1E, 0xFF3E2A63, 0xFF2F5D3A, 0xFF35507E, 0xFF8A3B2A, 0xFF5A6121, 0xFF6A2E5B, 0xFF1F7A5A, 0xFF2B5AA0];
 

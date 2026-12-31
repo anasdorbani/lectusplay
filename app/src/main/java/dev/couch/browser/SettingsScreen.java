@@ -179,11 +179,14 @@ final class SettingsScreen extends Page {
         int[] n = s == null ? new int[3] : tv.counts(s);
         row(R.drawable.ic_folder, "Your movies, shows and folders", "On " + tv.home.name(), "", () -> app.go(new LibraryScreen(app)));
         words(Status.number(n[1]) + (n[1] == 1 ? " movie and " : " movies and ") + Status.number(n[2]) + (n[2] == 1 ? " show" : " shows") + " on this TV.");
+        if (s != null) one(s);
     }
 
     private void services() {
-        if (tv.people().size() > 1 && !tv.services.isEmpty()) row(R.drawable.ic_users, "Who sees which", "For each service", "", () -> app.go(new ServicesScreen(app)));
-        for (TvDb.Service s : tv.services) {
+        List<TvDb.Service> all = new ArrayList<>();
+        for (TvDb.Service s : tv.services) if (!s.apart()) all.add(s);
+        if (tv.people().size() > 1 && !all.isEmpty()) row(R.drawable.ic_users, "Who sees which", "For each service", "", () -> app.go(new ServicesScreen(app)));
+        for (TvDb.Service s : all) {
             LinearLayout b = ui.line();
             b.setPadding(ui.px(20), 0, ui.px(32), 0);
             LinearLayout w = ui.column();
@@ -198,49 +201,55 @@ final class SettingsScreen extends Page {
             if (s.signs() && !s.off) fact(f, R.drawable.ic_key, on != null && on.id == s.id && !on.over && on.now != null && on.now.name.equals(Status.SIGN) ? "Signing in\u2026" : no != null && no.kind.equals("login") ? "Login refused" : no != null && no.kind.equals("expired") ? "Ended" : no != null ? "No answer" : s.status.isEmpty() ? "Not signed in" : "Signed in");
             if (s.screens > 0 && !s.off) fact(f, R.drawable.ic_monitor, s.screens + (s.screens == 1 ? " screen" : " screens"));
             int[] n = tv.counts(s);
-            fact(f, R.drawable.ic_tv, String.format(java.util.Locale.US, "%,d", n[0]));
+            if (!s.folder()) fact(f, R.drawable.ic_tv, String.format(java.util.Locale.US, "%,d", n[0]));
             fact(f, R.drawable.ic_film, String.format(java.util.Locale.US, "%,d", n[1]));
             fact(f, R.drawable.ic_shows, String.format(java.util.Locale.US, "%,d", n[2]));
             w.addView(f, ui.lp(-2, -2, 0, 14));
             b.addView(w, ui.lp(-2, -2, 0, 0));
             out.addView(b, ui.lp(-1, 132, 0, out.getChildCount() == 0 ? 0 : 40));
-            if (tv.services.size() > 1) {
-                Line l = row(R.drawable.ic_monitor, "Use this service", s.off ? "Its lists and history are kept" : "Off hides it, and keeps its login, lists and history", "", () -> {
-                    if (!tv.use(s, s.off)) { app.say("Turn on another one first", R.drawable.ic_alert, 3000); return; }
-                    app.dropEngine();
-                    if (s.off) app.say(tv.several() ? s.name + " is off" : "Only " + tv.first().name + " is on now", R.drawable.ic_check, 3000);
-                });
-                l.flip(!s.off);
-                said(l, "Use " + s.name, !s.off);
-            }
-            if (s.off) { gone(s); continue; }
-            Sync.Problem p = tv.troubles.get(s.id);
-            Status st = tv.status;
-            boolean busy = tv.busy(s), next = tv.queued(s);
-            boolean halt = busy && st.stopped, held = st != null && st.id == s.id && st.over && st.stopped;
-            Line up = row(R.drawable.ic_reload, halt ? st.again ? "Restarting" : "Stopping" : busy ? "Restart update" : next ? "Next to update" : "Update now", halt ? "" : busy ? "From the beginning" : next ? "Starts when the other one is done" : held ? "Stopped. What was here before is still here" : p != null ? p.getMessage() : "Channels, movies and shows",
-                    busy || next ? "" : s.updated == 0 ? "Never" : String.valueOf(MainActivity.ago(s.updated)), () -> { if (tv.busy(s)) { if (!tv.status.stopped) tv.restart(s); } else tv.updateNow(s); });
-            if (busy || next) turning(up);
-            if (next || busy && !halt) also(up, "Stop update", R.drawable.ic_stop, () -> tv.stop(s));
-            // Under the button, so that the button stays where it is when this comes.
-            if (st != null && st.id == s.id && (!st.over || st.wrong() != null || System.currentTimeMillis() - st.ended < 60000)) out.addView(new Loading.Card(app), ui.lp(1100, -2, 58, 14));
-            if (!s.link() && !s.folder()) row(R.drawable.ic_calendar, "Guide link", s.guide.isEmpty() ? s.tells() || !s.foundGuide.isEmpty() ? "Uses the one from your service" : "None" : s.guide, s.guide.isEmpty() ? "" : "Own", () -> app.askLong("Guide link (XMLTV)", "http://example.com/guide.xml", s.guide, v -> { s.guide = v.trim(); tv.db.save(s); tv.updateNow(s); }));
-            row(R.drawable.ic_languages, "Languages and categories", null, "", () -> app.go(new SmallScreens.Choose(app)));
-            row(R.drawable.ic_tag, "Name", null, s.name, () -> app.ask("Name of this service", "My TV", s.name, v -> { if (!v.trim().isEmpty()) { s.name = v.trim(); tv.db.save(s); tv.reload(); } }));
-            if (s.xtream()) {
-                if (Ways.many(s)) tv.sync.check(s, false);
-                Line at = row(R.drawable.ic_server, "Addresses", Ways.many(s) ? "Another takes over when one stops" : "Add others for the same login, in case this one stops working", Ways.many(s) ? Ways.all(s).size() + ", using " + Store.host(Ways.now(s)) : Store.host(s.server), () -> addresses(s.id));
-                if (Ways.many(s)) { List<String> all = Ways.all(s); int dot = all.size() > 10 ? 10 : 18; at.addView(new Loading.Dots(app, s, all), at.indexOfChild(at.right), ui.lp(dot * 3 / 2 * all.size() - dot / 2, dot, 0, 0)); ((LinearLayout.LayoutParams) at.right.getLayoutParams()).leftMargin = ui.px(20); }
-            }
-            if (s.jellyfin()) row(R.drawable.ic_key, "Sign in again", s.user, "", () -> app.go(new JellyfinScreen(app, s)));
-            else if (!s.link() && !s.folder()) row(R.drawable.ic_key, "Change login", null, "", () -> app.go(new ConnectScreen(app, s)));
-            gone(s);
+            one(s);
         }
         Status fresh = tv.status;
         if (fresh != null && !fresh.over && tv.service(fresh.id) == null) out.addView(new Loading.Card(app), ui.lp(1140, -2, 20, out.getChildCount() == 0 ? 0 : 40));      // just added, not in the list yet
-        else if (tv.services.isEmpty()) words("Watch a TV service you already have.");
-        row(R.drawable.ic_plus, tv.services.isEmpty() ? "Add a TV service" : "Add another service", "Xtream, playlist, Jellyfin, a folder or a link", "", () -> app.go(new Sources(app)));
+        else if (all.isEmpty()) words("Watch a TV service you already have.");
+        row(R.drawable.ic_plus, all.isEmpty() ? "Add a TV service" : "Add another service", "Xtream, playlist, Jellyfin, a folder or a link", "", () -> app.go(new Sources(app)));
         if (!tv.services.isEmpty()) pick(R.drawable.ic_timer, "Update by itself", "Your lists stay on the TV until then", "refresh", "never", new String[]{"never", "week", "day", "start"}, new String[]{"Only when I ask", "Every week", "Every day", "Each time the app starts"}, null);
+    }
+
+    /** What can be done with one of them. */
+    private void one(TvDb.Service s) {
+        if (tv.services.size() > 1) {
+            Line l = row(R.drawable.ic_monitor, s.apart() ? "Show them on this TV" : "Use this service", s.off ? "Its lists and history are kept" : "Off hides it, and keeps its login, lists and history", "", () -> {
+                if (!tv.use(s, s.off)) { app.say("Turn on another one first", R.drawable.ic_alert, 3000); return; }
+                app.dropEngine();
+                if (s.off) app.say(tv.several() ? s.name + " is off" : "Only " + tv.first().name + " is on now", R.drawable.ic_check, 3000);
+            });
+            l.flip(!s.off);
+            said(l, s.apart() ? "Show them on this TV" : "Use " + s.name, !s.off);
+        }
+        if (s.off) { if (!s.apart()) gone(s); return; }
+        Sync.Problem p = tv.troubles.get(s.id);
+        Status st = tv.status;
+        boolean busy = tv.busy(s), next = tv.queued(s);
+        boolean halt = busy && st.stopped, held = st != null && st.id == s.id && st.over && st.stopped;
+        Line up = row(R.drawable.ic_reload, halt ? st.again ? "Restarting" : "Stopping" : busy ? "Restart update" : next ? "Next to update" : "Update now", halt ? "" : busy ? "From the beginning" : next ? "Starts when the other one is done" : held ? "Stopped. What was here before is still here" : p != null ? p.getMessage() : "Channels, movies and shows",
+                busy || next ? "" : s.updated == 0 ? "Never" : String.valueOf(MainActivity.ago(s.updated)), () -> { if (tv.busy(s)) { if (!tv.status.stopped) tv.restart(s); } else tv.updateNow(s); });
+        if (busy || next) turning(up);
+        if (next || busy && !halt) also(up, "Stop update", R.drawable.ic_stop, () -> tv.stop(s));
+        // Under the button, so that the button stays where it is when this comes.
+        if (st != null && st.id == s.id && (!st.over || st.wrong() != null || System.currentTimeMillis() - st.ended < 60000)) out.addView(new Loading.Card(app), ui.lp(1100, -2, 58, 14));
+        if (!s.link() && !s.folder()) row(R.drawable.ic_calendar, "Guide link", s.guide.isEmpty() ? s.tells() || !s.foundGuide.isEmpty() ? "Uses the one from your service" : "None" : s.guide, s.guide.isEmpty() ? "" : "Own", () -> app.askLong("Guide link (XMLTV)", "http://example.com/guide.xml", s.guide, v -> { s.guide = v.trim(); tv.db.save(s); tv.updateNow(s); }));
+        if (s.apart()) return;                                  // its name, its folders and who sees them: LibraryScreen
+        if (!s.folder()) row(R.drawable.ic_languages, "Languages and categories", null, "", () -> app.go(new SmallScreens.Choose(app)));
+        row(R.drawable.ic_tag, "Name", null, s.name, () -> app.ask("Name of this service", "My TV", s.name, v -> { if (!v.trim().isEmpty()) { s.name = v.trim(); tv.db.save(s); tv.reload(); } }));
+        if (s.xtream()) {
+            if (Ways.many(s)) tv.sync.check(s, false);
+            Line at = row(R.drawable.ic_server, "Addresses", Ways.many(s) ? "Another takes over when one stops" : "Add others for the same login, in case this one stops working", Ways.many(s) ? Ways.all(s).size() + ", using " + Store.host(Ways.now(s)) : Store.host(s.server), () -> addresses(s.id));
+            if (Ways.many(s)) { List<String> all = Ways.all(s); int dot = all.size() > 10 ? 10 : 18; at.addView(new Loading.Dots(app, s, all), at.indexOfChild(at.right), ui.lp(dot * 3 / 2 * all.size() - dot / 2, dot, 0, 0)); ((LinearLayout.LayoutParams) at.right.getLayoutParams()).leftMargin = ui.px(20); }
+        }
+        if (s.jellyfin()) row(R.drawable.ic_key, "Sign in again", s.user, "", () -> app.go(new JellyfinScreen(app, s)));
+        else if (!s.link() && !s.folder()) row(R.drawable.ic_key, "Change login", null, "", () -> app.go(new ConnectScreen(app, s)));
+        gone(s);
     }
 
     private void gone(TvDb.Service s) {

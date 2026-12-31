@@ -116,7 +116,7 @@ fn tells(b: &[u8]) -> bool {
 }
 
 /// Smaller, in its own shape. None when it cannot be read.
-fn smaller(b: &[u8], wide: u32, high: u32) -> Option<(Vec<u8>, &'static str)> {
+pub(crate) fn smaller(b: &[u8], wide: u32, high: u32) -> Option<(Vec<u8>, &'static str)> {
     let mut d = open(b)?.into_decoder().ok()?;
     let turn = d.orientation().ok();
     let mut i = DynamicImage::from_decoder(d).ok()?;

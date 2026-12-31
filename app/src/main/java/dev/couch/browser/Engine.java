@@ -298,7 +298,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         final Play mine = play;
         final Object me = asking = new Object();
         final Play.Episode e = play.episode();
-        tv.ask(() -> Playing.open(tv, mine, simple), (p, why) -> {
+        tv.atOnce(() -> Playing.open(tv, mine, simple), (p, why) -> {
             if (play != mine || asking != me || player == null) { if (p != null) p.over(0); return; }
             asking = null;
             if (p == null) { bad(null, why instanceof Http.Refused ? ((Http.Refused) why).code : 0, false); return; }
@@ -363,7 +363,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         return new androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(8) {
             @Override public long getRetryDelayMsFor(@NonNull LoadErrorInfo e) {
                 if (!started) return C.TIME_UNSET;
-                main.post(() -> { if (play == mine) { String tried = way; tv.ask(() -> tv.sync.find(v.service, tried), (r, why) -> { if (play == mine) way = Ways.now(v.service); }); } });
+                main.post(() -> { if (play == mine) { String tried = way; tv.atOnce(() -> tv.sync.find(v.service, tried), (r, why) -> { if (play == mine) way = Ways.now(v.service); }); } });
                 return super.getRetryDelayMsFor(e);
             }
         };
@@ -627,7 +627,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         looked = Net.now();
         final String tried = way;
         final long at = play.live() ? 0 : position();
-        tv.ask(() -> tv.sync.find(v.service, tried), (r, why) -> {
+        tv.atOnce(() -> tv.sync.find(v.service, tried), (r, why) -> {
             if (looking != me) return;
             looking = null;
             if (r != null && r == Ways.MOVED) {

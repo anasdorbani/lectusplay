@@ -34,6 +34,8 @@ fn photo(home: &Home, x: &Index, o: &mut Made, i: &Item) {
     if p.wide > 0 && p.high > 0 {
         o.put("Width", p.wide).put("Height", p.high);
     }
+    // The clock of the camera, which knows no zone.
+    o.word("LectusTaken", &p.taken);
     o.word("CameraMake", &p.maker).word("CameraModel", &p.model).some("ExposureTime", number(p.exposure)).some("Aperture", number(p.aperture));
     o.some("FocalLength", number(p.focal)).some("IsoSpeedRating", p.iso.filter(|i| *i <= i32::MAX as u32));
     o.some("ImageOrientation", (p.turn as usize).checked_sub(1).and_then(|n| TURNS.get(n)).copied());

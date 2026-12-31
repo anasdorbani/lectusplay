@@ -14,15 +14,17 @@ function tell(i, short) {
 }
 /** A poster; `on(i)` is what happens when it is highlighted. */
 function poster(i, wide, on, more) {
-  const at = Title.reached(i), o = { src: Title.poster(i, wide > 200 ? 300 : 200), wide, high: wide * 1.5, none: Title.name(i), name: Title.name(i), seen: Title.seen(i) };
+  const at = Title.reached(i), o = { src: Title.poster(i, wide > 200 ? 300 : 200), wide, high: /^(Music|PhotoA)/.test(i.Type) ? wide : wide * 1.5, none: Title.name(i), name: Title.name(i), seen: Title.seen(i) };
   if (at || i.Type === 'Episode') { o.low = i.Type === 'Episode' ? Title.number(i) : long(Math.max(60, Title.long(i) - at)) + ' left'; o.part = Title.long(i) ? at / Title.long(i) : 0; }
   for (const k in more || {}) o[k] = more[k];
   return { e: card(o), light: () => on && on(i), ok: () => openTitle(i), play: () => play(i) };
 }
 /** The page of a title. */
-function openTitle(i) { App.open(i.Type === 'Episode' ? new EpisodePage(i) : new TitlePage(i)); }
+function openTitle(i) { const Of = { Episode: EpisodePage, MusicAlbum: AlbumPage, MusicArtist: ArtistPage, PhotoAlbum: PhotoPage }[i.Type] || TitlePage; App.open(new Of(i)); }
 /** What Play does on a poster: a show goes on where it was. */
 function play(i, at) {
+  if (i.Type === 'MusicAlbum') return songs(i).then(l => Music.play(l));
+  if (/^(Music|PhotoA)/.test(i.Type)) return openTitle(i);
   if (i.Type !== 'Series') return App.open(new Player(i, at));
   nextOf(i.Id).then(e => { if (e) App.open(new Player(e)); });
 }
@@ -34,7 +36,7 @@ function nextOf(id) {
 
 const FIELDS = 'Overview,Genres,ChildCount';
 
-/** Rows of `wide` posters each, for a list of any length: what is not there yet is asked for when it comes near. */
+/** Rows of `wide` posters each, for a list of any length: what is not there yet is asked for when it comes near. With `make(i, n)` and `tall` they are something else than posters. */
 class Many {
   constructor(path, more, on, wide, step, fit, under) {
     this.path = path; this.more = more; this.on = on; this.wide = wide; this.step = step; this.fit = fit; this.under = under !== false; this.got = {}; this.asked = {}; this.count = 0;
@@ -52,17 +54,23 @@ class Many {
     }, () => { delete this.asked[n]; });
   }
   lines(title) {
-    const high = this.wide * 1.5 + (this.under ? 76 : 34);
+    const high = this.tall || this.wide * 1.5 + (this.under ? 76 : 34);
     this.rows = [];
     for (let a = 0; a < this.count; a += this.fit) this.rows.push(new Row({
       title: a ? '' : title, high: high + (a || !title ? 0 : 48), grid: true, fit: this.fit, step: this.step, count: Math.min(this.fit, this.count - a),
       card: n => {
         const i = this.got[a + n];
         if (!i) { this.part(Math.floor((a + n) / 60)); return null; }
-        return poster(i, this.wide, this.on, { below: this.under });
+        return this.make ? this.make(i, a + n) : poster(i, this.wide, this.on, { below: this.under });
       }
     }));
     return this.rows;
+  }
+  /** All of them beside each other. */
+  row(title, high, make) {
+    const r = new Row({ title, high, fit: this.fit, step: this.step, count: this.count, card: n => { if (this.got[n]) return make(this.got[n]); this.part(Math.floor(n / 60)); return null; } });
+    this.rows = [r];
+    return r;
   }
 }
 

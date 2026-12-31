@@ -30,5 +30,7 @@ kamadak-exif = "0.6"
 imagesize = "0.15"
 # Makes pictures smaller.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+# Draws the pages of a PDF, in Rust alone: 6 MB in the program, and no reader is needed in any app.
+hayro = "0.10"
 
 [workspace]

@@ -38,6 +38,8 @@ final class TvDb extends SQLiteOpenHelper {
         boolean jellyfin() { return "jellyfin".equals(kind); }
         /** The films on LectusPlay Home. */
         boolean folder() { return "folder".equals(kind); }
+        /** What belongs under "TV services": the library of Home has a page of its own. */
+        boolean apart() { return folder() && library(); }
         /** Single links, kept as a small playlist in "server". */
         boolean link() { return "link".equals(kind); }
         /** LectusPlay Home has a library there, not only a list of its files: it speaks as Jellyfin does. */
@@ -239,15 +241,66 @@ final class TvDb extends SQLiteOpenHelper {
         return l;
     }
 
+    /** Writes it, and gives a new one its number. One Home is one service: whoever adds it a second time writes the first. */
     void save(Service s) {
+        ContentValues v = values(s);
+        SQLiteDatabase d = getWritableDatabase();
+        d.beginTransaction();
+        try {
+            if (s.folder() && (s.id == 0 || !any("SELECT 1 FROM service WHERE id=?", "" + s.id))) { int had = home(s); if (had > 0) s.id = had; }
+            if (s.id == 0 || d.update("service", v, "id=?", new String[]{"" + s.id}) == 0) {
+                if (s.id > 0) v.put("id", s.id);
+                s.id = (int) d.insert("service", null, v);
+            }
+            d.setTransactionSuccessful();
+        } finally { d.endTransaction(); }
+    }
+    /** For what ran while the service may have been taken out: that does not bring it back. False when it is gone. */
+    boolean keep(Service s) { return getWritableDatabase().update("service", values(s), "id=?", new String[]{"" + s.id}) > 0; }
+
+    /** The number this Home has as a service here, or 0. */
+    int home(Service s) {
+        for (Service o : services()) if (o.folder() && (o.ids.isEmpty() || HomeFilms.home(o).equals(HomeFilms.home(s)))) return o.id;
+        return 0;
+    }
+
+    /**
+     * Puts a Home that stands here twice together, with what was watched and saved on either; the later place counts. Gives the numbers that are free now.
+     * Up to 0.3.0 two that wrote at the same moment could make two of it.
+     */
+    List<Integer> single() {
+        List<Integer> free = new ArrayList<>();
+        java.util.Map<String, Integer> one = new java.util.HashMap<>();
+        List<Service> l = new ArrayList<>();
+        for (Service s : services()) if (s.folder() && !s.ids.isEmpty()) l.add(s);
+        java.util.Collections.sort(l, (a, b) -> (a.updated > 0) != (b.updated > 0) ? a.updated > 0 ? -1 : 1 : a.id - b.id);
+        for (Service s : l) {
+            Integer to = one.get(HomeFilms.home(s));
+            if (to == null) { one.put(HomeFilms.home(s), s.id); continue; }
+            SQLiteDatabase d = getWritableDatabase();
+            d.beginTransaction();
+            try {
+                String all = s.id + ":%", rest = "'" + to + "'||substr(%s," + ((s.id + "").length() + 1) + ")";
+                for (String t : new String[]{"watched", "saved"}) {
+                    String key = String.format(rest, "x.key"), same = " AND x.who=" + t + ".who" + (t.equals("saved") ? " AND x.list=saved.list" : "");
+                    d.execSQL("DELETE FROM " + t + " WHERE EXISTS(SELECT 1 FROM " + t + " x WHERE x.key LIKE ? AND " + key + "=" + t + ".key AND x.time>" + t + ".time" + same + ")", new Object[]{all});
+                    d.execSQL("UPDATE OR IGNORE " + t + " SET key=" + String.format(rest, "key") + " WHERE key LIKE ?", new Object[]{all});
+                }
+                for (String c : new String[]{"parent", "ver"}) d.execSQL("UPDATE watched SET " + c + "=" + String.format(rest, c) + " WHERE " + c + " LIKE ?", new Object[]{all});
+                remove(s.id);
+                d.setTransactionSuccessful();
+            } finally { d.endTransaction(); }
+            free.add(s.id);
+        }
+        return free;
+    }
+
+    private static ContentValues values(Service s) {
         ContentValues v = new ContentValues();
         v.put("kind", s.kind); v.put("name", s.name); v.put("server", s.server); v.put("user", s.user); v.put("pass", s.pass); v.put("guide", s.guide); v.put("foundguide", s.foundGuide);
         v.put("zone", s.zone); v.put("status", s.status); v.put("expires", s.expires); v.put("screens", s.screens); v.put("used", s.used); v.put("updated", s.updated); v.put("hls", s.hls ? 1 : 0); v.put("more", s.more); v.put("ids", s.ids);
         if (!s.sid.isEmpty()) v.put("sid", s.sid);
-        SQLiteDatabase d = getWritableDatabase();
-        if (s.id > 0 && d.update("service", v, "id=?", new String[]{"" + s.id}) > 0) return;
-        if (s.id > 0) v.put("id", s.id);
-        s.id = (int) d.insert("service", null, v);
+        return v;
     }
 
     /** The address in use, also after a restart. */

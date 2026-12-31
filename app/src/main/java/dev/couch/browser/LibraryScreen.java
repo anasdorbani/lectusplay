@@ -35,8 +35,8 @@ final class LibraryScreen extends Page {
     /** What the rows were made from, so that they are only made anew when something in them changed. */
     private String drawn = "";
 
-    /** The service whose library it is, or null when there is none here to change. */
-    static TvDb.Service of(Tv tv) { if (tv.home.joined()) for (TvDb.Service s : tv.services) if (s.library() && !s.off) return s; return null; }
+    /** The service whose library it is, also one that is off here, or null. */
+    static TvDb.Service of(Tv tv) { if (tv.home.joined()) for (TvDb.Service s : tv.services) if (s.apart()) return s; return null; }
 
     LibraryScreen(MainActivity app) {
         super(app, "Settings");
@@ -234,7 +234,7 @@ final class LibraryScreen extends Page {
                 boolean on = sees(p, x);
                 // Who may not see anything of Home gets that first, under TV services.
                 SidePanel.Item i = SidePanel.Item.check(p.name, null, on, () -> {
-                    if (!tv.limits(p.id).sees(s)) { app.say("Nothing from " + s.name + " is open to " + p.name + ". Change that under TV services", R.drawable.ic_info, 5000); return; }
+                    if (!tv.limits(p.id).sees(s)) { app.say("Nothing from " + s.name + " is open to " + p.name + ". Change that under People", R.drawable.ic_info, 5000); return; }
                     PeopleScreen.set(app, p, n -> show(n, Limits.sid(s), x, !on), () -> { if (closed) return; fill(null); open(x, p); });
                 });
                 if (front != null && front.id == p.id) i.front();

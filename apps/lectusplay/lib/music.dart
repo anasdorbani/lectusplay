@@ -52,8 +52,9 @@ class Album {
 }
 
 class Artist {
-  const Artist({required this.id, required this.name, this.picture = '', this.about = ''});
+  const Artist({required this.id, required this.name, this.picture = '', this.about = '', this.loved = false});
   final String id, name, picture, about;
+  final bool loved;
 }
 
 /// Songs in an order somebody chose. It belongs to one person.
@@ -100,10 +101,11 @@ class Music {
     id: _s(m['Id']), name: _s(m['Name']), by: _by(m['ArtistItems']), album: _s(m['Album']), albumId: _s(m['AlbumId']), cover: _cover(m, at), length: _ticks(m['RunTimeTicks']), number: _n(m['IndexNumber']),
     disc: _n(m['ParentIndexNumber']), words: m['HasLyrics'] == true, loved: _loved(m), gain: _d(m['NormalizationGain']), albumGain: _d(m['AlbumNormalizationGain']));
   static Album album(MediaMap m, String at) => Album(id: _s(m['Id']), name: _s(m['Name']), by: _by(m['AlbumArtists']), cover: _cover(m, at), year: _n(m['ProductionYear']), loved: _loved(m));
-  static Artist artist(MediaMap m, String at) => Artist(id: _s(m['Id']), name: _s(m['Name']), picture: _cover(m, at), about: _s(m['Overview']));
+  static Artist artist(MediaMap m, String at) => Artist(id: _s(m['Id']), name: _s(m['Name']), picture: _cover(m, at), about: _s(m['Overview']), loved: _loved(m));
 
   Future<List<Album>> newest({int count = 20}) => _items({'includeItemTypes': 'MusicAlbum', 'sortBy': 'DateCreated', 'sortOrder': 'Descending', 'limit': '$count'}, album);
   Future<List<Album>> albums() => _items({'includeItemTypes': 'MusicAlbum', 'sortBy': 'SortName'}, album);
+  Future<List<Album>> these(List<String> ids) async => ids.isEmpty ? const [] : _items({'ids': ids.join(','), 'includeItemTypes': 'MusicAlbum'}, album);
   Future<List<Album>> albumsBy(String artist) => _items({'includeItemTypes': 'MusicAlbum', 'albumArtistIds': artist, 'sortBy': 'ProductionYear,SortName', 'sortOrder': 'Descending'}, album);
   Future<List<Song>> songs(String album) => _items({'parentId': album, 'includeItemTypes': 'Audio', 'sortBy': 'ParentIndexNumber,IndexNumber,SortName'}, song);
   Future<List<Song>> songsBy(String artist) => _items({'artistIds': artist, 'includeItemTypes': 'Audio', 'sortBy': 'Album,ParentIndexNumber,IndexNumber'}, song);
@@ -161,6 +163,8 @@ class Music {
   Future<void> plays(Song s, Duration at, {required bool on, required bool over}) => home.request('POST', _way('/Sessions/Playing/${over ? 'Stopped' : 'Progress'}'), {
     'ItemId': s.id, if (s.file.isNotEmpty) 'MediaSourceId': s.file, 'PositionTicks': at.inMicroseconds * 10, 'IsPaused': !on, 'PlayMethod': 'DirectPlay'});
 
+  /// All about one of whom only the name is known.
+  Future<Artist> about(Artist a) async { final m = await _ask('/Items/${a.id}'); return m.isEmpty ? a : artist(m, await home.base()); }
   Future<Album?> albumOf(String id) async {
     final m = await _ask('/Items/$id');
     return m['Type'] == 'MusicAlbum' ? album(m, await home.base()) : null;

@@ -20,6 +20,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     Loads.one.register(engineBridge.applicationRegistrar.messenger())
+    Playing.register(engineBridge.applicationRegistrar.messenger())
     // lib/outside.dart: a page such as a trailer, in the browser or its own app
     FlutterMethodChannel(name: "lectusplay/install", binaryMessenger: engineBridge.applicationRegistrar.messenger()).setMethodCallHandler { call, result in
       guard call.method == "web", let url = URL(string: call.arguments as? String ?? "") else { return result(FlutterMethodNotImplemented) }

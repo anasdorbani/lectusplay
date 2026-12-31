@@ -227,7 +227,7 @@ public class MainActivity extends Activity {
     /** A title the user's own service does not have. */
     void openCard(Discover.Card c) {
         say("Opening\u2026", R.drawable.ic_open, 6000);
-        tv.ask(() -> discover.details(c.kind, c.id != 0 ? c.id : discover.id(c.kind, c.name, c.year, true)), (o, why) -> {
+        tv.outside(() -> discover.details(c.kind, c.id != 0 ? c.id : discover.id(c.kind, c.name, c.year, true)), (o, why) -> {
             hush();
             List<SidePanel.Item> l = new ArrayList<>();
             String clip = o == null ? "" : Discover.trailer(o);
@@ -241,7 +241,7 @@ public class MainActivity extends Activity {
     private void reviews(Discover.Card c, org.json.JSONObject o) {
         say("Getting reviews\u2026", R.drawable.ic_list, 15000);
         final View at = screen;
-        tv.ask(() -> discover.scores(c.kind, c.name, c.year, c.article, o), (s, no) -> {
+        tv.outside(() -> discover.scores(c.kind, c.name, c.year, c.article, o), (s, no) -> {
             hush();
             if (screen != at) return;
             if (s == null || s.marks.isEmpty() && !s.any()) say("No reviews found for this title", R.drawable.ic_off, 3000);
@@ -1179,7 +1179,7 @@ public class MainActivity extends Activity {
         else {
             say("Opening\u2026", R.drawable.ic_play, 6000);
             Item from = Play.version(tv, t);
-            tv.ask(() -> { List<Play.Episode> l = Play.episodes(tv, from); int i = Play.find(l, w); return i < 0 ? null : Play.wanted(tv, t, from, l, i); }, (p, why) -> {
+            tv.atOnce(() -> { List<Play.Episode> l = Play.episodes(tv, from); int i = Play.find(l, w); return i < 0 ? null : Play.wanted(tv, t, from, l, i); }, (p, why) -> {
                 hush();
                 if (p != null) watch(p.ask(), at); else openTitle(t);
             });

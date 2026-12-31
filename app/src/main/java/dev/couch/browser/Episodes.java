@@ -47,7 +47,7 @@ final class Episodes {
         Item last = Play.last(tv, show);
         if (last == null || last == from) { app.watch(Play.episode(tv, show, from, all, n).ask(), at * 1000L); return; }
         app.say("Opening\u2026", R.drawable.ic_play, 6000);
-        tv.ask(() -> Play.wanted(tv, show, from, all, n), (p, why) -> {
+        tv.atOnce(() -> Play.wanted(tv, show, from, all, n), (p, why) -> {
             if (page.closed || app.screen() != page) return;
             app.hush();
             if (p != null) app.watch(p.ask(), at * 1000L);

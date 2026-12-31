@@ -33,6 +33,18 @@ pub struct Place {
     pub done: bool,
 }
 
+/// Where somebody is in a book.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Read {
+    pub when: i64,
+    /// The part of the book or its page, and the letter in it.
+    pub part: i64,
+    pub at: i64,
+    /// Of the whole book, in thousandths.
+    pub share: i64,
+    pub done: bool,
+}
+
 /// All of one person, by the numbers of the items.
 #[derive(Default)]
 pub struct Places {
@@ -40,6 +52,7 @@ pub struct Places {
     pub may: May,
     pub seen: HashMap<String, Place>,
     pub loved: HashMap<String, String>,
+    pub read: HashMap<String, Read>,
 }
 
 /// The last ones that were worked out: apps ask many times for the same.
@@ -95,10 +108,10 @@ fn short(id: &str) -> &str {
 impl Places {
     fn read(home: &Home, x: &Index, who: &str) -> Places {
         let (mut p, own) = (Places { may: May::of(home, who), ..Places::default() }, format!("{}:", sid(&home.keep.id)));
-        let (seen, list, love) = (format!("seen|{who}|{own}"), format!("list|{who}|{own}"), format!("love|{who}|{own}"));
+        let (seen, list, love, read) = (format!("seen|{who}|{own}"), format!("list|{who}|{own}"), format!("love|{who}|{own}"), format!("read|{who}|{own}"));
         let mut l = vec![];
         home.keep.newer(0, &mut |k, t, v| {
-            if let Some(v) = v.filter(|_| [&seen, &list, &love].iter().any(|p| k.starts_with(*p))) {
+            if let Some(v) = v.filter(|_| [&seen, &list, &love, &read].iter().any(|p| k.starts_with(*p))) {
                 l.push((k.to_string(), t, v.to_string()));
             }
         });
@@ -106,11 +119,18 @@ impl Places {
         let mut shows: HashMap<String, HashMap<String, String>> = HashMap::new();
         for (key, t, v) in l {
             let loved = !key.starts_with(&seen);
-            // "list" and "love" are as long as "seen".
+            // "list", "love" and "read" are as long as "seen".
             let rest = &key[seen.len()..];
             let Some((kind, xid)) = rest.split_once(':') else { continue };
             let (xid, episode) = if kind == "2" && !loved { xid.rsplit_once('|').unwrap_or((xid, "")) } else { (xid, "") };
             let Some(i) = x.shelf.find(xid) else { continue };
+            if key.starts_with(&read) {
+                if let Some(v) = Json::read(&v) {
+                    let n = |k| v.int(k).unwrap_or(0).max(0);
+                    p.read.insert(i.id.clone(), Read { when: t, part: n("part"), at: n("at"), share: n("share").min(1000), done: v.yes("done") });
+                }
+                continue;
+            }
             if loved {
                 p.loved.insert(i.id.clone(), key);
                 continue;
@@ -142,16 +162,17 @@ impl Places {
                 let l = self.episodes(x, i);
                 !l.is_empty() && l.iter().all(|e| self.seen.get(&e.id).is_some_and(|p| p.done))
             }
+            Sort::Book => self.read.get(&i.id).is_some_and(|p| p.done),
             _ => self.seen.get(&i.id).is_some_and(|p| p.done),
         }
     }
     /// Begun, and not at its end.
     pub fn begun(&self, i: &Item) -> bool {
-        !is_folder(i) && self.seen.get(&i.id).is_some_and(|p| !p.done && p.pos > 0)
+        !is_folder(i) && self.seen.get(&i.id).is_some_and(|p| !p.done && p.pos > 0) || self.read.get(&i.id).is_some_and(|p| !p.done)
     }
     /// The last time something of it was played.
     pub fn last(&self, x: &Index, i: &Item) -> i64 {
-        let of = |id: &str| self.seen.get(id).map_or(0, |p| p.when);
+        let of = |id: &str| self.seen.get(id).map(|p| p.when).or(self.read.get(id).map(|p| p.when)).unwrap_or(0);
         if matches!(i.sort, Sort::Show | Sort::Season) { self.episodes(x, i).iter().map(|e| of(&e.id)).max().unwrap_or(0) } else { of(&i.id) }
     }
 
@@ -169,6 +190,8 @@ impl Places {
             if !l.is_empty() {
                 o.put("PlayedPercentage", (l.len() - left) as f64 * 100. / l.len() as f64);
             }
+        } else if let Some(r) = self.read.get(&i.id).filter(|r| !r.done) {
+            o.put("PlayedPercentage", r.share as f64 / 10.);
         } else if let Some(p) = p.filter(|_| pos > 0) {
             let len = if p.len > 0 { p.len } else { ticks(i) / TICKS };
             if len > 0 {
@@ -246,7 +269,7 @@ impl Pen<'_> {
             .collect(),
         )
     }
-    /// Films and shows are on the list; songs, albums and artists have records of their own, as nobody looks for them among films. With anything else nothing happens.
+    /// Films and shows are on the list; songs, photos, books and the like have records of their own, as nobody looks for them among films. With anything else nothing happens.
     pub fn love(&self, i: &Item, on: bool) -> Result<(), No> {
         let had = self.places.loved.get(&i.id);
         match (on, had) {
@@ -257,6 +280,9 @@ impl Pen<'_> {
                     Sort::Song => "song",
                     Sort::Album => "album",
                     Sort::Artist => "artist",
+                    Sort::Photo => "photo",
+                    Sort::Book => "book",
+                    Sort::AudioBook => "audiobook",
                     _ => return Ok(()),
                 };
                 let (all, album) = super::music::artists(i);

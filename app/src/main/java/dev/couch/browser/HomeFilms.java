@@ -28,7 +28,7 @@ final class HomeFilms {
         if (key.isEmpty() || at.isEmpty() || !s.ids.isEmpty() && !home(s).equals(id) || s.server.equals(server) && s.pass.equals(key)) return false;
         String was = s.server;
         s.server = server; s.pass = key; if (s.ids.isEmpty()) s.ids = id;
-        if (s.id > 0) { tv.db.save(s); if (s.library() && !was.equals(server)) tv.db.moved(s.id, was + "/media/", server + "/media/"); tv.services = tv.db.services(); }
+        if (s.id > 0) { if (tv.db.keep(s) && s.library() && !was.equals(server)) tv.db.moved(s.id, was + "/media/", server + "/media/"); tv.services = tv.db.services(); }
         return true;
     }
 

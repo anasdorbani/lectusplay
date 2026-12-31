@@ -65,7 +65,7 @@ void main() {
 
   testWidgets('of a show the next three', (t) async {
     final d = DemoDowns();
-    await look(t, 'down-next', phone, library: lib(d), home: TitleScreen(show), then: () => t.tap(press('Keep the next episodes')));
+    await look(t, 'down-next', phone, library: lib(d), home: TitleScreen(show), then: () => t.tap(press('Download')));
     expect((d.next(show)?.next, d.next(show)?.seenGo), (3, true));
     await t.pump(const Duration(seconds: 5));
   });

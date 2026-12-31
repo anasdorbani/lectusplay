@@ -60,7 +60,7 @@ class DownButton extends StatelessWidget {
 
   _Now _now(Downs d, String device) {
     final l = _these(d), many = episodes != null || _show;
-    if (l.isEmpty && !(_show && d.next(item) != null)) return _Now('download', _show ? 'Keep the next episodes' : episodes != null ? 'Download the season' : 'Download');
+    if (l.isEmpty && !(_show && d.next(item) != null)) return _Now('download', _show && !wide ? 'Keep the next episodes' : episodes != null ? 'Download the season' : 'Download');
     if (l.any((x) => x.state == DownState.failed)) return const _Now('alert', 'It did not work', color: Hue.wait);
     if (l.any((x) => x.moves)) {
       final p = many ? l.fold(0.0, (a, x) => a + (x.here ? 1 : x.state == DownState.coming ? x.part : 0)) / l.length : l.first.part;
@@ -107,6 +107,8 @@ Future<int?> _size(BuildContext context, Item item, {Episode? episode, Version? 
   var l = const <DownOffer>[];
   // Without an answer the size of the rules is right, and it waits for its turn.
   try { l = await d.sizes(item, episode: episode, version: version).timeout(const Duration(seconds: 6)); } catch (_) {}
+  // One that is hardly smaller than the one before is no choice.
+  l = [for (final (i, o) in l.indexed) if (i == 0 || o.bytes <= 0 || l[i - 1].bytes <= 0 || o.bytes < l[i - 1].bytes * .9) o];
   if (l.length < 2) return -1;
   return context.mounted ? askSize(context, l, now: d.rules.size) : null;
 }

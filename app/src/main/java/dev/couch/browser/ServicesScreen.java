@@ -38,7 +38,7 @@ final class ServicesScreen extends Page {
     private void fill() {
         out.removeAllViews();
         List<Tv.Person> people = tv.people();
-        for (TvDb.Service s : tv.services) {
+        for (TvDb.Service s : tv.services) if (!s.apart()) {
             Line l = new Line(app, 0);
             ImageView i = ui.icon(s.jellyfin() ? R.drawable.ic_play : s.folder() ? R.drawable.ic_folder : s.link() ? R.drawable.ic_link : R.drawable.ic_server, Ui.TEXT);
             l.addView(i, 0, Line.room(ui, 48));

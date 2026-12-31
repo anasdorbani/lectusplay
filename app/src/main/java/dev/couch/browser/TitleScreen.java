@@ -226,7 +226,7 @@ final class TitleScreen extends Page {
             episodes = l;
             tv.keep("eps:" + item.key(), l.size());
             refresh();
-            tv.ask(() -> Play.dates(tv, item, l, true), (any, no) -> { if (any != null && any && !closed && episodes == l) rows.words(); });
+            tv.outside(() -> Play.dates(tv, item, l, true), (any, no) -> { if (any != null && any && !closed && episodes == l) rows.words(); });
         });
     }
 
@@ -351,11 +351,11 @@ final class TitleScreen extends Page {
             if (!told.marks.isEmpty()) { scores = new Discover.Scores(); own(); marks.setVisibility(VISIBLE); about(); said(); }
             return;
         }
-        if (!sure && item.kind == Item.SERIES) tv.ask(() -> app.discover.art(item.kind, item.name, item.year, 0), (w, why) -> { if (w != null && !sure && !closed) { sure = true; behind(w, item.name); } });
-        tv.ask(() -> { int n = id != null && id.matches("[1-9]\\d{0,8}") ? Integer.parseInt(id) : app.discover.id(item, true); return app.discover.details(item.kind, n); }, (o, why) -> {
+        if (!sure && item.kind == Item.SERIES) tv.outside(() -> app.discover.art(item.kind, item.name, item.year, 0), (w, why) -> { if (w != null && !sure && !closed) { sure = true; behind(w, item.name); } });
+        tv.outside(() -> { int n = id != null && id.matches("[1-9]\\d{0,8}") ? Integer.parseInt(id) : app.discover.id(item, true); return app.discover.details(item.kind, n); }, (o, why) -> {
             if (closed) return;
             if (o != null) more(o);
-            tv.ask(() -> app.discover.scores(item.kind, item.name, item.year, null, o), (s, no) -> {
+            tv.outside(() -> app.discover.scores(item.kind, item.name, item.year, null, o), (s, no) -> {
                 if (closed) return;
                 deep();
                 if (s == null) { told(); return; }

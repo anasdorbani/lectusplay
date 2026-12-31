@@ -88,6 +88,7 @@ final class Tv {
         Limits.children(this, people());
         Pins.settle(this);
         if (!Pins.has(this, who())) entered = who();
+        for (int id : db.single()) forget(id);
         services = db.services();
         home = new Home(this);
         home.records.limited = () -> main.post(this::limited);
@@ -126,6 +127,14 @@ final class Tv {
     /** For what nobody waits for: the screen, the remote and the pictures go first. */
     <T> void calmly(Work<T> w, Then<T> then) { ask(calm, w, then); }
     private final ExecutorService calm = Executors.newFixedThreadPool(2, Tv::behind);
+    /** For places outside, whose answers can take long: what the lists and the player need does not wait behind them. */
+    <T> void outside(Work<T> w, Then<T> then) { ask(world, w, then); }
+    private final ExecutorService world = Executors.newFixedThreadPool(3, Tv::behind);
+
+    /** For what somebody wants to see now: it begins at once, whatever else is asked. */
+    <T> void atOnce(Work<T> w, Then<T> then) { ask(first, w, then); }
+    private final ExecutorService first = Executors.newCachedThreadPool();
+
     static Thread behind(Runnable r) { return new Thread(() -> { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run(); }, "calm"); }
 
     private <T> void ask(ExecutorService on, Work<T> w, Then<T> then) {
@@ -380,7 +389,7 @@ final class Tv {
                 sync.enter(s);
                 if (s.name.trim().isEmpty()) s.name = services.isEmpty() ? "My TV" : Store.host(s.server);
                 // Home's own films may have come from its records in the same moment.
-                if (s.id == 0 && s.folder()) for (TvDb.Service o : services) if (o.folder() && HomeFilms.home(o).equals(HomeFilms.home(s))) s.id = o.id;
+                if (s.id == 0 && s.folder()) s.id = db.home(s);
                 boolean fresh = s.id == 0;
                 db.save(s);
                 db.way(s.id, s.server);
@@ -465,14 +474,17 @@ final class Tv {
             troubles.remove(s.id);
             services = db.services();
             if (first() == null && !services.isEmpty()) db.off(services.get(0).id, false);       // one is always on
-            // The next service may get the same number, so nothing may be left under it.
-            SharedPreferences.Editor e = prefs.edit();
-            for (String k : prefs.getAll().keySet()) if (k.startsWith("eps:" + s.id + ":") || k.equals("n:" + s.id) || k.equals("got:" + s.id) || k.equals("guide:" + s.id) || k.equals("held:" + s.id) || k.equals("marks:" + s.id) || k.equals("marked:" + s.id)) e.remove(k);
-            if (set("last", "").startsWith(s.id + ":")) e.remove("last");
-            e.apply();
+            forget(s.id);
             load();
             main.post(then);
         });
+    }
+    /** The next service may get the same number, so nothing may be left under it. */
+    private void forget(int id) {
+        SharedPreferences.Editor e = prefs.edit();
+        for (String k : prefs.getAll().keySet()) if (k.startsWith("eps:" + id + ":") || k.equals("n:" + id) || k.equals("got:" + id) || k.equals("guide:" + id) || k.equals("held:" + id) || k.equals("marks:" + id) || k.equals("marked:" + id) || k.equals("films:" + id)) e.remove(k);
+        if (set("last", "").startsWith(id + ":")) e.remove("last");
+        e.apply();
     }
 
     // ---- lists the person made; one without titles yet is known only by name

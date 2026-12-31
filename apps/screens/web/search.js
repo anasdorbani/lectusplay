@@ -27,7 +27,7 @@ class Search extends Page {
   look() {
     const t = this.typed.trim(), n = this.asked = (this.asked || 0) + 1;
     if (!t) { this.found.set([]); this.say(''); return; }
-    const m = new Many('/Items', { searchTerm: t, includeItemTypes: 'Movie,Video,Series,Episode', recursive: true }, i => Light.of(i), 230, 262, 4);
+    const m = new Many('/Items', { searchTerm: t, includeItemTypes: 'Movie,Video,Series,Episode,MusicAlbum,MusicArtist,PhotoAlbum', recursive: true }, i => Light.of(i), 230, 262, 4);
     m.first().then(() => {
       // Only what was typed last counts.
       if (n !== this.asked) return;

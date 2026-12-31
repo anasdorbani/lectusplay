@@ -74,6 +74,9 @@ def old_data(old, new, at, outside):
         # 0.3.0 only gave the first film of all, and 404 for the others.
         assert [a[0] for f in after['files'] for a in f[:2]] == [200, 206] * 6 and [len(f) for f in after['files']].count(3) == 1 and all(a[0] == 200 for f in after['files'] for a in f[2:])
         assert after['films'] == before['films'] and all(b[0] == 404 or a == b for x, y in zip(after['files'], before['files']) for a, b in zip(x, y)) and before['files'][0][0][0] == 200
+        # The device that Kim signed in on now gets what is Kim's, and of the PIN of somebody else only that there is one.
+        before['kim'] = {k: v for k, v in before['kim'].items() if k.split('|')[0] not in ('seen', 'list') or k.split('|')[1] == '9'}
+        before['kim']['pin|0'] = (dict(salt='0' * 32, hash='0' * 64), before['kim']['pin|0'][1] - 1)
         for k in before: assert k == 'files' or before[k] == after[k], (k, before[k], after[k])
         assert [v['on'] for v in own(h, x['t'])] == [True], 'the films of Home are no service'
         assert h.json('/web/me', None) == {} and signed_in(h, 'mia', 'secret-1', 'fedcba9876543210')
@@ -104,6 +107,8 @@ def old_data(old, new, at, outside):
         assert h.ask('/media/Users/Me', app)[0] == 200 and any(d['name'] == 'Box' for d in h.json('/v1/devices', t))
         h.stop(); h.program = old; h.start(); back = seen_by(h, x)
         assert h.ask('/v1/sync', app, dict(since=0, set=[]))[0] == 401 and h.ask('/v1/films', app)[0] == 401
+        # 0.3.0 gives a device all records, whoever signed in there.
+        assert last.pop('kim').keys() <= back.pop('kim').keys()
         for k in last: assert k == 'files' or last[k] == back[k], (k, last[k], back[k])
         print('  and 0.3.0 opens it again, without the apps that it does not know')
     finally: h.stop()
