@@ -94,6 +94,18 @@ final class HomeFilms {
         return has;
     }
 
+    // ---------------------------------------------------------------- pictures in records
+
+    /** A picture of Home without the address that this TV knows it by: "home:/Items/..." (docs/home.md). */
+    static String out(String icon) { return icon == null ? "" : icon.replaceFirst("^https?://[^/]+/media/(?=Items/)", "home:/"); }
+    /** Where that picture is for this TV; null for none. Older records have the address of whichever device wrote them. */
+    static String in(Tv tv, String title, String icon) {
+        boolean own = title.startsWith(Records.sid("folder\n" + tv.home.id()) + ":");
+        if (own) icon = out(icon);
+        if (icon.startsWith("home:/")) return tv.home.at().isEmpty() ? null : "http://" + tv.home.at() + "/media/" + icon.substring(6);
+        return icon.startsWith("http") ? icon : null;
+    }
+
     // ---------------------------------------------------------------- when it changed
 
     /** The number Home last gave its library; it goes up with every change. 0 when it has not said. */
@@ -105,7 +117,7 @@ final class HomeFilms {
 
     /** The app that read the list, and what the library was at then. */
     private static String mark(Tv tv, long shelf) { return Updates.mine(tv.c) + " " + shelf; }
-    static void came(Tv tv, TvDb.Service s, long shelf) { latest = Net.now(); tv.keep("films:" + s.id, mark(tv, shelf)); }
+    static void came(Tv tv, TvDb.Service s, long shelf) { latest = Net.now(); Sets.forget(tv, s); tv.keep("films:" + s.id, mark(tv, shelf)); }
     /** What the lists here were read from. */
     static long had(Tv tv) {
         for (TvDb.Service s : tv.services) if (s.folder() && !s.off) {
@@ -122,6 +134,9 @@ final class HomeFilms {
     /** The library is at this number now. */
     static void changed(Tv tv, long now) {
         shelf = now;
+        boolean here = false;
+        for (TvDb.Service s : tv.services) here |= s.folder();
+        if (!here) { tv.home.now(); return; }                       // it may have had no films when they were to be added here
         if (now > 0 && now != had(tv)) want(tv);
     }
 

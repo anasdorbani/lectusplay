@@ -274,6 +274,8 @@ final class Engine implements Player.Listener, Meter.Owner {
     // ---- the user's own server says how it wants this opened, and hears how it goes
 
     private Playing told;
+    Sheets sheets() { return told == null ? null : told.sheets; }
+    TvDb.Service from() { return told == null ? null : told.service; }
     private Object asking;
     private void ask(long ms) {
         final Play mine = play;

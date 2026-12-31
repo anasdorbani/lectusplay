@@ -345,7 +345,7 @@ final class Records {
             w.key = p[2]; w.parent = p[3]; w.kind = p[3].isEmpty() ? Item.MOVIE : Item.SERIES;
             w.title = had != null && had.title != null ? had.title : t != null ? t.name : v.optString("name");
             w.icon = had != null && had.icon != null ? had.icon : t != null ? db.more(t.id)[0] : null;
-            if (w.icon == null && v.optString("icon").startsWith("http")) w.icon = v.optString("icon");      // the pictures of another service may not open here
+            if (w.icon == null) w.icon = HomeFilms.in(tv, r.rest(), v.optString("icon"));      // the pictures of another service may not open here
             w.sub = "";
             String[] n = parts(r.rest());
             if (n != null && n[1] != null) w.sub = "Season " + n[1].replace("x", ", episode ") + (v.optString("sub").isEmpty() ? "" : ", " + v.optString("sub"));
@@ -355,7 +355,7 @@ final class Records {
             db.watch(who, w);
         } else {
             Item t = tv.catalog.get(p[2]);
-            String icon = t != null ? db.more(t.id)[0] : v.optString("icon").startsWith("http") ? v.optString("icon") : null;
+            String icon = t != null ? db.more(t.id)[0] : HomeFilms.in(tv, r.rest(), v.optString("icon"));
             db.put(who, p[0], p[2], t != null ? t.name : v.optString("name"), icon, r.v != null, r.t - ahead);
         }
         still(p);
@@ -398,7 +398,7 @@ final class Records {
         try {
             Item t = tv.catalog.get(whole);
             String ver = title(w.ver);
-            v.put("name", w.title == null ? "" : w.title).put("year", t != null && t.year > 0 ? t.year : v.optInt("year")).put("icon", w.icon == null ? "" : w.icon).put("pos", w.pos).put("len", w.len).put("done", w.done).put("ver", ver == null ? title : ver);
+            v.put("name", w.title == null ? "" : w.title).put("year", t != null && t.year > 0 ? t.year : v.optInt("year")).put("icon", icon(whole, w.icon)).put("pos", w.pos).put("len", w.len).put("done", w.done).put("ver", ver == null ? title : ver);
             if (place != null) {
                 String sub = w.sub.replaceFirst("(?i)^Season \\d+, episode \\d+(, )?", "");
                 v.put("show", title).put("sub", sub.isEmpty() ? v.optString("sub") : sub);
@@ -416,6 +416,10 @@ final class Records {
         change(k, v, top != null && t <= top.t ? Math.max(now(), top.t + 1) : t, row);
     }
 
+    private String icon(String key, String url) {
+        TvDb.Service s = tv.service(Integer.parseInt(key.substring(0, key.indexOf(':'))));
+        return s != null && s.folder() ? HomeFilms.out(url) : some(url);
+    }
     private static boolean same(JSONObject a, JSONObject b) { return a.optInt("pos") == b.optInt("pos") && a.optInt("len") == b.optInt("len") && a.optBoolean("done") == b.optBoolean("done") && a.optString("ver").equals(b.optString("ver")); }
 
     private void listed(String list, int who, String key, boolean old) {
@@ -428,7 +432,7 @@ final class Records {
         if (top != null && (top.v != null || old && s.time + ahead <= top.t)) { if (!row.equals(top.row)) row(top, row); if (top.v == null) lay(row); return; }
         JSONObject v = r == null ? new JSONObject() : r.json();
         Item t = tv.catalog.get(key);
-        try { v.put("name", s.name == null ? "" : s.name).put("year", t != null ? t.year : v.optInt("year")).put("icon", s.icon == null ? "" : s.icon); } catch (JSONException e) { return; }
+        try { v.put("name", s.name == null ? "" : s.name).put("year", t != null ? t.year : v.optInt("year")).put("icon", icon(key, s.icon)); } catch (JSONException e) { return; }
         change("list|" + who + "|" + title, v, s.time + ahead, row);
     }
 
@@ -644,8 +648,8 @@ final class Records {
 
     // ---------------------------------------------------------------- services
 
-    /** The films on Home belong to Home; each device gets to them with its own key. */
-    private static boolean shared(TvDb.Service s) { return s.id > 0 && !s.sid.isEmpty() && !s.folder(); }
+    /** The films on Home are one too, so that nobody has to add them on every device; but only those of the Home that is joined. */
+    private boolean shared(TvDb.Service s) { return s.id > 0 && !s.sid.isEmpty() && (!s.folder() || HomeFilms.home(s).equals(tv.home.id())); }
 
     private void services() {
         for (TvDb.Service s : tv.services) {
@@ -656,6 +660,14 @@ final class Records {
             try {
                 JSONObject v = r == null ? new JSONObject() : r.json();
                 boolean fresh = r == null || r.v == null;
+                // Each device gets to them with its own key, which is nobody else's business. Home may have written it, with what it knows.
+                if (s.folder()) {
+                    if (!fresh && r.row == null) continue;           // its name counts, see install
+                    if (fresh) v.put("type", s.kind).put("addresses", new JSONArray()).put("user", "").put("pass", "").put("url", "").put("guide", "").put("on", !s.off);
+                    v.put("name", some(s.name));
+                    if (!text(v).equals(fresh ? null : r.v)) change("service|" + s.sid, v, now(), HERE); else if (!HERE.equals(r.row)) row(r, HERE);
+                    continue;
+                }
                 String type = s.jellyfin() && s.ids.endsWith("emby") ? "emby" : s.kind, list = s.xtream() || s.jellyfin() || s.link() ? "" : s.server;
                 List<String> ways = s.xtream() || s.jellyfin() ? Ways.all(s) : new ArrayList<>();
                 TvDb.Service was = as(v, s.sid);
@@ -678,11 +690,14 @@ final class Records {
     /** Adds, changes and removes services as they are at home. Never under a film: then it waits for the next time. */
     void install() {
         if (!on[SERVICE]) return;
+        // 0.3.0 did not know the films of Home as a service from elsewhere, and put such a record aside. It counts as new until they are here.
+        Rec films = tv.home.id().isEmpty() ? null : get("service|" + sid("folder\n" + tv.home.id()));
+        if (films != null && films.v != null && films.row == null) row(films, NEW);
         for (Rec r : all("k LIKE 'service|%' AND row='new'")) {
             if (tv.watching.getAsBoolean()) return;
             String sid = r.k.substring(8);
             TvDb.Service s = null;
-            for (TvDb.Service x : tv.services) if (x.sid.equals(sid)) s = x;
+            for (TvDb.Service x : tv.services) if (x.sid.equals(sid) || x.folder() && sid.equals(sid("folder\n" + tv.home.id())) && (x.ids.isEmpty() || HomeFilms.home(x).equals(tv.home.id()))) s = x;
             if (r.v == null) {
                 final TvDb.Service go = s;
                 if (s == null) row(r, null); else if (asked.add("-" + sid)) tv.main.post(() -> tv.remove(go, () -> { }));
@@ -692,15 +707,16 @@ final class Records {
             TvDb.Service n = as(v, sid);
             if (n == null) { row(r, null); continue; }               // a kind this TV has nothing for
             if (s == null) s = adopt(n);
-            if (s == null) { if (asked.add(sid)) add(n, v.optBoolean("on", true)); continue; }
+            if (s == null) { if (asked.add(n.folder() ? sid + "@" + HomeFilms.shelf : sid)) add(n, v.optBoolean("on", true)); continue; }
             if (s.updated == 0 && tv.busy(s)) continue;              // it can still turn out to be wrong
             TvDb.Service c = s.copy();
             if (s.link()) {                                          // another list has to be read again
                 if (s.server.equals(n.server)) row(r, HERE); else if (asked.add("=" + r.v)) { c.server = n.server; tv.main.post(() -> tv.add(c, (x, why) -> { if (why != null) Tv.log("links from home", why); })); }
                 continue;
             }
-            c.name = n.name; c.user = n.user; c.pass = n.pass; c.guide = n.guide;
-            if (!new HashSet<>(Ways.all(c)).equals(new HashSet<>(Ways.all(n)))) { c.server = n.server; c.more = n.more; }
+            if (!n.name.isEmpty()) c.name = n.name;
+            if (!s.folder()) { c.user = n.user; c.pass = n.pass; c.guide = n.guide; }      // where Home is and the key to it: HomeFilms.follow
+            if (!s.folder() && !new HashSet<>(Ways.all(c)).equals(new HashSet<>(Ways.all(n)))) { c.server = n.server; c.more = n.more; }
             boolean named = !c.name.equals(s.name), moved = !c.server.equals(s.server);
             db.save(c);
             row(r, HERE);
@@ -709,9 +725,15 @@ final class Records {
         }
     }
 
-    private static TvDb.Service as(JSONObject v, String sid) {
+    private TvDb.Service as(JSONObject v, String sid) {
         TvDb.Service s = new TvDb.Service();
         String type = v.optString("type");
+        if (type.equals("folder")) {                                 // of another Home there is nothing to see here
+            if (!sid.equals(sid("folder\n" + tv.home.id())) || tv.home.at().isEmpty()) return null;
+            s = HomeFilms.service(tv.home.at(), tv.home.id(), tv.home.token(), v.optString("name").isEmpty() ? tv.home.name() : v.optString("name"));
+            s.sid = sid;
+            return s;
+        }
         List<String> ways = strings(v.optJSONArray("addresses"));
         s.sid = sid; s.name = v.optString("name"); s.user = v.optString("user"); s.pass = v.optString("pass"); s.guide = v.optString("guide");
         if (type.equals("jellyfin") || type.equals("emby")) s.ids = v.optString("server") + "\n" + v.optString("userId") + (type.equals("emby") ? "\nemby" : "");

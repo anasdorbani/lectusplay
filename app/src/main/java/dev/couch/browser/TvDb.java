@@ -85,7 +85,7 @@ final class TvDb extends SQLiteOpenHelper {
         String key, channel, title, state, file, note;
     }
 
-    TvDb(Context c) { super(c, "tv.db", null, 10); setWriteAheadLoggingEnabled(true); Ways.forget(); }
+    TvDb(Context c) { super(c, "tv.db", null, 11); setWriteAheadLoggingEnabled(true); Ways.forget(); }
 
     @Override public void onCreate(SQLiteDatabase d) {
         d.execSQL("CREATE TABLE service(id INTEGER PRIMARY KEY, kind TEXT, name TEXT, server TEXT, user TEXT, pass TEXT, guide TEXT, foundguide TEXT, zone TEXT, status TEXT, expires INTEGER, screens INTEGER, used INTEGER, updated INTEGER, hls INTEGER, more TEXT, way TEXT, off INTEGER)");
@@ -115,6 +115,7 @@ final class TvDb extends SQLiteOpenHelper {
     private static void newer(SQLiteDatabase d) {
         add(d, "service", "ids TEXT");
         add(d, "item", "age INTEGER");                              // null: not known
+        add(d, "item", "cats TEXT");                                // a show in several folders of Home: the others, see Limits
         add(d, "item", "work INTEGER");                             // TMDB's number, where the service says it
         d.execSQL("CREATE TABLE IF NOT EXISTS mark(key TEXT PRIMARY KEY, who INTEGER, row TEXT, pos INTEGER, done INTEGER, gone INTEGER)");      // what this TV and the user's own server last agreed on
         // For Home: its records and which row each belongs to, and every row that changed here since it was told, whoever changed it.

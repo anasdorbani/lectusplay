@@ -107,6 +107,19 @@ final class Play {
         return p;
     }
 
+    /** A trailer or something else that lies beside a title on the server. It has no place in the lists, so nothing is remembered of it. */
+    static Play extra(Tv tv, Item of, Told.Extra x, String title) {
+        TvDb.Service s = tv.service(of.service);
+        if (s == null) return null;
+        Play p = new Play();
+        Version v = new Version();
+        v.item = new Item(); v.item.service = of.service; v.item.kind = Item.MOVIE; v.item.xid = x.id; v.item.name = x.name;
+        v.service = s;
+        p.kind = Item.MOVIE; p.key = "extra:" + x.id; p.title = x.name; p.sub = title; p.icon = x.pic;
+        p.versions.add(v);
+        return p;
+    }
+
     static List<Item> versions(Tv tv, Item head) { return Catalog.versions(head, tv.on("best", true), tv.spoken()); }
 
     /** The version chosen for this title before, or null. */

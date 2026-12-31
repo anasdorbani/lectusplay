@@ -482,12 +482,7 @@ final class BrowseScreen extends Page {
         if (!facts.isEmpty()) l.addView(f, ui.lp(-2, -2, 0, 0));
         String[] m = t == null ? new String[]{"", ""} : t.marks();
         if (!m[0].isEmpty()) {
-            TextView q = ui.text(m[0], 24, 700, Ui.TEXT);
-            android.graphics.drawable.GradientDrawable g = ui.round(0, 8);
-            g.setStroke(ui.px(2), 0x99FFFFFF);
-            q.setBackground(g);
-            q.setPadding(ui.px(10), ui.px(3), ui.px(10), ui.px(3));
-            l.addView(q, ui.lp(-2, -2, facts.isEmpty() ? 0 : 20, 0));
+            l.addView(ui.chip(m[0]), ui.lp(-2, -2, facts.isEmpty() ? 0 : 20, 0));
         }
         if (!m[1].isEmpty()) l.addView(ui.text(m[1], 24, 600, Ui.SOFT), ui.lp(-2, -2, l.getChildCount() == 0 ? 0 : 18, 0));
     }

@@ -17,6 +17,7 @@ final class ReviewsScreen extends Page {
     private final LinearLayout out;
     private final TextView text;
     private View from;
+    private final java.util.List<Discover.Review> all;
 
     ReviewsScreen(MainActivity app, String name, int tone, Discover.Scores s) {
         super(app, null);
@@ -35,12 +36,7 @@ final class ReviewsScreen extends Page {
             r.addView(v);
             left.addView(r, ui.lp(-1, 84, 0, left.getChildCount() == 1 ? 28 : 4));
         }
-        java.util.Set<String> from = new java.util.LinkedHashSet<>();
-        if (s.marks.containsKey("Rotten Tomatoes") || s.marks.containsKey("IMDb") || s.marks.containsKey("Metacritic")) from.add("Wikidata");
-        if (s.omdb) from.add("OMDb");
-        if (!s.said.isEmpty()) from.add("Wikipedia (CC BY-SA)");
-        for (String n : new String[]{"TMDB", "TVmaze", "Trakt"}) if (s.marks.containsKey(n)) from.add(n);
-        TextView by = ui.text(android.text.TextUtils.join(", ", from), 24, 500, Ui.DIM);
+        TextView by = ui.text(android.text.TextUtils.join(", ", s.from()), 24, 500, Ui.DIM);
         by.setLineSpacing(0, 1.2f);
         left.addView(by, ui.lp(-1, -2, 0, 28));
         addView(left, ui.at(96, 130, 500, -2));
@@ -62,12 +58,7 @@ final class ReviewsScreen extends Page {
         Ui.clip(whole);
         addView(whole, ui.at(660, 100, 1100, -1));
 
-        java.util.List<Discover.Review> all = new java.util.ArrayList<>(s.reviews);
-        if (!s.said.isEmpty()) {
-            Discover.Review r = new Discover.Review();
-            r.who = "What critics said"; r.from = "Wikipedia"; r.day = ""; r.text = android.text.TextUtils.join("\n\n", s.said);
-            all.add(0, r);
-        }
+        all = s.all();
         for (Discover.Review r : all) {
             LinearLayout c = ui.column();
             Ui.press(c);
@@ -101,6 +92,9 @@ final class ReviewsScreen extends Page {
         if (v instanceof TextView) ((TextView) v).setTextColor(on ? Ui.ON : Ui.SOFT);
         else if (from.equals("Trakt")) ((android.widget.ImageView) v).setColorFilter(on ? Ui.ON : 0, on ? android.graphics.PorterDuff.Mode.SRC_IN : android.graphics.PorterDuff.Mode.DST);
     }
+
+    /** Straight to one of them, as the title's page has it. */
+    void open(Discover.Review r) { for (int i = 0; i < all.size(); i++) if (all.get(i).text.equals(r.text)) { read(out.getChildAt(i), all.get(i)); return; } }
 
     private void read(View c, Discover.Review r) {
         from = c;

@@ -21,14 +21,19 @@ import java.util.Map;
 /** One movie, or one show with its seasons. */
 @SuppressLint("ViewConstructor")
 final class TitleScreen extends Page {
-    /** Where the words begin, and how far down the page does. */
-    private static final int LEFT = Ui.LEFT, TOP = 92;
+    /** Where the words begin. */
+    private static final int LEFT = Ui.LEFT;
     private final Item item;
-    private final TextView plot, people, wait;
+    private final TextView title, plot, wait;
+    private final android.widget.FrameLayout name;
+    /** What comes by going down. */
+    private final Under under;
+    private static final int PEOPLE = 1, WROTE = 2, ABOUT = 3, EXTRAS = 4, SET = 5, LIKE = 6, FROM = 7;
+    private Told told;
     /** Shapes for the story, and for the episodes or the films like this one. */
     private final Bones lines, tiles;
     private final LinearLayout meta, buttons;
-    private LinearLayout seasons;
+    private LinearLayout seasons, order;
     private RecyclerView list;
     private final Season rows = new Season();
     private String trailer = "", poster;
@@ -49,42 +54,51 @@ final class TitleScreen extends Page {
         from = Play.version(tv, t);
         String[] m = tv.db.more(t.id);
         poster = m[0];
-        LinearLayout page = ui.column(), left = ui.column();
-        TextView title = ui.title(t.name, show ? t.name.length() > 36 ? 44 : t.name.length() > 26 ? 56 : 68 : t.name.length() > 32 ? 52 : t.name.length() > 24 ? 60 : t.name.length() > 17 ? 72 : 92);
+        LinearLayout left = ui.column();
+        int size = show ? t.name.length() > 36 ? 44 : t.name.length() > 26 ? 56 : t.name.length() > 20 ? 68 : 84 : t.name.length() > 32 ? 52 : t.name.length() > 24 ? 60 : t.name.length() > 17 ? 72 : 92;
+        title = ui.title(t.name, size);
         title.setMaxLines(show ? 1 : 2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        left.addView(title);
+        name = new android.widget.FrameLayout(app);
+        name.addView(title, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        left.addView(name);
         meta = ui.line();
         left.addView(meta, ui.lp(-1, 38, 0, show ? 8 : 12));
-        plot = ui.text(BrowseScreen.plotOf(m[3]), show ? 26 : 28, 500, Ui.SOFT);
+        marks = ui.line();
+        if (app.discover.on()) left.addView(marks, ui.lp(-2, 52, -14, 8));
+        plot = ui.text(BrowseScreen.plotOf(m[3]), 28, 500, Ui.SOFT);
         plot.setMaxLines(show ? 2 : 3);
         plot.setEllipsize(android.text.TextUtils.TruncateAt.END);
         plot.setLineSpacing(0, 1.2f);
         android.widget.FrameLayout story = new android.widget.FrameLayout(app);
         story.addView(plot, new android.widget.FrameLayout.LayoutParams(-1, -2));
-        lines = new Bones(app).words(0, 8, show ? 1000 : 900, show ? 2 : 3, 34);
-        story.addView(lines, new android.widget.FrameLayout.LayoutParams(-1, ui.px(plot.length() > 0 ? 1 : show ? 70 : 104)));
+        lines = new Bones(app).words(0, 8, 900, 2, 40);
+        story.addView(lines, new android.widget.FrameLayout.LayoutParams(-1, ui.px(plot.length() > 0 ? 1 : 80)));
         if (plot.length() == 0) lines.start();
-        left.addView(story, ui.lp(-1, -2, 0, show ? 10 : 14));
+        left.addView(story, ui.lp(-1, -2, 0, 10));
         tiles = new Bones(app);
-        people = ui.text("", 24, 500, Ui.SOFT);
-        Ui.oneLine(people);
-        left.addView(people, ui.lp(-1, -2, 0, show ? 8 : 12));
-        marks = ui.line();
-        if (app.discover.on()) left.addView(marks, ui.lp(-1, 38, 0, show ? 8 : 14));
         buttons = ui.line();
         wait = ui.text("", 28, 500, Ui.SOFT);
         setBackgroundColor(ground);
         backdrop(show);
         ground(ui.tone(t.name, poster));
-        left.addView(buttons, ui.lp(-1, show ? 68 : 76, 0, show ? 16 : 26));
-        page.addView(left, ui.lp(show ? 1200 : 1050, -2, LEFT, 0));
+        left.addView(buttons, ui.lp(-1, 76, 0, 24));
+        under = new Under(this, show ? 690 : 758, 8);
+        under.name(t.name, null);
+        under.head.addView(left, ui.lp(show ? 1100 : 960, -2, LEFT, show ? 124 : 176));
+        addView(under, new LayoutParams(-1, -1));
         if (show) {
+            LinearLayout page = ui.column();
             android.widget.HorizontalScrollView s = ui.strip(120);
-            s.setPadding(ui.px(LEFT), 0, ui.px(96), 0);
+            s.setPadding(ui.px(LEFT - 20), 0, ui.px(20), 0);
             seasons = ui.line();
             s.addView(seasons);
-            page.addView(s, ui.lp(-1, 56, 0, 18));
+            order = ui.tool(turned() ? "Newest first" : "Oldest first", R.drawable.ic_order, 60, Ui.GLASS, this::turn);
+            LinearLayout top = ui.line();
+            top.addView(s, new LinearLayout.LayoutParams(0, ui.px(60), 1));
+            top.addView(order, ui.lp(-2, 60, 0, 0));
+            top.setPadding(0, 0, ui.px(96), 0);
+            page.addView(top, ui.lp(-1, 60, 0, 0));
             android.widget.FrameLayout f = new android.widget.FrameLayout(app);
             f.setClipChildren(false);
             list = Lists.make(app, new LinearLayoutManager(app, LinearLayoutManager.HORIZONTAL, false));
@@ -93,20 +107,18 @@ final class TitleScreen extends Page {
             f.addView(list, new android.widget.FrameLayout.LayoutParams(-1, -1));
             f.addView(wait, ui.at(LEFT, 24, 1200, -2));
             f.addView(tiles, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            page.addView(f, ui.lp(-1, 324, 0, 8));
-            addView(page, ui.at(0, TOP + 80, -1, -2));
-            for (int i = 0; i < 5; i++) { int x = LEFT + i * 408; tiles.box(x, 12, 384, 216, 18).box(x, 246, 270, 20, 10).box(x, 280, 120, 20, 10); }
+            page.addView(f, ui.lp(-1, 316, 0, 6));
+            under.put(0, null, false, () -> page);
+            for (int i = 0; i < 5; i++) { int x = LEFT + i * 396; tiles.box(x, 12, 372, 208, 18).box(x, 238, 270, 20, 10).box(x, 272, 120, 20, 10); }
             tiles.start();
-        } else {
-            addView(page, ui.at(0, TOP + 10, -1, -2));
-            addView(ui.text("More like this", 28, 600, Ui.TEXT), ui.at(LEFT, 712, -2, -2));
-            RecyclerView more = Lists.make(app, new LinearLayoutManager(app, LinearLayoutManager.HORIZONTAL, false));
-            more.setPadding(ui.px(LEFT - Poster.GAP), 0, ui.px(96), 0);
-            addView(more, ui.at(0, 750, -1, 300));
-            addView(tiles.tiles(LEFT, 12, 180, 268, 9), ui.at(0, 750, -1, 300));
-            tiles.start();
-            tv.ask(() -> alike(), (l, why) -> { if (closed) return; if (l != null) more.setAdapter(new Lists.Posters(app, 180, 268, l)); tiles.stop(more); });
         }
+        told = Told.of(new JSONObject());
+        tv.ask(() -> alike(), (l, why) -> { if (!closed && l != null && !l.isEmpty()) under.put(LIKE, "More like this", false, () -> Rows.films(app, l, 218, 327, x -> x.year > 0 ? "" + x.year : "")); });
+        tv.ask(() -> Sets.with(tv, item), (o, why) -> {
+            if (closed || o == null) return;
+            List<Item> films = o.here(tv.catalog);
+            under.put(SET, o.name, false, () -> set(o, films));
+        });
         facts("");
         final Discover.Card known = app.discover.known(t);
         final String wide = known != null && known.wide != null ? known.wide : Jellyfin.wide(tv, from);
@@ -117,8 +129,9 @@ final class TitleScreen extends Page {
 
     /** With one version its marks stand here; with more, the button of versions says it. */
     private void facts(String more) {
-        String f = Tv.facts(item);
+        String f = scores != null && !scores.marks.isEmpty() ? Tv.kinds(item) : Tv.facts(item);
         BrowseScreen.marks(ui, meta, f + (f.isEmpty() || more.isEmpty() ? "" : ", ") + more, versions.size() > 1 ? null : item, 28);
+        if (!told.age.isEmpty()) meta.addView(ui.chip(told.age), ui.lp(-2, -2, 20, 0));
     }
 
     // ---------------------------------------------------------------- versions
@@ -187,8 +200,10 @@ final class TitleScreen extends Page {
         tv.ask(() -> tv.sync.info(s, from).optJSONObject("info"), (o, why) -> {
             if (closed) return;
             if (o != null) {
-                describe(Play.text(o, "plot"), Play.text(o, "genre"), o.optInt("duration_secs"), Play.text(o, "director"), Play.text(o, "cast"));
+                describe(Play.text(o, "plot"), Play.text(o, "genre"), o.optInt("duration_secs"));
                 trailer = Play.text(o, "youtube_trailer");
+                told = Told.of(o);
+                known();
                 String wide = BrowseScreen.backdrop(o);
                 if (wide != null && !sure) { sure = true; behind(wide, item.name); }
                 remember(o);
@@ -218,6 +233,88 @@ final class TitleScreen extends Page {
     private boolean sure;
     private final long began = System.nanoTime();
 
+    // ---------------------------------------------------------------- what comes by going down
+
+    /** People, facts and extras, as far as they are known by now. */
+    private void known() {
+        about();
+        if (told.logo != null && logo == null) {
+            logo = new android.widget.ImageView(app);
+            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+            logo.setAdjustViewBounds(true);
+            logo.setMaxHeight(ui.px(item.kind == Item.SERIES ? 100 : 130));
+            logo.setContentDescription(item.name);
+            name.addView(logo, new android.widget.FrameLayout.LayoutParams(-2, ui.px(item.kind == Item.SERIES ? 100 : 130)));
+            app.pics.into(logo, told.logo, ui.px(760), b -> { title.setVisibility(GONE); under.name(item.name, told.logo); });
+        }
+        if (!told.roles.isEmpty()) under.put(PEOPLE, item.kind == Item.MOVIE ? "Cast" : "Cast and makers", false, () -> Rows.people(app, told.roles, r -> app.go(new LifeScreen(app, r, tv.service(from.service), item.kind == Item.MOVIE ? "Movies" : "Shows"))));
+        List<String[]> f = new ArrayList<>(told.facts);
+        if (!f.isEmpty() || !told.tagline.isEmpty()) under.put(ABOUT, item.kind == Item.MOVIE ? "About the movie" : "About the show", true, () -> {
+            LinearLayout l = ui.column();
+            if (!told.tagline.isEmpty()) l.addView(ui.text(told.tagline, 28, 500, Ui.SOFT), ui.lp(1300, -2, LEFT, 10));
+            if (!f.isEmpty()) l.addView(Rows.facts(app, f));
+            return l;
+        });
+        if (!told.extras.isEmpty()) under.put(EXTRAS, "Trailers and extras", false, () -> Rows.extras(app, told.extras, poster, this::extra));
+        from();
+    }
+    private android.widget.ImageView logo;
+
+    /** Where all of it is from, and who made the pictures. */
+    private void from() {
+        java.util.Set<String> l = new java.util.LinkedHashSet<>(told.from);
+        if (scores != null) l.addAll(scores.from());
+        if (!l.isEmpty() || !told.credits.isEmpty()) under.put(FROM, null, false, () -> Rows.from(app, l, told.credits));
+    }
+
+    /** The marks, which open what is behind them, and what people wrote. */
+    private void said() {
+        ui.marks(marks, scores.marks, 6, 34);
+        List<Discover.Review> l = scores.all();
+        if (scores.any()) {
+            marks.setPadding(ui.px(14), 0, ui.px(14), 0);
+            marks.addView(ui.icon(R.drawable.ic_right, Ui.SOFT), ui.lp(30, 30, 24, 0));
+            Ui.press(marks);
+            marks.setContentDescription("Reviews");
+            android.graphics.drawable.GradientDrawable g = ui.round(0, 26);
+            g.setStroke(ui.px(4), android.graphics.Color.WHITE);
+            g.setAlpha(0);
+            marks.setBackground(g);
+            marks.setOnFocusChangeListener((v, on) -> g.setAlpha(on ? 255 : 0));
+            marks.setOnClickListener(v -> reviews(null));
+        }
+        if (!l.isEmpty()) under.put(WROTE, "What people wrote", false, () -> Rows.wrote(app, l, this::reviews));
+        from();
+    }
+    private void reviews(Discover.Review r) {
+        ReviewsScreen s = new ReviewsScreen(app, item.name, ui.tone(item.name, poster), scores);
+        app.go(s);
+        if (r != null) s.open(r);
+    }
+
+    private void extra(Told.Extra x) {
+        Play p = Play.extra(tv, from, x, item.name);
+        if (p != null) app.watch(p, 0);
+    }
+
+    private View set(Sets.One o, List<Item> films) {
+        LinearLayout l = ui.column();
+        l.addView(Rows.films(app, films, 218, 327, x -> x.year > 0 ? "" + x.year : ""));
+        l.addView(ui.pill("All of " + o.name, 56, 26, Ui.GLASS, Ui.TEXT, () -> app.go(new SetScreen(app, o, films))), ui.lp(-2, 56, LEFT, 4));
+        return l;
+    }
+
+    // ---------------------------------------------------------------- the order of the episodes
+
+    private String orderKey() { return "turned:" + tv.who() + ":" + item.key(); }
+    private boolean turned() { return tv.set(orderKey(), "").equals("1"); }
+    private void turn() {
+        tv.keep(orderKey(), turned() ? "" : "1");
+        ((TextView) order.getChildAt(1)).setText(turned() ? "Newest first" : "Oldest first");
+        order.setContentDescription(turned() ? "Newest first" : "Oldest first");
+        if (!episodes.isEmpty()) showSeason(0, false);
+    }
+
     boolean hasTrailer() { return item.kind == Item.MOVIE || !trailer.isEmpty(); }
 
     private int length, count;
@@ -228,8 +325,6 @@ final class TitleScreen extends Page {
         facts(m + (m.isEmpty() || kinds.isEmpty() ? "" : ", ") + kinds);
     }
 
-    private String cast = "";
-
     /** The story is there, or there is none. */
     private void told() {
         if (!lines.on()) return;
@@ -238,16 +333,11 @@ final class TitleScreen extends Page {
         lines.requestLayout();
     }
 
-    private void describe(String p, String genre, int secs, String director, String actors) {
+    private void describe(String p, String genre, int secs) {
         if (!p.isEmpty()) { plot.setText(p); told(); }
         if (secs > 0) length = secs;
         if (item.genres == 0 && !genre.isEmpty()) kinds = genre.toLowerCase(java.util.Locale.ROOT);
         about();
-        if (!actors.isEmpty()) cast = actors;
-        String[] a = cast.split("\\s*,\\s*");
-        String who = a.length == 0 || a[0].isEmpty() ? "" : a.length == 1 ? a[0] : a[0] + " and " + a[1];
-        String d = director.isEmpty() ? "" : "Directed by " + director.split("\\s*,\\s*")[0];
-        if (!d.isEmpty() || !who.isEmpty()) people.setText(d.isEmpty() ? "With " + who : who.isEmpty() ? d : d + ", with " + who);
     }
 
     /** Lets search find this title by its story and its actors from now on. */
@@ -271,7 +361,8 @@ final class TitleScreen extends Page {
                 scores = s;
                 if (plot.getText().length() == 0) plot.setText(s.about);
                 told();
-                ui.marks(marks, s.marks, 6, item.kind == Item.SERIES ? 28 : 34);
+                about();
+                said();
                 fill();
             });
         });
@@ -284,7 +375,9 @@ final class TitleScreen extends Page {
         JSONArray ca = cr == null ? null : cr.optJSONArray("cast"), w = cr == null ? null : cr.optJSONArray("crew");
         for (int i = 0; ca != null && i < Math.min(8, ca.length()); i++) c.append(i > 0 ? ", " : "").append(ca.optJSONObject(i).optString("name"));
         for (int i = 0; w != null && i < w.length(); i++) if ("Director".equals(w.optJSONObject(i).optString("job"))) { director = w.optJSONObject(i).optString("name"); break; }
-        describe(Play.text(o, "overview"), "", o.optInt("runtime") * 60, director, c.toString());
+        describe(Play.text(o, "overview"), "", o.optInt("runtime") * 60);
+        told.tmdb(o, app.discover);
+        known();
         if (trailer.isEmpty()) trailer = Discover.trailer(o);
         String b = app.discover.wide(o);
         if (b != null && !sure) { sure = true; behind(b, item.name); }
@@ -311,7 +404,7 @@ final class TitleScreen extends Page {
         Object had = null;
         for (int i = 0; i < buttons.getChildCount(); i++) if (buttons.getChildAt(i).isFocused()) had = buttons.getChildAt(i).getTag();
         buttons.removeAllViews();
-        int h = item.kind == Item.MOVIE ? 76 : 68;
+        int h = 76;
         if (item.kind == Item.MOVIE) {
             int at = resume();
             add("play", ui.button(at > 30 ? "Resume" : "Play", R.drawable.ic_play, h, Ui.CHOSEN, () -> play(at > 30 ? at : 0)), h);
@@ -320,13 +413,12 @@ final class TitleScreen extends Page {
             Play.Episode e = episodes.get(next);
             TvDb.Watched w = watched(e);
             boolean part = w != null && !w.done && w.pos > 30;
-            add("play", ui.button((part ? "Resume " : "Play ") + e.place().toLowerCase(java.util.Locale.ROOT), R.drawable.ic_play, h, Ui.CHOSEN, () -> start(next, part ? w.pos : 0)), h);
+            add("play", ui.button((part ? "Continue" : "Play") + " S" + e.season + " E" + e.num, R.drawable.ic_play, h, Ui.CHOSEN, () -> start(next, part ? w.pos : 0)), h);
         }
         if (versions.size() > 1) add("version", version(h), h);
         if (hasTrailer()) add("trailer", ui.tool("Trailer", R.drawable.ic_trailer, h, Ui.GLASS, this::trailer), h);
         boolean in = tv.db.has(tv.who(), TvDb.MINE, item.key());
         add("save", ui.tool(in ? "Saved" : "Save", in ? R.drawable.ic_heart_full : R.drawable.ic_heart, h, Ui.GLASS, () -> { app.save(item, TvDb.MINE); fill(); }), h);
-        if (scores != null && scores.any()) add("reviews", ui.tool("Reviews", R.drawable.ic_list, h, Ui.GLASS, () -> app.go(new ReviewsScreen(app, item.name, ui.tone(item.name, poster), scores))), h);
         add("more", ui.tool("More", R.drawable.ic_more, h, Ui.GLASS, () -> app.titleOptions(item)), h);
         Ui.closeEnds(buttons);
         wire();
@@ -411,13 +503,13 @@ final class TitleScreen extends Page {
         if (on) seasons.findViewWithTag(season).requestFocus();
     }
 
-    private void paint(TextView t, boolean on) { t.setBackground(ui.round(on ? Ui.HI : (int) t.getTag() == season ? Ui.CHOSEN : 0, 28)); t.setTextColor(on ? Ui.ON : Ui.SOFT); }
+    private void paint(TextView t, boolean on) { t.setBackground(ui.round(on ? Ui.HI : 0, 28)); t.setTextColor(on ? Ui.ON : (int) t.getTag() == season ? Ui.TEXT : Ui.DIM); }
     private void mark() {
         for (int i = 0; i < seasons.getChildCount(); i++) { TextView v = (TextView) seasons.getChildAt(i); paint(v, v.isFocused()); }
         wire();
     }
 
-    private List<Integer> here() { List<Integer> l = new ArrayList<>(); for (int i = 0; i < episodes.size(); i++) if (episodes.get(i).season == season) l.add(i); return l; }
+    private List<Integer> here() { List<Integer> l = new ArrayList<>(); for (int i = 0; i < episodes.size(); i++) if (episodes.get(i).season == season) l.add(i); if (turned()) java.util.Collections.reverse(l); return l; }
 
     private void showSeason(int at, boolean focus) {
         rows.here = here();
@@ -432,12 +524,12 @@ final class TitleScreen extends Page {
         int up = NO_ID;
         @NonNull @Override public Lists.Cell onCreateViewHolder(@NonNull ViewGroup p, int type) {
             LinearLayout l = ui.column();
-            l.addView(new Poster(app, 384, 216), new LinearLayout.LayoutParams(-2, -2));
+            l.addView(new Poster(app, 372, 208), new LinearLayout.LayoutParams(-2, -2));
             TextView a = ui.text("", 24, 600, Ui.TEXT), b = ui.text("", 24, 500, Ui.DIM);
             Ui.oneLine(a);
             Ui.oneLine(b);
-            l.addView(a, ui.lp(384, -2, Poster.GAP, 6));
-            l.addView(b, ui.lp(384, -2, Poster.GAP, 4));
+            l.addView(a, ui.lp(372, -2, Poster.GAP, 4));
+            l.addView(b, ui.lp(372, -2, Poster.GAP, 3));
             l.setLayoutParams(new RecyclerView.LayoutParams(-2, -2));
             return new Lists.Cell(l);
         }

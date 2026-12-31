@@ -25,7 +25,7 @@ final class SeekBarView extends LinearLayout {
         time = ui.text("", 28, 600, Ui.TEXT);
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         line = new View(app) {
-            @Override protected void onDraw(Canvas c) { line(c, paint, ui, ui.px(16), getWidth() - ui.px(16), getHeight() / 2f, part, 0, 0, ui.px(13)); }
+            @Override protected void onDraw(Canvas c) { line(c, paint, ui, ui.px(16), getWidth() - ui.px(16), getHeight() / 2f, part, 0, 0, null, ui.px(13)); }
         };
         addView(line, new LayoutParams(-1, ui.px(40)));
         addView(time, ui.lp(-2, -2, 16, 6));
@@ -41,7 +41,7 @@ final class SeekBarView extends LinearLayout {
     }
 
     /** The line of the player and of web pages: thin, what is loaded a little lighter, a white knob where it is. */
-    static void line(Canvas c, Paint paint, Ui ui, float l, float r, float mid, float at, float from, float to, float knob) {
+    static void line(Canvas c, Paint paint, Ui ui, float l, float r, float mid, float at, float from, float to, float[] cuts, float knob) {
         float h = ui.px(4), w = r - l, x = l + w * at;
         paint.setColor(0x4DFFFFFF);
         c.drawRoundRect(l, mid - h, r, mid + h, h, h, paint);
@@ -53,6 +53,9 @@ final class SeekBarView extends LinearLayout {
         }
         paint.setColor(Ui.LINE);
         c.drawRoundRect(l, mid - h, Math.max(x, l + h), mid + h, h, h, paint);
+        // Small gaps where a chapter begins.
+        paint.setColor(0xFF000000);
+        if (cuts != null) for (float f : cuts) c.drawRect(l + w * f - ui.px(2), mid - h, l + w * f + ui.px(3), mid + h, paint);
         paint.setColor(Ui.TEXT);
         c.drawCircle(x, mid, knob, paint);
     }

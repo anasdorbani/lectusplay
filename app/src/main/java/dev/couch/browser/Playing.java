@@ -34,6 +34,8 @@ final class Playing {
     final List<MediaItem.SubtitleConfiguration> subtitles = new ArrayList<>();
     private final String item, source, session, live;
     private boolean told;                   // that it began
+    /** The small pictures along it, once known. */
+    volatile Sheets sheets;
     private boolean over;
 
     private Playing(TvDb.Service s, String url, boolean converted, String item, String source, String session, String live) {
@@ -162,13 +164,14 @@ final class Playing {
 
     /** The parts of an episode, and the chapters of what the server converts, are asked for once it opens. True when something came. */
     boolean parts(Play p, Play.Episode e, List<Parts.Chapter> chapters) throws IOException, JSONException {
-        JSONObject o = converted || Jellyfin.emby(service) ? Jellyfin.item(service, item) : null;
-        if (converted && o != null) chapters.addAll(Jellyfin.chapters(o));
-        if (e == null || e.sent != null) return !chapters.isEmpty();
+        JSONObject o = Jellyfin.item(service, item);
+        sheets = Sheets.of(service, item, source, o);
+        chapters.addAll(Jellyfin.chapters(o));
+        if (e == null || e.sent != null) return sheets != null || !chapters.isEmpty();
         JSONObject to = new JSONObject();
         Jellyfin.parts(service, item, o, to);
         if (to.length() > 0) e.sent = to;
-        return to.length() > 0 || !chapters.isEmpty();
+        return to.length() > 0 || sheets != null || !chapters.isEmpty();
     }
 
     // ---------------------------------------------------------------- telling the server

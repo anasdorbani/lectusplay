@@ -54,6 +54,21 @@ final class Discover {
         final List<String> said = new ArrayList<>();
         boolean omdb;
         String about = "";
+        /** All that was written, what critics said first. */
+        List<Review> all() {
+            List<Review> l = new ArrayList<>(reviews);
+            if (!said.isEmpty()) { Review r = new Review(); r.who = "What critics said"; r.from = "Wikipedia"; r.day = ""; r.text = String.join("\n\n", said); l.add(0, r); }
+            return l;
+        }
+        /** Where the marks and the words are from. */
+        java.util.Set<String> from() {
+            java.util.Set<String> l = new java.util.LinkedHashSet<>();
+            if (marks.containsKey("Rotten Tomatoes") || marks.containsKey("IMDb") || marks.containsKey("Metacritic")) l.add("Wikidata");
+            if (omdb) l.add("OMDb");
+            if (!said.isEmpty()) l.add("Wikipedia (CC BY-SA)");
+            for (String n : new String[]{"TMDB", "TVmaze", "Trakt"}) if (marks.containsKey(n)) l.add(n);
+            return l;
+        }
         boolean any() { return !reviews.isEmpty() || !said.isEmpty() || marks.size() > 1; }
     }
 
@@ -118,7 +133,7 @@ final class Discover {
         catch (IOException e) { return "TMDB could not be reached. Check the internet connection."; }
     }
 
-    private String picture(String path, String size) { return path == null || path.isEmpty() || path.equals("null") ? null : tv.base("tmdbimg", "https://image.tmdb.org") + "/t/p/" + size + path; }
+    String picture(String path, String size) { return path == null || path.isEmpty() || path.equals("null") ? null : tv.base("tmdbimg", "https://image.tmdb.org") + "/t/p/" + size + path; }
 
     private static int genres(JSONArray a, boolean movie) {
         int g = 0;

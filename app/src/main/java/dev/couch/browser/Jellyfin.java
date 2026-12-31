@@ -45,7 +45,7 @@ final class Jellyfin {
     // ---------------------------------------------------------------- asking
 
     static String text(TvDb.Service s, String path) throws IOException { return Http.text(base(s) + path, Keys.hello(s.pass)); }
-    private static JSONObject json(TvDb.Service s, String path) throws IOException { return read(text(s, path)); }
+    static JSONObject json(TvDb.Service s, String path) throws IOException { return read(text(s, path)); }
     private static JSONObject read(String t) throws IOException { try { return new JSONObject(t); } catch (JSONException e) { throw new IOException("not an answer"); } }
     /** The first of these that the server knows: newer versions moved some answers and dropped the old place later. */
     private static JSONObject either(TvDb.Service s, String now, String before) throws IOException {
@@ -89,7 +89,7 @@ final class Jellyfin {
             s.setBroadcast(true);
             List<InetSocketAddress> to = new ArrayList<>();
             if (targets != null) Collections.addAll(to, targets);
-            else {
+            else if (!Tv.trial()) {
                 to.add(new InetSocketAddress(InetAddress.getByName("255.255.255.255"), 7359));
                 for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) for (InterfaceAddress a : n.getInterfaceAddresses()) if (a.getBroadcast() != null) to.add(new InetSocketAddress(a.getBroadcast(), 7359));
             }
@@ -299,7 +299,7 @@ final class Jellyfin {
             if (t == JsonToken.STRING || t == JsonToken.NUMBER) m.put(front + k, r.nextString());
             else if (t == JsonToken.BOOLEAN) m.put(front + k, r.nextBoolean() ? "1" : "0");
             else if (t == JsonToken.BEGIN_OBJECT && INSIDE.contains(k)) entry(r, k + ".", m);
-            else if (t == JsonToken.BEGIN_ARRAY && (k.equals("Genres") || k.equals("BackdropImageTags"))) {
+            else if (t == JsonToken.BEGIN_ARRAY && (k.equals("Genres") || k.equals("BackdropImageTags") || k.equals("LectusFolders"))) {
                 StringBuilder b = new StringBuilder();
                 r.beginArray();
                 while (r.hasNext()) if (r.peek() == JsonToken.STRING) b.append(b.length() > 0 ? ", " : "").append(r.nextString()); else r.skipValue();
@@ -393,7 +393,7 @@ final class Jellyfin {
                 float stars = 0;
                 try { if (rating != null) stars = Float.parseFloat(rating); } catch (NumberFormatException ignored) { }
                 if (kind == Item.MOVIE && number(r.get("MediaSourceCount")) > 1) { more.add(id); of.put(id, new String[]{n.title, "" + n.year, x.folder, image(s, r), "" + stars, "" + added, r.get("Genres"), about, adult ? "1" : "", r.get("OfficialRating"), wide(s, r), r.get("ProviderIds.Tmdb")}); }      // it says later which is which
-                else { w.age = age(s, r.get("OfficialRating")); w.work = work(r.get("ProviderIds.Tmdb")); edition(n, r.get("LectusEdition")); w.put(kind, called(s, r, kind), n, x.folder, image(s, r), stars, added, adult, 0, 0, null, r.get("Genres"), r.get("Container"), wide(s, r), about); }
+                else { w.also = also(r.get("LectusFolders"), x.folder); w.age = age(s, r.get("OfficialRating")); w.work = work(r.get("ProviderIds.Tmdb")); edition(n, r.get("LectusEdition")); w.put(kind, called(s, r, kind), n, x.folder, image(s, r), stars, added, adult, 0, 0, null, r.get("Genres"), r.get("Container"), wide(s, r), about); }
                 if (places != null && kind == Item.MOVIE && ("1".equals(r.get("UserData.Played")) || ticks(r.get("UserData.PlaybackPositionTicks")) > 0)) places.add(place(r));
                 p.count(w.count + more.size() - from);
             });
@@ -407,12 +407,24 @@ final class Jellyfin {
                 String id = o.optString("Id"), f[] = of.get(id);
                 if (f == null || !came.add(id)) continue;
                 JSONArray files = o.optJSONArray("MediaSources");
-                for (int m = 0; files != null && m < Math.max(1, files.length()); m++) version(w, s, id, f, files.optJSONObject(m), m == 0);
+                for (int m = 0; files != null && m < Math.max(1, files.length()); m++) {
+                    String[] v = f;
+                    JSONObject file = files.optJSONObject(m);
+                    String in = file == null || !s.library() ? "" : file.optString("LectusFolder");
+                    if (!in.isEmpty()) { v = f.clone(); v[2] = in; for (Shelf x : shelves) if (x.folder.equals(in)) w.cat(kind, in, x.name); }       // each version goes by its own folder
+                    version(w, s, id, v, file, m == 0);
+                }
             }
             for (String id : more.subList(i, Math.min(more.size(), i + 40))) if (!came.contains(id)) version(w, s, id, of.get(id), null, true);
         }
     }
 
+    /** The other folders a show lies in, each between two line breaks. */
+    private static String also(String all, String but) {
+        StringBuilder b = new StringBuilder();
+        if (all != null) for (String f : all.split(", ")) if (!f.isEmpty() && !f.equals(but)) b.append('\n').append(f).append('\n');
+        return b.length() == 0 ? null : b.toString();
+    }
     private static Integer age(TvDb.Service s, String mark) { return s.library() ? Ages.home(mark) : Ages.of(mark); }
     private static Integer work(String tmdb) { int n = number(tmdb); return n > 0 ? n : null; }
     /** "Director's cut": always told, whatever else sets the versions apart. */
@@ -422,6 +434,13 @@ final class Jellyfin {
     /** What the apps call it. In a library of Home that is what 0.3.0 called it, so every place in it is found again: the first 16 digits, for a show its tidy name. */
     private static String called(TvDb.Service s, Map<String, String> r, byte kind) { return kind == Item.SERIES && s.library() ? some(r.get("LectusId"), brief(s, r.get("Id"))) : brief(s, r.get("Id")); }
     static String brief(TvDb.Service s, String id) { return s.library() && id.length() > 16 ? id.replace("-", "").substring(0, 16) : id; }
+
+    /** A film or show of an answer as the lists call it, without the service: "1:34088c9357d2c4ea". Null for anything else. */
+    static String key(TvDb.Service s, JSONObject o) {
+        String id = Play.text(o, "Id"), type = Play.text(o, "Type"), own = Play.text(o, "LectusId");
+        if (id.isEmpty() || !type.matches("Movie|Video|Series")) return null;
+        return type.equals("Series") ? Item.SERIES + ":" + (s.library() && !own.isEmpty() ? own : brief(s, id)) : Item.MOVIE + ":" + brief(s, id);
+    }
 
     /** The number of a title and of its file, as this server wants them. In a library every file is a version with a number of its own, which leads to the film as well. */
     static String film(TvDb.Service s, String xid) { return s.library() ? Http.enc(xid) : film(xid); }
@@ -506,6 +525,7 @@ final class Jellyfin {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:v=|youtu\\.be/|embed/)([\\w-]{11})").matcher(trailers.optJSONObject(k).optString("Url"));
             if (m.find()) { i.put("youtube_trailer", m.group(1)); break; }
         }
+        Told.add(s, o, i);
         JSONObject ids = o.optJSONObject("ProviderIds");
         if (ids != null) i.put("tmdb_id", ids.optString("Tmdb"));
         JSONObject r = new JSONObject().put("info", i);

@@ -279,4 +279,108 @@ public class LibraryTest {
         app.showBrowse(Item.MOVIE); idle(); rest(); picture("library_movies");
         app.showBrowse(Item.SERIES); idle(); rest(); picture("library_shows");
     }
+
+    private View focus() { return app.getWindow().getDecorView().findFocus(); }
+    private String at() { View f = focus(); return f == null ? "" : f.getContentDescription() == null && f instanceof TextView ? "" + ((TextView) f).getText() : "" + f.getContentDescription(); }
+
+    private String firstEpisode() { return find(app.getWindow().getDecorView(), v -> v instanceof Poster && v.getContentDescription() != null && v.getContentDescription().toString().matches("\\d+\\. .*")).getContentDescription().toString(); }
+    private void click(String name) { find(app.getWindow().getDecorView(), v -> v.isClickable() && name.contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())).performClick(); }
+    private static View find(View v, java.util.function.Predicate<View> is) {
+        if (v.getVisibility() != View.VISIBLE) return null;
+        if (is.test(v)) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { View f = find(((ViewGroup) v).getChildAt(i), is); if (f != null) return f; }
+        return null;
+    }
+
+    /** Down from the button: people, facts, extras, the collection, more like it. Each leads somewhere. */
+    @Test public void theTitlesPage() throws Exception {
+        open();
+        add();
+        app.openTitle(film("Metropolis"));
+        until("the people", () -> shows("Brigitte Helm") && shows("Silent cities") && shows("More like this") && shows("Trailers and extras")); rest();
+        assertTrue(shows("PG-13")); assertTrue(shows("Maria")); assertTrue(shows("Cast"));
+        assertFalse("its drawn name is there instead", shows("Metropolis | 1927, "));
+        picture("title_film");
+        assertEquals("Play", at());
+        press(KeyEvent.KEYCODE_DPAD_DOWN); rest();
+        assertEquals("Brigitte Helm, Maria", at());
+        picture("title_people");
+        press(KeyEvent.KEYCODE_DPAD_DOWN); rest();
+        assertEquals("Trailer", at());
+        assertTrue(shows("Made in")); assertTrue(shows("Germany")); assertTrue(shows("The one about Metropolis."));
+        picture("title_down");
+        // A trailer plays, and nothing is remembered of it.
+        focus().performClick();
+        until("the trailer", () -> app.screen() instanceof PlayerScreen); idle();
+        assertTrue(((PlayerScreen) app.screen()).key().startsWith("extra:"));
+        press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
+        assertTrue(app.screen() instanceof TitleScreen);
+        assertTrue(app.tv.db.films(0).isEmpty());
+        assertEquals("Trailer", at());
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN); rest();
+        picture("title_set");
+        for (int i = 0; i < 4; i++) press(KeyEvent.KEYCODE_DPAD_DOWN);
+        rest(); picture("title_end");
+        assertTrue(at(), at().contains("Wikidata, TVmaze"));
+        focus().performClick(); idle();
+        assertTrue(shows("Poster: A. Painter, public domain"));
+        press(KeyEvent.KEYCODE_BACK);
+        for (int i = 0; i < 8; i++) press(KeyEvent.KEYCODE_DPAD_UP);
+        rest(); picture("title_again");
+        // Somebody of it, and their films here.
+        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        focus().performClick();
+        until("her page", () -> app.screen() instanceof LifeScreen && shows("In your home")); rest();
+        assertTrue(shows("Actor, born 1906")); assertTrue(shows("never left it")); assertTrue(shows("Metropolis")); assertEquals("Metropolis", at());
+        picture("title_life");
+        press(KeyEvent.KEYCODE_BACK);
+        // The collection as a page.
+        app.go(new SetScreen(app, Sets.with(app.tv, film("Metropolis")), Sets.with(app.tv, film("Metropolis")).here(app.tv.catalog))); rest();
+        assertTrue(shows("2 movies")); assertTrue(at(), at().startsWith("Play ") || at().startsWith("Resume "));
+        picture("title_collection");
+        press(KeyEvent.KEYCODE_BACK);
+        app.openTitle(show("The Keeper's Log"));
+        until("the episodes", () -> shows("Season 1") && shows("Ada Marsh")); rest();
+        picture("title_show");
+        press(KeyEvent.KEYCODE_DPAD_DOWN); rest();
+        picture("title_show_down");
+        assertTrue(at(), at().startsWith("Ada Marsh"));
+        // The newest first, and it stays so for this show.
+        assertEquals("1. Fog Signal", firstEpisode());
+        click("Oldest first"); idle();
+        assertEquals("4. The Relief Boat", firstEpisode());
+        press(KeyEvent.KEYCODE_BACK);
+        app.openTitle(show("The Keeper's Log"));
+        until("the episodes", () -> shows("Season 1") && shows("The Relief Boat")); rest();
+        assertEquals("4. The Relief Boat", firstEpisode());
+    }
+
+    /** Moving along a film shows the picture of that moment, with its time and the name of the chapter; the line has gaps where chapters begin. */
+    @Test public void picturesAlongTheLine() throws Exception {
+        open();
+        add();
+        app.watch(Play.of(app.tv, film("The General")), 0);
+        until("the player", () -> app.screen() instanceof PlayerScreen);
+        PlayerScreen p = (PlayerScreen) app.screen();
+        Engine e = engine(p);
+        until("its length and its pictures", () -> e.length() > 170000 && e.sheets() != null && e.chapters.size() == 4);
+        assertEquals("[90, 5, 5, 3]", java.util.Arrays.asList(e.sheets().count, e.sheets().across, e.sheets().down, e.sheets().last()).toString());
+        Sheets.Window w = (Sheets.Window) find(p, v -> v instanceof Sheets.Window && v.getVisibility() == View.VISIBLE, true);
+        press(KeyEvent.KEYCODE_BACK);                              // the controls go, the film stays
+        for (int i = 0; i < 6; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        // A held key: nothing lands until it is let go.
+        until("the picture", () -> { hold(KeyEvent.KEYCODE_DPAD_LEFT); hold(KeyEvent.KEYCODE_DPAD_RIGHT); return w.ready() && w.isShown(); });
+        ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS);
+        picture("timeline");
+        assertTrue(shows("Chapter 1"));
+        app.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT)); idle();
+        assertFalse("it landed", w.isShown());
+    }
+    private void hold(int k) { long t = android.os.SystemClock.uptimeMillis(); app.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, k, 1)); }
+    private static Engine engine(PlayerScreen p) throws Exception { java.lang.reflect.Field f = PlayerScreen.class.getDeclaredField("engine"); f.setAccessible(true); return (Engine) f.get(p); }
+    private static View find(View v, java.util.function.Predicate<View> is, boolean hidden) {
+        if (is.test(v)) return v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { View f = find(((ViewGroup) v).getChildAt(i), is, hidden); if (f != null) return f; }
+        return null;
+    }
 }

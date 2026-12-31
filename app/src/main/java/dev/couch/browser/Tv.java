@@ -379,6 +379,8 @@ final class Tv {
             try {
                 sync.enter(s);
                 if (s.name.trim().isEmpty()) s.name = services.isEmpty() ? "My TV" : Store.host(s.server);
+                // Home's own films may have come from its records in the same moment.
+                if (s.id == 0 && s.folder()) for (TvDb.Service o : services) if (o.folder() && HomeFilms.home(o).equals(HomeFilms.home(s))) s.id = o.id;
                 boolean fresh = s.id == 0;
                 db.save(s);
                 db.way(s.id, s.server);
@@ -721,8 +723,10 @@ final class Tv {
 
     // ---- outside services; tests in the emulator point these at a stand-in
 
+    /** In an emulator or a test. Such a TV looks for nobody by itself: the network it is in belongs to somebody, and so does the Home there. */
+    static boolean trial() { return Build.PRODUCT.startsWith("sdk") || "robolectric".equals(Build.FINGERPRINT); }
     String base(String name, String real) {
-        String test = Build.PRODUCT.startsWith("sdk") || "robolectric".equals(Build.FINGERPRINT) ? set("test." + name, "") : "";
+        String test = trial() ? set("test." + name, "") : "";
         return test.isEmpty() ? real : test;
     }
 

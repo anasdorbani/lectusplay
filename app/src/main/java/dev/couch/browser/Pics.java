@@ -186,6 +186,9 @@ final class Pics {
         return o.toByteArray();
     }
 
+    /** Read here and now, for what needs no place in the memory of posters. Not on the screen's thread. */
+    Bitmap now(String url, int most) { return bad(url) ? null : read(url, most); }
+
     private Bitmap read(String url, int width) { return read(url, width, false); }
 
     private Bitmap read(String url, int most, boolean fine) {
@@ -201,7 +204,7 @@ final class Pics {
             int width = fine && o.outHeight > o.outWidth * 0.8f ? 360 : most;
             o.inSampleSize = 1;
             while (o.outWidth / (o.inSampleSize * 2) >= width) o.inSampleSize *= 2;
-            if (!fine && !"image/png".equals(o.outMimeType)) o.inPreferredConfig = Bitmap.Config.RGB_565;
+            if (!fine && !"image/png".equals(o.outMimeType) && !"image/webp".equals(o.outMimeType)) o.inPreferredConfig = Bitmap.Config.RGB_565;
             Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
             if (b == null) bad(url, true);
             return b;

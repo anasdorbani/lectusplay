@@ -38,6 +38,10 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private final FrameLayout top, bar, mark;
     private final LinearLayout head;
     private final TextView title, sub, rated, story, clock, ends, time, aimed, name;
+    private final TextView chapter;
+    /** Over the knob while it moves: the picture of that moment, its time, the name of the chapter. */
+    private final LinearLayout aiming;
+    private final Sheets.Window small;
     private final ImageView star;
     private final LinearLayout buttons, choices;
     private Shelf shelf;
@@ -128,8 +132,15 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         bar.addView(time, ui.at(EDGE, 133, 900, 40));             // of one size, so a new second only draws and never measures
         aimed = over(ui.text("", 34, 700, Ui.TEXT));
         aimed.setGravity(Gravity.CENTER);
-        aimed.setVisibility(INVISIBLE);
-        bar.addView(aimed, ui.at(0, 14, AIMED, 44));
+        chapter = over(ui.text("", 26, 500, Ui.SOFT));
+        chapter.setGravity(Gravity.CENTER);
+        Ui.oneLine(chapter);
+        aiming = ui.column();
+        aiming.setGravity(Gravity.CENTER_HORIZONTAL);
+        aiming.setVisibility(INVISIBLE);
+        aiming.addView(small = new Sheets.Window(app), new LinearLayout.LayoutParams(-2, -2));
+        aiming.addView(aimed, ui.lp(-1, 46, 0, 18));
+        aiming.addView(chapter, ui.lp(-1, 36, 0, 0));
         buttons = ui.line();
         LayoutParams bp = new LayoutParams(-2, ui.px(ICON), Gravity.END);
         bp.setMargins(0, ui.px(108), ui.px(EDGE - 24), 0);        // the last icon itself ends where the line ends
@@ -145,6 +156,9 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         choices.setVisibility(GONE);
         bar.addView(choices, ui.at(EDGE, 96, -2, 76));
         addView(bar, new LayoutParams(-1, ui.px(BAR), Gravity.BOTTOM));
+        LayoutParams ap = new LayoutParams(ui.px(AIMED), -2, Gravity.BOTTOM);
+        ap.bottomMargin = ui.px(172);
+        addView(aiming, ap);
 
         android.widget.ProgressBar turning = new android.widget.ProgressBar(app);
         turning.setIndeterminateTintList(ColorStateList.valueOf(Ui.TEXT));
@@ -161,7 +175,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     }
 
     /** Nothing important is nearer to the side than this. */
-    private static final int EDGE = 96, BAR = 230, ICON = 84, AIMED = 240;
+    private static final int EDGE = 96, BAR = 230, ICON = 84, AIMED = 480;
 
     /** Fades as a whole without a second drawing surface: nothing in it covers anything else. */
     private static <T extends ViewGroup> T layer(T f) {
@@ -205,7 +219,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         fade(high, open);
         fade(top, open);
         fade(low, open);
-        fade(head, open);
+        fade(head, open && aiming.getVisibility() != VISIBLE);
         fade(foot, peek);
         fade(bar, all || peek);
         fade(buttons, all && !asks);
@@ -551,12 +565,19 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     }
 
     /** Where a jump will land, over the knob while it moves. */
-    private void aimed(String s, float part) {
-        aimed.setVisibility(aim >= 0 && peek ? VISIBLE : INVISIBLE);        // with everything open the story stands there
+    private void aimed(String s, float part, String of) {
+        boolean on = aim >= 0 && (peek || open && small.sheets() != null);          // with everything open the story stands there, unless there are pictures
+        fade(head, open && !on);
+        aiming.setVisibility(on ? VISIBLE : INVISIBLE);
         if (aim < 0) return;
         Loading.set(aimed, s);
+        Loading.set(chapter, of);
+        Ui.gone(chapter, of.isEmpty());
+        if (!play.live()) small.show(aim);
         float x = ui.px(EDGE) + (getWidth() - 2 * ui.px(EDGE)) * Math.max(0, Math.min(1, part)) - ui.px(AIMED) / 2f;
-        aimed.setTranslationX(Math.max(ui.px(16), Math.min(getWidth() - ui.px(AIMED + 16), x)));
+        // At the ends the time stays over the knob as long as nothing wider is there.
+        float room = small.sheets() != null ? ui.px(EDGE) : ui.px(130) - ui.px(AIMED) / 2f;
+        aiming.setTranslationX(Math.max(room, Math.min(getWidth() - ui.px(AIMED) - room, x)));
     }
 
     private void filmTimes() {
@@ -565,13 +586,35 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         time(here, len > 0 ? " / " + SeekBarView.clock((int) (len / 1000)) : "");
         float of = Math.max(1, len);
         line.set(at / of, engine.position() / of, engine.loaded() / of);
-        aimed(here, at / of);
+        if (cutsFrom != engine.chapters || cutsLen != len) cut(len);
+        small.use(engine.sheets(), engine.from());
+        if (peek || open) small.ahead(at);
+        aimed(here, at / of, chapter(at));
         Loading.set(ends, len > 0 ? "Ends " + Tv.clock(System.currentTimeMillis() + (long) ((len - at) / engine.speed())) : "");
         Loading.set(sub, calm && len > 0 ? (facts.isEmpty() ? "" : facts + ", ") + Tv.minutes((int) ((len - at) / 1000)) + " left" : facts);
     }
 
     /** The episode has its own name on top. Without one the show stands there. */
     private static String title(Play p) { Play.Episode e = p.episode(); return e != null && e.title.isEmpty() && p.item != null ? p.item.name : p.title; }
+
+    /** Where chapters begin, as parts of the whole. Those too close together to be seen are left out. */
+    private void cut(long len) {
+        cutsFrom = engine.chapters; cutsLen = len;
+        float[] l = new float[cutsFrom.size()];
+        int n = 0;
+        float last = 0;
+        for (Parts.Chapter c : cutsFrom) { float f = len <= 0 ? 0 : c.from / (float) len; if (f - last < 0.008f || f > 0.992f) continue; l[n++] = last = f; }
+        cuts = java.util.Arrays.copyOf(l, n);
+    }
+    private float[] cuts = {};
+    private List<Parts.Chapter> cutsFrom;
+    private long cutsLen;
+
+    private String chapter(long at) {
+        String s = "";
+        for (Parts.Chapter c : engine.chapters) if (c.from <= at) s = c.name; else break;
+        return s;
+    }
 
     private void liveTimes() {
         long now = System.currentTimeMillis(), behind = aim >= 0 ? aim : engine.behind(), at = now - behind;
@@ -593,7 +636,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         time(here, after != null ? "   " + Tv.clock(after.start) + " " + after.title : "");
         float len = Math.max(1, b - a), part = (at - a) / len;
         line.set(part, (now - engine.room() - a) / len, (now - a) / len);
-        aimed(aim == 0 ? "Live" : "-" + SeekBarView.clock((int) (behind / 1000)), part);
+        aimed(aim == 0 ? "Live" : "-" + SeekBarView.clock((int) (behind / 1000)), part, "");
         boolean rec = Recorder.recording(play.key) != null;
         if (rec != (ends.getCompoundDrawables()[0] != null)) {
             if (rec) ui.lead(ends, R.drawable.ic_record, 24, 10, REC); else ends.setCompoundDrawables(null, null, null, null);
@@ -1401,7 +1444,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         void set(float at, float from, float to) { this.at = c(at); this.from = c(from); this.to = c(to); invalidate(); }
         private float c(float v) { return Math.max(0, Math.min(1, v)); }
 
-        @Override protected void onDraw(Canvas c) { SeekBarView.line(c, paint, ui, ui.px(PAD), getWidth() - ui.px(PAD), getHeight() / 2f, at, from, to, ui.px(isFocused() || peek ? 13 : 7)); }
+        @Override protected void onDraw(Canvas c) { SeekBarView.line(c, paint, ui, ui.px(PAD), getWidth() - ui.px(PAD), getHeight() / 2f, at, from, to, play != null && !play.live() ? cuts : null, ui.px(isFocused() || peek ? 13 : 7)); }
     }
 
     /** Two bars that close into a triangle, and open again. Drawn anew only for the 150 ms this takes. */

@@ -178,6 +178,7 @@ final class Home {
         volatile boolean over, stopped;
         float part() { return over ? 1 : done.get() / (float) all; }
         void stop() { stopped = true; }
+        int asked() { return done.get(); }
 
         void run() {
             List<String> l = around();
@@ -205,7 +206,7 @@ final class Home {
         String test = tv.base("home", "");
         if (!test.isEmpty()) return new ArrayList<>(Arrays.asList(test.split(",")));
         List<String> l = new ArrayList<>();
-        String me = PhonePage.address();
+        String me = Tv.trial() ? null : PhonePage.address();
         if (me == null) return l;
         String net = me.substring(0, me.lastIndexOf('.') + 1);
         for (int i = 1; i < 255; i++) if (!me.startsWith(net + i + ":")) l.add(net + i + ":" + PORT);

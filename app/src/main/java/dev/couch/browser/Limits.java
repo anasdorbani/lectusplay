@@ -21,7 +21,27 @@ final class Limits {
     private static final int MORNING = 6 * 60;
 
     /** The groups of one service and kind: only these, or all but these. */
-    static final class Group { boolean only; final Set<String> ids = new TreeSet<>(); }
+    static final class Group {
+        boolean only;
+        final Set<String> ids = new TreeSet<>();
+        boolean sees(String id) { return ids.contains(id) == only; }
+        /** What both let through. */
+        static Group both(Group a, Group b) {
+            if (a == null || b == null) return a == null ? b : a;
+            Group g = new Group(), x = a.only ? a : b, y = x == a ? b : a;
+            g.only = x.only;
+            for (String i : x.ids) if (!g.only || y.sees(i)) g.ids.add(i);
+            if (!g.only) g.ids.addAll(y.ids);
+            return g;
+        }
+        /** The condition on a row that this hides. One that lies in several folders is seen when one of them is. */
+        String hides() {
+            StringBuilder b = new StringBuilder("ifnull(cat,'') ").append(only ? "NOT IN " : "IN ").append(list(ids)), of = new StringBuilder("ifnull(cats,'')");
+            for (String i : ids) if (only) b.append(" AND instr(ifnull(cats,''),").append(line(i)).append(")=0"); else of.insert(0, "replace(").append(',').append(line(i)).append(",'')");
+            return only ? b.toString() : b.append(" AND ").append(of).append("=''").toString();
+        }
+        private static String line(String id) { return "char(10)||'" + id.replace("'", "''") + "'||char(10)"; }
+    }
 
     /** Null: all, also those added later. */
     Set<String> services;
@@ -121,16 +141,19 @@ final class Limits {
             Group g = e.getValue();
             if (!g.only && g.ids.isEmpty()) continue;
             int cut = e.getKey().lastIndexOf(':');
-            b.append(" AND NOT (+kind=").append(e.getKey().substring(cut + 1)).append(" AND +service IN (SELECT id FROM service WHERE ").append(SID).append("='").append(e.getKey().substring(0, cut).replace("'", "''"))
-                    .append("') AND ifnull(cat,'') ").append(g.only ? "NOT IN " : "IN ").append(list(g.ids)).append(')');
+            String sid = e.getKey().substring(0, cut), kind = e.getKey().substring(cut + 1);
+            b.append(hidden(sid, kind, "", g));
             // A folder of the library that is hidden for films is hidden for shows too (docs/library.md).
-            if (e.getKey().endsWith(":" + Item.MOVIE)) b.append(" AND NOT (+kind=2 AND +service IN (SELECT id FROM service WHERE ").append(SID).append("='").append(e.getKey().substring(0, cut).replace("'", "''"))
-                    .append("' AND kind='folder' AND ids LIKE '%library') AND ifnull(cat,'') ").append(g.only ? "NOT IN " : "IN ").append(list(g.ids)).append(')');
+            if (kind.equals("" + Item.MOVIE)) b.append(hidden(sid, "" + Item.SERIES, " AND kind='folder' AND ids LIKE '%library'", Group.both(g, groups.get(sid + ":" + Item.SERIES))));
         }
         if (young()) b.append(" AND +adult=0");
         if (age >= 0) b.append(" AND (+kind=0 OR age IS NULL OR age<=").append(age).append(')');
         if (!unrated) b.append(" AND (+kind=0 OR age IS NOT NULL)");
         return b.toString();
+    }
+
+    private static String hidden(String sid, String kind, String more, Group g) {
+        return " AND NOT (+kind=" + kind + " AND +service IN (SELECT id FROM service WHERE " + SID + "='" + sid.replace("'", "''") + "'" + more + ") AND " + g.hides() + ")";
     }
 
     /** The same for the key of a title, "3:1:1234", as other tables have it. */
@@ -143,9 +166,8 @@ final class Limits {
     /** A group in the lists. */
     boolean sees(TvDb.Service s, TvDb.Cat c) {
         Group g = groups.get(sid(s) + ":" + c.kind);
-        if (g != null && g.ids.contains(c.id) != g.only) return false;
-        if (s.library() && c.kind == Item.SERIES && (g = groups.get(sid(s) + ":" + Item.MOVIE)) != null && g.ids.contains(c.id) != g.only) return false;
-        return sees(s) && !(c.adult && young());
+        if (s.library() && c.kind == Item.SERIES) g = Group.both(g, groups.get(sid(s) + ":" + Item.MOVIE));
+        return (g == null || g.sees(c.id)) && sees(s) && !(c.adult && young());
     }
 
     // ---------------------------------------------------------------- how long

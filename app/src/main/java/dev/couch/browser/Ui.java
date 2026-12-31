@@ -268,6 +268,16 @@ final class Ui {
         }
     }
 
+    /** A short word in a thin frame: "4K", "PG-13". */
+    TextView chip(String s) {
+        TextView t = text(s, 24, 700, TEXT);
+        GradientDrawable g = round(0, 8);
+        g.setStroke(px(2), 0x99FFFFFF);
+        t.setBackground(g);
+        t.setPadding(px(10), px(3), px(10), px(3));
+        return t;
+    }
+
     /** A pill with an icon in front of its words. */
     LinearLayout button(String label, int icon, int height, int rest, Runnable press) {
         LinearLayout l = line();

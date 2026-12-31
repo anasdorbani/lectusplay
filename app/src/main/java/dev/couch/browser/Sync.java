@@ -522,10 +522,12 @@ final class Sync {
         Integer age;
         /** TMDB's number for it, where the service says so. */
         Integer work;
+        /** The other folders it lies in, see Jellyfin.also. */
+        String also;
 
         Writer(SQLiteDatabase d, int service) {
             this.d = d; this.service = service;
-            item = d.compileStatement("INSERT INTO item(service,kind,xid,name,cat,icon,year,rating,added,lang,quality,adult,num,archive,epg,genres,ext,url,about,extra,season,tag,age,work) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            item = d.compileStatement("INSERT INTO item(service,kind,xid,name,cat,icon,year,rating,added,lang,quality,adult,num,archive,epg,genres,ext,url,about,extra,season,tag,age,work,cats) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             cat = d.compileStatement("INSERT OR REPLACE INTO cat(service,kind,id,name,lang,genres,adult,hidden,ord,n) VALUES(?,?,?,?,?,?,?,?,?,?)");
             part = d.compileStatement("INSERT INTO part(service,show,season,num,id,title,url) VALUES(?,?,?,?,?,?,?)");
         }
@@ -570,9 +572,10 @@ final class Sync {
             int g = (c == null ? 0 : c[1]) | (genre == null ? 0 : Titles.genres(genre));
             waiting.add(new Object[]{-service, kind, id, n.title, some(catId), some(icon), n.year, Math.min(10, rating), Math.min(Integer.MAX_VALUE, added), n.lang > 0 ? n.lang : c == null ? 0 : c[0],
                     n.quality > 0 || c == null ? n.quality : c[4], adult || c != null && c[2] == 1 ? 1 : 0, num, archive, epg == null ? null : some(epg.trim().toLowerCase(java.util.Locale.ROOT)), g, some(ext), some(url), some(about),
-                    n.extra | (c == null ? 0 : c[5]), n.season, n.tag, age, work});
+                    n.extra | (c == null ? 0 : c[5]), n.season, n.tag, age, work, also});
             age = null;
             work = null;
+            also = null;
             this.n[kind]++;
             count++;
             if (waiting.size() >= 500) flush();
@@ -582,7 +585,7 @@ final class Sync {
         void fill(byte kind, List<TvDb.Cat> before) {
             flush();
             for (TvDb.Cat c : before) if (c.service == service && c.kind == kind) known(c);
-            String columns = "kind,xid,name,cat,icon,year,rating,added,lang,quality,adult,num,archive,epg,genres,ext,url,about,extra,season,tag,age,work",
+            String columns = "kind,xid,name,cat,icon,year,rating,added,lang,quality,adult,num,archive,epg,genres,ext,url,about,extra,season,tag,age,work,cats",
                     rest = " FROM item WHERE service=" + service + " AND kind=" + kind + " AND xid NOT IN (SELECT xid FROM item WHERE service=" + -service + " AND kind=" + kind + ")";
             try (Cursor c = d.rawQuery("SELECT cat,COUNT(*)" + rest + " GROUP BY cat", null)) {
                 while (c.moveToNext()) { int[] x = cats.get(kind + ":" + c.getString(0)); if (x != null) x[3] += c.getInt(1); n[kind] += c.getInt(1); }

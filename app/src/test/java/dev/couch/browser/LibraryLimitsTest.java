@@ -34,7 +34,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** What a child may see of the library, with the real LectusPlay Home and small films made by tests/library_api_test.py (needs ffmpeg). */
+/** The films of Home on this TV and what a child may see of them, with the real LectusPlay Home and small films made by tests/library_api_test.py (needs ffmpeg). */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 30, qualifiers = "w960dp-h540dp-television-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -43,7 +43,7 @@ public class LibraryLimitsTest {
     private final OkHttpClient http = new OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build();
     private File dir;
     private Process home;
-    private String at, token = "";
+    private String at, token = "", sid, more;
     private ActivityController<MainActivity> on;
     private MainActivity app;
 
@@ -55,7 +55,7 @@ public class LibraryLimitsTest {
         dir = Files.createTempDirectory("lp-limits").toFile();
         Process made = new ProcessBuilder("python3", "-c", "import sys, pathlib; sys.path.insert(0, '../tests'); import library_api_test as l; p = pathlib.Path(sys.argv[1]); p.mkdir(); l.folder(p)", dir + "/films").inheritIO().start();
         assertEquals("the films are made", 0, made.waitFor());
-        for (String f : new String[]{"Lantern Street/Season 1/Lantern Street S01E03.mkv", "Night Harbour/Season 1/Night Harbour S01E01.mkv"}) {
+        for (String f : new String[]{"Lantern Street/Season 1/Lantern Street S01E03.mkv", "Night Harbour/Season 1/Night Harbour S01E01.mkv", "A Quiet River (2003) - Restored.mkv"}) {
             File to = new File(dir, "more/" + f);
             to.getParentFile().mkdirs();
             Files.copy(new File(dir, "made.mkv").toPath(), to.toPath());
@@ -68,16 +68,16 @@ public class LibraryLimitsTest {
         home = b.start();
         until("Home answers", () -> { try { return ask("GET", "/v1/hello", null) != null; } catch (java.io.IOException e) { return false; } });
         token = ask("POST", "/v1/join", "{\"device\":{\"id\":\"00112233aabbccdd\",\"name\":\"TV\",\"kind\":\"tv\"}}").getString("token");
-        String more = ask("POST", "/v1/library/folders", new JSONObject().put("name", "More").put("path", dir + "/more").put("kind", "shows").toString()).getString("id");
-        String id = ask("GET", "/v1/hello", null).getString("id"), sid = Records.sid("folder\n" + id);
-        JSONObject hidden = new JSONObject().put("mode", "not").put("ids", new JSONArray().put(more));
-        JSONArray set = new JSONArray();
-        long now = System.currentTimeMillis();
-        set.put(new JSONObject().put("k", "person|0").put("t", now).put("v", new JSONObject().put("name", "Mia").put("admin", true)));
-        set.put(new JSONObject().put("k", "person|7").put("t", now).put("v", new JSONObject().put("name", "Leo").put("kids", true)));
-        set.put(new JSONObject().put("k", "limit|7").put("t", now).put("v", new JSONObject().put("age", 12).put("groups", new JSONObject().put(sid + ":1", hidden))));
-        ask("POST", "/v1/sync", new JSONObject().put("since", 0).put("set", set).toString());
-        until("all is looked through", () -> { JSONObject o = ask("GET", "/v1/library", null), c = o.getJSONObject("counts"); return c.optInt("movies") == 2 && c.optInt("shows") == 2 && c.optInt("episodes") == 4 && !o.getJSONObject("scan").optBoolean("on"); });
+        more = ask("POST", "/v1/library/folders", new JSONObject().put("name", "More").put("path", dir + "/more").put("kind", "mixed").toString()).getString("id");
+        String id = ask("GET", "/v1/hello", null).getString("id");
+        sid = Records.sid("folder\n" + id);
+        tell("person|0", new JSONObject().put("name", "Mia").put("admin", true));
+        tell("person|7", new JSONObject().put("name", "Leo").put("kids", true));
+        hide(more);
+        until("all is looked through", () -> { JSONObject o = ask("GET", "/v1/library", null), c = o.getJSONObject("counts"); return c.optInt("movies") == 3 && c.optInt("shows") == 2 && c.optInt("episodes") == 4 && !o.getJSONObject("scan").optBoolean("on"); });
+        JSONArray river = ask("GET", "/media/Items?recursive=true&includeItemTypes=Movie&searchTerm=quiet", null).getJSONArray("Items");
+        assertEquals(2, river.length());
+        ask("POST", "/v1/library/join", new JSONObject().put("ids", new JSONArray().put(river.getJSONObject(0).getString("Id")).put(river.getJSONObject(1).getString("Id"))).toString());
 
         Updates.at = "http://127.0.0.1:9/none";                        // never the real releases
         Tv.reset();
@@ -91,9 +91,24 @@ public class LibraryLimitsTest {
         on = Robolectric.buildActivity(MainActivity.class).setup();
         app = on.get();
         until("both people", () -> app.tv.people().size() == 2 && app.tv.db.kept("limit|7") != null);
-        app.tv.add(HomeFilms.service(at, id, token, "Home"), (x, why) -> { });
-        until("the lists", () -> app.tv.ready && app.tv.doing == null && app.tv.catalog.shows.size() == 2);
     }
+
+    /** What another device tells Home. */
+    private void tell(String k, JSONObject v) throws Exception {
+        ask("POST", "/v1/sync", new JSONObject().put("since", 0).put("set", new JSONArray().put(new JSONObject().put("k", k).put("t", System.currentTimeMillis()).put("v", v == null ? JSONObject.NULL : v))).toString());
+    }
+    /** What Home has under this name; null when nothing or when it was removed. */
+    private JSONObject told(String k) throws Exception {
+        JSONArray a = ask("POST", "/v1/sync", "{\"since\":0,\"set\":[]}").getJSONArray("set");
+        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("k").equals(k)) return a.getJSONObject(i).optJSONObject("v");
+        return null;
+    }
+    private void hide(String folder) throws Exception {
+        JSONObject hidden = new JSONObject().put("mode", "not").put("ids", new JSONArray().put(folder));
+        tell("limit|7", new JSONObject().put("age", 12).put("groups", new JSONObject().put(sid + ":1", hidden)));
+    }
+    private void lists() throws Exception { until("the lists", () -> app.tv.ready && app.tv.doing == null && app.tv.catalog.shows.size() == 2); }
+    private void add() throws Exception { app.tv.add(HomeFilms.service(at, app.tv.home.id(), token, "Home"), (x, why) -> { }); lists(); }
 
     @After public void end() throws Exception {
         if (on != null) try { on.pause().stop().destroy(); } catch (RuntimeException already) { /* closed by the test */ }
@@ -103,7 +118,7 @@ public class LibraryLimitsTest {
     }
 
     private interface Is { boolean now() throws Exception; }
-    private void until(String what, Is x) throws Exception { for (int i = 0; i < 1200 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, x.now()); }
+    private void until(String what, Is x) throws Exception { for (int i = 0; i < 600 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, x.now()); }
 
     private JSONObject ask(String how, String path, String body) throws Exception {
         Request.Builder q = new Request.Builder().url("http://" + at + path).method(how, body == null ? null : RequestBody.create(body, MediaType.parse("application/json")));
@@ -125,6 +140,7 @@ public class LibraryLimitsTest {
     private void refused(Play p) throws Exception { try { fail("it plays: " + Playing.open(app.tv, p, false).url); } catch (Http.Refused e) { assertEquals(404, e.code); } }
 
     @Test public void aChildSeesAndPlaysOnlyWhatIsTheirs() throws Exception {
+        add();
         sit(0);
         assertEquals(2, app.tv.catalog.movies.size()); assertEquals(List.of("Lantern Street", "Night Harbour"), names(app.tv.catalog.shows));
         assertEquals(List.of(1, 2, 3), episodes()); assertEquals(3, news());
@@ -154,5 +170,102 @@ public class LibraryLimitsTest {
         sit(0);
         assertEquals(2, app.tv.catalog.movies.size()); assertEquals(2, app.tv.catalog.shows.size()); assertEquals(List.of(1, 2, 3), episodes());
         assertTrue(Playing.open(app.tv, third, false).url.contains("userId=0"));
+    }
+
+    private Item river() { for (Item t : app.tv.catalog.movies) if (t.name.contains("Quiet River")) return t; throw new AssertionError("no film"); }
+    private int versions() { return Play.versions(app.tv, app.tv.catalog.head(river())).size(); }
+
+    /** A show with episodes in both folders and a film with a file in each: whichever is hidden, the other one is still there, and nothing tells of the hidden one. */
+    @Test public void whatLiesInTwoFolders() throws Exception {
+        add();
+        sit(0);
+        assertEquals(List.of(1, 2, 3), episodes()); assertEquals(2, versions());
+        sit(LEO);
+        assertEquals(List.of(1, 2), episodes()); assertEquals(1, versions());
+        assertFalse(Play.of(app.tv, river()).versions.get(0).label.contains("Restored"));
+        hide("films");
+        until("the other way round", () -> app.tv.ready && app.tv.catalog.shows.size() == 2);
+        app.tv.db.unsaid(river().service);
+        assertEquals(List.of(3), episodes()); assertEquals(1, versions());
+        String url = Playing.open(app.tv, Play.of(app.tv, river()), false).url;
+        assertEquals(200, code(url));
+        assertEquals(1, app.tv.catalog.movies.size());
+    }
+
+    /** Nobody adds them here: Home's record says that they are there, as this Home writes it by itself. */
+    @Test public void theFilmsOfHomeComeByThemselves() throws Exception {
+        if (told("service|" + sid) == null) tell("service|" + sid, new JSONObject("{\"addresses\":[],\"guide\":\"\",\"name\":\"Attic\",\"on\":true,\"pass\":\"\",\"type\":\"folder\",\"url\":\"\",\"user\":\"\"}"));
+        String was = Records.text(told("service|" + sid));
+        app.tv.home.now();
+        lists();
+        assertEquals(1, app.tv.services.size()); assertEquals(sid, app.tv.services.get(0).sid); assertTrue(app.tv.services.get(0).library());
+        // Somebody adds them all the same.
+        app.tv.add(HomeFilms.service(at, app.tv.home.id(), token, "Folder"), (x, why) -> { });
+        lists();
+        app.tv.home.now(); until("in step", () -> !app.tv.home.busy() && !app.tv.home.records.waiting());
+        assertEquals("only once", 1, app.tv.db.services().size());
+        JSONObject now = told("service|" + sid);
+        assertEquals("folder", now.getString("type")); assertEquals("", now.getString("pass")); assertFalse(now.toString().contains(token));
+        now.put("name", new JSONObject(was).getString("name"));
+        assertEquals("nothing but the name that was given", was, Records.text(now));
+        // Taken out on another device.
+        tell("service|" + sid, null);
+        app.tv.home.now();
+        until("gone here too", () -> app.tv.services.isEmpty());
+        assertNull(told("service|" + sid));
+    }
+
+    /** 0.3.0 did not know such a record and put it aside. The TV then gets the films with the new app alone, though nothing is new at Home. */
+    @Test public void afterTheUpdateFrom030() throws Exception {
+        if (told("service|" + sid) == null) tell("service|" + sid, new JSONObject("{\"addresses\":[],\"name\":\"Attic\",\"on\":true,\"type\":\"folder\"}"));
+        app.tv.home.now();
+        lists();
+        on.pause().stop().destroy(); ShadowLooper.idleMainLooper(1000, TimeUnit.MILLISECONDS);
+        Tv.reset();
+        try (android.database.sqlite.SQLiteDatabase d = android.database.sqlite.SQLiteDatabase.openDatabase(RuntimeEnvironment.getApplication().getDatabasePath("tv.db").getPath(), null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)) {
+            for (String t : new String[]{"service", "cat", "info", "part"}) d.execSQL("DELETE FROM " + t);
+            d.execSQL("DROP TABLE item");
+            d.execSQL("CREATE TABLE item(id INTEGER PRIMARY KEY, service INTEGER, kind INTEGER, xid TEXT, name TEXT, cat TEXT, icon TEXT, year INTEGER, rating REAL, added INTEGER, lang INTEGER, quality INTEGER, adult INTEGER, num INTEGER, archive INTEGER, epg TEXT, genres INTEGER, ext TEXT, url TEXT, about TEXT, extra INTEGER, season INTEGER, tag TEXT, age INTEGER, work INTEGER)");
+            d.execSQL("CREATE INDEX item_x ON item(service, kind, xid)");
+            d.execSQL("UPDATE home SET row=NULL WHERE k LIKE 'service|%'");
+            d.setVersion(10);
+        }
+        on = Robolectric.buildActivity(MainActivity.class).setup();
+        app = on.get();
+        lists();
+        assertEquals(1, app.tv.services.size()); assertTrue(app.tv.services.get(0).library()); assertEquals(sid, app.tv.services.get(0).sid);
+        app.tv.home.now(); until("in step", () -> !app.tv.home.busy() && !app.tv.home.records.waiting());
+        assertEquals(1, app.tv.db.services().size()); assertNotNull(told("service|" + sid));
+    }
+
+    /** Added on this TV: the other devices hear of it. A picture of Home goes along without the address this TV knows Home by. */
+    @Test public void whatIsAddedHereReachesHome() throws Exception {
+        add();
+        app.tv.home.now();
+        until("the service", () -> told("service|" + sid) != null);
+        assertEquals("folder", told("service|" + sid).getString("type"));
+        Item gate = null;
+        for (Item t : app.tv.catalog.movies) if (t.name.contains("Copper Gate")) gate = t;
+        TvDb.Watched w = new TvDb.Watched();
+        w.key = gate.key(); w.parent = ""; w.title = gate.name; w.sub = ""; w.kind = Item.MOVIE; w.pos = 100; w.len = 4000; w.time = System.currentTimeMillis(); w.icon = app.tv.db.more(gate.id)[0];
+        assertTrue(w.icon, w.icon.startsWith("http://" + at + "/media/Items/"));
+        app.tv.db.watch(0, w); app.tv.db.put(0, TvDb.MINE, gate.key(), gate.name, w.icon, true);
+        app.tv.home.now();
+        String title = "0|" + sid + ":1:" + gate.xid;
+        until("told", () -> told("seen|" + title) != null && told("list|" + title) != null);
+        for (String k : new String[]{"seen|", "list|"}) assertEquals("home:/" + w.icon.substring(("http://" + at + "/media/").length()), told(k + title).getString("icon"));
+        // Back again, as it is written now and as before; and from a service that is not Home.
+        String pic = "Items/00000000000000000000000000000000/Images/Primary?tag=x", here = "http://" + at + "/media/" + pic, own = sid + ":1:aaaaaaaaaaaaaaaa";
+        assertEquals(here, HomeFilms.in(app.tv, own, "home:/" + pic)); assertEquals(here, HomeFilms.in(app.tv, own, "http://192.0.2.7:8/media/" + pic));
+        assertEquals("http://192.0.2.7:8/media/" + pic, HomeFilms.in(app.tv, "00aabbccddeeff00:1:5", "http://192.0.2.7:8/media/" + pic)); assertNull(HomeFilms.in(app.tv, own, ""));
+    }
+
+    /** The household has a Home of its own on this network: a test never looks for it, nor for other servers. */
+    @Test public void aTestLooksForNobody() throws Exception {
+        Home.Search s = app.tv.home.search();
+        until("over", () -> s.over);
+        assertEquals("nobody was asked", 1f, s.part(), 0); assertTrue(s.found.isEmpty()); assertEquals(0, s.asked());
+        assertNull(Jellyfin.targets);
+        assertTrue(Jellyfin.find(300, f -> fail("found " + f.address)).isEmpty());
     }
 }
