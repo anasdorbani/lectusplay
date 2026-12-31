@@ -114,6 +114,8 @@ fn there_and_back() {
     fs::remove_dir_all(d).unwrap();
 }
 
+const AWAY: &str = r#"{"own":{"address":"https://films.example.org","on":true,"proxies":["172.18.0.0/16"]},"devices":{}}"#;
+
 #[test]
 fn to_another_computer() {
     let (d, e) = (dir("from"), dir("to"));
@@ -123,6 +125,7 @@ fn to_another_computer() {
     put(p, &t, "person|0", person("Ada", true));
     put(p, &t, "service|0123", json!({"user": "someone", "password": "invented"}));
     fs::write(d.join("library/settings.json"), "{}").unwrap();
+    fs::write(d.join("away.json"), AWAY).unwrap();
     let a = j(p, "POST /v1/care/copies", &t, json!({})).1;
     let id = a["copies"][0]["id"].as_str().unwrap();
     let give = format!("POST /v1/care/copies/{id}/file");
@@ -161,6 +164,9 @@ fn to_another_computer() {
     let now = all(p, &t);
     assert!(now["person|0"]["name"] == "Ada" && now["service|0123"]["password"] == "invented" && !now.contains_key("person|3"), "{now:?}");
     assert_eq!(all(p, &t2).len(), now.len());
+    // The address from outside is known, but switched off: here are other proxies.
+    let own = j(p, "GET /v1/away", &t2, Value::Null).1["own"].clone();
+    assert_eq!((own["address"].as_str(), own["on"].as_bool()), (Some("https://films.example.org"), Some(false)), "{own}");
     assert_eq!(copies::home_of(&d.join("home.jsonl")), copies::home_of(&e.join("home.jsonl")));
     assert!(!fs::read_dir(e.join("care")).unwrap().flatten().any(|f| f.file_name().to_str().unwrap().ends_with("part")));
     r.stop();
@@ -321,6 +327,62 @@ fn killed_at_any_moment() {
 }
 
 #[test]
+fn ways_from_outside() {
+    let d = dir("away");
+    let set = Set::default();
+    fs::write(d.join("home.jsonl"), OLD).unwrap();
+    fs::write(d.join("away.json"), AWAY).unwrap();
+    let id = copies::make(&d, &set, "hand", "x", VERSION, None, "").unwrap();
+    let copy = d.join("backup").join(id);
+    let back = |to: &Path, now: Option<&str>| {
+        fs::write(to.join("home.jsonl"), if to == d { OLD.into() } else { OLD.replace("0f0e0d0c0b0a0908", "ffffffffffffffff") }).unwrap();
+        now.map(|n| fs::write(to.join("away.json"), n).unwrap());
+        back::stage(to, &copy).unwrap();
+        back::decide(to).unwrap();
+        back::finish(to, "x").unwrap();
+        let j: Value = serde_json::from_slice(&fs::read(to.join("away.json")).unwrap()).unwrap();
+        (j["own"]["address"].as_str().unwrap_or("").to_string(), j["own"]["on"].as_bool())
+    };
+    let other = AWAY.replace("films", "other");
+    // The same home: as it is now. Another one: off, unless it has one of its own.
+    assert_eq!(back(&d, Some(&other)), ("https://other.example.org".into(), Some(true)));
+    let e = dir("away-e");
+    assert_eq!(back(&e, None), ("https://films.example.org".into(), Some(false)));
+    assert_eq!(back(&e, Some("not to be read")), ("https://films.example.org".into(), Some(false)));
+    assert_eq!(back(&e, Some(&other)), ("https://other.example.org".into(), Some(true)));
+    (fs::remove_dir_all(d).unwrap(), fs::remove_dir_all(e).unwrap());
+}
+
+/// They are not locked, so nobody else on this computer may read them.
+#[cfg(unix)]
+#[test]
+fn only_for_its_own_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("mode");
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    fs::write(d.join("home.jsonl"), OLD).unwrap();
+    fs::set_permissions(d.join("home.jsonl"), PermissionsExt::from_mode(0o644)).unwrap();
+    // One of its own that was open to all is closed, too.
+    fs::create_dir(d.join("backup")).unwrap();
+    fs::set_permissions(d.join("backup"), PermissionsExt::from_mode(0o755)).unwrap();
+    let e = dir("mode-e");
+    let far = e.join("copies").to_str().unwrap().to_string();
+    copies::fits(&d, &far).unwrap();
+    for set in [Set::default(), Set { folder: far, ..Set::default() }] {
+        let at = set.at(&d);
+        copies::make(&d, &set, "hand", "x", VERSION, None, "").unwrap();
+        copies::bring(&d, &set, &d.join("home.jsonl")).unwrap();
+        let one = fs::read_dir(&at).unwrap().flatten().next().unwrap().path();
+        fs::copy(one, d.join("open")).unwrap();
+        fs::set_permissions(d.join("open"), PermissionsExt::from_mode(0o644)).unwrap();
+        copies::bring(&d, &set, &d.join("open")).unwrap();
+        assert_eq!((mode(&at), fs::read_dir(&at).unwrap().count()), (0o700, 3));
+        assert!(fs::read_dir(&at).unwrap().flatten().all(|f| mode(&f.path()) == 0o600));
+    }
+    (fs::remove_dir_all(d).unwrap(), fs::remove_dir_all(e).unwrap());
+}
+
+#[test]
 fn five_and_a_folder() {
     let (d, e) = (dir("five"), dir("disk"));
     let r = run(&d);
@@ -331,6 +393,7 @@ fn five_and_a_folder() {
         assert_eq!(j(p, "PUT /v1/care/copies", &t, json!({"folder": f})).1["why"], why, "{f}");
     }
     let (c, a) = j(p, "PUT /v1/care/copies", &t, json!({"folder": e.join("copies"), "weekly": false}));
+    assert!(a["locked"] == false && a["words"].as_str().unwrap().contains("not locked"));
     assert_eq!((c, a["weekly"].as_bool(), a["there"].as_bool()), (200, Some(false), Some(true)), "{a}");
     fs::write(e.join("copies/lectusplay-notes-hand.copy"), "not one of these").unwrap();
     let first = j(p, "POST /v1/care/copies", &t, json!({})).1["copies"][0]["id"].as_str().unwrap().to_string();

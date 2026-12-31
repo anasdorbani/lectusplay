@@ -78,7 +78,7 @@ pub fn can(p: &Value, song: bool) -> Can {
     }
     let of = |v: &Value, kind: &str| word(v, "Type").eq_ignore_ascii_case(kind);
     let mut can = Can { most: number(field(p, "MaxStreamingBitrate")), picks: true, ..Can::default() };
-    for d in list(p, "DirectPlayProfiles").filter(|d| of(d, "Audio") || !song && of(d, "Video")) {
+    for d in list(p, "DirectPlayProfiles").filter(|d| of(d, if song { "Audio" } else { "Video" })) {
         can.files.push(File { container: names_in(d, "Container", container), video: names_in(d, "VideoCodec", codec), sound: names_in(d, "AudioCodec", codec) });
     }
     for t in list(p, "TranscodingProfiles").filter(|t| of(t, if song { "Audio" } else { "Video" })) {
@@ -248,6 +248,14 @@ mod tests {
         assert_eq!(how(&film("h264", "ac3", 6), &tv()), How::Packed);
         assert_eq!(how(&film("av1", "aac", 2), &tv()), How::Converted);
         assert_eq!(how(&film("av1", "dts", 8), &Value::Null), How::AsItIs, "nobody said what it plays");
+        // A line for songs names no codec of a picture, and lets no film through.
+        let mp4 = |video: &str| Inside { container: "mp4".into(), ..film(video, "aac", 2) };
+        let songs = json!({"Type": "Audio", "Container": "mp4", "AudioCodec": "aac"});
+        let pieces = json!([{"Type": "Video", "Container": "mp4", "Protocol": "hls", "VideoCodec": "h264", "AudioCodec": "aac"}]);
+        let only = json!({"DirectPlayProfiles": [songs], "TranscodingProfiles": pieces});
+        let both = json!({"DirectPlayProfiles": [songs, {"Type": "Video", "Container": "mp4", "VideoCodec": "h264", "AudioCodec": "aac"}], "TranscodingProfiles": pieces});
+        assert_eq!((how(&mp4("hevc"), &only), how(&mp4("hevc"), &both), how(&mp4("av1"), &both), how(&mp4("h264"), &both)), (How::Converted, How::Converted, How::Converted, How::AsItIs));
+        assert_eq!((can(&both, true).files.len(), can(&both, false).files.len()), (1, 1));
         // Whatever else is sent, nothing breaks.
         for p in [
             json!({}),

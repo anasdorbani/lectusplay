@@ -27,7 +27,7 @@ for f in sorted(web.rglob('*')):
 head, body = [], []
 for n, b in sorted(files.items()):
     assert ' ' not in n, n
-    z = gzip.compress(b, 9, mtime=0); small = len(z) < len(b) * .95
+    z = gzip.compress(b, 9, mtime=0); small = len(z) < len(b) * .95 and n != 'index.html'  # Home writes the path of its address into that one
     head.append(f'{n} {int(small)} {hashlib.sha256(b).hexdigest()[:16]} {len(z) if small else len(b)}'); body.append(z if small else b)
 part = to.with_suffix('.part'); part.write_bytes(('\n'.join(head) + '\n\n').encode() + b''.join(body)); os.replace(part, to)
 print(f'{to.name}: {len(files)} files, {to.stat().st_size / 1e6:.1f} MB')

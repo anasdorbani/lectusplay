@@ -54,6 +54,23 @@ pub fn write_whole(at: &Path, b: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// A copy has the logins of services in it and is not locked: nobody else on this computer looks into a folder that is made for them.
+fn new_folder(at: &Path) -> io::Result<()> {
+    let mut b = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(at)
+}
+fn own_folder(at: &Path) -> io::Result<()> {
+    if !at.is_dir() {
+        fs::create_dir_all(at.parent().unwrap_or(at))?;
+        new_folder(at)?;
+    }
+    #[cfg(unix)]
+    let _ = fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    Ok(())
+}
+
 /// Whether copies can lie there: the folder is made when only it is missing, and tried.
 pub fn fits(data: &Path, folder: &str) -> Result<(), String> {
     if folder.is_empty() {
@@ -64,7 +81,7 @@ pub fn fits(data: &Path, folder: &str) -> Result<(), String> {
         return Err("Write the whole way to the folder, from the top of the disk.".into());
     }
     if !p.is_dir() {
-        fs::create_dir(p).map_err(|_| "That folder is not there.".to_string())?;
+        new_folder(p).map_err(|_| "That folder is not there.".to_string())?;
     }
     let (real, own) = (fs::canonicalize(p).unwrap_or(p.into()), fs::canonicalize(data).unwrap_or(data.into()));
     if real.starts_with(&own) && real != own.join("backup") {
@@ -164,9 +181,7 @@ pub fn make(data: &Path, set: &Set, why: &str, name: &str, version: &str, keep: 
     let folder = set.at(data);
     // The own one is made; one that was chosen is on a disk that may be off.
     if set.folder.is_empty() {
-        fs::create_dir_all(&folder)?;
-        #[cfg(unix)]
-        let _ = fs::set_permissions(&folder, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        own_folder(&folder)?;
     } else if !folder.is_dir() {
         return Err(Bad::Disk("The folder for the copies is not there.".into()));
     }
@@ -205,7 +220,9 @@ fn take_in(folder: &Path, part: &Path, id: &str) -> Result<(), Bad> {
 /// One that somebody brought: `at` is the file as it came, without its lock. The `home.jsonl` of an older Home is one, too.
 pub fn bring(data: &Path, set: &Set, at: &Path) -> Result<String, Bad> {
     let folder = set.at(data);
-    fs::create_dir_all(&folder)?;
+    if set.folder.is_empty() {
+        own_folder(&folder)?;
+    }
     let (id, part) = new_name(&folder, "brought");
     match (pack::about(at), home_of(at)) {
         (Err(Bad::Broken), Some(home)) => {
@@ -214,7 +231,7 @@ pub fn bring(data: &Path, set: &Set, at: &Path) -> Result<String, Bad> {
         }
         (r, _) => {
             r?;
-            fs::copy(at, &part)?;
+            io::copy(&mut fs::File::open(at)?, &mut pack::new_file(&part)?)?;
         }
     }
     take_in(&folder, &part, &id)?;

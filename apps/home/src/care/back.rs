@@ -78,6 +78,9 @@ pub(super) fn ready(data: &Path, name: &str, files: &Path) -> io::Result<()> {
     let text = merged(&now, &then);
     drop((now, then));
     write_whole(&files.join("home.jsonl"), text.as_bytes())?;
+    if !same {
+        elsewhere(data, files)?;
+    }
     for f in STAYS.iter().filter(|f| same && data.join(f).exists()) {
         match fs::remove_file(files.join(f)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
@@ -85,6 +88,24 @@ pub(super) fn ready(data: &Path, name: &str, files: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The ways in from outside on another computer: another place has other proxies, so the address of the copy comes switched off. One that was set here stays.
+fn elsewhere(data: &Path, files: &Path) -> io::Result<()> {
+    let read = |d: &Path| fs::read(d.join("away.json")).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    let new = match (read(data), read(files)) {
+        (Some(here), _) if here["own"]["address"].as_str().is_some_and(|a| !a.is_empty()) => here,
+        (_, Some(mut j)) => {
+            match j.get_mut("own").and_then(|o| o.as_object_mut()) {
+                Some(own) => drop(own.insert("on".into(), false.into())),
+                None => j = serde_json::json!({}),
+            }
+            j
+        }
+        // One that cannot be read says nothing.
+        _ => serde_json::json!({}),
+    };
+    if files.join("away.json").exists() { write_whole(&files.join("away.json"), new.to_string().as_bytes()) } else { Ok(()) }
 }
 
 pub(super) fn move_to(from: &Path, to: &Path) -> io::Result<()> {

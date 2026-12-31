@@ -837,5 +837,117 @@
    "",
    "127.0.0.1:18333"
   ]
- }
+ },
+ "proofs": [
+  {
+   "about": "at home",
+   "token": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+   "nonce": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+   "at": "192.168.1.20:18333",
+   "home": "0123456789abcdef",
+   "who": "32619ad7eba799dda9063ef1437c445c5b7e45916e73fe52dbc3d549af15dc72",
+   "proof": "9023d3efa78311585b46503da282b4e0493a816f53efb1cc033f0cd431b6028f"
+  },
+  {
+   "about": "the same question at another address",
+   "token": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+   "nonce": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+   "at": "192.168.1.21:18333",
+   "home": "0123456789abcdef",
+   "who": "0328a64615788a894e245927cf53b90f3277b5ccfe2524460f9cf0b72ceefa73",
+   "proof": "90c35f692a07427e9b354879c9eab443ae82346d86fa9af19882a03a9389a427"
+  },
+  {
+   "about": "Tailscale, another device",
+   "token": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
+   "nonce": "00000000000000000000000000000001",
+   "at": "100.101.102.103:18333",
+   "home": "0123456789abcdef",
+   "who": "65d13c875b7ce7f47be13703f7e1a1adaa0bc673c280c75d83dcd0d1235f96cf",
+   "proof": "8b4d7d5f9322351f9c8e6418586efbb309bf40b0bb7975fbc9e74b82c3c10ae8"
+  },
+  {
+   "about": "a name of its own with a path",
+   "token": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+   "nonce": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+   "at": "https://films.example.org/lectusplay",
+   "home": "fedcba9876543210",
+   "who": "86c9937a2c84306807b3939354d4e8c6ab7a57d16e3be616c7ef18743c2c930b",
+   "proof": "8273599266af167b5b8744642b87aab576f2a3a28b22b61cf711cc49efb01701"
+  }
+ ],
+ "places": [
+  {
+   "typed": "192.168.1.20",
+   "at": "192.168.1.20:18333"
+  },
+  {
+   "typed": " http://192.168.1.20:18333/ ",
+   "at": "192.168.1.20:18333"
+  },
+  {
+   "typed": "Server.local:9000",
+   "at": "server.local:9000"
+  },
+  {
+   "typed": "nas",
+   "at": "nas:18333"
+  },
+  {
+   "typed": "http://nas:80/x",
+   "at": "nas:80"
+  },
+  {
+   "typed": "fd7a::1",
+   "at": "[fd7a::1]:18333"
+  },
+  {
+   "typed": "[FD7A:0::1]:90",
+   "at": "[fd7a::1]:90"
+  },
+  {
+   "typed": "https://Films.Example.org",
+   "at": "https://films.example.org"
+  },
+  {
+   "typed": "https://films.example.org:443/lectusplay/?a#b",
+   "at": "https://films.example.org/lectusplay"
+  },
+  {
+   "typed": "https://films.example.org:8443/a/b",
+   "at": "https://films.example.org:8443/a/b"
+  },
+  {
+   "typed": "",
+   "at": ""
+  },
+  {
+   "typed": "a b",
+   "at": ""
+  },
+  {
+   "typed": "https://",
+   "at": ""
+  },
+  {
+   "typed": "nas:0",
+   "at": ""
+  },
+  {
+   "typed": "nas:x",
+   "at": ""
+  },
+  {
+   "typed": "https://films.example.org/a/../b",
+   "at": ""
+  },
+  {
+   "typed": "https://films.example.org/a b",
+   "at": ""
+  },
+  {
+   "typed": "user@films.example.org",
+   "at": ""
+  }
+ ]
 }

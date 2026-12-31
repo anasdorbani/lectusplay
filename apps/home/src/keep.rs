@@ -769,7 +769,7 @@ impl Keep {
         // What a person made of the channels goes away with them, also what a device brings later.
         let left: HashSet<String> = won.keys().chain(a.records.keys()).filter_map(|k| k.strip_prefix("person|")).filter(|w| gone_from(&won, a, w)).map(String::from).collect();
         if !left.is_empty() {
-            let new = won.iter().map(|(k, r)| (k, r));
+            let new = won.iter();
             let l: Vec<(String, i64)> = new
                 .chain(a.records.iter().filter(|x| !won.contains_key(x.0)).map(|(k, x)| (k, &x.r)))
                 .filter(|(k, r)| r.v.is_some() && own_of(k).is_some_and(|w| left.contains(w)))

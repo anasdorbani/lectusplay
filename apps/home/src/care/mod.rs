@@ -27,6 +27,8 @@ const TICKET: Duration = Duration::from_secs(1800);
 /// The largest copy that somebody brings, and how many come at a time.
 const LARGEST: u64 = 4 << 30;
 const AT_ONCE: usize = 4;
+/// For the page of the admin.
+const UNLOCKED: &str = "The copies in this folder are not locked, and the logins of your TV services are in them. Choose a folder only you can open. A copy you download gets a password.";
 const HOUR: Duration = Duration::from_secs(3600);
 
 enum Ticket {
@@ -147,7 +149,7 @@ impl Care {
         let folder = set.at(&self.data);
         let back: Value = fs::read(self.data.join("care/put-back.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         json!({"copies": copies::list(&folder), "weekly": set.weekly, "folder": set.folder, "at": folder.to_string_lossy(), "there": set.folder.is_empty() || folder.is_dir(),
-            "last": copies::last(&folder), "problem": *held(&self.failed), "put_back": back})
+            "locked": false, "words": UNLOCKED, "last": copies::last(&folder), "problem": *held(&self.failed), "put_back": back})
     }
 
     fn put_back(&self, home: &Home, id: &str) -> Result<Value, No> {
