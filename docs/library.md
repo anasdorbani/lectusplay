@@ -27,7 +27,7 @@ None of it is in the small Home of a phone or a TV. A device that is the home wi
 
 Four layers, the first that knows something wins: `hand` (what somebody typed), `nfo`, `outside` (know), `name` (the file). They are kept apart, so a change by hand can be taken back, and looking outside again never touches what a person wrote. Pictures: `hand`, beside the file, outside, a still of the film.
 
-Nothing is sent outside but a name and a year. A folder of the kind `home` never asks outside. The owner can switch it off for all.
+Nothing is sent outside but a name and a year, or the number a title has at IMDb and the like. A folder of the kind `home` never asks outside. The owner can switch it off for all.
 
 ## On the disk
 
@@ -41,12 +41,9 @@ The questions and answers are those of Jellyfin 12, as far as they are needed, s
 - **Added to an item:** `LectusId`, `LectusFolder` (the id of its folder), `LectusEdition`.
 - **Added to a media source:** its `Id` is the number of the file; `LectusEdition`.
 - **Views** (`/UserViews`) are the folders. Their `Id` is 32 hex made of the folder's own id, which is in `LectusFolder`; `parentId` takes both.
-- **Pictures** need no token when their `tag` is right: only Home can make it, and it belongs to that one picture. Without a right tag the token counts as everywhere. They come in fixed sizes, the next larger than what was asked for.
+- **Pictures** (`/Items/<id>/Images/...`) need no token when their `tag` is right, as the `<img>` of a page and the pictures of an app are fetched without headers: only Home can make it, and it belongs to that one picture. Without a right tag the token counts as everywhere. They come in fixed sizes, the next larger than what was asked for.
 - **Limits of a folder** (`<sid>:1`) hide its films and shows; `<sid>:2` hides only its shows.
-- Pictures (`/Items/<id>/Images/...`) need no token when they come with their `tag`, as with Jellyfin: the `<img>` of a page and the pictures of an app are fetched without headers.
-- `GET /UserViews` gives the folders, each with its `LectusFolder` and its name.
 - `/Items` takes `includeItemTypes=Movie,Video` for films and what is only somebody's own, and `LectusEdition` may stand on a media source: the name of that version.
-- Without a `userId` it is whoever the device belongs to; a device of the whole home then gets everything.
 - `GET /System/Info/Public` says `"LectusPlay": "<version>"`.
 - Places (`/Sessions/Playing...`, `/UserPlayedItems`, `/UserItems/.../UserData`, `/UserFavoriteItems`) become the records of home.md (`seen|`, `list|`). LectusPlay's own apps write those records themselves, and only tell Home what plays now.
 

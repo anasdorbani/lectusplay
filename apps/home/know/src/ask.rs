@@ -93,6 +93,10 @@ impl Asker {
         self.stop.cancel();
     }
 
+    /// Waits for so many seconds, for a place that says in its own way that it is busy.
+    pub fn pause(&self, seconds: u32) -> Got<()> {
+        self.sleep(self.second * seconds)
+    }
     fn sleep(&self, d: Duration) -> Got<()> {
         let end = Instant::now() + d;
         while !self.stop.is_cancelled() {

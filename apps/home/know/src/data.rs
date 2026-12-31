@@ -58,15 +58,19 @@ impl Know {
     pub(crate) fn wikidata(&self, question: &str) -> Got<Value> {
         self.wiki_json(&format!("{}/w/api.php?format=json&formatversion=2&{question}", self.at("wikidata", "https://www.wikidata.org")))
     }
-    /// An answer of any wiki; what it calls an error there is one here.
+    /// An answer of any wiki; what it calls an error there is one here. Its search is too busy for about one question in ten, and answers the next time.
     pub(crate) fn wiki_json(&self, url: &str) -> Got<Value> {
-        let j = self.json(Place::Wiki, url, &[])?;
-        match j["error"]["code"].as_str() {
-            None => Ok(j),
-            Some("no-such-entity" | "missingtitle" | "invalidtitle" | "invalidcategory") => Err(Fail::Gone),
-            // Too busy, or anything else that says nothing about what was asked.
-            Some(_) => Err(Fail::Down(Place::Wiki)),
+        for again in 0..3 {
+            let j = self.json(Place::Wiki, url, &[])?;
+            match j["error"]["code"].as_str() {
+                None => return Ok(j),
+                Some("no-such-entity" | "missingtitle" | "invalidtitle" | "invalidcategory") => return Err(Fail::Gone),
+                // Anything else says nothing about what was asked.
+                Some(_) if again < 2 => self.asker.pause(5 << again)?,
+                Some(_) => {}
+            }
         }
+        Err(Fail::Down(Place::Wiki))
     }
 
     fn look(&self, question: &str, most: usize) -> Got<Vec<String>> {
@@ -187,7 +191,14 @@ impl Know {
 
     /// The same for many titles, with one question for the items of all of them. Only those that are sure at once.
     pub(crate) fn data_many(&self, titles: &[(Sort, String, i32)]) -> Got<Vec<Option<Found>>> {
-        let looked: Vec<Vec<String>> = titles.iter().map(|(s, n, _)| self.look_name(*s, n, 10)).collect::<Got<_>>()?;
+        let looked: Vec<Vec<String>> = titles
+            .iter()
+            .map(|(s, n, _)| match self.look_name(*s, n, 10) {
+                // Too busy for this one is not too busy for all.
+                Err(Fail::Down(_)) => Ok(vec![]),
+                r => r,
+            })
+            .collect::<Got<_>>()?;
         self.items(&looked.concat())?;
         titles.iter().zip(&looked).map(|((s, n, y), keys)| Ok(self.judged(*s, n, *y, keys)?.into_iter().next().filter(|f| f.sure >= crate::sure::SURE))).collect()
     }

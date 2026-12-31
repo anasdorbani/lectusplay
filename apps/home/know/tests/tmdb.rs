@@ -40,6 +40,9 @@ fn tmdb(p: &str) -> Option<Answer> {
     if p.starts_with("movie/50/alternative_titles") {
         return ok(json!({"id": 50, "titles": [{"iso_3166_1": "GB", "title": "Tide and Lamp", "type": ""}]}));
     }
+    if p.contains("/alternative_titles") {
+        return ok(json!({"titles": []}));
+    }
     if p.starts_with("search/tv") {
         return ok(
             json!({"results": if p.contains("Fog Signal") { json!([{"id": 77, "name": "Fog Signal", "original_name": "Fog Signal", "first_air_date": "1931-04-02", "vote_count": 10}]) } else { json!([]) }}),

@@ -261,6 +261,22 @@ fn a_place_that_is_busy_or_down() {
     assert!(began.elapsed() >= Duration::from_millis(400), "it waited as long as it was told: {:?}", began.elapsed());
     let _ = std::fs::remove_dir_all(dir);
 
+    // Too busy, as Wikidata's search says it: with a good code. It is asked again, and one that never gets an answer does not stop the others.
+    let n = Arc::new(AtomicU32::new(0));
+    let c = n.clone();
+    let s = stand(Box::new(move |p| {
+        let busy = p.contains("list=search") && (p.contains("nosferatu") || c.fetch_add(1, Ordering::SeqCst) == 0);
+        if busy { ok(serde_json::json!({"error": {"code": "cirrussearch-too-busy-error"}})) } else { None }
+    }));
+    let dir = folder("toobusy");
+    let k = Know::open(dir.clone(), &s.at);
+    k.ahead(&[(Sort::Movie, "Metropolis".into(), 1927), (Sort::Movie, "Nosferatu".into(), 1922), (Sort::Movie, "Dracula".into(), 1931)]);
+    let n = s.len();
+    assert_eq!((best(&k, Sort::Movie, "Metropolis", 1927), best(&k, Sort::Movie, "Dracula", 1931)), (yes("Q151599"), yes("Q4")));
+    assert_eq!(s.len(), n);
+    assert!(k.best(Sort::Movie, "Nosferatu", 1922, &BTreeMap::new()).is_err(), "not the same as nobody knows it");
+    let _ = std::fs::remove_dir_all(dir);
+
     // A long wait is not waited for, and nobody is asked meanwhile.
     let s = stand(Box::new(|p| if p.starts_with("/wikidata") { Some((503, "Retry-After: 3000\r\n", vec![])) } else { None }));
     let dir = folder("down");

@@ -19,8 +19,9 @@ const NEAR: f32 = 0.015;
 const UNSURE: f32 = 0.6;
 
 fn mark(name: &Key, year: i32, c: &Candidate) -> f32 {
-    let own = [&c.found.name, &c.found.original];
-    let mut like = own.into_iter().chain(&c.names).map(|n| name.like(&Key::of(n))).fold(0.0, f32::max);
+    let best = |l: &mut dyn Iterator<Item = &String>| l.map(|n| name.like(&Key::of(n))).fold(0.0, f32::max);
+    // What it is called in some other language counts a little less: "Dracula" is one name of "Drácula", but the name of another film.
+    let mut like = best(&mut [&c.found.name, &c.found.original].into_iter()).max(0.98 * best(&mut c.names.iter()));
     if like < 0.9 && c.known < 0.06 {
         // A subtitle nobody asked for, of something hardly anybody knows.
         like *= 0.9;
@@ -98,6 +99,10 @@ mod tests {
         assert_eq!(first("Dracula", 1931, &l), (1931, true));
         assert_eq!(judge("Dracula", 1931, l.to_vec())[0].name, "Dracula");
         assert_eq!(judge("Drácula", 1931, l.to_vec())[0].name, "Drácula");
+        let mut l = l;
+        l[0].names.push("Dracula".into());
+        assert_eq!(judge("Dracula", 1931, l.to_vec())[0].name, "Dracula");
+        assert_eq!(first("Dracula", 1931, &l), (1931, true), "one of its other names");
         let l = [film("Fog Signal", 1950, 0.2), film("Fog Signal", 1950, 0.2)];
         let f = judge("Fog Signal", 1950, l.to_vec());
         assert!(!is_sure(&f) && is_tied(&f));
