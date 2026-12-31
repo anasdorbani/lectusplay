@@ -11,6 +11,7 @@ mod item;
 mod known;
 mod look;
 mod merge;
+mod music;
 mod names;
 #[cfg(test)]
 mod names_test;
@@ -19,9 +20,11 @@ mod pictures;
 mod sets;
 mod settings;
 mod shape;
+mod tags;
 mod tree;
 mod types;
 mod watch;
+mod words;
 mod work;
 mod write;
 mod xml;
@@ -30,6 +33,7 @@ pub use lectusplay_convert as convert;
 pub use lectusplay_know as know;
 pub use names::order as sort_name;
 pub use types::*;
+pub use words::{Said, Words};
 
 use convert::Inside;
 use index::{Index, Piece};
@@ -293,7 +297,7 @@ impl Library {
     pub fn folder_states(&self) -> Vec<FolderState> {
         let s = self.shelf();
         let mut n: HashMap<&str, usize> = HashMap::new();
-        for i in s.items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Video)) {
+        for i in s.items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Video | Sort::Song)) {
             *n.entry(&i.folder).or_default() += 1;
         }
         let away = lock(&self.known).away.clone();
@@ -309,6 +313,9 @@ impl Library {
                 Sort::Video => c.videos += 1,
                 Sort::Extra => c.extras += 1,
                 Sort::Collection => c.collections += 1,
+                Sort::Artist => c.artists += 1,
+                Sort::Album => c.albums += 1,
+                Sort::Song => c.songs += 1,
                 _ => {}
             }
         }
@@ -473,6 +480,15 @@ impl Library {
         let first = l.next()?;
         let until = self.patience();
         self.images.shown(&first.at, wide, high, until).or_else(|| if index == 0 { l.find_map(|p| self.images.shown(&p.at, wide, high, until)) } else { None })
+    }
+    /// The words of a song: from the LRC file beside it, or out of the file itself.
+    pub fn words(&self, id: &str) -> Option<Words> {
+        let s = self.shelf();
+        let i = s.find(id).filter(|i| i.sort == Sort::Song)?;
+        let path = s.path(i, i.files.first()?)?;
+        let beside = ["lrc", "LRC", "Lrc"].iter().map(|e| path.with_extension(e)).find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= words::LARGEST));
+        let read = beside.and_then(|p| std::fs::read(p).ok()).map(|b| words::read(&nfo::text_of(&b))).filter(|w| !w.lines.is_empty());
+        read.or_else(|| tags::words(&path).map(|w| words::read(&w))).filter(|w| !w.lines.is_empty())
     }
     pub fn person_picture(&self, name: &str, wide: u32) -> Option<Shown> {
         let s = self.shelf();

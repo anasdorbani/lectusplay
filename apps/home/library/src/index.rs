@@ -2,6 +2,7 @@
 //! After a kill at any moment the last whole piece counts. When much of it is old it is written anew beside and takes the place by a rename.
 
 use crate::known::{Gone, Kept, Known};
+use crate::tags::Tags;
 use crate::tree::{Dir, Entry};
 use crate::{Item, merge};
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,8 @@ struct Line {
     source: Option<(String, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<(i32, i32, i32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<Arc<Tags>>,
     /// An item that went.
     #[serde(skip_serializing_if = "Option::is_none")]
     off: Option<String>,
@@ -95,7 +98,16 @@ impl Piece {
         };
         for (id, k) in &self.items {
             put(match k {
-                Some(k) => Line { item: Some(k.item.clone()), nfo: k.nfo, todo: k.todo.clone(), asked: k.asked, place: k.place, source: Some(k.source.clone()).filter(|s| !s.0.is_empty()), ..Line::default() },
+                Some(k) => Line {
+                    item: Some(k.item.clone()),
+                    nfo: k.nfo,
+                    todo: k.todo.clone(),
+                    asked: k.asked,
+                    place: k.place,
+                    tags: k.tags.clone(),
+                    source: Some(k.source.clone()).filter(|s| !s.0.is_empty()),
+                    ..Line::default()
+                },
                 None => Line { off: Some(id.clone()), ..Line::default() },
             })?;
         }
@@ -248,7 +260,7 @@ fn ready(mut l: Line) -> Line {
 }
 fn put(k: &mut Known, l: Line) {
     if let Some(item) = l.item {
-        k.items.insert(item.id.clone(), Kept { order: l.off.unwrap_or_default(), nfo: l.nfo, asked: l.asked, place: l.place, source: l.source.unwrap_or_default(), todo: l.todo, item });
+        k.items.insert(item.id.clone(), Kept { order: l.off.unwrap_or_default(), nfo: l.nfo, asked: l.asked, place: l.place, tags: l.tags, source: l.source.unwrap_or_default(), todo: l.todo, item });
     } else if let Some(id) = l.off {
         k.items.remove(&id);
     } else if let Some((folder, way)) = l.at {

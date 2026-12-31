@@ -113,10 +113,14 @@ pub fn is_video(name: &str) -> bool {
 pub fn is_sound(name: &str) -> bool {
     SOUND.contains(&split_name(name).1.as_str())
 }
+/// What is counted while the folders are looked through.
+pub fn is_title(name: &str) -> bool {
+    is_video(name) || is_sound(name)
+}
 pub fn wanted(name: &str) -> bool {
     let e = split_name(name).1;
     let e = e.as_str();
-    VIDEO.contains(&e) || SUBS.contains(&e) || PICTURES.contains(&e) || SOUND.contains(&e) || MORE_SUBS.contains(&e) || e == "nfo"
+    VIDEO.contains(&e) || SUBS.contains(&e) || PICTURES.contains(&e) || SOUND.contains(&e) || MORE_SUBS.contains(&e) || e == "nfo" || e == "lrc"
 }
 
 pub enum Mode {
@@ -240,7 +244,7 @@ impl Walk<'_> {
                 Err(_) => return self.keep(way, w),
             }
         };
-        w.count += dir.files.iter().filter(|e| is_video(&e.name)).count() as u64;
+        w.count += dir.files.iter().filter(|e| is_title(&e.name)).count() as u64;
         (self.on)(w.count);
         // The disk that was here is off.
         if let Some(o) = old

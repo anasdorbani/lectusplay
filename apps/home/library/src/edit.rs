@@ -44,7 +44,7 @@ impl Library {
     }
     fn of(&self, i: &Item) -> Of {
         let files = match i.sort {
-            Sort::Show | Sort::Season => {
+            Sort::Show | Sort::Season | Sort::Album => {
                 let k = lock(&self.known);
                 let mut l: Vec<String> =
                     k.items.values().filter(|x| x.item.show == i.id && x.item.sort == Sort::Episode || x.item.parent == i.id).flat_map(|x| &x.item.files).map(|f| f.id.clone()).collect();

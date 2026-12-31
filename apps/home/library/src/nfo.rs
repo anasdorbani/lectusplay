@@ -29,6 +29,8 @@ pub fn read(b: &[u8], sort: Sort) -> Vec<Facts> {
         Sort::Show => &["tvshow"],
         Sort::Season => &["season"],
         Sort::Episode => &["episodedetails"],
+        Sort::Album => &["album"],
+        Sort::Artist => &["artist"],
         _ => &["movie", "video", "musicvideo"],
     };
     let mut l: Vec<Facts> = xml::read(&s)
@@ -41,7 +43,7 @@ pub fn read(b: &[u8], sort: Sort) -> Vec<Facts> {
         l.push(Facts::default());
     }
     // Only an address in it, or one behind the rest: that is the number of the title.
-    if sort != Sort::Episode && sort != Sort::Season {
+    if !matches!(sort, Sort::Episode | Sort::Season | Sort::Album | Sort::Artist) {
         let f = &mut l[0];
         let end = s.rfind("</").unwrap_or(0);
         let outside = if f.name.is_some() { &s[end..] } else { &s };
@@ -61,7 +63,7 @@ pub fn said(b: &[u8]) -> Vec<String> {
     l.iter().flat_map(|n| n.all("lectusplay")).flat_map(|n| n.all("hand")).flat_map(|h| h.text.split_whitespace()).map(String::from).collect()
 }
 
-fn day(s: &str) -> Option<String> {
+pub fn day(s: &str) -> Option<String> {
     let d = s.get(..10)?;
     let b = d.as_bytes();
     (b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() }) && !d.starts_with("0000") && !d.starts_with("0001")).then(|| d.into())
@@ -95,7 +97,7 @@ fn facts(n: &Node, sort: Sort) -> Facts {
         original: text(&["originaltitle"]),
         sort: text(&["sorttitle"]),
         tagline: text(&["tagline"]),
-        about: text(&["plot", "biography", "outline"]),
+        about: text(&["plot", "biography", "review", "outline"]),
         date: n.text_of(&["premiered", "releasedate", "aired", "firstaired"]).and_then(day),
         ended: n.text_of(&["enddate"]).and_then(day),
         minutes: n.text_of(&["runtime"]).and_then(|t| t.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()).filter(|x| *x > 0),

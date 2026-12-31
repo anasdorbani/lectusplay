@@ -98,7 +98,7 @@ fn smaller(b: &[u8], wide: u32, high: u32) -> Option<(Vec<u8>, &'static str)> {
 
 impl Pictures {
     pub fn open(dir: PathBuf) -> std::io::Result<Pictures> {
-        for d in ["own", "from", "small"] {
+        for d in ["own", "from", "in", "small"] {
             fs::create_dir_all(dir.join(d))?;
         }
         Ok(Pictures { dir, busy: Mutex::new(0), free: Condvar::new(), making: Mutex::default(), made: Condvar::new(), failed: Mutex::default(), wanted: Mutex::default(), come: Condvar::new() })
@@ -134,7 +134,28 @@ impl Pictures {
             // Only names this program gave.
             return Some(self.dir.join("own").join(n)).filter(|p| n.bytes().all(|b| b.is_ascii_alphanumeric()) && p.is_file());
         }
+        if let Some(p) = at.strip_prefix("in:") {
+            return self.inner(at, Path::new(p));
+        }
         Some(self.from(at)).filter(|p| p.is_file())
+    }
+    /// The cover in a sound file, kept as a file of its own until that one changes.
+    fn inner(&self, at: &str, of: &Path) -> Option<PathBuf> {
+        let m = fs::metadata(of).ok()?;
+        let when = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
+        let key = format!("{at}\n{}\n{when}", m.len());
+        let to = self.dir.join("in").join(hex(&number(&key)));
+        if to.is_file() {
+            return Some(to);
+        }
+        if self.failed(&key) {
+            return None;
+        }
+        let made = crate::tags::cover(of).filter(|b| b.len() as u64 <= LARGEST && look_at(b).is_some()).is_some_and(|b| write_whole(&to, &b, false).is_ok());
+        if !made {
+            lock(&self.failed).insert(key, Instant::now());
+        }
+        made.then_some(to)
     }
     fn from(&self, at: &str) -> PathBuf {
         self.dir.join("from").join(hex(&number(at)))

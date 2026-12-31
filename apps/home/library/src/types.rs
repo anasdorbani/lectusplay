@@ -50,6 +50,9 @@ pub struct Counts {
     pub videos: usize,
     pub extras: usize,
     pub collections: usize,
+    pub artists: usize,
+    pub albums: usize,
+    pub songs: usize,
     pub unsure: usize,
 }
 
@@ -106,7 +109,7 @@ pub struct FolderState {
     pub fixed: bool,
     /// Whether its disk is there.
     pub there: bool,
-    /// How many films, shows and videos are in it.
+    /// How many films, shows, videos and songs are in it.
     pub count: usize,
 }
 

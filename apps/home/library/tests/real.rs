@@ -76,3 +76,67 @@ fn real_files() {
     assert!(!t.broken.is_empty() && t.inside.ms == 0);
     l.stop();
 }
+
+#[test]
+fn real_songs() {
+    if !["ffmpeg", "ffprobe"].iter().all(|p| Command::new(p).arg("-version").output().is_ok()) {
+        eprintln!("There is no ffmpeg here: nothing was tested.");
+        return;
+    }
+    let d = Dir::new();
+    let kinds = [
+        ("a.mp3", "libmp3lame", "mp3", "mp3"),
+        ("b.flac", "flac", "flac", "flac"),
+        ("c.ogg", "libvorbis", "ogg", "vorbis"),
+        ("d.opus", "libopus", "ogg", "opus"),
+        ("e.m4a", "aac", "mp4", "aac"),
+        ("f.m4a", "alac", "mp4", "alac"),
+        ("g.wma", "wmav2", "asf", "wmav2"),
+        ("h.wav", "pcm_s16le", "wav", "pcm_s16le"),
+    ];
+    for (n, (name, codec, ..)) in kinds.iter().enumerate() {
+        let track = format!("track={}/8", n + 1);
+        let title = format!("title=Song {name}");
+        let mut args = vec!["-f", "lavfi", "-i", "sine=d=2:r=48000", "-ac", "2", "-c:a", codec, "-metadata", &track, "-metadata", &title];
+        for m in [
+            "artist=Ada Example",
+            "album=Songs of the Pier",
+            "album_artist=Ada Example",
+            "date=1999",
+            "genre=Folk",
+            "disc=1/1",
+            "lyrics=Fog",
+            "REPLAYGAIN_TRACK_GAIN=-7.50 dB",
+            "R128_TRACK_GAIN=-3200",
+        ] {
+            args.extend(["-metadata", m]);
+        }
+        make(&d.films().join("Pier").join(name), &args);
+    }
+    let o = Open { dir: d.0.join("data/library"), films: vec![d.films()], outside: "http://127.0.0.1:9".into(), told: Box::new(|_| ()) };
+    let l = Library::open(o).unwrap();
+    l.change_folder("films", None, None, Some(FolderKind::Music)).unwrap();
+    l.begin();
+    until("the songs", || l.counts().songs == 8 && l.shelf().items.iter().filter(|i| i.sort == Sort::Song).all(|i| i.more.is_some()));
+    let s = l.shelf();
+    for (n, (name, _, container, codec)) in kinds.iter().enumerate() {
+        let i = s.items.iter().find(|i| i.files.first().is_some_and(|f| f.way.ends_with(name))).unwrap();
+        let (f, more, x) = (&i.facts, i.more.as_ref().unwrap(), &i.files[0].inside);
+        println!("{name}: {:?} {:?} {:?} {more:?} {x:?}", i.name(), f.season, f.number);
+        assert_eq!((x.container.as_str(), x.streams[0].codec.as_str(), x.streams[0].channels, x.streams[0].rate), (*container, *codec, 2, 48000), "{name}");
+        assert!((1900..2200).contains(&x.ms), "{name} {}", x.ms);
+        // WAV has no place for a number or an album artist.
+        assert_eq!((i.name(), more.artists[0].name.as_str(), f.year), (format!("Song {name}").as_str(), "Ada Example", Some(1999)), "{name}");
+        if *container != "wav" {
+            assert_eq!((f.season, f.number, f.genres.as_slice()), (Some(1), Some(n as i32 + 1), &["Folk".to_string()][..]), "{name}");
+        }
+        if ["mp3", "flac", "vorbis"].contains(codec) {
+            assert_eq!(more.gain, Some(-7.5), "{name}");
+        }
+        if *codec == "opus" {
+            assert_eq!(more.gain, Some(-7.5), "{name}");
+        }
+    }
+    assert_eq!(l.counts().albums, 1, "{:?}", s.items.iter().map(|i| (i.sort, i.name(), &i.parent)).collect::<Vec<_>>());
+    l.stop();
+}

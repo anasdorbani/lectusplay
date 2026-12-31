@@ -19,6 +19,8 @@ regex = "1"
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 # Hears of new files.
 notify = "8"
+# Reads the tags of music; ffprobe would take a process for each song.
+lofty = "0.26"
 # Makes pictures smaller.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 

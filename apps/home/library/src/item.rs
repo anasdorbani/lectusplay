@@ -108,8 +108,33 @@ pub struct Item {
     pub sure: f32,
     /// What kind of extra: "trailer", "deleted", "making", "interview", "scene", "short", "other", "theme".
     pub extra: String,
-    /// The items of a collection.
+    /// The items of a collection; the albums of an artist, and the songs of theirs on other albums or on none.
     pub members: Vec<String>,
+    /// What only music has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more: Option<Box<More>>,
+}
+
+/// What songs and albums have beside the facts of all.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct More {
+    pub artists: Vec<Named>,
+    pub album_artists: Vec<Named>,
+    /// The name of the album of a song; its number is `parent`.
+    pub album: String,
+    /// By how many dB to make it louder or softer for -18 LUFS: the song or the album itself, and the album of a song.
+    pub gain: Option<f32>,
+    pub album_gain: Option<f32>,
+    /// Whether there are words to a song.
+    pub words: bool,
+}
+/// An artist and their number.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Named {
+    pub name: String,
+    pub id: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

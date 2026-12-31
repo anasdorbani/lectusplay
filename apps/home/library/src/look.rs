@@ -108,11 +108,11 @@ impl Library {
             (f, k.trees.get(id).cloned().unwrap_or_default())
         };
         // Those come later.
-        if matches!(folder.kind, FolderKind::Music | FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks) {
+        if matches!(folder.kind, FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks) {
             return;
         }
         let since = now();
-        let of = old.values().map(|d| d.files.iter().filter(|e| crate::tree::is_video(&e.name)).count() as u64).sum();
+        let of = old.values().map(|d| d.files.iter().filter(|e| crate::tree::is_title(&e.name)).count() as u64).sum();
         let state = |done| State { on: true, folder: id.into(), done, of, since, last: 0, words: LOOK_WORDS.into() };
         // A few folders are read in no time: nothing to tell.
         let shown = !matches!(want, Want::Dirs(_));

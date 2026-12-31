@@ -2,6 +2,7 @@
 
 use crate::hand::{Hand, Of};
 use crate::shape::{self, One, unit_of};
+use crate::tags::Tags;
 use crate::tree::{Entry, Id, NO_ID, Tree, hex, is_sound, is_video, join, split};
 use crate::{Folder, FolderKind, Item, Layer, Shelf, merge, names};
 use lectusplay_core::folder::{same, split_name};
@@ -36,6 +37,8 @@ pub struct Kept {
     pub asked: i64,
     /// Who knows it, and under which number.
     pub source: (String, String),
+    /// What a sound file says; None before it was read.
+    pub tags: Option<Arc<Tags>>,
 }
 
 /// A file that is not there any more: when it comes back or turns up elsewhere it is known again.
@@ -283,7 +286,7 @@ impl Known {
                 let i = o.files.iter().find_map(|f| by_file.get(f.as_str()))?;
                 let id = match o.sort {
                     Sort::Show => &i.show,
-                    Sort::Season => &i.parent,
+                    Sort::Season | Sort::Album => &i.parent,
                     _ => &i.id,
                 };
                 let id = self.items.get(id).filter(|k| k.item.sort == o.sort)?.item.id.clone();
@@ -327,7 +330,9 @@ impl Known {
         let mut item = (*k.item).clone();
         f(k, &mut item);
         let order = merge::finish(&mut item);
-        self.new_shape |= order != k.order || item.files.len() != k.item.files.len();
+        self.new_shape |= order != k.order || item.files.len() != k.item.files.len()
+            // Songs stand by disc and track.
+            || item.sort == Sort::Song && (item.facts.season, item.facts.number) != (k.item.facts.season, k.item.facts.number);
         self.dirty_sets |= item.facts.collection != k.item.facts.collection || item.sort != Sort::Collection && !same_pictures(&item, &k.item);
         k.order = order;
         if item != *k.item {
@@ -420,6 +425,10 @@ fn again(g: &Gone, folder: &str, kind: FolderKind, way: &str, e: &Entry, now: i6
     }
     // A better copy of the same film or episode in its place: only when both names say plainly that it is the same.
     let (a, b) = (split(&g.way), split(way));
+    // A song as FLAC in the place of the MP3.
+    if kind == FolderKind::Music {
+        return (g.folder == folder && a.0 == b.0 && split_name(a.1).0 == split_name(b.1).0 && is_sound(way)).then_some(3);
+    }
     if g.folder != folder || a.0 != b.0 || a.0.is_empty() || !is_video(way) {
         return None;
     }

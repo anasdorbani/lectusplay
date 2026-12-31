@@ -32,6 +32,12 @@ pub enum Says {
         title: String,
         date: Option<String>,
     },
+    /// What the name says, for files without tags.
+    Song {
+        title: String,
+        disc: i32,
+        number: i32,
+    },
     Extra {
         kind: &'static str,
         title: String,
@@ -48,7 +54,10 @@ pub fn unit_of(dir: &str) -> &str {
 
 /// The titles of one folder at the top and all below it ("" for only the files at the top itself).
 pub fn shape(tree: &Tree, kind: FolderKind, unit: &str) -> Vec<One> {
-    if matches!(kind, FolderKind::Music | FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks) {
+    if kind == FolderKind::Music {
+        return crate::music::shape(tree, unit);
+    }
+    if matches!(kind, FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks) {
         return vec![];
     }
     let mut l = vec![];
@@ -297,6 +306,7 @@ mod tests {
                     }
                     Says::Episode(e) => format!("{} {}x{}{} {}{more}", e.show, e.season, e.number, if e.last > 0 { format!("-{}", e.last) } else { String::new() }, e.title).trim_end().into(),
                     Says::Video { title, date } => format!("video {title} {}", date.unwrap_or_default()).trim_end().into(),
+                    Says::Song { title, disc, number } => format!("song {title} {disc}-{number}"),
                     Says::Extra { kind, title, owner, begins } => format!("{kind} {title} of {owner}:{begins}"),
                 }
             })
@@ -374,5 +384,14 @@ mod tests {
         assert_eq!(said(Shows, &["Extras/Season 1/Extras S01E01.mkv"]), ["Extras 1x1"]);
         assert_eq!(said(Mixed, &["Log/Log S01E01.mkv", "Tide (1950)/Tide (1950).mkv"]), ["Log 1x1", "film Tide|1950 own"]);
         assert_eq!(said(Home, &["Beach/VID_20190824_1015.mp4", "Beach/S01E01.mp4"]), ["video S01E01", "video VID 20190824 1015 2019-08-24"]);
+    }
+
+    #[test]
+    fn songs() {
+        let l = said(
+            FolderKind::Music,
+            &["A/Fog/01 - The_Pier.mp3", "A/Fog/02. Lamps.flac", "A/Fog/1-03 One.ogg", "A/Fog/cover.jpg", "A/99 Lamps.mp3", "A/7 - Rain.mp3", "B/3 Fog.mp3", "B/4 Rain.mp3", "B/5 Ice.mp3", "B/x.mkv"],
+        );
+        assert_eq!(l, ["song Rain 0-7", "song 99 Lamps 0-0", "song The Pier 0-1", "song Lamps 0-2", "song One 1-3", "song Fog 0-3", "song Rain 0-4", "song Ice 0-5"]);
     }
 }

@@ -84,3 +84,64 @@ fn the_next_start() {
     until("a look", || l.state().last > 0);
     println!("and the first look: {:.2} s, {} MB", t.elapsed().as_secs_f32(), memory() - start);
 }
+
+/// 2,000 albums with 10 songs each, and a cover of 200 KB in every song.
+#[test]
+#[ignore]
+fn twenty_thousand_songs() {
+    use lofty::config::WriteOptions;
+    use lofty::picture::{MimeType, Picture as Cover, PictureType};
+    use lofty::tag::{ItemKey, Tag, TagExt, TagType};
+    let d = Dir::new();
+    let mut frame = vec![0u8; 417];
+    frame[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0x64]);
+    let (sound, mut cover) = (frame.repeat(200), jpeg(300, 300));
+    cover.resize(200_000, 0);
+    for a in 0..2000 {
+        let (who, album) = (format!("Artist number {}", a / 4), format!("Album number {a}"));
+        for n in 1..11 {
+            let way = format!("{who}/{album}/{n:02}.mp3");
+            d.put(&way, &sound);
+            let mut t = Tag::new(TagType::Id3v2);
+            let title = format!("Song {n} of {a}");
+            for (k, v) in [
+                (ItemKey::TrackTitle, title.as_str()),
+                (ItemKey::AlbumTitle, &album),
+                (ItemKey::AlbumArtist, &who),
+                (ItemKey::TrackArtist, &who),
+                (ItemKey::TrackNumber, &n.to_string()),
+                (ItemKey::Genre, "Folk"),
+                (ItemKey::RecordingDate, "1999"),
+            ] {
+                t.insert_text(k, v.to_string());
+            }
+            t.push_picture(Cover::unchecked(cover.clone()).pic_type(PictureType::CoverFront).mime_type(MimeType::Jpeg).build());
+            t.save_to_path(d.films().join(way), WriteOptions::default()).unwrap();
+        }
+    }
+    let start = memory();
+    let l = open(&d, "");
+    l.change_folder("films", None, None, Some(FolderKind::Music)).unwrap();
+    let t = Instant::now();
+    let say = |what: &str, t: Instant| println!("{what}: {:.2} s, {} MB more than at the start", t.elapsed().as_secs_f32(), memory() - start);
+    l.begin();
+    let wait = |f: &dyn Fn() -> bool| {
+        while !f() {
+            assert!(t.elapsed() < Duration::from_secs(600));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait(&|| l.counts().songs == 20_000);
+    say("all songs there", t);
+    wait(&|| l.counts().albums > 0);
+    say("the first albums", t);
+    wait(&|| l.counts().albums == 2000 && l.shelf().items.iter().all(|i| i.sort != Sort::Song || i.more.is_some()));
+    say("all songs read", t);
+    let t = Instant::now();
+    l.scan(None, false);
+    std::thread::sleep(Duration::from_millis(20));
+    until("a look", || !l.state().on);
+    say("a full look at nothing new", t);
+    drop(l);
+    println!("the index has {} MB", fs::metadata(d.0.join("data/library/index")).unwrap().len() >> 20);
+}

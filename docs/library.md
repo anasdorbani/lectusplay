@@ -10,7 +10,7 @@ How Home knows films, shows, music and the rest, and how apps ask for them. [hom
 | `apps/home/know` | asks outside: TMDB (with the owner's key), TVmaze, Wikipedia and Wikidata. Knows nothing of files |
 | `apps/home/convert` | decides how something plays on a device, runs ffmpeg, makes the pieces of a stream |
 | `apps/home/src/media` | `/media`: the questions of apps |
-| `apps/home/src/admin` | `/v1/library` and the other calls of the admin |
+| `apps/home/src/admin` | `/v1/library`, `/v1/moving` and the other calls of the admin |
 
 None of it is in the small Home of a phone or a TV. A device that is the home without a library says so (`"library"` is missing in `hello`), and apps use `/v1/films` as before.
 
@@ -47,6 +47,39 @@ Nothing is sent outside but a name and a year, or the number a title has at IMDb
 
 Fetched once and then files. Posters and wide pictures come ahead of time in the background, the newest titles first, until 4 GB are full; stills of episodes when they are asked for. What somebody waits for goes first. After five seconds the answer is 404 and the download goes on: an app asks again a little later.
 
+## Music, photos and books
+
+In the same shelf, but only from folders of the kinds `music`, `photos`, `books` and `audiobooks`; in all others nothing changes. Nothing about them is asked outside. An item has the fields below in `more`, films have none. What the file itself says stands in the layer `name`, before what folders and names say. Music is built; photos and books come next.
+
+| Item | Made of | Belongs to | Beside the usual facts |
+|---|---|---|---|
+| Song | one sound file | its album, or nothing when it has none | `season` is the disc, `number` the track, composers in `people`; `more`: `artists` and `album_artists` (`{name, id}`), `album`, loudness (`gain`, `album_gain` in dB for -18 LUFS), `words` |
+| Album | songs with the same album and album artist; without tags, a folder (`CD1`, `Disc 2` in it are its discs) | its first album artist | year, genres, `more` with `artists`, `album_artists` and `gain`; its songs are `within` it by disc and track. The same songs twice, such as FLAC and MP3, are two albums |
+| Artist | every name that songs or albums give | none, and no folder | number made of the name, so the same in every folder; story from `artist.nfo`; albums `within` them; `members`: these albums, and songs of theirs elsewhere |
+| Photo | one picture (a video among them is a `Video`) | its folder | day and time, size, camera, place, from EXIF; shown the right way up |
+| Photo album | a folder with photos | the folder above it | |
+| Book | EPUB, PDF, CBZ | none | author in `people`, series and number in `more`; cover from the file |
+| Audiobook | an M4B, or a folder of sound files as one item with parts | none | author, reader, chapters: those of the file, or one for each part |
+
+- Tags are read by Home itself (`lofty`), which takes less than a thousandth of a second for each; only what that cannot read, such as WMA, goes through ffprobe. Until a song is read it stands in no album and has no `more`. Films are always read first.
+- **Cover** of an album: `cover`, `folder`, `front` or `album` beside the songs, then the one in the first song that has one. An artist has `artist` or `folder` in their own folder, otherwise the cover of the first album.
+- **Words** of a song: `.lrc` with the same name, then the tag. `Library::words` reads them when somebody asks; they are not in the index.
+- Songs keep their number when they get other tags or another name, or when a FLAC takes the place of the MP3 of the same name. An album keeps its number with most of its songs.
+- An album without an album artist whose songs are by several people belongs to "Various Artists".
+
+What clients ask for these kinds, as with Jellyfin:
+
+| Kind | Questions | Fields |
+|---|---|---|
+| MusicArtist | `/Artists`, `/Artists/AlbumArtists`, `/Artists/<name>`, `/Items/<id>` | `ChildCount`, `Overview` |
+| MusicAlbum | `/Items?includeItemTypes=MusicAlbum` with `albumArtistIds`, `contributingArtistIds`, `artistIds`, `genreIds`, `years`; `/Items/Latest`; `/MusicGenres` | `AlbumArtist`, `AlbumArtists[{Name,Id}]`, `Artists`, `ProductionYear`, `NormalizationGain` |
+| Audio | `/Items?parentId=<album>&sortBy=ParentIndexNumber,IndexNumber`, `/Items?includeItemTypes=Audio&artistIds=&albumIds=`, `/Items/<id>/InstantMix`; `/Audio/<id>/universal`, `/Audio/<id>/stream`, `/Audio/<id>/Lyrics` | `Album`, `AlbumId`, `AlbumPrimaryImageTag`, `AlbumArtist`, `Artists`, `ArtistItems[{Name,Id}]`, `IndexNumber`, `ParentIndexNumber`, `HasLyrics`, `NormalizationGain`, `MediaSources` |
+| PhotoAlbum, Photo | `/Items?parentId=`, `/Items/<id>/Images/Primary`, `/Items/<id>/Download` | `Width`, `Height`, `PremiereDate`, `CameraMake`, `CameraModel`, `ImageOrientation`, `ExposureTime`, `Aperture`, `FocalLength`, `IsoSpeedRating`, `Latitude`, `Longitude`, `Album`, `AlbumId` |
+| Book | `/Items?includeItemTypes=Book`, `/Items/<id>/Download` | `People`, `SeriesName`, `IndexNumber` |
+| AudioBook | `/Items?includeItemTypes=AudioBook`, `/Audio/<id>/...` | `People`, `Chapters`, `RunTimeTicks`, `MediaSources` |
+
+An artist can have songs in several folders and has no folder of their own that counts for limits: whoever sees one of their songs sees them, as with collections.
+
 ## On the disk
 
 `library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again), `hand.jsonl` (what people said, a line for each change; the only thing here that cannot be made again), `moved.json` (numbers of files that were moved), `know/` (answers from outside, so that nobody is asked twice), `pictures/` (`own/` brought by people, `from/` fetched, `small/` made smaller), `timeline/`, `work/` (pieces of streams, emptied at the start). Beside `library/` is `tools/`, where Home puts an ffmpeg it fetched itself; the library uses the ffprobe there when the system has none.
@@ -56,8 +89,8 @@ Fetched once and then files. Posters and wide pictures come ahead of time in the
 The questions and answers are those of Jellyfin 12, as far as they are needed, so one client in each app speaks to all three. Base: `http://<home>/media`.
 
 - **Who.** The token of the device (home.md), as `Authorization: Bearer <token>`, `Authorization: MediaBrowser ..., Token="<token>"`, `X-Emby-Token`, or `?ApiKey=`, `?api_key=`, `?token=`. A user id is the `who` of a person; where an app wants 32 hex it is `1ec7a50000004000` and the `who` as 16 hex, and both are understood everywhere. Without a user id it is the person of the device, and for one that joined with a code nobody, so without limits. A device that signed in as somebody may only name that person; the admin's and those that joined with a code may name all. Home looks at the limits of who is named (ages, folders), whatever the app does itself.
-- **Added to an item:** `LectusId`, `LectusFolder` (the id of its folder), `LectusEdition`.
-- **Added to a media source:** its `Id` is the number of the file; `LectusEdition`; `LectusFolder`, as a version may lie in another folder than the first one.
+- **Added to an item:** `LectusId`, `LectusFolder` (the id of its folder), `LectusFolders` (all folders it lies in, a show also those of its episodes, `LectusFolder` first: a list for a device of the whole home has all of them, one for a person only those they may see), `LectusEdition`.
+- **Added to a media source:** its `Id` is the number of the file; `LectusEdition`; `LectusFolder`, as a version may lie in another folder than the first one, also in a list with `fields=MediaSources`.
 - **Views** (`/UserViews`) are the folders. Their `Id` is 32 hex made of the folder's own id, which is in `LectusFolder`; `parentId` takes both.
 - **Pictures** (`/Items/<id>/Images/...`) need no token when their `tag` is right, as the `<img>` of a page and the pictures of an app are fetched without headers: only Home can make it, and it belongs to that one picture. Without a right tag the token counts as everywhere. They come in fixed sizes, the next larger than what was asked for.
 - **Limits of a folder** (`<sid>:1`) hide its films and shows; `<sid>:2` hides only its shows.
@@ -76,7 +109,7 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 
 | Call | What |
 |---|---|
-| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key) |
+| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key) |
 | `GET /v1/library/places?path=` | `{path, up, folders:[{name,path}]}`: folders of the computer, to choose from |
 | `POST /v1/library/folders` `{name,path,kind}` | adds one. `kind`: `films`, `shows`, `mixed`, `home`, `music`, `photos`, `books`, `audiobooks` |
 | `PUT`, `DELETE /v1/library/folders/<id>` | changes or takes away; no file is ever touched |
@@ -103,6 +136,16 @@ For the admin, as `/v1/library`; also as `home_ask`.
 | `POST /v1/converter/get` | fetches ffmpeg |
 
 `POST /v1/quick` `{code, who?}`, for everybody who is signed in: lets the app in that shows these six digits (Quick Connect), as oneself; the admin also as `who`. 404 `{"why":"code"}` for other digits, 403 `{"why":"others"}` while "Other apps" is off.
+
+## `/v1/moving`: a household comes over
+
+For the admin, as `/v1/library`; also as `home_ask`. The calls, one after the other, are in the top comment of `apps/home/moving/src/lib.rs`: `look`, `login` or `code`, `people`, `amounts`, `start`, then `GET /v1/moving` for how far it is, `left` for what is not here yet, and `DELETE /v1/moving` at the end. What went wrong is 400 `{"why":"<in a word or two>","words":"<a sentence for people>"}`; over the line of a browser only the sentence comes.
+
+- `POST /v1/moving/start` has the choice for each person, `{"is":{"who":"0"}}`, `{"new":{"name","face","color","kids"}}` or `"leave"`, and in `folders` the folder of Home for each library there, as the admin confirmed it: `{"<its id>":"films"}`. It answers with the state as soon as it is on its way.
+- `GET /v1/moving/picture/<id>` gives `{sort, data}`, `data` in base64, so it is the same over the line of a browser.
+- Records keep the time of the old server, so what is newer wins, whichever side it is from.
+- After every new shelf, at most once a minute, Home looks whether something that was missing is here now. It does not need the old server for that.
+- The address, the name, the password and the token stay in memory. What is kept in `<data>/moving` is what came and what is missing.
 
 ## What `folder|` limits mean
 

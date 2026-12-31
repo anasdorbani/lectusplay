@@ -25,7 +25,7 @@ fn look_of(name: &str) -> Option<(Look, u32)> {
     // "fanart1", "backdrop-2", "background 3"
     let word = name.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches(['-', '_', ' ', '.']);
     let n: u32 = name[word.len()..].trim_start_matches(['-', '_', ' ', '.']).parse().unwrap_or(0).min(9999);
-    const LOOKS: [(&str, Look); 22] = [
+    const LOOKS: [(&str, Look); 25] = [
         ("poster", Look::Poster),
         ("folder", Look::Poster),
         ("cover", Look::Poster),
@@ -48,6 +48,10 @@ fn look_of(name: &str) -> Option<(Look, u32)> {
         ("back", Look::Backdrop),
         ("keyart", Look::Poster),
         ("still", Look::Thumb),
+        // Of albums and artists.
+        ("front", Look::Poster),
+        ("album", Look::Poster),
+        ("artist", Look::Poster),
     ];
     LOOKS.iter().position(|l| l.0 == word).map(|i| (LOOKS[i].1, i as u32 * 10_000 + n))
 }
@@ -116,6 +120,10 @@ pub fn all(tree: &Tree, root: &Path, dir: &str, whose: &[Whose]) -> Vec<Picture>
         }
     });
     l.into_iter().map(|(look, way)| Picture { look, at: at(root, &way), ..Picture::default() }).collect()
+}
+/// Whether the listing of the files gave it: "file:", or "in:" for one inside of a sound file.
+pub fn is_beside(at: &str) -> bool {
+    at.starts_with("file:") || at.starts_with("in:")
 }
 /// "file:" and where it is.
 pub fn at(root: &Path, way: &str) -> String {

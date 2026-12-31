@@ -79,7 +79,7 @@ impl Library {
     }
 
     fn watch(&self, folders: &[Folder], on: &mut HashMap<String, Watched>, tell: &Sender<(String, String)>) {
-        let folders: Vec<&Folder> = folders.iter().filter(|f| !matches!(f.kind, FolderKind::Music | FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks)).collect();
+        let folders: Vec<&Folder> = folders.iter().filter(|f| !matches!(f.kind, FolderKind::Photos | FolderKind::Books | FolderKind::AudioBooks)).collect();
         on.retain(|id, _| folders.iter().any(|f| f.id == *id));
         let mounts = mounts();
         for f in folders {

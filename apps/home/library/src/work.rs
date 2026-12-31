@@ -2,14 +2,15 @@
 
 use crate::build::label;
 use crate::known::{Kept, Known};
+use crate::tags::{self, Tags};
 use crate::{FolderKind, Item, Layer, Library, Mark, State, lock, names, nfo, now, write};
 use lectusplay_convert::Inside;
 use lectusplay_know::{Facts, Look, Sort};
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const WEEK: i64 = 7 * 86_400;
 const MONTH: i64 = 30 * 86_400;
@@ -79,7 +80,7 @@ impl Library {
                 f = Facts::default();
             }
             known.change(id, |k, i| {
-                f.pictures.splice(0..0, i.layers.nfo.pictures.drain(..).filter(|p| p.at.starts_with("file:")));
+                f.pictures.splice(0..0, i.layers.nfo.pictures.drain(..).filter(|p| crate::beside::is_beside(&p.at)));
                 // Another number, another question.
                 if !f.ids.is_empty() && f.ids != i.layers.nfo.ids && matches!(sort, Sort::Movie | Sort::Show) && i.sure >= 0.0 {
                     k.asked = 0;
@@ -99,7 +100,8 @@ impl Library {
     }
 
     fn read_files(&self) -> usize {
-        let mut l: Vec<(i64, String, String, PathBuf)> = {
+        // The first says whether it is a film: those are read before all songs.
+        let mut l: Vec<(bool, i64, String, String, PathBuf)> = {
             let k = lock(&self.known);
             let new = |i: &Arc<Item>| {
                 let root = |f: &str| k.folders.iter().find(|x| x.id == f && !k.away.contains(&x.id)).map(|f| PathBuf::from(&f.path));
@@ -107,13 +109,18 @@ impl Library {
                     .files
                     .iter()
                     .filter(|f| f.inside == Inside::default() && f.broken.is_empty())
-                    .filter_map(|f| Some((f.added, i.id.clone(), f.id.clone(), f.way.split('/').fold(root(i.folder_of(f))?, |p, x| p.join(x)))))
+                    .filter_map(|f| Some((i.sort != Sort::Song, f.added, i.id.clone(), f.id.clone(), f.way.split('/').fold(root(i.folder_of(f))?, |p, x| p.join(x)))))
                     .collect();
                 l
             };
             k.items.values().flat_map(|k| new(&k.item)).collect()
         };
-        if l.is_empty() || !(self.probe.ready)() {
+        let ready = !l.is_empty() && (self.probe.ready)();
+        if !ready {
+            // Most songs need no ffprobe.
+            l.retain(|x| !x.0);
+        }
+        if l.is_empty() {
             return 0;
         }
         // The newest first: that is what somebody looks for.
@@ -121,22 +128,35 @@ impl Library {
         let since = now();
         let of = l.len() as u64;
         let mut done = 0;
-        for (n, (_, id, file, path)) in l.into_iter().enumerate() {
+        let mut covers = HashSet::new();
+        // Albums are made of what the songs say, soon at first and then not so often.
+        let (mut songs, mut built, mut pause) = (false, Instant::now(), Duration::from_secs(2));
+        for (n, (film, _, id, file, path)) in l.into_iter().enumerate() {
             // What came meanwhile goes first.
             if self.over.load(SeqCst) || n % 50 == 49 && lock(&self.known).items.values().any(|k| k.todo.is_some()) {
                 break;
             }
             self.doing(2, Some(State { on: true, done: n as u64, of, since, words: "Reading what is in the files".into(), ..State::default() }));
-            let r = (self.probe.read)(&path);
+            let r = if film {
+                (self.probe.read)(&path).map(|x| (x, None))
+            } else {
+                match self.read_song(&path, ready, &mut covers) {
+                    Some(r) => r.map(|(x, t)| (x, Some(Arc::new(t)))),
+                    None => continue,
+                }
+            };
             // The disk went away: that says nothing about the film.
             if r.is_err() && !path.is_file() {
                 continue;
             }
             done += 1;
-            lock(&self.known).change(&id, |_, i| {
+            songs |= !film;
+            let mut known = lock(&self.known);
+            known.change(&id, |k, i| {
                 if let Some(f) = i.files.iter_mut().find(|f| f.id == file) {
                     match r {
-                        Ok(x) => {
+                        Ok((x, tags)) => {
+                            k.tags = tags.or(k.tags.take());
                             let named = std::mem::take(&mut f.label);
                             let hand: Vec<Mark> = f.marks.iter().filter(|m| m.by == "hand").cloned().collect();
                             f.marks.retain(|m| m.by != "file");
@@ -150,9 +170,35 @@ impl Library {
                 }
                 i.files.sort_by_key(|f| std::cmp::Reverse(crate::build::rank(f)));
             });
+            if songs && built.elapsed() > pause {
+                known.build(now());
+                (songs, built, pause) = (false, Instant::now(), (pause * 2).min(Duration::from_secs(60)));
+            }
+        }
+        if songs {
+            lock(&self.known).build(now());
         }
         self.doing(2, None);
         done
+    }
+
+    /// None when only ffprobe could read it and there is none.
+    #[allow(clippy::type_complexity)]
+    fn read_song(&self, path: &Path, ready: bool, covers: &mut HashSet<(PathBuf, String)>) -> Option<Result<(Inside, Tags), String>> {
+        let Some((x, mut t)) = tags::read(path) else {
+            return ready.then(|| {
+                (self.probe.read)(path).map(|mut x| {
+                    let t = Tags::of(&std::mem::take(&mut x.tags));
+                    (x, t)
+                })
+            });
+        };
+        // Covers are large, and those of an album are all the same.
+        let of = if t.album.is_empty() { path } else { path.parent().unwrap_or(path) };
+        if covers.insert((of.into(), t.album.clone())) {
+            t.cover = tags::cover(path).is_some();
+        }
+        Some(Ok((x, t)))
     }
 
     // ---- outside

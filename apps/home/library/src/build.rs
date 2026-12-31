@@ -17,30 +17,30 @@ type Old = HashMap<String, Kept>;
 type Attic = HashMap<String, (i64, Kept)>;
 
 /// One of the files with where it is.
-struct At<'a> {
-    folder: usize,
-    one: &'a One,
-    entry: &'a Entry,
-    id: String,
+pub(crate) struct At<'a> {
+    pub folder: usize,
+    pub one: &'a One,
+    pub entry: &'a Entry,
+    pub id: String,
 }
 impl At<'_> {
-    fn dir(&self) -> &str {
+    pub fn dir(&self) -> &str {
         split(&self.one.way).0
     }
-    fn stem(&self) -> &str {
+    pub fn stem(&self) -> &str {
         split_name(split(&self.one.way).1).0
     }
 }
 
-struct Builder<'a> {
-    folders: &'a [Folder],
+pub(crate) struct Builder<'a> {
+    pub folders: &'a [Folder],
     trees: &'a BTreeMap<String, Tree>,
     old: &'a Old,
     attic: &'a Attic,
     hand: &'a Hand,
     /// Which item had a file.
     had: HashMap<&'a str, &'a str>,
-    taken: HashSet<String>,
+    pub taken: HashSet<String>,
     out: Old,
 }
 
@@ -52,7 +52,7 @@ pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usiz
         }
     }
     let mut b = Builder { folders, trees, old, attic, hand, had, taken: HashSet::new(), out: HashMap::with_capacity(old.len()) };
-    let (mut films, mut episodes, mut videos, mut extras) = (vec![], vec![], vec![], vec![]);
+    let (mut films, mut episodes, mut videos, mut extras, mut songs) = (vec![], vec![], vec![], vec![], vec![]);
     for (n, l) in shapes {
         let Some(tree) = trees.get(&folders[*n].id) else { continue };
         for one in l.iter() {
@@ -63,6 +63,7 @@ pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usiz
                 Says::Episode(_) => episodes.push(at),
                 Says::Video { .. } => videos.push(at),
                 Says::Extra { .. } => extras.push(at),
+                Says::Song { .. } => songs.push(at),
             }
         }
     }
@@ -77,6 +78,7 @@ pub fn build(folders: &[Folder], trees: &BTreeMap<String, Tree>, shapes: &[(usiz
         }
     }
     b.extras(extras, &owners);
+    b.music(songs);
     b.out
 }
 
@@ -124,16 +126,16 @@ struct Show<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn was(&self, id: &str) -> Option<&'a Kept> {
+    pub fn was(&self, id: &str) -> Option<&'a Kept> {
         self.old.get(id).or_else(|| self.attic.get(id).map(|x| &x.1))
     }
-    fn tree(&self, folder: usize) -> &'a Tree {
+    pub fn tree(&self, folder: usize) -> &'a Tree {
         // Every file came out of one of these.
         self.trees.get(&self.folders[folder].id).expect("a folder with files has a tree")
     }
 
     /// The numbers of items by their files (number and time it came): the ones they had, otherwise that of the first file.
-    fn names(&mut self, groups: &[Vec<(&str, i64)>]) -> Vec<String> {
+    pub fn names(&mut self, groups: &[Vec<(&str, i64)>]) -> Vec<String> {
         let mut out: Vec<Option<String>> = vec![None; groups.len()];
         // First those that still have the file they are named after.
         for own in [true, false] {
@@ -497,7 +499,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The first of these NFO files that is there: how it is now, and where.
-    fn nfo(&self, folder: usize, dir: &str, names: &[&str]) -> Option<(u64, String)> {
+    pub fn nfo(&self, folder: usize, dir: &str, names: &[&str]) -> Option<(u64, String)> {
         let d = self.tree(folder).get(dir)?;
         let e = names.iter().find_map(|n| d.files.iter().find(|e| e.name.eq_ignore_ascii_case(n)))?;
         let way = join(dir, &e.name);
@@ -505,7 +507,7 @@ impl<'a> Builder<'a> {
     }
 
     /// With what was known about it before.
-    fn keep(&mut self, mut i: Item, name: Facts, pictures: Vec<Picture>, nfo: Option<(u64, String)>) {
+    pub fn keep(&mut self, mut i: Item, name: Facts, pictures: Vec<Picture>, nfo: Option<(u64, String)>) {
         let was = self.was(&i.id).filter(|k| k.item.sort == i.sort);
         let mut k = Kept::default();
         if let Some(w) = was {
@@ -521,7 +523,10 @@ impl<'a> Builder<'a> {
             } else {
                 (k.asked, k.source) = Default::default();
             }
-            i.members.clone_from(&w.item.members);
+            k.tags.clone_from(&w.tags);
+            if i.sort != Sort::Artist {
+                i.members.clone_from(&w.item.members);
+            }
         }
         if let Some((_, f)) = self.hand.facts.get(&i.id) {
             i.layers.hand = f.clone().into();
@@ -530,13 +535,13 @@ impl<'a> Builder<'a> {
             i.sure = -1.0;
         }
         // Pictures beside it come from the listing each time; those the NFO names stay behind them.
-        i.layers.nfo.pictures.retain(|p| !p.at.starts_with("file:"));
+        i.layers.nfo.pictures.retain(|p| !beside::is_beside(&p.at));
         i.layers.nfo.pictures.splice(0..0, pictures);
         match nfo {
             Some((stamp, way)) if stamp != k.nfo => k.todo = Some((stamp, way)),
             None if k.nfo > 0 => {
                 k.nfo = 0;
-                i.layers.nfo = Layer::from(Facts { pictures: std::mem::take(&mut i.layers.nfo.pictures).into_iter().filter(|p| p.at.starts_with("file:")).collect(), ..Facts::default() });
+                i.layers.nfo = Layer::from(Facts { pictures: std::mem::take(&mut i.layers.nfo.pictures).into_iter().filter(|p| beside::is_beside(&p.at)).collect(), ..Facts::default() });
             }
             _ => {}
         }
@@ -553,7 +558,7 @@ impl<'a> Builder<'a> {
         self.out.insert(k.item.id.clone(), k);
     }
 
-    fn file(&self, a: &At, folder: usize) -> File {
+    pub fn file(&self, a: &At, folder: usize) -> File {
         let was = self.had.get(a.id.as_str()).and_then(|i| self.was(i)).and_then(|k| k.item.files.iter().find(|f| f.id == a.id));
         let mut f = File {
             id: a.id.clone(),
@@ -614,6 +619,7 @@ fn same_item(a: &Item, b: &Item) -> bool {
         && (a.sort, a.added, a.sure) == (b.sort, b.added, b.sure)
         && [&a.folder, &a.old, &a.parent, &a.show, &a.extra] == [&b.folder, &b.old, &b.parent, &b.show, &b.extra]
         && a.members == b.members
+        && a.more == b.more
 }
 
 /// "4K HDR", from what is in the file, or else from its name.
