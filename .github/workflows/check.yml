@@ -33,6 +33,7 @@ jobs:
             apps/core/target
             apps/home/target
           key: rust-1.101.0-${{ hashFiles('apps/core/Cargo.lock', 'apps/home/Cargo.lock', 'apps/home/lists/Cargo.lock') }}
+      - uses: ./.github/actions/pretend-tv # ffmpeg, for the films that Home's tests make
       - run: apps/pack/tools.sh actionlint rust
       - name: The workflows and scripts
         run: |
@@ -233,7 +234,7 @@ jobs:
         run: |
           (cd ../cast && cargo build --release --locked --example stand)
           export LECTUSPLAY_HOME=$PWD/../home/target/release/lectusplay-home LECTUSPLAY_STAND=$PWD/../cast/target/release/examples/stand
-          sudo --preserve-env unshare -n bash -c 'ip link set lo up; ip addr add 10.99.0.2/24 dev lo; ip route add default dev lo; exec setpriv --reuid "$0" --regid "$1" --clear-groups env HOME="$2" PATH="$3" flutter test --no-pub test/others_real_test.dart' "$(id -u)" "$(id -g)" "$HOME" "$PATH" | tee out.log
+          sudo --preserve-env unshare -n bash -c 'ip link set lo up; ip addr add 10.99.0.2/24 dev lo; ip route add default dev lo; exec setpriv --reuid "$0" --regid "$1" --clear-groups env HOME="$2" PATH="$3" flutter test --no-pub --reporter expanded test/others_real_test.dart' "$(id -u)" "$(id -g)" "$HOME" "$PATH" | tee out.log
           grep -q 'All tests passed' out.log && ! grep -q ' ~' out.log
       - name: The pictures that the tests drew
         if: failure()

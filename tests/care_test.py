@@ -82,8 +82,10 @@ def killed(program, at):
         h.put(t, {**{k: None for k in many}, 'person|1': person('Bo')})
         assert len(records(h, t)) == 2
         with ThreadPoolExecutor(1) as pool:
-            f = pool.submit(lambda: h.ask(f'/v1/care/copies/{id}/back', t, {}, method='POST')[0])
-            time.sleep(.03 * i)
+            # On a fast computer it is done within a millisecond, so the end also comes just before and right in the middle of the question.
+            late = .03 * (i - 8) if i > 8 else .001 * (i - 5)
+            f = pool.submit(lambda: time.sleep(max(0, -late)) or h.ask(f'/v1/care/copies/{id}/back', t, {}, method='POST')[0])
+            time.sleep(max(0, late))
             h.stop()
             try: f.result()
             except OSError: pass

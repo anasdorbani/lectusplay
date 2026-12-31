@@ -429,7 +429,7 @@ public class LibraryTest {
                 return b.indexOf("/stream") > 0;
             };
             until("it plays, way " + way, film);
-            asked.add(b.toString());
+            asked.add(b.substring(0, b.indexOf("/stream")));                 // what is told after the film began may come a moment sooner or later
             press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
         }
         slow.countDown();
@@ -577,7 +577,7 @@ public class LibraryTest {
         click("Search another name"); until("typing", () -> app.screen() instanceof ConnectScreen); idle();
         ((android.widget.EditText) find(app.getWindow().getDecorView(), v -> v instanceof android.widget.EditText)).setText("Nosferatu 1922"); click("Save"); 
         until("found by name", () -> app.screen() instanceof MatchScreen && at().startsWith("Nosferatu")); idle();
-        click("None of these"); until("none", () -> told("POST", "/v1/library/match/u2", "\"none\"")); idle();
+        click("None of these"); until("none", () -> told("POST", "/v1/library/match/u2", "\"none\"") && shows("the.genral.mkv")); idle();
         click("None of these"); until("done", () -> app.screen() instanceof LibraryScreen && !shows("need")); idle();
         assertEquals("[the 39 steps, 1935] [1917, 0] [metropolis, 1927]", java.util.Arrays.toString(MatchScreen.parts("the 39 steps 1935")) + " " + java.util.Arrays.toString(MatchScreen.parts("1917")) + " " + java.util.Arrays.toString(MatchScreen.parts("metropolis (1927)")));
     }
