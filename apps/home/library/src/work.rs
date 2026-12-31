@@ -94,6 +94,9 @@ impl Library {
             // Some stand in another place than their names say.
             lock(&self.known).build(now());
         }
+        if !l.is_empty() {
+            self.news();
+        }
         l.len()
     }
 

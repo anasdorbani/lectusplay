@@ -127,3 +127,39 @@ fn how_long() {
     measure("the small one", 4, 2, 60.0);
     measure("the large one", 500, 40, 500.0);
 }
+
+/// The places themselves: four films with only a file name and two shows, an empty library. It stops as soon as Wikimedia says that it is too much.
+/// cargo test --test slow -- --ignored --nocapture six_real_titles
+#[test]
+#[ignore]
+fn six_real_titles() {
+    let d = Dir::new();
+    d.all(&["Metropolis (1927).mkv", "The General (1926).mkv", "His Girl Friday (1940).mkv", "Night of the Living Dead (1968).mkv"]);
+    d.all(&["Breaking Bad (2008)/Season 1/Breaking Bad S01E01.mkv", "The Twilight Zone (1959)/Season 1/The Twilight Zone S01E01.mkv"]);
+    let probe = Probe { ready: Box::new(|| true), read: Box::new(inside), still: Arc::new(|_| None) };
+    let l = Library::open_with(Open { dir: d.0.join("data/library"), films: vec![d.films()], outside: String::new(), told: Box::new(|_| ()) }, probe, 0).unwrap();
+    let t = Instant::now();
+    l.begin();
+    let mut had = std::collections::BTreeSet::new();
+    while t.elapsed() < Duration::from_secs(200) && l.asked().1 == 0 {
+        for i in l.shelf().items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Episode)) {
+            let f = &i.facts;
+            let about = f.about.as_deref().unwrap_or("");
+            let poster = f.pictures.iter().find(|p| p.look == Look::Poster).or(f.pictures.first());
+            let faces = f.people.iter().filter(|p| !p.picture.is_empty()).count();
+            let mut now = vec![format!("{} letters: {}", about.chars().count(), about.chars().take(60).collect::<String>()), format!("{} people", f.people.len()), format!("{faces} faces")];
+            if let Some(p) = poster {
+                let here = l.has_picture(&p.at);
+                now.push(format!("a {:?} is {}", p.look, if here { "here" } else { "known" }));
+            }
+            for x in now.into_iter().filter(|x| !x.starts_with("0 ")) {
+                if had.insert(format!("{}: {x}", i.name())) {
+                    println!("{:6.1} s  {}: {x}  {:?}", t.elapsed().as_secs_f64(), i.name(), l.asked());
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    println!("{:6.1} s  the end, (questions, refused) {:?}, {:?}", t.elapsed().as_secs_f64(), l.asked(), l.state());
+    l.stop();
+}

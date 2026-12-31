@@ -218,6 +218,6 @@ impl Library {
             new.sort();
             (self.told)(Event::Added(new));
         }
-        self.work.notify_all();
+        self.news();
     }
 }

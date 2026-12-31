@@ -1,5 +1,5 @@
 //! Who is asked outside, and in which order. One thread asks the places that answer at once. What needs Wikimedia, which without a contact answers only about ten questions
-//! a minute, goes to another one: many titles with one question, first what can be shown at once, then stories, then titles that have to be searched for, and faces at the end.
+//! a minute, goes to another one: many titles with one question, first what can be shown at once, then names, then titles that have to be searched for, and faces at the end.
 //! How far each title is stands in the index, so a new start goes on where it was.
 
 use crate::{Library, Sort, State, lock, merge, now, work};
@@ -45,6 +45,20 @@ impl Library {
         }
     }
 
+    /// There may be something to ask. With the lock, so that nobody misses it between looking and resting.
+    pub(crate) fn news(&self) {
+        self.handed.store(3, SeqCst);
+        drop(lock(&self.work_lock));
+        self.work.notify_all();
+    }
+    /// Until there are news for this lane, or five seconds.
+    fn rest_until(&self, lane: u8) {
+        let l = lock(&self.work_lock);
+        if self.handed.fetch_and(!lane, SeqCst) & lane == 0 && !self.over.load(SeqCst) {
+            let _ = self.work.wait_timeout(l, Duration::from_secs(5));
+        }
+    }
+
     /// Tells how far it is. `lane`: 1 for the quick one, 2 for the slow one.
     fn asking(&self, lane: u8, on: bool) {
         let was = if on { self.lanes.fetch_or(lane, SeqCst) | lane } else { self.lanes.fetch_and(!lane, SeqCst) & !lane };
@@ -72,7 +86,7 @@ impl Library {
                 l.retain(|x| !slow.contains(&x.0));
             }
             if l.is_empty() {
-                self.rest(Duration::from_secs(5));
+                self.rest_until(1);
                 continue;
             }
             // Those that go to the other thread anyway do not wait for the shows.
@@ -98,10 +112,7 @@ impl Library {
                     Err(_) => row += 1,
                 }
             }
-            self.handed.store(true, SeqCst);
-            // With the lock, so that the other one does not miss it between looking and resting.
-            drop(lock(&self.work_lock));
-            self.work.notify_all();
+            self.news();
             if good == 0 || row >= 3 {
                 // Nobody answers: less and less often.
                 self.asking(1, false);
@@ -126,10 +137,7 @@ impl Library {
                 Ok(true) => wait = 60,
                 Ok(false) => {
                     self.asking(2, false);
-                    let l = lock(&self.work_lock);
-                    if !self.handed.swap(false, SeqCst) && !self.over.load(SeqCst) {
-                        let _ = self.work.wait_timeout(l, Duration::from_secs(5));
-                    }
+                    self.rest_until(2);
                 }
                 Err(()) => {
                     self.asking(2, false);
@@ -162,15 +170,10 @@ impl Library {
         half.sort_by_key(|x| failed(&x.1.0));
         let again: HashSet<String> = tries.keys().cloned().collect();
         let mut fault = |l: &[&String]| l.iter().for_each(|id| *tries.entry(id.to_string()).or_default() += 1);
-
-        // The stories of films that are shown already. Those that failed once do not hold up new titles.
-        if self.raise(&half, 2, MANY, |h| h.1 != Sort::Show && !again.contains(&h.0), &mut fault)? {
-            return Ok(true);
-        }
         let (one, many): (Vec<_>, Vec<_>) = l.into_iter().partition(|x| x.1 == Sort::Show || hard.contains(&x.0));
         if !many.is_empty() {
             self.asking(2, true);
-            // The very first are few, so that they have a story and a poster within a minute.
+            // The very first are few, so that they are there within a minute.
             let begins = !lock(&self.known).items.values().any(|k| k.level > 0 && k.item.sort == Sort::Movie);
             let many = &many[..many.len().min(if begins { FIRST } else { MANY })];
             let ids: Vec<&String> = many.iter().map(|x| &x.0).collect();
@@ -195,6 +198,16 @@ impl Library {
             self.asking(2, true);
             return Ok(true);
         }
+        // All count together there, so posters go before people: all of them before faces, and the first few before names. Those that never come are not waited for.
+        let (here, missing) = if half.is_empty() { (0, 0) } else { self.posters() };
+        if missing != bare.0 || bare.1.is_none() {
+            *bare = (missing, Some(Instant::now()));
+        }
+        let coming = missing > 0 && bare.1.is_some_and(|t| t.elapsed() < Duration::from_secs(if self.quick { 1 } else { 150 }));
+        // The names in films. Those that failed once do not hold up others.
+        if !(coming && here < FIRST) && self.raise(&half, 2, MANY, |h| h.1 != Sort::Show && !again.contains(&h.0), &mut fault)? {
+            return Ok(true);
+        }
         if let Some((id, _)) = one.first() {
             self.asking(2, true);
             if self.ask(id).is_err() {
@@ -206,16 +219,9 @@ impl Library {
             return Ok(true);
         }
         self.asking(2, false);
-        // All count together there, so posters go before people. Those that never come are not waited for.
-        if !half.is_empty() {
-            let n = self.bare();
-            if n != bare.0 || bare.1.is_none() {
-                *bare = (n, Some(Instant::now()));
-            }
-            if n > 0 && bare.1.is_some_and(|t| t.elapsed() < Duration::from_secs(if self.quick { 1 } else { 150 })) {
-                self.rest(Duration::from_millis(if self.quick { 10 } else { 1000 }));
-                return Ok(true);
-            }
+        if coming {
+            self.rest(Duration::from_millis(if self.quick { 10 } else { 1000 }));
+            return Ok(true);
         }
         if self.raise(&half, 2, MANY, |_| true, &mut fault)? {
             return Ok(true);
@@ -223,10 +229,11 @@ impl Library {
         self.raise(&half, WHOLE, FEW, |_| true, &mut fault)
     }
 
-    /// Titles whose picture at Wikimedia is not here yet.
-    fn bare(&self) -> usize {
+    /// How many titles have their picture from Wikimedia, and how many wait for it.
+    fn posters(&self) -> (usize, usize) {
         let l: Vec<Arc<crate::Item>> = lock(&self.known).items.values().filter(|k| matches!(k.item.sort, Sort::Movie | Sort::Show)).map(|k| k.item.clone()).collect();
-        l.iter().filter_map(|i| crate::ahead::first_picture(i)).filter(|at| self.know.is_shared(at) && !self.images.is_here(at)).count()
+        let l = l.iter().filter_map(|i| crate::ahead::first_picture(i)).filter(|at| self.know.is_shared(at));
+        l.fold((0, 0), |(here, not), at| if self.images.is_here(at) { (here + 1, not) } else { (here, not + 1) })
     }
     fn half_of(&self, id: &str) -> Option<Half> {
         let k = lock(&self.known);

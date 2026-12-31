@@ -97,8 +97,8 @@ pub struct Library {
     /// Titles that only Wikimedia knows, and which of the two threads that ask do so now; see lanes.rs.
     slow: Mutex<HashSet<String>>,
     lanes: AtomicU8,
-    /// The quick one has something new for the other.
-    handed: AtomicBool,
+    /// Which of them has not seen yet that there is something new.
+    handed: AtomicU8,
     /// When a state was told last, and when a look ended.
     last: Mutex<(Option<Instant>, i64)>,
     faces: Mutex<(u64, HashMap<String, String>)>,
@@ -188,7 +188,7 @@ impl Library {
             does: Mutex::default(),
             slow: Mutex::default(),
             lanes: AtomicU8::new(0),
-            handed: AtomicBool::new(false),
+            handed: AtomicU8::new(0),
             last: Mutex::default(),
             faces: Mutex::default(),
             fresh: Mutex::default(),
@@ -356,6 +356,10 @@ impl Library {
         l.sort_by(|a, b| a.order.cmp(&b.order));
         l.into_iter().map(|k| k.item.clone()).collect()
     }
+    /// Questions to Wikimedia since the start, and how often it said that it is too much.
+    pub fn asked(&self) -> (u32, u32) {
+        self.know.asked()
+    }
     pub fn state(&self) -> State {
         let last = lock(&self.last).1;
         let s = lock(&self.does).iter().flatten().next().cloned().unwrap_or_default();
@@ -487,7 +491,7 @@ impl Library {
             }
         }
         self.publish();
-        self.work.notify_all();
+        self.news();
         Ok(())
     }
     /// Looks now, in the background. `all` reads every file again.
@@ -524,6 +528,10 @@ impl Library {
         let beside = ["lrc", "LRC", "Lrc"].iter().map(|e| path.with_extension(e)).find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= words::LARGEST));
         let read = beside.and_then(|p| std::fs::read(p).ok()).map(|b| words::read(&nfo::text_of(&b))).filter(|w| !w.lines.is_empty());
         read.or_else(|| tags::words(&path).map(|w| words::read(&w))).filter(|w| !w.lines.is_empty())
+    }
+    /// Whether a picture was fetched already; nobody is asked.
+    pub fn has_picture(&self, at: &str) -> bool {
+        self.images.is_here(at)
     }
     pub fn person_picture(&self, name: &str, wide: u32) -> Option<Shown> {
         let s = self.shelf();

@@ -78,7 +78,7 @@ impl Library {
     fn done(&self) -> Done {
         self.publish();
         self.save();
-        self.work.notify_all();
+        self.news();
         Ok(())
     }
 

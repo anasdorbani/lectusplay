@@ -226,22 +226,23 @@ fn many_at_once() {
     let l: Vec<Title> = [("Metropolis", 1927), ("Nosferatu", 1922), ("Dracula", 1931), ("The Lodger", 1944), ("Tide and Lamp", 1949), ("Night Harbour", 1955), ("Nobody Made This", 0)]
         .map(|(n, y)| (Sort::Movie, n.to_string(), y, BTreeMap::new()))
         .into();
-    // The names, the items and the files: three questions, and there is something to show.
+    // The names, the items, how the articles begin and the files: four questions, and there is something to show.
     assert_eq!(k.ahead(&l).unwrap(), [true, true, true, true, true, false, false]);
-    assert_eq!((s.len(), s.count("/query/"), s.count("wbgetentities"), s.count("titles=File:")), (3, 1, 1, 1));
+    assert_eq!((s.len(), s.count("/query/"), s.count("wbgetentities"), s.count("titles=File:")), (4, 1, 1, 1));
     assert_eq!(best(&k, Sort::Movie, "Metropolis", 1927), yes("Q151599"));
     let f = k.first(Sort::Movie, "wikidata", "Q151599").unwrap();
-    assert_eq!((f.about.as_deref(), f.year, f.minutes, f.people.len()), (Some("1927-01-10 film"), Some(1927), Some(153), 0));
+    assert_eq!((f.about.as_deref(), f.year, f.minutes, f.people.len()), (Some("Metropolis is a 1927 silent film directed by Fritz Lang."), Some(1927), Some(153), 0));
     assert!(f.pictures[0].look == Look::Poster && !f.pictures[0].credit.is_empty());
-    assert_eq!((k.level(Sort::Movie, "wikidata", "Q151599"), s.len()), (1, 3), "all of it was there");
+    assert_eq!((k.level(Sort::Movie, "wikidata", "Q151599"), s.len()), (1, 4), "all of it was there");
+    assert_eq!(k.first(Sort::Movie, "wikidata", "Q8").unwrap().about.as_deref(), Some("1944 film"), "without an article");
 
-    // Names, stories and posters from the categories: one question each. A new start in between changes nothing but that the items are asked for again.
+    // Names and posters from the categories: one question each. A new start in between changes nothing but that the items are asked for again.
     let all: Vec<(Sort, String, String)> = ["Q151599", "Q151895", "Q4", "Q8", "Q23"].map(|q| (Sort::Movie, "wikidata".into(), q.into())).into();
     let k = Know::open(dir.clone(), &s.at);
     assert_eq!(k.ahead(&l[..5]).unwrap(), [true; 5]);
     k.raise(&all, 2).unwrap();
     let asked = |from: usize| s.log.lock().unwrap()[from..].iter().map(|q| q.0.split(['?', '&']).next().unwrap().to_string()).collect::<Vec<_>>();
-    assert_eq!(asked(3), ["/wikidata/w/api.php", "/query/sparql", "/wiki/en/w/api.php", "/commons/w/api.php", "/commons/w/api.php"]);
+    assert_eq!(asked(4), ["/wikidata/w/api.php", "/query/sparql", "/commons/w/api.php", "/commons/w/api.php"]);
     let f = k.first(Sort::Movie, "wikidata", "Q151599").unwrap();
     assert_eq!((f.about.as_deref(), f.people.len(), f.people[2].picture.as_str()), (Some("Metropolis is a 1927 silent film directed by Fritz Lang."), 4, ""));
     assert_eq!(k.first(Sort::Movie, "wikidata", "Q151895").unwrap().pictures.len(), 1);

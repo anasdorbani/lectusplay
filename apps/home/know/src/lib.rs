@@ -194,7 +194,7 @@ impl Know {
             _ => return self.facts(sort, from, key),
         })
     }
-    /// How much of a title is there: 1 the first of it, 2 also its story and the names of its people, 3 all.
+    /// How much of a title is there: 1 the first of it with its story, 2 also the names of its people, 3 all.
     pub fn level(&self, sort: Sort, from: &str, key: &str) -> u8 {
         match (from, sort) {
             ("tvmaze", Sort::Show) => self.maze_level(key),

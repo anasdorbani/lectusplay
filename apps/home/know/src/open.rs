@@ -203,8 +203,8 @@ impl Know {
         Some((level, serde_json::from_str(s.get(1..)?).ok()?))
     }
 
-    /// These items with few questions, at this level at least: 1 what the items say by themselves, with a sentence and their own pictures, about three questions for fifty;
-    /// 2 also names of people and genres, how the article begins, and posters from the categories; 3 also faces, and longer searches for what is still missing.
+    /// These items with few questions, at this level at least: 1 what the items say by themselves, how the article begins, and their own pictures, about six questions for fifty;
+    /// 2 also names of people and genres, and posters from the categories; 3 also faces, and longer searches for what is still missing.
     /// Each level is kept at once, so nothing is asked again when the next one fails.
     pub(crate) fn open_many(&self, sort: Sort, keys: &[String], level: u8) -> Got<HashMap<String, Facts>> {
         let (language, country) = self.place();
@@ -252,7 +252,7 @@ impl Know {
             });
             faces = self.portraits(&people.collect::<Vec<_>>())?;
         }
-        let stories = if level >= 2 { self.stories(items, language, level)? } else { items.iter().map(|_| String::new()).collect() };
+        let stories = self.stories(items, language, level)?;
         let posters = self.posters(&items.iter().map(|(_, i)| (&***i, i.year(sort))).collect::<Vec<_>>(), level)?;
         let around = Around { things: &things, faces: &faces, marks: &rated, language, ages };
         let mut o = vec![];
@@ -274,7 +274,12 @@ impl Know {
         let mut begin = HashMap::new();
         for l in if own == "en" { vec!["en"] } else { vec![own, "en"] } {
             let of: Vec<String> = pages.iter().flatten().filter(|p| p.0 == l).map(|p| p.1.clone()).collect();
-            begin.insert(l.to_string(), self.beginnings(l, &of)?);
+            let got = match self.beginnings(l, &of) {
+                // The sentence of Wikidata is there, and the next level asks again.
+                Err(Fail::Down(_)) if level < 2 => HashMap::new(),
+                r => r?,
+            };
+            begin.insert(l.to_string(), got);
         }
         pages
             .iter()
