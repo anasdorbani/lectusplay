@@ -87,9 +87,10 @@ def tour(h, b, shots, converted, name):
     b.key('left')
     b.key('up', 'up', 'up', 'up'); assert b.on == 'Search', b.on
     b.key('ok'); b.until("!!document.querySelector('.typed')")
+    b.until("App.page.found.rows.length>0 && App.page.found.rows[0].o.title==='New movies'", 'rows before anybody typed'); time.sleep(.8); pic('7-search-before')
     b.key('down', 'down', 'ok'); b.key('down', 'down', 'up', 'up', 'up', 'up', 'right', 'right', 'right', 'right', 'ok')
     assert b.js("document.querySelector('.typed').textContent") == 'me'
-    b.until("App.page.found.rows.length>0", 'what was found'); time.sleep(.8); pic('7-search')
+    b.until("App.page.found.rows.length>0 && !App.page.found.rows[0].o.title", 'what was found'); time.sleep(.8); pic('7-search')
     b.key('right', 'right'); assert 'Metropolis' == title() or b.js('App.page.pane===App.page.found')
     b.js('App.page.found.row.go(0)'); b.key('ok')
     b.until("document.querySelectorAll('.page:not(.away) .btn').length>=3 && document.body.innerText.indexOf('Cast')>=0", 'the title'); time.sleep(1.2); pic('8-title')

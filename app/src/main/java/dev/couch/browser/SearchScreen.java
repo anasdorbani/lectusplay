@@ -186,6 +186,38 @@ final class SearchScreen extends Page implements Typing.Asks {
         TextView t = ui.text(tv.services.isEmpty() || adding ? "An address such as archive.org, or any words" : "A name, an actor, a director or a kind such as \u201chorror\u201d", 28, 500, Ui.SOFT);
         t.setLineSpacing(0, 1.25f);
         out.addView(t, ui.lp(1000, -2, 20, out.getChildCount() == 0 ? 0 : 30));
+        rows();
+    }
+
+    private Object from;
+    /** The rows of Home under it, from which somebody can begin without typing. */
+    private void rows() {
+        HomeRows home = app.discover == null || tv.services.isEmpty() ? null : app.discover.rowsOfHome.now();
+        from = home == null ? tv.catalog : home;
+        boolean every = scope.equals("Everything"), films = every || scope.equals("Movies"), shows = every || scope.equals("Shows");
+        if (tv.services.isEmpty() || !films && !shows) return;
+        int n = 0;
+        if (home != null) for (String name : new String[]{HomeRows.TOP, HomeRows.FILMS, HomeRows.SHOWS, HomeRows.NEW, HomeRows.EPISODES}) for (HomeRows.Row r : home.rows.values()) if (r.name.equals(name)) {
+            List<Item> l = new ArrayList<>();
+            for (HomeRows.Entry e : r.all) l.add(e.item);
+            n += row(name, l, films, shows);
+        }
+        if (n > 0) return;
+        if (films) row(HomeRows.NEW, tv.catalog.front(Item.MOVIE).fresh, true, false);
+        if (shows) row("New shows", tv.catalog.front(Item.SERIES).fresh, false, true);
+    }
+    private int row(String name, List<Item> all, boolean films, boolean shows) {
+        List<Item> l = new ArrayList<>();
+        for (Item t : all) if (l.size() < 12 && t != null && (t.kind == Item.MOVIE ? films : t.kind == Item.SERIES && shows) && tv.ok(t) && !l.contains(t)) l.add(t);
+        if (l.isEmpty()) return 0;
+        posters(name, l, false);
+        return 1;
+    }
+    /** The lists were loaded only now, or are others: only while nobody typed or is in them. */
+    @Override void changed() {
+        if (closed || !query.trim().isEmpty() || out.findFocus() != null) return;
+        HomeRows home = app.discover == null ? null : app.discover.rowsOfHome.now();
+        if (from != (home == null ? tv.catalog : home)) ideas();
     }
 
     private void show(String q, Results r) {

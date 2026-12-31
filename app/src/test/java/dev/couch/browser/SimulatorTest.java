@@ -1786,6 +1786,24 @@ public class SimulatorTest {
         assertTrue(phone(pass, "/state", "{}").startsWith("HTTP/1.1 403"));
     }
 
+    /** Never an empty page: the rows of Home until somebody types, and again when the word is taken away. */
+    @Test public void searchingBeginsWithTheRowsOfHome() throws Exception {
+        launch(3);
+        service();
+        app.showSearch(); idle();
+        Is rows = () -> shows("New films") || shows("Films for you") || shows("Top 10 this week");
+        until(rows); picture("search-before");
+        SearchScreen s = (SearchScreen) app.screen();
+        s.set("night"); until(() -> !rows.now()); picture("search-typed");
+        s.set(""); until(rows);
+        for (int i = 0; i < 8; i++) press(RIGHT);                  // past the keys: a title, which opens
+        for (int i = 0; i < 6 && !(focus() instanceof Poster); i++) press(DOWN);
+        assertTrue(label(focus()), focus() instanceof Poster); picture("search-before-title");
+        press(OK); assertTrue(app.screen() instanceof TitleScreen);
+        app.showSearch("Shows"); idle(); assertFalse(shows("New films")); assertFalse(shows("Films for you"));
+        app.showSearch("History"); idle(); assertFalse(rows.now());
+    }
+
     @Test public void searchingFromThePhone() throws Exception {
         launch(3);
         app.showSearch();
