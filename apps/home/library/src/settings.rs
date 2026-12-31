@@ -90,6 +90,9 @@ impl Set {
         if !code(&new.language, 2..=3) || !code(&new.country, 2..=2) {
             return Err("The language is written like \"en\", the country like \"US\".".into());
         }
+        if !new.before.is_empty() && !self.folders.iter().any(|f| f.id == new.before && matches!(f.kind, FolderKind::Films | FolderKind::Home | FolderKind::Mixed)) {
+            return Err("Choose a folder of the library with films or videos.".into());
+        }
         self.open = Settings { language: new.language.to_lowercase(), country: new.country.to_uppercase(), ..new };
         Ok(())
     }

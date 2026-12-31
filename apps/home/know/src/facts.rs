@@ -183,6 +183,9 @@ pub struct Picture {
     pub votes: f32,
     /// Its licence and maker, when they must be named.
     pub credit: String,
+    /// It could not be had. It is kept so that nobody asks for it all the time, and shown nowhere.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
 }
 
 /// One of several a search gave.

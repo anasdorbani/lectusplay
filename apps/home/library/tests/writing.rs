@@ -101,10 +101,15 @@ fn counted_from_the_first() {
     assert_eq!(is(&l, Sort::Episode, "Fog Signal (1931)/Fog Signal - 04").id, before);
     looked(&l);
     assert!(good(&l));
+    // What is not finished goes on after the next start, and that asks something.
+    until("all of it", || l.left() == 0);
     drop(l);
     let n = s.len() - s.count("/pictures/");
+    let from = s.len();
     let l = begun(&d, &s.at);
     assert!(good(&l));
     std::thread::sleep(Duration::from_millis(150));
+    let new: Vec<String> = s.log.lock().unwrap()[from..].iter().map(|q| q.0.clone()).filter(|q| !q.contains("/pictures/")).collect();
+    assert!(new.is_empty(), "{new:#?}");
     assert_eq!((s.count("/tvmaze/seasons/72/"), s.len() - s.count("/pictures/")), (1, n));
 }

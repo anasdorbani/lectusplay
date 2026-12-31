@@ -276,7 +276,7 @@ impl Know {
             let of: Vec<String> = pages.iter().flatten().filter(|p| p.0 == l).map(|p| p.1.clone()).collect();
             let got = match self.beginnings(l, &of) {
                 // The sentence of Wikidata is there, and the next level asks again.
-                Err(Fail::Down(_)) if level < 2 => HashMap::new(),
+                Err(Fail::Down(_) | Fail::Rests(_)) if level < 2 => HashMap::new(),
                 r => r?,
             };
             begin.insert(l.to_string(), got);

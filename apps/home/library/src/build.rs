@@ -6,8 +6,9 @@ use crate::known::{Kept, number};
 use crate::shape::{One, Says};
 use crate::tree::{Entry, Tree, entry, hex, join, split};
 use crate::{File, Folder, FolderKind, Item, Layer, Mark, merge, names};
-use lectusplay_convert::{Inside, Range};
+use lectusplay_convert::{Inside, Range, What};
 use lectusplay_core::folder::{same, show_ids, split_name};
+use lectusplay_core::{LANGUAGES, language_of_code};
 use lectusplay_know::{Facts, Picture, Sort};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -504,6 +505,7 @@ impl<'a> Builder<'a> {
         let was = self.was(&id);
         let folder = l[0].folder;
         let mut files: Vec<File> = l.iter().map(|a| self.file(a, folder)).collect();
+        tell_apart(&mut files);
         files.sort_by_key(|f| std::cmp::Reverse(rank(f)));
         let first = &l[0];
         let mut p = vec![];
@@ -611,6 +613,7 @@ impl<'a> Builder<'a> {
         f.marks = marks(std::mem::take(&mut f.marks), self.hand.marks.get(&a.id));
         f.label = label(&f.inside, &a.one.label);
         f.beside = beside::words_and_sounds(self.tree(a.folder), a.dir(), a.stem());
+        f.beside.extend(self.hand.words.get(&a.id).into_iter().flatten().cloned());
         f
     }
 }
@@ -679,6 +682,31 @@ pub fn label(i: &Inside, name: &str) -> String {
         l = format!("{l} {w}").trim().into();
     }
     l
+}
+
+/// Versions that look the same are told apart by the languages that are spoken in them: "Full HD French".
+pub fn tell_apart(files: &mut [File]) {
+    // Without the languages that stand at the end.
+    let plain = |l: &str| {
+        let mut w: Vec<&str> = l.split(' ').collect();
+        while w.last().is_some_and(|w| LANGUAGES[1..].contains(&w.trim_end_matches(','))) {
+            w.pop();
+        }
+        w.join(" ")
+    };
+    let spoken = |f: &File| {
+        let mut l: Vec<&str> = f.inside.of(What::Audio).filter(|s| !s.comment).map(|s| LANGUAGES[language_of_code(&s.language) as usize]).filter(|l| !l.is_empty()).collect();
+        let mut had = HashSet::new();
+        l.retain(|x| had.insert(*x));
+        l.truncate(3);
+        l.join(", ")
+    };
+    let all: Vec<_> = files.iter().map(|f| ((f.edition.clone(), plain(&f.label)), spoken(f))).collect();
+    for (f, (key, own)) in files.iter_mut().zip(&all).filter(|x| !x.1.1.is_empty()) {
+        if all.iter().any(|(k, other)| k == key && !other.is_empty() && other != own) {
+            f.label = format!("{} {own}", key.1).trim().into();
+        }
+    }
 }
 
 /// The best plays first: not in 3D, the whole and usual version, sharp, large.

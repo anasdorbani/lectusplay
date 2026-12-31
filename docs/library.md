@@ -50,7 +50,15 @@ Without a key films come from Wikimedia, which answers about ten questions a min
 
 ## Pictures
 
-Fetched once and then files. Posters and wide pictures come ahead of time in the background, the newest titles first, until 4 GB are full; stills of episodes when they are asked for. What somebody waits for goes first. After five seconds the answer is 404 and the download goes on: an app asks again a little later.
+Fetched once and then files. Posters and wide pictures come ahead of time in the background, the newest titles first, until 4 GB are full; stills of episodes when they are asked for. What somebody waits for goes first, and keeps its place while the other side rests. After five seconds the answer is 404 and the download goes on: an app asks again a little later. A picture that is not there, is no picture, or was refused twice while others came, is told of no more: the next one takes its place in the item, and once a day it is tried again.
+
+## Versions, extras and what goes around a film
+
+- **Versions.** `label` comes from what is in the file, not from its name: "4K HDR", "Full HD". Where two look the same, the languages spoken in them stand behind it: "Full HD French". An edition ("Director's cut") comes from the name or from a person. The usual version that is sharpest plays first. A media source needs `edition` and `label` as its `Name`, not the name of the file.
+- **Extras** lie in folders ("Trailers", "Deleted Scenes") or say it in their names ("-trailer"), and are items of the sort `extra` within their film or show.
+- **Theme.** `themes(id)`: songs and short films that play softly on the page of a title, for a season or an episode those of its show. Empty while `settings.themes` is off, which it is at first. For `/Items/<id>/ThemeMedia`, `ThemeSongs` and `ThemeVideos`.
+- **A short film before the film.** `before(id, may)`: any film or video of the folder `settings.before` (the id of a folder of films, home videos or both; "" for none, as at first), another one each time, only before films. For `/Items/<id>/Intros`; an app asks only when a film begins at its start.
+- **Subtitles somebody brought.** `bring_words(id, file, language, title, bytes)` keeps SRT, ASS or WebVTT in `words/`, `drop_words(id, file, way)` takes them away. They are in `beside` with a `way` that begins with `data:`; `words_at(way)` says where the file is. The folder of the film is never written to.
 
 ## Music, photos and books
 
@@ -102,7 +110,7 @@ How Home answers them (`apps/home/src/media/music.rs`, `sound.rs`, `shots.rs`):
 
 ## On the disk
 
-`library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again), `hand.jsonl` (what people said, a line for each change; the only thing here that cannot be made again), `moved.json` (numbers of files that were moved), `know/` (answers from outside, so that nobody is asked twice), `pictures/` (`own/` brought by people, `from/` fetched, `small/` made smaller), `timeline/`, `work/` (pieces of streams, emptied at the start). Beside `library/` is `tools/`, where Home puts an ffmpeg it fetched itself; the library uses the ffprobe there when the system has none.
+`library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again), `hand.jsonl` (what people said, a line for each change; the only thing here that cannot be made again), `moved.json` (numbers of files that were moved), `know/` (answers from outside, so that nobody is asked twice), `pictures/` (`own/` brought by people, `from/` fetched, `small/` made smaller), `words/` (subtitles people brought, which cannot be made again either), `timeline/`, `work/` (pieces of streams, emptied at the start). Beside `library/` is `tools/`, where Home puts an ffmpeg it fetched itself; the library uses the ffprobe there when the system has none.
 
 ## `/media`: what apps ask
 
@@ -131,7 +139,7 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 
 | Call | What |
 |---|---|
-| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,photos,books,audiobooks,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key). While titles are looked up, `scan.done` and `scan.of` count the films and shows of the library, and without a key `scan.words` is a whole line: "312 of 900 looked up, slow without a key" |
+| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,photos,books,audiobooks,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets,themes,before}}` (`tmdb` only says whether there is a key). While titles are looked up, `scan.done` and `scan.of` count the films and shows of the library, and without a key `scan.words` is a whole line: "312 of 900 looked up, slow without a key" |
 | `GET /v1/library/places?path=` | `{path, up, folders:[{name,path}]}`: folders of the computer, to choose from |
 | `POST /v1/library/folders` `{name,path,kind}` | adds one. `kind`: `films`, `shows`, `mixed`, `home`, `music`, `photos`, `books`, `audiobooks` |
 | `PUT`, `DELETE /v1/library/folders/<id>` | changes or takes away; no file is ever touched |
@@ -208,6 +216,18 @@ They are for every signed-in device, for itself only, and only for files the per
 - 400 `{"why":"..."}` with the words of Home when there is no room for it at all or too many wait.
 
 The admin sees all of them in `loads` of `GET /v1/converter`. `sound` and `subtitle` are the numbers of the streams (`Index`), `item` and `file` those of `/media`. The calls are in `apps/home/src/media/loads.rs`, the work in `Loads` (`apps/home/convert`); `Later` waits by itself while a file is made.
+
+### On the device
+
+`apps/core/src/loads.rs` is the queue of phones, tablets and computers, for films of Home, of media servers and of TV services. It knows nothing of the system: the clock, the network, the room, who may see what and how far somebody is come in through `LoadWorld`. `work` does what can be done now and says when to look again, so it fits an app that is open (`run`) and a turn in the background. It may be killed at any moment.
+
+- **Fetching.** One film after the other, those that somebody asked for before those that come by themselves. A break goes on with `Range` from what is safe on the disk (every 8 MB). The `ETag` (or `Last-Modified`) and the length have to be the same as at the beginning, and are asked for once more at the end: another one begins anew. An MP4 or MKV also has to be whole by its own parts. Home gives every file an `ETag` of its time and size.
+- **What cannot come.** What answers with a playlist or a page (streams, protected films), and what a media server does not let somebody take (`CanDownload`, 403). It says so in words.
+- **What comes along.** The page as it was: story, people with 24 faces, marks, awards, chapters, the pictures of the timeline, the intro, poster and wide picture, subtitles that lie beside the film. All are files, and no address and no key is kept.
+- **One place.** `<chosen folder>/LectusPlay-<6 hex of this queue>/<id>/film.*` and `page.json`, pictures in `more`, with a `.nomedia`. Another folder may be chosen at any time: each file is copied, read again and only then taken away, and until then it plays from where it was. A card that is not there loses nothing (`waits` is `place`).
+- **Rules.** Only over Wi-Fi or cable; no more than so many GB; 1 GB stays free on the device; seen ones go ten minutes after the end, for each person alone, and never while somebody watches; after so many days when the owner wants that. Of a show the next ones by themselves: from the one somebody is in, or the one after the last they saw; those that are no longer among the next and were never begun go.
+- **Whose they are.** Two people who want the same film share the file, each has it only in their own list. Limits count at every look, also without a connection. When Home says that a person or this device is gone, the app calls `people` or `without`, and their files go; what plays at that moment goes when it ends.
+- **Places.** Those of Home are records (home.md): written with their own time, and the later one wins when the device is back. A media server is told what happened meanwhile, unless it knows something later.
 
 ## What `folder|` limits mean
 

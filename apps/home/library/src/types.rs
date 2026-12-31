@@ -93,11 +93,15 @@ pub struct Settings {
     pub others: bool,
     /// Films of one set become a collection by themselves.
     pub sets: bool,
+    /// Whether the music of a title plays on its page.
+    pub themes: bool,
+    /// The folder a short film before a film comes from, by its id; "" for none.
+    pub before: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "en".into(), country: "US".into(), outside: true, nfo: false, tmdb: false, others: false, sets: true }
+        Settings { language: "en".into(), country: "US".into(), outside: true, nfo: false, tmdb: false, others: false, sets: true, themes: false, before: String::new() }
     }
 }
 

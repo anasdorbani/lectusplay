@@ -129,7 +129,7 @@ fn a_film() {
     // The picture itself, and nothing from elsewhere.
     assert!(f.pictures[0].at.ends_with("/pictures/thumb/960px-Metropolis_poster.jpg"), "{}", f.pictures[0].at);
     assert!(k.picture(&f.pictures[0].at, 1000).unwrap().starts_with(b"\xff\xd8"));
-    assert!(k.picture(&f.pictures[0].at, 5).unwrap_err().contains("too large"));
+    assert!(k.picture(&f.pictures[0].at, 5) == Err(lectusplay_know::Miss::Gone));
     for at in ["http://127.0.0.1:1/x", "file:///etc/passwd", "https://upload.wikimedia.org.example/x.jpg", "", &format!("{}.example/x", s.at)] {
         assert!(k.picture(at, 1000).is_err(), "{at}");
     }

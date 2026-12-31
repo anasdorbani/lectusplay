@@ -5,7 +5,7 @@ use crate::known::number;
 use crate::settings::write_whole;
 use crate::tree::hex;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
-use lectusplay_know::Know;
+use lectusplay_know::{Know, Miss};
 use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::Cursor;
@@ -20,6 +20,21 @@ const MEMORY: u64 = 300 << 20;
 const WIDEST: u32 = 3840;
 const KEPT: u64 = 3 << 30;
 const AGAIN: Duration = Duration::from_secs(600);
+/// More than one screen of them: what was asked for before that is not looked at any more.
+const WAITING: usize = 200;
+
+/// What became of a picture that was to be fetched.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fetched {
+    /// It came, with so many bytes: 0 when it was here.
+    Here(u64),
+    /// It cannot be had: another one has to do.
+    Lost,
+    /// The place did not give it, which may be the fault of either: others go first now.
+    Refused,
+    /// Not now, which is not its fault.
+    Later,
+}
 
 pub struct Pictures {
     dir: PathBuf,
@@ -31,6 +46,10 @@ pub struct Pictures {
     made: Condvar,
     /// What could not be had, and when.
     failed: Mutex<HashMap<String, Instant>>,
+    /// Those a place did not give, and how many good answers it had given until then.
+    refused: Mutex<HashMap<String, (u64, Instant)>>,
+    /// A minute; less in tests.
+    minute: Duration,
     /// Those somebody waits for; `come` tells of new ones and of those that are here.
     wanted: Mutex<VecDeque<String>>,
     come: Condvar,
@@ -116,11 +135,23 @@ fn smaller(b: &[u8], wide: u32, high: u32) -> Option<(Vec<u8>, &'static str)> {
 }
 
 impl Pictures {
-    pub fn open(dir: PathBuf, still: Still) -> std::io::Result<Pictures> {
+    pub fn open(dir: PathBuf, still: Still, minute: Duration) -> std::io::Result<Pictures> {
         for d in ["own", "from", "in", "small"] {
             fs::create_dir_all(dir.join(d))?;
         }
-        Ok(Pictures { dir, busy: Mutex::new(0), free: Condvar::new(), making: Mutex::default(), made: Condvar::new(), failed: Mutex::default(), wanted: Mutex::default(), come: Condvar::new(), still })
+        Ok(Pictures {
+            dir,
+            busy: Mutex::new(0),
+            free: Condvar::new(),
+            making: Mutex::default(),
+            made: Condvar::new(),
+            failed: Mutex::default(),
+            refused: Mutex::default(),
+            minute,
+            wanted: Mutex::default(),
+            come: Condvar::new(),
+            still,
+        })
     }
 
     fn turn(&self) -> Turn<'_> {
@@ -196,41 +227,72 @@ impl Pictures {
         lock(&self.failed).get(at).is_some_and(|t| t.elapsed() < AGAIN)
     }
 
-    /// Fetches one that is not here yet, and says how large it is: 0 when it was here. None when it cannot be had now.
-    fn fetch(&self, at: &str, know: &Know) -> Option<u64> {
+    /// Fetches one that is not here yet.
+    pub fn fetch(&self, at: &str, know: &Know) -> Fetched {
         let _mine = self.mine(at);
         if self.here(at).is_some() {
-            return Some(0);
+            return Fetched::Here(0);
         }
         if self.failed(at) {
-            return None;
+            return Fetched::Lost;
         }
-        let got = know.picture(at, LARGEST).ok().filter(|b| look_at(b).is_some() || is_drawing(b));
-        if let Some(b) = got.filter(|b| write_whole(&self.from(at), b, false).is_ok()) {
-            return Some(b.len() as u64);
+        if self.waits(at, know) {
+            return Fetched::Refused;
         }
-        // The place is busy: soon again.
-        if know.is_resting(at) {
-            return None;
+        match know.picture(at, LARGEST) {
+            Ok(b) if look_at(&b).is_some() || is_drawing(&b) => {
+                lock(&self.refused).remove(at);
+                // Otherwise the disk is full, and it is asked for again when somebody wants it.
+                return if write_whole(&self.from(at), &b, false).is_ok() { Fetched::Here(b.len() as u64) } else { self.lose(at) };
+            }
+            Err(Miss::Rests) => return Fetched::Later,
+            Err(Miss::Refused) => {
+                let (mut l, good) = (lock(&self.refused), know.answered(at));
+                // When it gave others in between and not this one for the second time, it is this one.
+                if l.get(at).is_none_or(|had| had.0 == good) {
+                    l.insert(at.into(), (good, Instant::now()));
+                    return Fetched::Refused;
+                }
+                l.remove(at);
+            }
+            Ok(_) | Err(Miss::Gone) => {}
         }
+        self.lose(at)
+    }
+    fn lose(&self, at: &str) -> Fetched {
         let mut f = lock(&self.failed);
         f.retain(|_, t| t.elapsed() < AGAIN);
         f.insert(at.into(), Instant::now());
-        None
+        Fetched::Lost
+    }
+    /// The place did not give it, and nothing else since: it is not asked again and again for the same, as others may still come.
+    fn waits(&self, at: &str, know: &Know) -> bool {
+        lock(&self.refused).get(at).is_some_and(|(good, when)| when.elapsed() < self.minute && know.answered(at) == *good)
+    }
+    pub fn is_refused(&self, at: &str) -> bool {
+        lock(&self.refused).contains_key(at)
+    }
+    /// Another try for one that could not be had.
+    pub fn forgive(&self, at: &str) {
+        lock(&self.failed).remove(at);
     }
 
     /// As `here`, but somebody waits for it: it is fetched before all others. After `until` they get nothing, and the picture still comes for the next who asks.
-    fn soon(&self, at: &str, until: Instant) -> Option<PathBuf> {
+    fn soon(&self, at: &str, know: &Know, until: Instant) -> Option<PathBuf> {
         if let Some(p) = self.here(at) {
             return Some(p);
         }
         if !at.starts_with("http") || self.failed(at) {
             return None;
         }
+        let waits = self.waits(at, know);
         let mut l = lock(&self.wanted);
         if !l.contains(&at.to_string()) {
             l.push_back(at.into());
             self.come.notify_all();
+        }
+        if waits {
+            return None;
         }
         loop {
             let left = until.saturating_duration_since(Instant::now());
@@ -238,7 +300,7 @@ impl Pictures {
                 return None;
             }
             l = self.come.wait_timeout(l, left).unwrap_or_else(|e| e.into_inner()).0;
-            if self.failed(at) {
+            if self.failed(at) || self.waits(at, know) {
                 return None;
             }
             if let Some(p) = self.here(at) {
@@ -246,33 +308,40 @@ impl Pictures {
             }
         }
     }
-    /// The next one somebody waits for is fetched, of those from Wikimedia or of the others. False when there was none for a while.
-    pub fn next(&self, know: &Know, shared: bool) -> bool {
+    /// The next one somebody waits for is fetched, of those from Wikimedia or of the others, and what became of it. None when there was none for a while.
+    pub fn next(&self, know: &Know, shared: bool) -> Option<(String, Fetched)> {
         let at = {
             let mut l = lock(&self.wanted);
-            let last = |l: &VecDeque<String>| l.iter().rposition(|at| know.is_shared(at) == shared);
+            let last = |l: &VecDeque<String>| l.iter().rposition(|at| know.is_shared(at) == shared && !self.waits(at, know));
             if last(&l).is_none() {
-                l = self.come.wait_timeout(l, Duration::from_millis(500)).unwrap_or_else(|e| e.into_inner()).0;
+                l = self.come.wait_timeout(l, self.minute / 120).unwrap_or_else(|e| e.into_inner()).0;
             }
             // The last that was asked for is what is on the screen now.
-            let Some(at) = last(&l).and_then(|i| l.remove(i)) else { return false };
-            at
+            last(&l).and_then(|i| l.remove(i))?
         };
-        self.fetch(&at, know);
+        let got = self.fetch(&at, know);
         // With the lock, so that nobody misses it between looking and waiting.
-        drop(lock(&self.wanted));
+        let mut l = lock(&self.wanted);
+        if !l.contains(&at) {
+            match got {
+                // It stays the next, also when nobody asks a second time.
+                Fetched::Later => l.push_back(at.clone()),
+                Fetched::Refused => l.push_front(at.clone()),
+                _ => {}
+            }
+        }
+        while l.len() > WAITING {
+            l.pop_front();
+        }
+        drop(l);
         self.come.notify_all();
-        true
+        Some((at, got))
     }
     pub fn is_here(&self, at: &str) -> bool {
         self.here(at).is_some()
     }
     pub fn is_wanted(&self, know: &Know, shared: bool) -> bool {
-        lock(&self.wanted).iter().any(|at| know.is_shared(at) == shared)
-    }
-    /// Fetches one nobody waits for yet.
-    pub fn ahead(&self, at: &str, know: &Know) -> Option<u64> {
-        self.fetch(at, know)
+        lock(&self.wanted).iter().any(|at| know.is_shared(at) == shared && !self.waits(at, know))
     }
     /// Pictures made out of other files can be made again: only so many are kept, the newest.
     pub fn tidy(&self) {
@@ -293,9 +362,9 @@ impl Pictures {
     }
 
     /// At most so wide and high, 0 for any. Never larger than it is, and in its own shape. `until`: how long to wait for one from outside, None when nobody may be asked.
-    pub fn shown(&self, at: &str, wide: u32, high: u32, until: Option<Instant>) -> Option<Shown> {
+    pub fn shown(&self, at: &str, know: &Know, wide: u32, high: u32, until: Option<Instant>) -> Option<Shown> {
         let path = match until {
-            Some(t) => self.soon(at, t)?,
+            Some(t) => self.soon(at, know, t)?,
             None => self.here(at)?,
         };
         let m = fs::metadata(&path).ok().filter(|m| m.len() <= LARGEST)?;

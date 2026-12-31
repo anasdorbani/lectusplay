@@ -229,6 +229,10 @@ impl Library {
         self.raise(&half, WHOLE, FEW, |_| true, &mut fault)
     }
 
+    /// How many titles are not finished: those nobody was asked about yet, and those of which more is to come. It goes on with them after a new start, too.
+    pub fn left(&self) -> usize {
+        if self.settings().outside { self.to_ask().len() + self.half().len() } else { 0 }
+    }
     /// How many titles have their picture from Wikimedia, and how many wait for it.
     fn posters(&self) -> (usize, usize) {
         let l: Vec<Arc<crate::Item>> = lock(&self.known).items.values().filter(|k| matches!(k.item.sort, Sort::Movie | Sort::Show)).map(|k| k.item.clone()).collect();

@@ -34,7 +34,7 @@ mod wiki;
 pub use facts::*;
 
 use ask::{Asker, Fail, Got, Place};
-pub use ask::{Lane, set_lane};
+pub use ask::{Lane, Miss, set_lane};
 use keep::{DAY, Keep, MONTH};
 use sure::{SURE, is_sure, is_tied};
 
@@ -154,7 +154,7 @@ impl Know {
         let numbers = |t: &Title| -> Vec<(&'static str, String)> { t.3.iter().filter_map(|(from, id)| Some((property(from)?, id.trim().to_string()))).filter(|x| !x.1.is_empty()).collect() };
         let films = |t: &&Title| t.0 == Sort::Movie;
         // The query service may be down alone: then they are searched for one by one.
-        let down = |r: Fail| if r == Fail::Down(Place::Query) { Ok(vec![false; titles.len()]) } else { Err(r) };
+        let down = |r: Fail| if matches!(r, Fail::Down(Place::Query) | Fail::Rests(Place::Query)) { Ok(vec![false; titles.len()]) } else { Err(r) };
         if let Err(e) = self.numbered(&titles.iter().filter(films).flat_map(numbers).collect::<Vec<_>>()) {
             return down(e);
         }
@@ -232,9 +232,10 @@ impl Know {
     pub fn is_shared(&self, at: &str) -> bool {
         self.picture_place(at).is_some_and(Place::is_wiki)
     }
-    /// Whether the place of this picture wants to be left alone now, which says nothing about the picture.
-    pub fn is_resting(&self, at: &str) -> bool {
-        self.picture_place(at).is_some_and(|p| self.asker.rests(p))
+
+    /// How many good answers the place of this picture gave so far.
+    pub fn answered(&self, at: &str) -> u64 {
+        self.picture_place(at).map_or(0, |p| self.asker.answered(p))
     }
 
     /// Everything about one, by the place and the number that `Found` has.
@@ -274,12 +275,12 @@ impl Know {
             b => at.strip_prefix(b).filter(|r| r.starts_with('/')).map(|r| if r.starts_with("/pictures/thumb/") { Place::WikiPictures } else { Place::MazePictures }),
         }
     }
-    /// A picture, only from the places this asks. Fails when it is larger than `most`.
-    pub fn picture(&self, at: &str, most: u64) -> Result<Vec<u8>, String> {
-        let place = self.picture_place(at).ok_or("Pictures do not come from there.")?;
-        let b = said(self.asker.ask(place, at, &[], most))?;
+    /// A picture, only from the places this asks. One larger than `most` is as good as none.
+    pub fn picture(&self, at: &str, most: u64) -> Result<Vec<u8>, Miss> {
+        let place = self.picture_place(at).ok_or(Miss::Gone)?;
+        let b = self.asker.picture(place, at, most)?;
         let good = b.starts_with(&[0xff, 0xd8]) || b.starts_with(b"\x89PNG") || b.starts_with(b"GIF8") || b.starts_with(b"RIFF") || b.trim_ascii_start().starts_with(b"<");
-        if good { Ok(b) } else { Err("That is not a picture.".into()) }
+        if good { Ok(b) } else { Err(Miss::Gone) }
     }
 
     // ---- which place is asked
@@ -403,7 +404,7 @@ impl Know {
         }
         let s = match make() {
             Err(Fail::Gone) => String::new(),
-            Err(e @ Fail::Down(_)) => return self.keep.old(key).ok_or(e),
+            Err(e @ (Fail::Down(_) | Fail::Rests(_))) => return self.keep.old(key).ok_or(e),
             s => s?,
         };
         self.keep.put(key, &s);

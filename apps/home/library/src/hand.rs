@@ -1,6 +1,6 @@
 //! What people said. It is the only thing here that cannot be found out again, so it has a file of its own, `hand.jsonl`: each change is a line at the end, and the last one counts.
 
-use crate::Mark;
+use crate::{Beside, Mark};
 use lectusplay_know::{Facts, Sort};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -36,6 +36,8 @@ pub enum Said {
     /// Of a file.
     Edition(String, Option<String>),
     Marks(String, Vec<Mark>),
+    /// Subtitles somebody brought for a file, all of them.
+    Words(String, Vec<Beside>),
     /// Files that are one film, all of these groups.
     Joined(Vec<Vec<String>>),
     /// Files that stand alone, all of them.
@@ -51,6 +53,7 @@ pub struct Hand {
     pub matches: HashMap<String, (Of, String, String)>,
     pub editions: HashMap<String, String>,
     pub marks: HashMap<String, Vec<Mark>>,
+    pub words: HashMap<String, Vec<Beside>>,
     pub joined: Vec<Vec<String>>,
     pub parted: HashSet<String>,
     pub shows: Vec<Vec<String>>,
@@ -135,6 +138,8 @@ impl Hand {
             Said::Edition(f, Some(e)) => drop(self.editions.insert(f, e)),
             Said::Marks(f, l) if l.is_empty() => drop(self.marks.remove(&f)),
             Said::Marks(f, l) => drop(self.marks.insert(f, l)),
+            Said::Words(f, l) if l.is_empty() => drop(self.words.remove(&f)),
+            Said::Words(f, l) => drop(self.words.insert(f, l)),
             Said::Joined(l) => self.joined = l,
             Said::Parted(l) => self.parted = l,
             Said::Shows(l) => self.shows = l,
@@ -147,6 +152,7 @@ impl Hand {
         l.extend(self.matches.values().map(|(o, a, b)| Said::Match(o.clone(), a.clone(), b.clone())));
         l.extend(self.editions.iter().map(|(f, e)| Said::Edition(f.clone(), Some(e.clone()))));
         l.extend(self.marks.iter().map(|(f, m)| Said::Marks(f.clone(), m.clone())));
+        l.extend(self.words.iter().map(|(f, w)| Said::Words(f.clone(), w.clone())));
         l.extend(self.sets.iter().map(|(i, s)| Said::Set(i.clone(), s.clone())));
         l
     }

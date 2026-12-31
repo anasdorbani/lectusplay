@@ -33,7 +33,7 @@ pub fn merge(l: &Layers) -> Facts {
             f.ids.entry(k.clone()).or_insert_with(|| v.clone());
         }
         for p in &o.pictures {
-            if !f.pictures.iter().any(|x| x.look == p.look && x.at == p.at) {
+            if !p.lost && !f.pictures.iter().any(|x| x.look == p.look && x.at == p.at) {
                 f.pictures.push(p.clone());
             }
         }
@@ -49,13 +49,15 @@ pub fn merge(l: &Layers) -> Facts {
 /// What the same place says about the same title another time. What it leaves out now stays as it was. `levels`: how much of it was there and is now, see `Know::level`.
 pub fn later(old: &Facts, new: Facts, levels: (u8, u8)) -> Facts {
     let (was, is) = levels;
-    let pictures = new.pictures.clone();
+    let mut pictures = new.pictures.clone();
     let (a, b) = if is < was { (old.clone(), new) } else { (new, old.clone()) };
     let mut f = merge(&Layers { hand: a.into(), nfo: b.into(), ..Layers::default() });
     // Those that are gone there go here too, but only when all were looked for.
     if is >= 3 && !pictures.is_empty() {
-        f.pictures = pictures;
+        f.pictures = std::mem::take(&mut pictures);
     }
+    // One that could not be had is that also when they name it again.
+    f.pictures.iter_mut().filter(|p| old.pictures.iter().any(|o| o.lost && o.at == p.at)).for_each(|p| p.lost = true);
     f
 }
 

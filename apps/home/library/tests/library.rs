@@ -187,7 +187,7 @@ fn from_outside_without_a_key() {
             .flatten()
             .collect()
     };
-    until("all of it", || !l.state().on && l.shelf().items.iter().all(|i| i.name() != "Nosferatu" || i.facts.about.as_deref().is_some_and(|a| a.contains("count"))));
+    until("all of it", || l.left() == 0);
     until("all pictures ahead", || first(&l).iter().all(|at| s.count(at.strip_prefix(&s.at).unwrap()) > 0));
     std::thread::sleep(Duration::from_millis(100));
     drop(l);

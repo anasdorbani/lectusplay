@@ -102,6 +102,7 @@ impl Library {
                 f.label = label(&inside, &named);
                 f.inside = inside;
                 if x.film {
+                    crate::build::tell_apart(&mut i.files);
                     i.files.sort_by_key(|f| std::cmp::Reverse(crate::build::rank(f)));
                 }
             });

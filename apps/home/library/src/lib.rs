@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod ahead;
+mod around;
 mod beside;
 mod books;
 mod build;
@@ -168,7 +169,7 @@ impl Library {
         known.new_shape = true;
         let shelf = known.shelf(&Shelf::default());
         Ok(Arc::new(Library {
-            images: Pictures::open(o.dir.join("pictures"), probe.still.clone())?,
+            images: Pictures::open(o.dir.join("pictures"), probe.still.clone(), Duration::from_millis(if o.outside.is_empty() { 60_000 } else { 600 }))?,
             quick: !o.outside.is_empty(),
             no_nfo: Mutex::default(),
             dir: o.dir,
@@ -423,6 +424,9 @@ impl Library {
                 _ => {}
             }
             new.folders.retain(|f| f.id != id);
+            if new.open.before == id {
+                new.open.before.clear();
+            }
             new.save(&self.dir)?;
             *s = new;
         }
@@ -508,11 +512,14 @@ impl Library {
     pub fn picture(&self, id: &str, look: Look, index: usize, wide: u32, high: u32) -> Option<Shown> {
         let s = self.shelf();
         let i = s.find(id)?;
-        let mut l = i.facts.pictures.iter().filter(|p| p.look == look).skip(index);
-        // One that is gone gives way to the next, but only for the first place.
-        let first = l.next()?;
+        let l = i.facts.pictures.iter().filter(|p| p.look == look).map(|p| p.at.as_str());
         let until = self.patience();
-        self.images.shown(&first.at, wide, high, until).or_else(|| if index == 0 { l.find_map(|p| self.images.shown(&p.at, wide, high, until)) } else { None })
+        if index > 0 {
+            return self.images.shown(l.clone().nth(index)?, &self.know, wide, high, until);
+        }
+        // One that is gone, or was not given when it was asked for, gives way to the next, but only for the first place.
+        let (bad, good): (Vec<&str>, Vec<&str>) = l.partition(|at| self.images.is_refused(at));
+        good.into_iter().chain(bad).find_map(|at| self.images.shown(at, &self.know, wide, high, until))
     }
     /// Where a photo was taken, north and east in degrees. It is read out of the file each time and kept nowhere. Whoever asks has to make sure that the person may see the photo.
     pub fn photo_place(&self, id: &str) -> Option<(f64, f64)> {
@@ -547,7 +554,7 @@ impl Library {
             }
             l.1.get(&plain)?.clone()
         };
-        self.images.shown(&at, wide, 0, self.patience())
+        self.images.shown(&at, &self.know, wide, 0, self.patience())
     }
     /// Until when somebody waits for a picture from outside.
     fn patience(&self) -> Option<Instant> {

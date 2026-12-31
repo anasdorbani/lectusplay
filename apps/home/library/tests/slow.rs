@@ -77,6 +77,50 @@ fn others_do_not_wait() {
     assert_eq!(w.s.count("rdfs:label"), answered);
 }
 
+/// A poster that never comes gives way to the next one, and what is told of is what comes. As an app does it: every eight seconds, which are 0.08 here.
+#[test]
+fn a_poster_that_cannot_be_had() {
+    for odd in [404, 1, 500, 429, 403] {
+        let (d, w) = (Dir::new(), world(2));
+        put(&d, 2, 0);
+        w.odd.store(odd, SeqCst);
+        let l = begun(&d, &w.s.at);
+        let film = || named(&l, Sort::Movie, &title(1).0);
+        until("two posters", || film().facts.pictures.iter().filter(|p| p.look == Look::Poster).count() == 2 || l.picture(&film().id, Look::Poster, 0, 300, 0).is_some());
+        let t = Instant::now();
+        while l.picture(&film().id, Look::Poster, 0, 300, 0).is_none() {
+            assert!(t.elapsed().as_secs_f64() < 5.0 * MINUTE, "{odd}: no poster after five minutes");
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        println!("{odd}: {:.1} minutes, {:?}", t.elapsed().as_secs_f64() / MINUTE, l.asked());
+        until("the one that is here is told of", || l.has_picture(&film().facts.pictures.iter().find(|p| p.look == Look::Poster).unwrap().at));
+    }
+}
+
+/// Somebody looks at a poster while Wikimedia rests: it is among the first that come afterwards, though many others wait.
+#[test]
+fn looked_at_goes_first() {
+    let (d, w) = (Dir::new(), world(100));
+    put(&d, 100, 0);
+    let l = begun(&d, &w.s.at);
+    let poster = |i: &Item| i.facts.pictures.iter().find(|p| p.look == Look::Poster).map(|p| p.at.clone());
+    // The last of them, which is the last in every line, too.
+    let bare = || l.shelf().items.iter().rev().find_map(|i| Some((i.id.clone(), poster(i).filter(|at| !l.has_picture(at))?)));
+    until("many posters that are not here", || l.shelf().items.iter().filter_map(|i| poster(i)).filter(|at| !l.has_picture(at)).count() > 20);
+    w.shut.store(1, SeqCst);
+    let n = w.refused.load(SeqCst);
+    until("it says that it is too much", || w.refused.load(SeqCst) > n);
+    // One look, and then the app is closed.
+    let (id, at) = bare().unwrap();
+    assert!(l.picture(&id, Look::Poster, 0, 300, 0).is_none());
+    let from = w.s.len();
+    w.shut.store(0, SeqCst);
+    until("the poster", || l.has_picture(&at));
+    let log = w.s.log.lock().unwrap();
+    let others = log[from..].iter().take_while(|q| !at.ends_with(&q.0)).filter(|q| q.0.contains("/pictures/")).count();
+    assert!(others <= 2, "{others} others went first");
+}
+
 fn measure(what: &str, films: usize, shows: usize, most: f64) {
     let (d, w): (Dir, World) = (Dir::new(), world(films));
     put(&d, films, shows);

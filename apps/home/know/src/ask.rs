@@ -26,6 +26,18 @@ pub enum Lane {
     Quick,
     /// In the background.
     Behind,
+    /// Fetches what somebody looks at: before the background too, but it stays in line while the place rests.
+    Looking,
+}
+/// Why a picture did not come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Miss {
+    /// It never will: there is none, it is too large or no picture.
+    Gone,
+    /// It was asked for, and the place did not give it.
+    Refused,
+    /// Nobody asked: the place rests. That says nothing about the picture.
+    Rests,
 }
 thread_local!(static LANE: Cell<Lane> = const { Cell::new(Lane::Waiting) });
 pub fn set_lane(l: Lane) {
@@ -52,6 +64,9 @@ impl Place {
             Place::Maze | Place::MazePictures => "TVmaze",
             Place::Wiki | Place::WikiPictures | Place::Query => "Wikipedia",
         }
+    }
+    fn is_pictures(self) -> bool {
+        matches!(self, Place::TmdbPictures | Place::MazePictures | Place::WikiPictures)
     }
     pub fn is_wiki(self) -> bool {
         matches!(self, Place::Wiki | Place::Query | Place::WikiPictures)
@@ -87,8 +102,10 @@ pub enum Fail {
     Gone,
     /// The key is not good.
     Key,
-    /// It is busy or down, or was a moment ago.
+    /// It is busy or down.
     Down(Place),
+    /// It was a moment ago, so nobody asked.
+    Rests(Place),
     Large,
     Stopped,
 }
@@ -101,7 +118,7 @@ impl std::fmt::Display for Fail {
         match self {
             Fail::Gone => f.write_str("Nothing is known about this."),
             Fail::Key => f.write_str("TMDB does not know this key. Copy the API key again."),
-            Fail::Down(p) => write!(f, "{} does not answer at the moment. Try again later.", p.name()),
+            Fail::Down(p) | Fail::Rests(p) => write!(f, "{} does not answer at the moment. Try again later.", p.name()),
             Fail::Large => f.write_str("That is too large."),
             Fail::Stopped => f.write_str("Stopped."),
         }
@@ -120,6 +137,8 @@ struct Gate {
     rest: [Option<Instant>; 2],
     /// Questions without an answer, one after the other.
     fails: [u32; 2],
+    /// Good answers so far.
+    good: u64,
 }
 
 pub struct Asker {
@@ -177,13 +196,21 @@ impl Asker {
             _ => Err(Fail::Gone),
         }
     }
+    pub fn picture(&self, place: Place, url: &str, most: u64) -> Result<Vec<u8>, Miss> {
+        let (code, _, b) = self.go(place, url, &[], most).map_err(|f| match f {
+            Fail::Rests(_) | Fail::Stopped => Miss::Rests,
+            Fail::Down(_) => Miss::Refused,
+            _ => Miss::Gone,
+        })?;
+        if (200..=299).contains(&code) { Ok(b) } else { Err(Miss::Gone) }
+    }
     /// Where a redirect leads, without going there.
     pub fn leads(&self, place: Place, url: &str) -> Got<String> {
         self.go(place, url, &[], 1 << 16)?.1.into_iter().find(|h| h.0 == "location").map(|h| h.1).ok_or(Fail::Gone)
     }
-    /// Whether nobody may ask this place now.
-    pub fn rests(&self, place: Place) -> bool {
-        lock(&self.gates[place.gate()].0).rest[(place == Place::Query) as usize].is_some_and(|t| t > Instant::now())
+    /// How many good answers this place gave so far.
+    pub fn answered(&self, place: Place) -> u64 {
+        lock(&self.gates[place.gate()].0).good
     }
 
     /// Waits until this one may ask.
@@ -200,7 +227,7 @@ impl Asker {
         let (many, tenths) = place.pace();
         // One is left for people.
         let many = if behind && place.is_wiki() { many - 1 } else { many };
-        let patience = self.second * if behind { LONG } else { PATIENCE };
+        let patience = self.second * if matches!(lane, Lane::Behind | Lane::Looking) { LONG } else { PATIENCE };
         let mut g = lock(&gate.0);
         loop {
             if self.stop.is_cancelled() {
@@ -209,7 +236,7 @@ impl Asker {
             let now = Instant::now();
             let rest = [g.rest[0], g.rest[1].filter(|_| place == Place::Query)].into_iter().flatten().max().map_or(Duration::ZERO, |t| t.saturating_duration_since(now));
             if rest > patience {
-                return Err(Fail::Down(place));
+                return Err(Fail::Rests(place));
             }
             let window = self.second * tenths / 10;
             while g.asked.front().is_some_and(|t| now.duration_since(*t) >= window) {
@@ -234,7 +261,8 @@ impl Asker {
         let gate = &self.gates[place.gate()].0;
         let own = (place == Place::Query) as usize;
         let agent = if CONTACT.is_empty() { AGENT.to_string() } else { AGENT.replace("home server", CONTACT) };
-        for again in 0..3 {
+        // A picture may be the only one that is refused: whoever wants it takes another one then.
+        for again in 0..if place.is_pictures() { 1 } else { 3 } {
             let turn = self.turn(place)?;
             // One more byte than allowed, to see that there is more.
             let got = fetch_all(url, &agent, "GET", headers, "", 30, most.saturating_add(1), &self.stop);
@@ -246,6 +274,7 @@ impl Asker {
             let (wait, all) = match got {
                 Ok(a @ (200..=399, ..)) => {
                     g.fails[own] = 0;
+                    g.good += 1;
                     drop((g, turn));
                     return if a.2.len() as u64 > most { Err(Fail::Large) } else { Ok(a) };
                 }
@@ -259,6 +288,7 @@ impl Asker {
                     drop((g, turn));
                     return Err(if code == 401 { Fail::Key } else { Fail::Gone });
                 }
+                Ok(_) if place.is_pictures() => (1, false),
                 // It does not want us, which says nothing about what was asked.
                 Ok(_) => (LONG + 30, true),
                 Err(p) if p.kind == ProblemKind::Cancelled => {

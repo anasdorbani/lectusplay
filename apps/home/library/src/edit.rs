@@ -75,7 +75,7 @@ impl Library {
         Ok(())
     }
     /// Shown and written at once: somebody waits for it.
-    fn done(&self) -> Done {
+    pub(crate) fn done(&self) -> Done {
         self.publish();
         self.save();
         self.news();

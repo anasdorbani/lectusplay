@@ -15,6 +15,8 @@ pub struct World {
     pub pictures: Arc<AtomicUsize>,
     /// While this is on Wikimedia says 429 to everything.
     pub shut: Arc<AtomicUsize>,
+    /// What it answers for the first poster of the second film: a code, or 1 for a file that is no picture. 0 for the poster.
+    pub odd: Arc<AtomicUsize>,
 }
 
 pub fn title(i: usize) -> (String, i32) {
@@ -48,6 +50,7 @@ fn film(i: usize) -> Value {
     });
     // Some have a poster, some only a still, some nothing.
     match i % 5 {
+        1 if i == 1 => c["P3383"] = json!([snak(json!("Poster 1.jpg")), snak(json!("Second poster 1.jpg"))]),
         0 | 1 => c["P3383"] = json!([snak(json!(format!("Poster {i}.jpg")))]),
         2 | 3 => c["P18"] = json!([snak(json!(format!("Still {i}.jpg")))]),
         _ => {}
@@ -160,8 +163,8 @@ fn tvmaze(path: &str, at: &str) -> Option<Answer> {
 
 pub fn world(films: usize) -> World {
     let n = || Arc::new(AtomicUsize::new(0));
-    let (refused, wiki, pictures, shut) = (n(), n(), n(), n());
-    let (r, w, p, x) = (refused.clone(), wiki.clone(), pictures.clone(), shut.clone());
+    let (refused, wiki, pictures, shut, odd) = (n(), n(), n(), n(), n());
+    let (r, w, p, x, o) = (refused.clone(), wiki.clone(), pictures.clone(), shut.clone(), odd.clone());
     let at: Arc<Mutex<String>> = Arc::default();
     let here = at.clone();
     let asked: Mutex<VecDeque<Instant>> = Mutex::default();
@@ -186,6 +189,13 @@ pub fn world(films: usize) -> World {
             }
             l.push_back(now);
         }
+        if picture && path.ends_with("px-Poster_1.jpg") && o.load(SeqCst) > 0 {
+            return Some(match o.load(SeqCst) {
+                1 => (200, "", b"II*\0 a TIFF".to_vec()),
+                429 => (429, "Retry-After: 40\r\n", vec![]),
+                code => (code as u16, "", vec![]),
+            });
+        }
         if picture {
             p.fetch_add(1, SeqCst);
             return Some((200, "", small.clone()));
@@ -194,5 +204,5 @@ pub fn world(films: usize) -> World {
         wikimedia(path, &at, films).or(Some((404, "", vec![])))
     }));
     *at.lock().unwrap() = s.at.clone();
-    World { s, refused, wiki, pictures, shut }
+    World { s, refused, wiki, pictures, shut, odd }
 }
