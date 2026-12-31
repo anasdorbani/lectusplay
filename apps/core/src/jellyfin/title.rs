@@ -3,7 +3,7 @@
 use super::{MediaServer, Place, TICKS, item, list, long, people, time, words};
 use crate::address::enc;
 use crate::json::Json;
-use crate::{Cancel, Kind, MovieDetails, Problem};
+use crate::{Award, Cancel, Kind, Mark, MovieDetails, Problem};
 use std::collections::HashSet;
 
 /// Somebody in a title. `kind` is "actor", "director", "writer" and so on; `part` is who they play.
@@ -65,6 +65,9 @@ pub struct More {
     pub chapters: Vec<Chapter>,
     /// Where the facts are from: a name and a page.
     pub from: Vec<(String, String)>,
+    /// Only Home has these.
+    pub marks: Vec<Mark>,
+    pub awards: Vec<Award>,
 }
 
 /// Films that belong together. `items` are the numbers its titles have in the lists.
@@ -98,6 +101,16 @@ fn day(s: &str) -> String {
     s.chars().take(10).collect()
 }
 
+/// Every mark that Home knows, on the scale of its place.
+pub(super) fn marks(j: &Json) -> Vec<Mark> {
+    let of = |m: &Json, k: &str| m.text(k).parse::<f32>().unwrap_or(0.0);
+    crate::sorted_marks(list(j, "LectusMarks").iter().take(20).filter_map(|m| Mark::told(m.text("From").trim(), of(m, "Mark"), of(m, "Of"), m.int("Votes", 0))))
+}
+fn awards(j: &Json) -> Vec<Award> {
+    let of = |a: &Json| Award { name: a.text("Name").trim().into(), year: a.int("Year", 0), won: a.get("Won") == Some(&Json::Bool(true)), of: String::new() };
+    list(j, "LectusAwards").iter().take(40).map(of).filter(|a| !a.name.is_empty()).collect()
+}
+
 impl MediaServer {
     fn image(&self, id: &str, kind: &str, tag: &str, wide: u32) -> String {
         if tag.is_empty() { String::new() } else { format!("{}/Items/{id}/Images/{kind}?tag={}&maxWidth={wide}&quality=85", self.gallery(), enc(tag)) }
@@ -107,7 +120,7 @@ impl MediaServer {
         let id = item(id);
         let (j, extras) = std::thread::scope(|s| {
             let extras = s.spawn(|| self.extras(id, cancel));
-            (self.get(&self.mine(&format!("/Items/{id}"), "fields=Chapters,People,Studios,Taglines,ProviderIds,ExternalUrls,RemoteTrailers"), cancel), extras.join().unwrap_or_default())
+            (self.get(&self.mine(&format!("/Items/{id}"), &format!("fields=Chapters,People,Studios,Taglines,ProviderIds,ExternalUrls,RemoteTrailers{}", if self.home { ",LectusMarks,LectusAwards" } else { "" })), cancel), extras.join().unwrap_or_default())
         });
         let j = j?;
         let wides: Vec<String> =
@@ -123,6 +136,8 @@ impl MediaServer {
             extras: extras.into_iter().chain(outside_trailers(&j)).collect(),
             chapters: self.chapters(id, &j),
             from: list(&j, "ExternalUrls").iter().map(|u| (u.text("Name"), u.text("Url"))).filter(|u| !u.0.is_empty() && u.1.starts_with("http")).collect(),
+            marks: marks(&j),
+            awards: awards(&j),
             wides,
         };
         Ok(MovieDetails {

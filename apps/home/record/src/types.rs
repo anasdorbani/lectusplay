@@ -250,6 +250,10 @@ pub struct Service {
 pub trait Home: Send + Sync {
     /// The services as they are now.
     fn services(&self) -> Vec<Service>;
+    /// What the home says of channels, key and value of each `chan|...` record (docs/home.md, "Live TV"): names, guides chosen by hand, and moved hours.
+    fn channels(&self) -> Vec<(String, String)> {
+        vec![]
+    }
     /// Whether this person may record at all: the `record` of their limits.
     fn may_record(&self, _who: &str) -> bool {
         true

@@ -277,7 +277,7 @@ fn deep_rules() -> Vec<(&'static str, String)> {
     vec![
         ("/tvmaze/search/shows", r#"[{"show":{"id":6,"name":"Fog Signal","premiered":"1985-01-01"}},{"show":{"id":5,"name":"Fog Signal","premiered":"1931-04-02"}}]"#.into()),
         ("/tvmaze/shows/5/episodes", episodes.into()),
-        ("/tvmaze/shows/5?", r#"{"id":5,"name":"Fog Signal","status":"Running","externals":{"imdb":"tt0000005"},"_embedded":{"seasons":[{"id":51,"number":1,"name":"","premiereDate":"1931-04-02","endDate":"1931-06-01","image":{"original":"https://p.test/s1.jpg"},"summary":"<p>A keeper waits.</p>"},{"id":52,"number":2,"name":"Storm","premiereDate":"1932-04-02","endDate":null}],
+        ("/tvmaze/shows/5?", r#"{"id":5,"name":"Fog Signal","status":"Running","network":{"name":"Harbour TV"},"webChannel":null,"externals":{"imdb":"tt0000005"},"_embedded":{"seasons":[{"id":51,"number":1,"name":"","premiereDate":"1931-04-02","endDate":"1931-06-01","image":{"original":"https://p.test/s1.jpg"},"summary":"<p>A keeper waits.</p>"},{"id":52,"number":2,"name":"Storm","premiereDate":"1932-04-02","endDate":null}],
             "nextepisode":{"season":2,"number":3,"name":"High Water","airdate":"2099-01-02"},"cast":[{"person":{"name":"Ann Pilot","birthday":"1901-02-03"}}]}}"#.into()),
         ("/tvmaze/seasons/51/episodes", episodes.into()),
         ("/tvmaze/seasons/52/episodes", r#"[{"season":2,"number":1,"name":"Gale","airdate":"1932-04-02","rating":{"average":6.5}}]"#.into()),
@@ -429,6 +429,7 @@ fn people_and_more() {
         m.awards.iter().map(|a| (a.name.as_str(), a.year, a.won, a.of.as_str())).collect::<Vec<_>>(),
         [("Best Keeper", 1933, true, "Ann Pilot"), ("Golden Lamp", 1932, true, ""), ("Silver Lamp", 0, false, "")]
     );
+    assert_eq!(m.on, "Harbour TV");
     assert_eq!((m.state.as_str(), m.next), ("Running", Some(NextEpisode { season: 2, number: 3, name: "High Water".into(), date: "2099-01-02".into() })));
     assert_eq!(m.from, ["TVmaze (CC BY-SA)", "Wikidata"]);
     let m = d.more(Kind::Movie, "Metropolis", 1927);

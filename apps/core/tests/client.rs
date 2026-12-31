@@ -146,6 +146,10 @@ fn cut_off_lists() {
     assert_eq!(e.brief, "No channels");
     let e = load_guide(&a, None, AGENT, &HashSet::new(), 0, i64::MAX, &Cancel::new(), &quiet);
     assert_eq!(e.unwrap_err().brief, "No guide");
+    assert_eq!(load_guide_names(&a, None, AGENT, &Cancel::new(), &quiet).unwrap_err().brief, "No guide");
+    let a = serve(|p, s| ok(s, if p.starts_with("/xmltv.php?") { "<tv><channel id=\"Two.UK\"><display-name>Two</display-name></channel></tv>" } else { "" }));
+    let two = vec![GuideName { id: "two.uk".into(), names: vec!["Two".into()] }];
+    assert_eq!((client(&a).guide_names(&Cancel::new(), &quiet).unwrap(), load_guide_names(&format!("{a}/xmltv.php?x"), None, AGENT, &Cancel::new(), &quiet).unwrap()), (two.clone(), two));
 }
 
 #[test]

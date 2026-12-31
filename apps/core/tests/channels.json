@@ -1,0 +1,2649 @@
+{
+ "entries": [
+  {
+   "channel": {
+    "sid": "00aabbccddeeff00",
+    "id": "1",
+    "name": "Pitch One",
+    "quality": 0,
+    "guide": "pitch1.uk",
+    "group": "1"
+   },
+   "entry": "gINPWab0_0hJwVf9",
+   "part": "g"
+  },
+  {
+   "channel": {
+    "sid": "00aabbccddeeff00",
+    "id": "2",
+    "name": "Court Two",
+    "quality": 2,
+    "guide": "court2.uk",
+    "group": "1"
+   },
+   "entry": "wT4lO2jFuSw06Hip",
+   "part": "w"
+  },
+  {
+   "channel": {
+    "sid": "00aabbccddeeff00",
+    "id": "3",
+    "name": "Regatta",
+    "quality": 2,
+    "guide": "regatta.uk",
+    "group": "1"
+   },
+   "entry": "rpZPCeiu3tYt_4pR",
+   "part": "r"
+  },
+  {
+   "channel": {
+    "sid": "00aabbccddeeff00",
+    "id": "4",
+    "name": "Velo",
+    "quality": 0,
+    "guide": "",
+    "group": "1"
+   },
+   "entry": "7hJ_0PvkmYMvgJij",
+   "part": "7"
+  },
+  {
+   "channel": {
+    "sid": "00aabbccddeeff00",
+    "id": "5",
+    "name": "Harbour News",
+    "quality": 0,
+    "guide": "harbour.uk",
+    "group": "2"
+   },
+   "entry": "0Bp758ii0sVYx-6D",
+   "part": "0"
+  },
+  {
+   "channel": {
+    "sid": "00aabbccddeeff00",
+    "id": "6",
+    "name": "Été en ville",
+    "quality": 0,
+    "guide": "",
+    "group": "2"
+   },
+   "entry": "kEKmdF0kmzr9Xp0k",
+   "part": "k"
+  },
+  {
+   "channel": {
+    "sid": "11aabbccddeeff11",
+    "id": "1",
+    "name": "Pitch One",
+    "quality": 0,
+    "guide": "",
+    "group": "7"
+   },
+   "entry": "gINPWabkmyy5G4PT",
+   "part": "g"
+  },
+  {
+   "channel": {
+    "sid": "00aabbccddeeff00",
+    "id": "78",
+    "name": "VELO ",
+    "quality": 0,
+    "guide": "",
+    "group": "9"
+   },
+   "entry": "zSMCXPvkmYMvgJij",
+   "part": "z"
+  }
+ ],
+ "cases": [
+  {
+   "name": "nothing",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "names, guides and hours for everybody",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "chan|00aabbccddeeff00|rpZPCeiu3tYt_4pR",
+     "v": {
+      "name": "Rowing with Grandpa",
+      "guide": "river.uk",
+      "shift": 60
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|7hJ_0PvkmYMvgJij",
+     "v": {
+      "guide": ""
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00",
+     "v": {
+      "shift": -30
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|0Bp758ii0sVYx-6D",
+     "v": {
+      "shift": 0
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {
+     "2": "Rowing with Grandpa"
+    },
+    "guides": {
+     "2": "river.uk",
+     "3": ""
+    },
+    "shifts": {
+     "0": -30,
+     "1": -30,
+     "2": 60,
+     "3": -30,
+     "5": -30
+    }
+   }
+  },
+  {
+   "name": "the same with new numbers",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "77",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "78",
+     "name": "VELO ",
+     "quality": 0,
+     "guide": "",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "80",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "NEWS"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "9",
+     "name": "Sports"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "chan|00aabbccddeeff00|rpZPCeiu3tYt_4pR",
+     "v": {
+      "name": "Rowing with Grandpa",
+      "guide": "river.uk",
+      "shift": 60
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|7hJ_0PvkmYMvgJij",
+     "v": {
+      "guide": ""
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00",
+     "v": {
+      "shift": -30
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|0Bp758ii0sVYx-6D",
+     "v": {
+      "shift": 0
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {
+     "2": "Rowing with Grandpa"
+    },
+    "guides": {
+     "2": "river.uk",
+     "3": ""
+    },
+    "shifts": {
+     "0": -30,
+     "1": -30,
+     "2": 60,
+     "3": -30,
+     "5": -30
+    }
+   }
+  },
+  {
+   "name": "strange values are as the service says",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "chan|00aabbccddeeff00|rpZPCeiu3tYt_4pR",
+     "v": {
+      "name": "  ",
+      "shift": 1441
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|7hJ_0PvkmYMvgJij",
+     "v": {
+      "shift": "x"
+     }
+    },
+    {
+     "k": "chan|11aabbccddeeff11",
+     "v": {}
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "one person",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|k",
+     "v": {
+      "hide": "kEKmdF0kmzr9Xp0k"
+     }
+    },
+    {
+     "k": "hide|5|00aabbccddeeff00|w",
+     "v": {
+      "hide": "wT4lO2jFuSw06Hip"
+     }
+    },
+    {
+     "k": "group|5|bbbbbbbbbbbbbbbb",
+     "v": {
+      "name": "Mornings",
+      "at": 1,
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "items": "A0Bp758ii0sVYx-6DAkEKmdF0kmzr9Xp0kAgINPWab0_0hJwVf9"
+     }
+    },
+    {
+     "k": "group|5|aaaaaaaaaaaaaaaa",
+     "v": {
+      "name": "Sport with dad",
+      "at": 0,
+      "of": [
+       "11aabbccddeeff11",
+       "00aabbccddeeff00"
+      ],
+      "items": "AgINPWabkmyy5G4PTBwT4lO2jFuSw06HipBrpZPCeiu3tYt_4pR"
+     }
+    },
+    {
+     "k": "order|5",
+     "v": {
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "runs": [
+       ".................AgINPWab0_0hJwVf9A7hJ_0PvkmYMvgJij",
+       "ArpZPCeiu3tYt_4pRA7hJ_0PvkmYMvgJijA0Bp758ii0sVYx-6D"
+      ]
+     }
+    },
+    {
+     "k": "hide|6|00aabbccddeeff00|g",
+     "v": {
+      "hide": "gINPWab0_0hJwVf9"
+     }
+    },
+    {
+     "k": "group|6|cccccccccccccccc",
+     "v": {
+      "name": "Not mine",
+      "at": 0,
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "items": "AgINPWab0_0hJwVf9"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     3,
+     0,
+     2,
+     4,
+     6
+    ],
+    "hidden": [
+     1,
+     5
+    ],
+    "groups": [],
+    "own": [
+     {
+      "id": "aaaaaaaaaaaaaaaa",
+      "name": "Sport with dad",
+      "channels": [
+       6,
+       2
+      ]
+     },
+     {
+      "id": "bbbbbbbbbbbbbbbb",
+      "name": "Mornings",
+      "channels": [
+       4,
+       0
+      ]
+     }
+    ],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "one person, with new numbers",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "77",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "78",
+     "name": "VELO ",
+     "quality": 0,
+     "guide": "",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "80",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "NEWS"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "9",
+     "name": "Sports"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|k",
+     "v": {
+      "hide": "kEKmdF0kmzr9Xp0k"
+     }
+    },
+    {
+     "k": "hide|5|00aabbccddeeff00|w",
+     "v": {
+      "hide": "wT4lO2jFuSw06Hip"
+     }
+    },
+    {
+     "k": "group|5|bbbbbbbbbbbbbbbb",
+     "v": {
+      "name": "Mornings",
+      "at": 1,
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "items": "A0Bp758ii0sVYx-6DAkEKmdF0kmzr9Xp0kAgINPWab0_0hJwVf9"
+     }
+    },
+    {
+     "k": "group|5|aaaaaaaaaaaaaaaa",
+     "v": {
+      "name": "Sport with dad",
+      "at": 0,
+      "of": [
+       "11aabbccddeeff11",
+       "00aabbccddeeff00"
+      ],
+      "items": "AgINPWabkmyy5G4PTBwT4lO2jFuSw06HipBrpZPCeiu3tYt_4pR"
+     }
+    },
+    {
+     "k": "order|5",
+     "v": {
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "runs": [
+       ".................AgINPWab0_0hJwVf9A7hJ_0PvkmYMvgJij",
+       "ArpZPCeiu3tYt_4pRA7hJ_0PvkmYMvgJijA0Bp758ii0sVYx-6D"
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     3,
+     0,
+     2,
+     4,
+     6
+    ],
+    "hidden": [
+     1,
+     5
+    ],
+    "groups": [],
+    "own": [
+     {
+      "id": "aaaaaaaaaaaaaaaa",
+      "name": "Sport with dad",
+      "channels": [
+       6,
+       2
+      ]
+     },
+     {
+      "id": "bbbbbbbbbbbbbbbb",
+      "name": "Mornings",
+      "channels": [
+       4,
+       0
+      ]
+     }
+    ],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "nobody",
+   "who": "",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|k",
+     "v": {
+      "hide": "kEKmdF0kmzr9Xp0k"
+     }
+    },
+    {
+     "k": "hide|5|00aabbccddeeff00|w",
+     "v": {
+      "hide": "wT4lO2jFuSw06Hip"
+     }
+    },
+    {
+     "k": "group|5|bbbbbbbbbbbbbbbb",
+     "v": {
+      "name": "Mornings",
+      "at": 1,
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "items": "A0Bp758ii0sVYx-6DAkEKmdF0kmzr9Xp0kAgINPWab0_0hJwVf9"
+     }
+    },
+    {
+     "k": "group|5|aaaaaaaaaaaaaaaa",
+     "v": {
+      "name": "Sport with dad",
+      "at": 0,
+      "of": [
+       "11aabbccddeeff11",
+       "00aabbccddeeff00"
+      ],
+      "items": "AgINPWabkmyy5G4PTBwT4lO2jFuSw06HipBrpZPCeiu3tYt_4pR"
+     }
+    },
+    {
+     "k": "order|5",
+     "v": {
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "runs": [
+       ".................AgINPWab0_0hJwVf9A7hJ_0PvkmYMvgJij",
+       "ArpZPCeiu3tYt_4pRA7hJ_0PvkmYMvgJijA0Bp758ii0sVYx-6D"
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "a whole category, without one of it",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|groups",
+     "v": {
+      "groups": [
+       [
+        "1",
+        "Sports"
+       ]
+      ]
+     }
+    },
+    {
+     "k": "hide|5|00aabbccddeeff00|0",
+     "v": {
+      "hide": "0Bp758ii0sVYx-6D",
+      "show": "0Bp758ii0sVYx-6D"
+     }
+    },
+    {
+     "k": "hide|5|00aabbccddeeff00|r",
+     "v": {
+      "show": "rpZPCeiu3tYt_4pR"
+     }
+    },
+    {
+     "k": "group|5|aaaaaaaaaaaaaaaa",
+     "v": {
+      "name": "All",
+      "at": 0,
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "items": "AgINPWab0_0hJwVf9ArpZPCeiu3tYt_4pRA0Bp758ii0sVYx-6D"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     2,
+     5,
+     6
+    ],
+    "hidden": [
+     0,
+     1,
+     3,
+     4
+    ],
+    "groups": [
+     0
+    ],
+    "own": [
+     {
+      "id": "aaaaaaaaaaaaaaaa",
+      "name": "All",
+      "channels": [
+       2
+      ]
+     }
+    ],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "the category has another number, and its old one is another category",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "77",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "78",
+     "name": "VELO ",
+     "quality": 0,
+     "guide": "",
+     "group": "9"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "80",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "NEWS"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "9",
+     "name": "Sports"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|groups",
+     "v": {
+      "groups": [
+       [
+        "1",
+        "Sports"
+       ]
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     4,
+     5,
+     6
+    ],
+    "hidden": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "groups": [
+     1
+    ],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "the category has another name",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports 2027"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|groups",
+     "v": {
+      "groups": [
+       [
+        "1",
+        "Sports"
+       ]
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     4,
+     5,
+     6
+    ],
+    "hidden": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "groups": [
+     0
+    ],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "limits go before all of it",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1",
+     "limited": false
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1",
+     "limited": true
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1",
+     "limited": false
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1",
+     "limited": false
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2",
+     "limited": true
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2",
+     "limited": false
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7",
+     "limited": false
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|0",
+     "v": {
+      "hide": "0Bp758ii0sVYx-6D"
+     }
+    },
+    {
+     "k": "hide|5|00aabbccddeeff00|r",
+     "v": {
+      "hide": "rpZPCeiu3tYt_4pR"
+     }
+    },
+    {
+     "k": "group|5|aaaaaaaaaaaaaaaa",
+     "v": {
+      "name": "Mine",
+      "at": 0,
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "items": "AwT4lO2jFuSw06HipA0Bp758ii0sVYx-6DArpZPCeiu3tYt_4pRAgINPWab0_0hJwVf9"
+     }
+    },
+    {
+     "k": "order|5",
+     "v": {
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "runs": [
+       "..................................AwT4lO2jFuSw06HipAgINPWab0_0hJwVf9"
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     3,
+     5,
+     6
+    ],
+    "hidden": [
+     2
+    ],
+    "groups": [],
+    "own": [
+     {
+      "id": "aaaaaaaaaaaaaaaa",
+      "name": "Mine",
+      "channels": [
+       0
+      ]
+     }
+    ],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "a channel that is there more than once",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Regatta",
+     "quality": 0,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Regatta",
+     "quality": 0,
+     "guide": "regatta.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 3,
+     "guide": "regatta.uk",
+     "group": "3"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Regatta",
+     "quality": 0,
+     "guide": "",
+     "group": "3"
+    }
+   ],
+   "groups": [],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|w",
+     "v": {
+      "hide": "wT4lOl-u3FocB8u6"
+     }
+    },
+    {
+     "k": "group|5|aaaaaaaaaaaaaaaa",
+     "v": {
+      "name": "G",
+      "at": 0,
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "items": "AwT4lOl-u3FocB8u6AgINPWl-u3FocB8u6A7hJ_0l-kmKwWYN_G"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     2,
+     3
+    ],
+    "hidden": [
+     1
+    ],
+    "groups": [],
+    "own": [
+     {
+      "id": "aaaaaaaaaaaaaaaa",
+      "name": "G",
+      "channels": [
+       0,
+       3
+      ]
+     }
+    ],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "one of two is gone, and the other had been left",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Regatta",
+     "quality": 0,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 3,
+     "guide": "regatta.uk",
+     "group": "3"
+    }
+   ],
+   "groups": [],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|w",
+     "v": {
+      "hide": "wT4lOl-u3......."
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "one of two is gone, and any of them was meant",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Regatta",
+     "quality": 0,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 3,
+     "guide": "regatta.uk",
+     "group": "3"
+    }
+   ],
+   "groups": [],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|w",
+     "v": {
+      "hide": "wT4lOl-u3FocB8u6"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     1
+    ],
+    "hidden": [
+     0
+    ],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "another name with the same number and guide, or the same number without a guide",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta Plus",
+     "quality": 3,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo Live",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|7",
+     "v": {
+      "hide": "7hJ_0PvkmYMvgJij"
+     }
+    },
+    {
+     "k": "hide|5|00aabbccddeeff00|r",
+     "v": {
+      "hide": "rpZPCeiu3tYt_4pR"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     2
+    ],
+    "hidden": [
+     0,
+     1
+    ],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "the number belongs to another channel now",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Tides",
+     "quality": 2,
+     "guide": "tides.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "velo.uk",
+     "group": "1"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|r",
+     "v": {
+      "hide": "rpZPCeiu3tYt_4pR"
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|gINPWab0_0hJwVf9",
+     "v": {
+      "name": "First"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "two records for one channel: the one that is still right counts",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "chan|00aabbccddeeff00|rpZPCeiB9HEJulyl",
+     "v": {
+      "name": "Old",
+      "shift": 30
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|rpZPCeiu3tYt_4pR",
+     "v": {
+      "name": "New"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {
+     "2": "New"
+    },
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "two old records for one channel: the first key counts",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "chan|00aabbccddeeff00|rpZPCei_A-3zitF7",
+     "v": {
+      "name": "Second",
+      "shift": 30
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|rpZPCeiB9HEJulyl",
+     "v": {
+      "name": "First"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {
+     "2": "First"
+    },
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "two channels changed numbers",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|g",
+     "v": {
+      "hide": "gINPWab0_0hJwVf9"
+     }
+    },
+    {
+     "k": "chan|00aabbccddeeff00|wT4lO2jFuSw06Hip",
+     "v": {
+      "name": "Tennis"
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     1
+    ],
+    "hidden": [
+     0
+    ],
+    "groups": [],
+    "own": [],
+    "names": {
+     "1": "Tennis"
+    },
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "moved beside channels that are gone",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "order|5",
+     "v": {
+      "of": [
+       "00aabbccddeeff00"
+      ],
+      "runs": [
+       "AaqJZZcnkmDgvdAVQAgINPWab0_0hJwVf9A0Bp758ii0sVYx-6D",
+       "AaqJZZcnkmDgvdAVQAaqJZZcnkmDgvdAVQA7hJ_0PvkmYMvgJij",
+       ".................AaqJZZcnkmDgvdAVQAkEKmdF0kmzr9Xp0k",
+       "AaqJZZcnkmDgvdAVQ.................ArpZPCeiu3tYt_4pR"
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     5,
+     4,
+     0,
+     1,
+     2,
+     3,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "a run in a run",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "order|5",
+     "v": {
+      "of": [
+       "11aabbccddeeff11",
+       "00aabbccddeeff00"
+      ],
+      "runs": [
+       "..................................AgINPWabkmyy5G4PTBaqJZZcnkmDgvdAVQB0Bp758ii0sVYx-6D",
+       "B0Bp758ii0sVYx-6DBgINPWab0_0hJwVf9AgINPWabkmyy5G4PTB0Bp758ii0sVYx-6DB0Bp758ii0sVYx-6D",
+       "AgINPWabkmyy5G4PT.................BgINPWab0_0hJwVf9"
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     6,
+     0,
+     4,
+     1,
+     2,
+     3,
+     5
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  },
+  {
+   "name": "texts that are too short or no entries",
+   "who": "5",
+   "channels": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "pitch1.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "Court Two",
+     "quality": 2,
+     "guide": "court2.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "3",
+     "name": "Regatta",
+     "quality": 2,
+     "guide": "regatta.uk",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "4",
+     "name": "Velo",
+     "quality": 0,
+     "guide": "",
+     "group": "1"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "5",
+     "name": "Harbour News",
+     "quality": 0,
+     "guide": "harbour.uk",
+     "group": "2"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "6",
+     "name": "Été en ville",
+     "quality": 0,
+     "guide": "",
+     "group": "2"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "1",
+     "name": "Pitch One",
+     "quality": 0,
+     "guide": "",
+     "group": "7"
+    }
+   ],
+   "groups": [
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "1",
+     "name": "Sports"
+    },
+    {
+     "sid": "00aabbccddeeff00",
+     "id": "2",
+     "name": "News"
+    },
+    {
+     "sid": "11aabbccddeeff11",
+     "id": "7",
+     "name": "Sports"
+    }
+   ],
+   "records": [
+    {
+     "k": "hide|5|00aabbccddeeff00|A",
+     "v": {
+      "hide": "short"
+     }
+    },
+    {
+     "k": "order|5",
+     "v": {
+      "of": [],
+      "runs": [
+       "",
+       "x",
+       "................."
+      ]
+     }
+    }
+   ],
+   "gives": {
+    "order": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hidden": [],
+    "groups": [],
+    "own": [],
+    "names": {},
+    "guides": {},
+    "shifts": {}
+   }
+  }
+ ],
+ "suggest": [
+  {
+   "name": "Regatta",
+   "guide": [
+    [
+     "river.uk",
+     [
+      "River One"
+     ]
+    ],
+    [
+     "regattaplus.uk",
+     [
+      "Regatta Plus"
+     ]
+    ],
+    [
+     "regatta.uk",
+     [
+      "Regatta HD"
+     ]
+    ],
+    [
+     "regatta2.uk",
+     [
+      "Regatta 2"
+     ]
+    ],
+    [
+     "news.uk",
+     [
+      "Harbour News"
+     ]
+    ]
+   ],
+   "gives": [
+    2,
+    1,
+    3
+   ]
+  },
+  {
+   "name": "Harbour TV 2",
+   "guide": [
+    [
+     "h1",
+     [
+      "Harbour TV 1"
+     ]
+    ],
+    [
+     "harbourtv2.fr",
+     []
+    ],
+    [
+     "h2",
+     [
+      "HARBOUR TV2 FHD"
+     ]
+    ],
+    [
+     "x",
+     [
+      "Tides"
+     ]
+    ]
+   ],
+   "gives": [
+    1,
+    2,
+    0
+   ]
+  },
+  {
+   "name": "Été+",
+   "guide": [
+    [
+     "ete",
+     [
+      "Ete"
+     ]
+    ],
+    [
+     "eteplus",
+     [
+      "ÉTÉ Plus"
+     ]
+    ],
+    [
+     "4k",
+     [
+      "4K"
+     ]
+    ]
+   ],
+   "gives": [
+    1,
+    0
+   ]
+  },
+  {
+   "name": "HD",
+   "guide": [
+    [
+     "hd",
+     [
+      "HD"
+     ]
+    ],
+    [
+     "",
+     [
+      ""
+     ]
+    ]
+   ],
+   "gives": [
+    0
+   ]
+  }
+ ]
+}

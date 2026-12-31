@@ -15,14 +15,31 @@ pub struct Mark {
 }
 
 impl Mark {
-    pub(super) fn new(from: &str, mark: impl Into<String>, votes: i32) -> Mark {
+    /// What Home or a service says as a number. TMDB and Trakt write theirs in percent.
+    pub fn told(from: &str, value: f32, of: f32, votes: i32) -> Option<Mark> {
+        if from.trim().is_empty() || !value.is_finite() || value <= 0.0 || value > of || !(of == 10.0 || of == 100.0) {
+            return None;
+        }
+        let whole = value * 100.0 / of;
+        let mark = match from {
+            "Metacritic" => format!("{whole:.0}"),
+            _ if of == 100.0 || matches!(from, "TMDB" | "Trakt") => format!("{whole:.0}%"),
+            _ => format!("{value:.1}"),
+        };
+        Some(Mark::new(from, mark, votes.max(0)))
+    }
+    /// From 0 to 10, to compare; 0 when it is written in letters.
+    pub fn ten(&self) -> f32 {
+        if self.of > 0.0 { self.value * 10.0 / self.of } else { 0.0 }
+    }
+    pub fn new(from: &str, mark: impl Into<String>, votes: i32) -> Mark {
         let mark = mark.into();
         let of = if mark.ends_with('%') || from == "Metacritic" { 100.0 } else { 10.0 };
         let value = mark.trim_end_matches('%').parse::<f32>().ok().filter(|v| (0.0..=of).contains(v));
         Mark { from: from.into(), mark, value: value.unwrap_or(0.0), of: if value.is_some() { of } else { 0.0 }, votes }
     }
     /// One of ten, as TVmaze and IMDb write it, or None for nothing.
-    pub(super) fn ten(from: &str, j: Option<&Json>, k: &str, votes: i32) -> Option<Mark> {
+    pub(super) fn of_ten(from: &str, j: Option<&Json>, k: &str, votes: i32) -> Option<Mark> {
         let v = j.map_or(0.0, |j| number(j, k));
         (v > 0.0 && v <= 10.0).then(|| Mark::new(from, format!("{v:.1}"), votes))
     }
@@ -33,8 +50,8 @@ impl Mark {
     }
 }
 
-/// Always in the same order, each place once.
-pub(super) fn sorted(l: impl IntoIterator<Item = Mark>) -> Vec<Mark> {
+/// Always in the same order, each place once: the first that says something counts.
+pub fn sorted(l: impl IntoIterator<Item = Mark>) -> Vec<Mark> {
     const ORDER: [&str; 7] = ["Rotten Tomatoes", "IMDb", "Metacritic", "TMDB", "TVmaze", "Trakt", "CinemaScore"];
     let mut o: Vec<Mark> = vec![];
     for m in l {

@@ -140,7 +140,14 @@ trait Both: Read + Write + Send {}
 impl<T: Read + Write + Send> Both for T {}
 
 static TLS: LazyLock<Option<Arc<rustls::ClientConfig>>> = LazyLock::new(|| {
-    let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+    #[allow(unused_mut)]
+    let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+    // For tests with a certificate of their own; a program that is given out does not have this.
+    #[cfg(debug_assertions)]
+    if let Some(f) = std::env::var_os("LECTUSPLAY_TEST_ROOT") {
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
+        let _ = CertificateDer::from_pem_file(f).map(|c| roots.add(c));
+    }
     let c = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions().ok()?;
     Some(Arc::new(c.with_root_certificates(roots).with_no_client_auth()))
 });

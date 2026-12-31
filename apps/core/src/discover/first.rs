@@ -230,7 +230,11 @@ fn trailer(videos: Option<&Json>) -> String {
 
 /// Which of these films, by name and year, are in the lists now.
 pub fn arrived(c: &Catalog, wanted: &[(String, i32)]) -> Vec<Option<String>> {
-    let mut l: Vec<Card> = wanted.iter().map(|(n, y)| Card { kind: Kind::Movie, name: n.clone(), year: *y, ..Default::default() }).collect();
+    in_lists(c, wanted.iter().map(|(n, y)| (Kind::Movie, n.clone(), *y)))
+}
+/// The same for films and shows: the key of each that is there.
+pub fn in_lists(c: &Catalog, wanted: impl IntoIterator<Item = (Kind, String, i32)>) -> Vec<Option<String>> {
+    let mut l: Vec<Card> = wanted.into_iter().map(|(kind, name, year)| Card { kind, name, year, ..Default::default() }).collect();
     c.find_cards(&mut l);
     l.iter().map(|x| x.mine.filter(|&t| !c.entry(t).adult && (x.year == 0 || c.nodes[t as usize].year > 0)).and_then(|t| c.get(t)).map(|t| t.key)).collect()
 }

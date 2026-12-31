@@ -736,6 +736,8 @@ impl MediaServer {
             plot: j.text("Overview").trim().into(),
             day: j.text("PremiereDate").chars().take(10).collect(),
             added: time(&j.text("DateCreated")),
+            rating: j.text("CommunityRating").parse().unwrap_or(0.0),
+            marks: title::marks(j),
             id: if self.home { home::short(&id) } else { id },
             ..Episode::default()
         }
@@ -744,7 +746,7 @@ impl MediaServer {
     /// In order; specials (season 0) come last.
     pub fn episodes(&self, show: &str, cancel: &Cancel) -> Result<Vec<Episode>, Problem> {
         let mut l = vec![];
-        self.pages(&self.asked(&format!("/Shows/{}/Episodes", enc(show)), "fields=Overview,DateCreated&isMissing=false&imageTypeLimit=1&enableImageTypes=Primary"), cancel, |j| {
+        self.pages(&self.asked(&format!("/Shows/{}/Episodes", enc(show)), &format!("fields=Overview,DateCreated{}&isMissing=false&imageTypeLimit=1&enableImageTypes=Primary", if self.home { ",LectusMarks" } else { "" })), cancel, |j| {
             if j.text("LocationType") != "Virtual" && !j.text("Id").is_empty() {
                 l.push(self.episode(j));
             }

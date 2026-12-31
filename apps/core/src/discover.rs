@@ -137,8 +137,8 @@ mod mark;
 mod more;
 mod person;
 pub use episodes::{EpisodeTold, Played, SeasonTold};
-pub use first::{First, Hero, Soon, arrived, films_on};
-pub use mark::Mark;
+pub use first::{First, Hero, Soon, arrived, films_on, in_lists};
+pub use mark::{Mark, sorted as sorted_marks};
 pub use more::{Award, Money, MoreTold, NextEpisode};
 pub use person::{PersonTold, Work};
 

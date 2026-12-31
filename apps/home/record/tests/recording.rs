@@ -74,6 +74,55 @@ fn what_touches_shares_a_connection() {
 }
 
 #[test]
+fn names_guides_and_hours_of_the_home() {
+    // Atlas 3 has the wrong guide: that of Atlas 5 is right, and an hour early.
+    let (s, own) = (show(5, 60, 30, "Fog"), show(3, 100, 30, "Fog"));
+    let c = Case::new("said", 1., 2, vec![s.clone(), own, show(1, 200, 30, "Tides")]);
+    let key = |n: u32| {
+        let (id, name, guide) = (n.to_string(), format!("Atlas {n}"), format!("atlas{n}.example"));
+        format!("chan|aa|{}", lectusplay_core::channel_entry(&lectusplay_core::Channel { sid: "aa", id: &id, name: &name, guide: &guide, ..Default::default() }))
+    };
+    let say = |l: &[(String, &str)]| {
+        *c.house.channels.lock().unwrap() = l.iter().map(|(k, v)| (k.clone(), v.to_string())).collect();
+        c.r().services_changed();
+    };
+    let planned = |title: &str, channel: &str, minutes: i64| {
+        let is =
+            || c.r().planned().iter().map(|p| (p.airing.title.clone(), p.airing.channel.clone(), (p.airing.start - NOON) / MIN, p.airing.name.clone())).filter(|p| p.0 == title).collect::<Vec<_>>();
+        wait(&format!("{title} at {minutes}"), 20, || is().iter().any(|p| p.1 == channel && p.2 == minutes) && is().len() == 1);
+        is()[0].3.clone()
+    };
+    say(&[(key(3), r#"{"guide":"atlas5.example","name":"Rowing","shift":60}"#), (key(4), r#"{"guide":""}"#)]);
+    c.want("series", &Show { channel: 3, start: s.start + HOUR, stop: s.stop + HOUR, ..s.clone() }, json!({"only_new": false}));
+    c.want("once", &show(1, 200, 30, "Tides"), json!({}));
+    c.want("once", &show(4, 300, 30, "Velo"), json!({}));
+    assert_eq!(planned("Fog", "3", 120), "Rowing");
+    assert_eq!(planned("Tides", "1", 200), "Atlas 1");
+    // Another time for the whole service, and none of its own for that channel: from the guide that is there.
+    let guides = c.tv.asked("guide");
+    say(&[(key(3), r#"{"guide":"atlas5.example"}"#), ("chan|aa".into(), r#"{"shift":-30}"#), ("chan|bb".into(), r#"{"shift":90}"#)]);
+    assert_eq!(planned("Fog", "3", 30), "Atlas 3");
+    planned("Tides", "1", 170);
+    // As the service says again.
+    say(&[]);
+    planned("Fog", "3", 100);
+    planned("Tides", "1", 200);
+    assert_eq!((c.tv.asked("guide"), c.tv.asked("near 3")), (guides, 0));
+}
+
+#[test]
+fn no_guide_is_no_guide() {
+    let c = Case::new("none", 1., 1, vec![]);
+    let key = lectusplay_core::channel_entry(&lectusplay_core::Channel { sid: "aa", id: "4", name: "Atlas 4", guide: "atlas4.example", ..Default::default() });
+    *c.house.channels.lock().unwrap() = vec![(format!("chan|aa|{key}"), r#"{"guide":""}"#.into())];
+    c.r().services_changed();
+    c.want("once", &show(4, 60, 30, "Velo"), json!({}));
+    c.r().look();
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!((c.tv.asked("near 4"), c.r().planned().len()), (0, 1), "it is recorded by its time");
+}
+
+#[test]
 fn it_goes_on_after_a_break() {
     let s = show(3, 1, 4, "The Long Tide");
     let c = Case::new("break", 10., 1, vec![s.clone()]);

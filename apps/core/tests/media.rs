@@ -350,6 +350,10 @@ fn library_of_home() {
 
     let d = s.details(&best.id, &c).unwrap();
     assert!(d.wide.starts_with("home:/Items/") && d.plot.contains("planners") && d.more.tagline == "The one about Metropolis." && d.more.roles.len() == 3, "{d:?}");
+    // Marks as their places write them, always in the same order, and what it won.
+    let marks: Vec<_> = d.more.marks.iter().map(|m| (m.from.as_str(), m.mark.as_str(), m.ten(), m.votes)).collect();
+    assert_eq!(marks, [("Rotten Tomatoes", "97%", 9.7, 0), ("TMDB", "82%", 8.2, 2900)]);
+    assert_eq!(d.more.awards.iter().map(|a| (a.name.as_str(), a.year, a.won)).collect::<Vec<_>>(), [("Golden Lantern", 1928, true), ("Silver Reel", 0, false)]);
     assert!(s.details(&show.id, &c).unwrap().wide.contains("Backdrop"));
 
     // Each file plays by its own number, with the token in a header only.

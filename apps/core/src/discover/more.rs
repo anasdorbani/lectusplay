@@ -44,6 +44,8 @@ pub struct MoreTold {
     pub companies: Vec<String>,
     /// Of a show, as TVmaze calls it: "Running", "Ended", "To Be Determined", "In Development".
     pub state: String,
+    /// The channel or service a show was made for.
+    pub on: String,
     pub next: Option<NextEpisode>,
     pub from: Vec<String>,
 }
@@ -88,6 +90,7 @@ impl Discover {
         let show = if kind == Kind::Series { self.show(name, y).ok() } else { None };
         if let Some(j) = show.as_ref().map(|s| &s.maze).filter(|j| j.int("id", 0) != 0) {
             m.state = j.text("status");
+            m.on = ["network", "webChannel"].iter().filter_map(|k| j.get(k)).map(|n| n.text("name")).find(|n| !n.is_empty()).unwrap_or_default();
             let today = day(0).to_string();
             m.next = super::episodes::inside(j, "nextepisode")
                 .map(|e| NextEpisode { season: e.int("season", 0), number: e.int("number", 0), name: e.text("name"), date: e.text("airdate") })

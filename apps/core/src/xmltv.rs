@@ -250,6 +250,60 @@ pub fn read_guide(b: impl BufRead, channels: &HashSet<String>, from: i64, to: i6
     Ok((l, r.is_ok()))
 }
 
+/// The channels that a guide has, with what they are called there, to choose one by hand. What came before a cut is still worth having.
+/// `each` hears how many there are so far, and may stop it.
+pub fn guide_names(b: impl BufRead, mut each: impl FnMut(usize) -> io::Result<()>) -> (Vec<crate::GuideName>, io::Result<()>) {
+    let mut l = Vec::new();
+    let r = names_into(b, &mut l, &mut each);
+    (l, r)
+}
+fn names_into(b: impl BufRead, l: &mut Vec<crate::GuideName>, each: &mut dyn FnMut(usize) -> io::Result<()>) -> io::Result<()> {
+    let mut x = Xml { r: b, latin: false, buf: Vec::new() };
+    let mut any = false;
+    let mut place: HashMap<String, usize> = HashMap::new();
+    let (mut at, mut words, mut waiting) = (None, None::<String>, false);
+    while let Some(p) = if std::mem::take(&mut waiting) { x.tag()? } else { x.next()? } {
+        waiting = x.buf == b"<";
+        if !matches!(p, Piece::Text(_))
+            && let (Some(w), Some(i)) = (words.take(), at)
+        {
+            let (w, g): (&str, &mut crate::GuideName) = (clip(trim(&w), 200), &mut l[i]);
+            if !w.is_empty() && g.names.len() < 8 && !g.names.iter().any(|n| n == w) {
+                g.names.push(w.into());
+            }
+        }
+        match p {
+            Piece::Text(t) => {
+                if let Some(w) = words.as_mut().filter(|w| w.len() < 1 << 10) {
+                    w.push_str(&t);
+                }
+            }
+            Piece::Start(name, rest, own) => {
+                any = true;
+                // Programmes are of channels, too, and some guides name no channels at all.
+                let id = match name.as_str() {
+                    "channel" => attribute(&rest, "id"),
+                    "programme" => attribute(&rest, "channel"),
+                    _ => None,
+                };
+                if let Some(id) = id.map(|i| lower(trim(&i))).filter(|i| !i.is_empty() && i.len() < 1000) {
+                    let i = *place.entry(id.clone()).or_insert(l.len());
+                    if i == l.len() {
+                        l.push(crate::GuideName { id, names: vec![] });
+                        each(l.len())?;
+                    }
+                    at = (name == "channel" && !own).then_some(i);
+                } else if name == "display-name" && at.is_some() && !own {
+                    words = Some(String::new());
+                }
+            }
+            Piece::End(name) if name == "channel" => at = None,
+            Piece::End(_) => {}
+        }
+    }
+    if any { Ok(()) } else { Err(io::Error::new(io::ErrorKind::InvalidData, "not a guide")) }
+}
+
 /// The end may be left out: then it lasts until the next one.
 pub(crate) fn fill_ends(l: &mut [Programme]) {
     if l.iter().all(|p| p.stop != 0) {
@@ -340,6 +394,21 @@ mod tests {
         assert_eq!(guide_time("20251225204500 +01:00"), 1766695500000 - 3600000);
         assert_eq!(guide_time("soon"), 0);
         assert_eq!(guide_time("202512252045"), 1766695500000);
+    }
+
+    #[test]
+    fn channels_with_their_names() {
+        let g = "<?xml version=\"1.0\"?><tv><channel id=\"Regatta.UK\"><display-name lang=\"en\">Regatta &amp; more</display-name><display-name>Regatta HD</display-name><display-name/><icon src=\"x\"/></channel><channel id=\"two\"/>\
+            <programme channel=\"two\" start=\"1\"><title>x</title></programme><programme channel=\"three\" start=\"1\"><title>display</title></programme><channel id=\"four\"><display-name>Fo";
+        let (l, r) = guide_names(g.as_bytes(), |_| Ok(()));
+        assert!(r.is_ok() && guide_names(&b"no"[..], |_| Ok(())).1.is_err() && guide_names(g.as_bytes(), |_| Err(io::ErrorKind::Other.into())).0.len() == 1);
+        let l: Vec<(&str, Vec<&str>)> = l.iter().map(|g| (g.id.as_str(), g.names.iter().map(String::as_str).collect())).collect();
+        assert_eq!(l[..3], [("regatta.uk", vec!["Regatta & more", "Regatta HD"]), ("two", vec![]), ("three", vec![])]);
+        for n in 0..g.len() {
+            if g.is_char_boundary(n) {
+                let _ = guide_names(&g.as_bytes()[..n], |_| Ok(()));
+            }
+        }
     }
 
     #[test]

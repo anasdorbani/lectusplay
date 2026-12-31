@@ -46,7 +46,7 @@ pub struct SeasonTold {
     pub date: String,
     pub ended: String,
     pub marks: Vec<Mark>,
-    /// Empty in a list of seasons.
+    /// In a list of seasons only what TVmaze says.
     pub episodes: Vec<EpisodeTold>,
     pub from: Vec<String>,
 }
@@ -120,7 +120,7 @@ fn from_maze(j: &Json, n: i32) -> Option<EpisodeTold> {
     }
     let mut e =
         EpisodeTold { season: n, number, name: j.text("name"), about: unmarked(&j.text("summary")), date: j.text("airdate"), minutes: j.int("runtime", 0), still: picture(j), ..Default::default() };
-    e.marks.extend(Mark::ten("TVmaze", j.get("rating"), "average", 0));
+    e.marks.extend(Mark::of_ten("TVmaze", j.get("rating"), "average", 0));
     for g in list(inside(j, "guestcast")) {
         let (Some(p), c) = (g.get("person").filter(|p| !p.text("name").is_empty()), g.get("character")) else { continue };
         let face = Some(picture(p)).filter(|x| !x.is_empty()).or_else(|| c.map(picture)).unwrap_or_default();
@@ -244,7 +244,7 @@ impl Discover {
         Ok(by.into_iter().map(|(n, l)| (n, marks(l))).collect())
     }
 
-    /// All seasons of a show with their marks, to see where it is good. Each has its episodes only in [`Discover::season`].
+    /// All seasons of a show with their marks, to see where it is good. Their episodes are as TVmaze knows them; everything about them is in [`Discover::season`].
     pub fn seasons(&self, name: &str, y: i32) -> Vec<SeasonTold> {
         let Ok(s) = self.show(name, y) else { return vec![] };
         let age = if s.over() { MONTH } else { DAY };
@@ -264,6 +264,8 @@ impl Discover {
         for s in &mut l {
             let own: Vec<&EpisodeTold> = every.iter().filter(|e| e.season == s.number).collect();
             finish(s, trakt.as_ref(), &data, &own);
+            // They came with one question for the whole show, so they are given along.
+            s.episodes = own.into_iter().cloned().collect();
         }
         l.sort_by_key(|s| s.number);
         l
@@ -362,7 +364,7 @@ impl Discover {
             }
         }
         for x in list(imdb.as_ref().and_then(|j| j.get("Episodes"))) {
-            if let Some(m) = Mark::ten("IMDb", Some(x), "imdbRating", 0)
+            if let Some(m) = Mark::of_ten("IMDb", Some(x), "imdbRating", 0)
                 && let Some(e) = at(&mut o.episodes, n, x.int("Episode", 0), &x.text("Title"), &x.text("Released"))
             {
                 e.marks.push(m);

@@ -315,7 +315,10 @@ impl Tv {
                         say("list".into());
                         json!((1..=8).map(|n| json!({"num": n, "name": format!("Atlas {n}"), "stream_id": n, "epg_channel_id": format!("atlas{n}.example"), "category_id": if n == 8 { "2" } else { "1" }, "tv_archive": (n <= 2) as u32, "tv_archive_duration": if n <= 2 { 3 } else { 0 }})).collect::<Vec<_>>())
                     }
-                    "get_simple_data_table" => json!({"epg_listings": []}),
+                    "get_simple_data_table" => {
+                        say(format!("near {}", of("stream_id")));
+                        json!({"epg_listings": []})
+                    }
                     _ => json!([]),
                 };
                 all(&c, 200, "application/json", v.to_string().as_bytes())
@@ -491,6 +494,7 @@ fn locked(b: &[u8], seq: u64) -> Vec<u8> {
 #[derive(Default)]
 pub struct House {
     pub services: Mutex<Vec<Service>>,
+    pub channels: Mutex<Vec<(String, String)>>,
     pub seen: Mutex<HashSet<String>>,
     pub have: Mutex<Vec<String>>,
     pub watching: AtomicU32,
@@ -501,6 +505,9 @@ pub struct Me(pub Arc<House>);
 impl Home for Me {
     fn services(&self) -> Vec<Service> {
         self.0.services.lock().unwrap().clone()
+    }
+    fn channels(&self) -> Vec<(String, String)> {
+        self.0.channels.lock().unwrap().clone()
     }
     fn may_record(&self, who: &str) -> bool {
         who != "child"

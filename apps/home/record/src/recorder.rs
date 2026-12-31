@@ -495,7 +495,7 @@ impl Recorder {
         Ok(Recorder { all, threads: Mutex::new(threads) })
     }
 
-    /// The services or somebody's limits are others now.
+    /// The services, somebody's limits, or what the home says of channels are others now.
     pub fn services_changed(&self) {
         self.all.poked.store(true, SeqCst);
         self.all.poke();

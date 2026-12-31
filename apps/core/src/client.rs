@@ -6,7 +6,7 @@ use crate::json::Json;
 use crate::lists::{Headers, List, Writer, playlist};
 use crate::net::{Ask, Cancel, Fail, open, text};
 use crate::problem::{Problem, ProblemKind};
-use crate::xmltv::{Programme, fill_ends, guide, guide_time};
+use crate::xmltv::{Programme, fill_ends, guide, guide_names, guide_time};
 use crate::{Kind, Title, names};
 use std::collections::HashSet;
 use std::io::{self, BufRead};
@@ -70,6 +70,8 @@ pub struct Episode {
     pub rating: f32,
     /// Where the intro and the credits are, when the service says so: see [`times`].
     pub times: String,
+    /// Those that Home knows.
+    pub marks: Vec<crate::Mark>,
 }
 
 /// More about a movie.
@@ -416,6 +418,14 @@ impl Client {
         guide_result(r, best, &url.unwrap_or_else(|| self.address()))
     }
 
+    /// The channels of the guide of this login, to choose one by hand: see [`crate::suggest_guides`]. It reads the whole guide.
+    pub fn guide_names(&self, cancel: &Cancel, on: On) -> Result<Vec<crate::GuideName>, Problem> {
+        let own = |a: &str| format!("{a}/xmltv.php?username={}&password={}", enc(&self.login.user), enc(&self.login.password));
+        let mut best = Vec::new();
+        let r = self.whole(&own, 120, cancel, on, |b| read_names(b, cancel, on, &mut best));
+        names_result(r, best, &self.address())
+    }
+
     /// A long answer, at whatever address works.
     fn whole(&self, url: &dyn Fn(&str) -> String, wait: u64, cancel: &Cancel, on: On, mut read: impl FnMut(&mut dyn BufRead) -> (io::Result<()>, usize)) -> Result<(), Fail> {
         let mut moves = 0;
@@ -506,6 +516,32 @@ pub fn load_guide(url: &str, headers: Option<Headers>, user_agent: &str, channel
     let mut best = Vec::new();
     let r = whole(&|| url.to_string(), &ask, on, |b| read_programmes(b, channels, from, to, cancel, on, &mut best));
     guide_result(r, best, url)
+}
+
+/// The channels of a guide that belongs to no login: see [`Client::guide_names`].
+pub fn load_guide_names(url: &str, headers: Option<Headers>, user_agent: &str, cancel: &Cancel, on: On) -> Result<Vec<crate::GuideName>, Problem> {
+    let ask = Ask { agent: user_agent, headers, connect: seconds(12), wait: seconds(120), cancel };
+    let mut best = Vec::new();
+    let r = whole(&|| url.to_string(), &ask, on, |b| read_names(b, cancel, on, &mut best));
+    names_result(r, best, url)
+}
+
+fn read_names(b: &mut dyn BufRead, cancel: &Cancel, on: On, best: &mut Vec<crate::GuideName>) -> (io::Result<()>, usize) {
+    let (l, r) = guide_names(b, |n| counted(n, cancel, on));
+    let n = l.len();
+    if r.is_ok() || n > best.len() {
+        *best = l;
+    }
+    (r, n)
+}
+
+fn names_result(r: Result<(), Fail>, l: Vec<crate::GuideName>, url: &str) -> Result<Vec<crate::GuideName>, Problem> {
+    match r {
+        Err(Fail::Cancelled) => Err(Problem::cancelled()),
+        Err(Fail::Bad) if l.is_empty() => Err(Problem::not_a_guide()),
+        Err(f) if l.is_empty() => Err(why(f, url)),
+        _ => Ok(l),
+    }
 }
 
 fn read_programmes(b: &mut dyn BufRead, channels: &HashSet<String>, from: i64, to: i64, cancel: &Cancel, on: On, best: &mut Vec<Programme>) -> (io::Result<()>, usize) {
@@ -747,6 +783,7 @@ fn episodes(j: &Json, show: &str) -> Vec<Episode> {
                 added: if added > 100_000_000_000 { added } else { added * 1000 },
                 rating: f.map_or(0., |f| crate::java::decimal(Some(&f.text("rating")))),
                 times: times(o),
+                marks: vec![],
             });
         }
     }

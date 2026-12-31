@@ -1,7 +1,9 @@
 //! LectusPlay Home from the side of a device (docs/home.md): finds it, joins, and keeps this device's copy of the records. The copy is a file, so what changed while Home was away waits there.
 
+use crate::away::{self, Addresses, HomeWay, Question};
 use crate::login::{self, ROUNDS, hex, stretched, unhex};
-use crate::net::Cancel;
+use crate::net::{self, Cancel, Fail};
+use crate::proof::Place;
 use crate::records::{Json, Log, Record, is_over, map, number, text};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -9,7 +11,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const HOME_PORT: u16 = 18333;
@@ -18,7 +20,9 @@ const BYTES: usize = 1_500_000;
 const TICK: Duration = Duration::from_millis(150);
 /// Longer than Home lets anybody wait.
 const WAIT: Duration = Duration::from_secs(35);
-/// For so long the address is taken to be the same computer without asking.
+/// For a question that only finds out who is there.
+const WHO: Duration = Duration::from_secs(3);
+/// For so long the address is taken to be the same computer without asking, as long as this device is in the same network.
 const SURE: Duration = Duration::from_secs(60);
 
 /// What is kept of a PIN, for everybody's `pin|<who>`: PBKDF2-HMAC-SHA256, 100,000 rounds, 32 bytes, as hex. None when the salt is not hex.
@@ -100,6 +104,8 @@ pub struct HomeFound {
     /// Its address shows the whole app in a browser.
     pub web: bool,
     now: i64,
+    /// It can prove that it is the one a device joined.
+    proof: bool,
 }
 
 /// Another device that wants in.
@@ -216,7 +222,12 @@ struct Me {
     token: String,
     home: String,
     name: String,
+    /// Those it came in by, the last good one first.
     addresses: Vec<String>,
+    /// Those Home told of.
+    ways: Addresses,
+    /// This Home has proven once that it is the one. From then on nobody gets the token without that.
+    proves: bool,
     since: u64,
     /// The clock of Home less that of this device.
     ahead: i64,
@@ -229,8 +240,10 @@ struct State {
     log: Log,
     me: Me,
     own: BTreeMap<String, Own>,
-    /// The address that proved to be Home, and when.
-    proven: Option<(String, Instant)>,
+    /// The address that proved to be Home, when, and in which network this device was then.
+    proven: Option<(String, Instant, String)>,
+    /// The network in which Home was last found.
+    net: String,
 }
 
 pub struct Home {
@@ -243,7 +256,8 @@ pub struct Home {
 fn kind(key: &str) -> &str {
     match key.split('|').next().unwrap_or("") {
         "last" => "seen",
-        "bell" => "list",
+        "bell" | "hide" | "group" | "order" | "episodes" => "list",
+        "chan" => "service",
         k => k,
     }
 }
@@ -257,6 +271,8 @@ impl Me {
             ("home", text(&self.home)),
             ("name", text(&self.name)),
             ("addresses", l(&mut self.addresses.iter())),
+            ("ways", self.ways.line()),
+            ("proves", Json::Bool(self.proves)),
             ("since", number(self.since)),
             ("ahead", number(self.ahead)),
             ("same", number(self.same)),
@@ -274,6 +290,8 @@ impl Me {
             home: j.str("home").into(),
             name: j.str("name").into(),
             addresses: l("addresses").collect(),
+            ways: Addresses::read(j.get("ways").unwrap_or(&Json::Null)),
+            proves: j.yes("proves"),
             since: j.int("since").unwrap_or(0) as u64,
             ahead: j.int("ahead").unwrap_or(0),
             same: j.int("same").unwrap_or(0),
@@ -306,6 +324,17 @@ impl State {
             let _ = self.log.anew(&s);
         }
     }
+    /// This address is Home, here and now.
+    fn met(&mut self, a: String, m: Met, net: String) {
+        self.me.proves |= m.proved;
+        self.me.ahead = m.now - clock();
+        self.me.name = m.name;
+        self.me.addresses.retain(|x| *x != a);
+        self.me.addresses.insert(0, a.clone());
+        self.me.addresses.truncate(4);
+        self.net = net.clone();
+        self.proven = Some((a, Instant::now(), net));
+    }
     fn gone(&mut self) {
         self.me = Me { device: std::mem::take(&mut self.me.device), off: std::mem::take(&mut self.me.off), removed: true, ..Me::default() };
         self.proven = None;
@@ -319,7 +348,7 @@ impl Home {
     /// `file` is only for this; it has the token and logins in it.
     pub fn open(file: &Path) -> io::Result<Home> {
         let (log, lines) = Log::open(file)?;
-        let mut s = State { log, me: Me::default(), own: BTreeMap::new(), proven: None };
+        let mut s = State { log, me: Me::default(), own: BTreeMap::new(), proven: None, net: String::new() };
         for l in &lines {
             if let Some((k, r)) = Record::of(l) {
                 s.own.insert(k, Own { r: Some(r), new: l.yes("n"), place: l.str("p").into(), sign: l.str("s").into() });
@@ -456,8 +485,9 @@ impl Home {
         let _one = self.one.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = self.state();
         let (device, off) = (s.me.device.clone(), std::mem::take(&mut s.me.off));
-        s.me = Me { device, token: token.into(), home: f.id, name: f.name, addresses: vec![f.address.clone()], ahead: f.now - clock(), off, ..Me::default() };
-        s.proven = Some((f.address, Instant::now()));
+        s.me = Me { device, token: token.into(), home: f.id, name: f.name, addresses: vec![f.address.clone()], proves: f.proof, ahead: f.now - clock(), off, ..Me::default() };
+        s.net = away::network();
+        s.proven = Some((f.address, Instant::now(), s.net.clone()));
         s.own.clear();
         let l = s.me.line();
         let _ = s.log.anew(&l);
@@ -561,15 +591,20 @@ impl Home {
 
     /// One more way to the same Home, such as its Tailscale address. It is asked first from now on.
     pub fn also(&self, address: &str) -> Result<(), HomeProblem> {
-        let f = hello(address, Duration::from_secs(4))?;
-        let mut s = self.state();
-        if s.me.token.is_empty() || f.id != s.me.home {
+        let at = home_address(address).ok_or(HomeProblem::Away)?;
+        let (token, home, proves) = {
+            let s = self.state();
+            (s.me.token.clone(), s.me.home.clone(), s.me.proves)
+        };
+        if token.is_empty() {
             return Err(HomeProblem::Other);
         }
-        s.me.addresses.retain(|a| *a != f.address);
-        s.me.addresses.insert(0, f.address.clone());
-        s.me.addresses.truncate(4);
-        s.proven = Some((f.address, Instant::now()));
+        let m = meet(&whole(&at), &token, &home, proves, true)?;
+        let mut s = self.state();
+        if s.me.token != token {
+            return Err(HomeProblem::Other);
+        }
+        s.met(at, m, away::network());
         let l = s.me.line();
         s.write(&l);
         Ok(())
@@ -594,63 +629,108 @@ impl Home {
 
     /// Where it was last, as "http://192.168.1.20:18333", without asking anybody; "" when this device has joined none.
     pub fn at(&self) -> String {
-        self.state().me.addresses.first().map(|a| format!("http://{}", with_port(a))).unwrap_or_default()
+        self.state().me.addresses.first().map(|a| base(a)).unwrap_or_default()
+    }
+
+    /// Every address this device knows of its Home, in the order in which they are good, for a page that shows them.
+    pub fn ways(&self) -> Vec<HomeWay> {
+        let s = self.state();
+        let now = s.proven.as_ref().map(|p| whole(&p.0)).unwrap_or_default();
+        let mut l: Vec<HomeWay> = s.me.ways.known.iter().map(|(kind, at)| HomeWay { at: at.clone(), kind: kind.clone(), now: *at == now }).collect();
+        for a in s.me.addresses.iter().map(|a| whole(a)) {
+            if !l.iter().any(|w| w.at == a) {
+                l.push(HomeWay { now: a == now, at: a, kind: String::new() });
+            }
+        }
+        l
+    }
+
+    /// The system says that this device came into another network: the next call makes sure anew where Home is. It is noticed without this as well.
+    pub fn network_changed(&self) {
+        self.state().proven = None;
     }
 
     /// Its address now and this device's token, for the films on it (folder.rs). Never show or log the second.
     pub fn way(&self) -> Result<(String, String), HomeProblem> {
-        self.reach().map(|(a, t)| (format!("http://{}", with_port(&a)), t))
+        self.reach().map(|(a, t, _)| (base(&a), t))
     }
 
-    /// The address where Home is now, made sure of before it gets the token: elsewhere the same address is somebody else.
-    fn reach(&self) -> Result<(String, String), HomeProblem> {
-        let (token, home, all, proven) = {
+    /// The address where Home is now, made sure of before it gets the token: elsewhere the same address is somebody else. All that are known are tried, a dead one holds nobody up. Whether it was proven just now comes last.
+    fn reach(&self) -> Result<(String, String, bool), HomeProblem> {
+        let net = away::network();
+        let (token, home, proves, used, ways, fresh) = {
             let s = self.state();
-            (s.me.token.clone(), s.me.home.clone(), s.me.addresses.clone(), s.proven.clone())
-        };
-        if token.is_empty() {
-            return Err(HomeProblem::Gone);
-        }
-        if let Some((a, _)) = proven.filter(|p| p.1.elapsed() < SURE) {
-            return Ok((a, token));
-        }
-        let mut why = HomeProblem::Away;
-        for a in all {
-            match hello(&a, Duration::from_secs(3)) {
-                Ok(f) if f.id == home => {
-                    let mut s = self.state();
-                    s.proven = Some((a.clone(), Instant::now()));
-                    s.me.ahead = f.now - clock();
-                    s.me.name = f.name;
-                    if s.me.addresses.first() != Some(&a) {
-                        s.me.addresses.retain(|x| *x != a);
-                        s.me.addresses.insert(0, a.clone());
-                    }
-                    return Ok((a, token));
-                }
-                Ok(_) => why = HomeProblem::Other,
-                Err(_) => {}
+            if s.me.token.is_empty() {
+                return Err(HomeProblem::Gone);
             }
+            if let Some((a, _, _)) = s.proven.as_ref().filter(|p| p.1.elapsed() < SURE && p.2 == net) {
+                return Ok((a.clone(), s.me.token.clone(), false));
+            }
+            (s.me.token.clone(), s.me.home.clone(), s.me.proves, s.me.addresses.clone(), s.me.ways.clone(), s.net != net)
+        };
+        let (t, had) = (token.clone(), used.iter().map(|a| whole(a)).collect::<Vec<_>>());
+        let (at, m) = away::first(ways.order(&used, fresh), fresh, move |at| meet(at, &t, &home, proves, had.iter().any(|a| a == at)))?;
+        let a = home_address(&at).unwrap_or(at);
+        let mut s = self.state();
+        // It may have left or joined another one meanwhile.
+        if s.me.token != token {
+            return Err(HomeProblem::Away);
         }
-        Err(why)
+        s.met(a.clone(), m, net);
+        Ok((a, token, true))
     }
 
     fn call(&self, method: &str, path: &str, body: &str, wait: Duration, cancel: &Cancel) -> Result<Json, HomeProblem> {
-        let (a, token) = self.reach()?;
-        let r = ask(&a, method, path, &token, body, wait, cancel);
-        match &r {
-            Ok(_) => self.state().proven = Some((a, Instant::now())),
-            Err(HomeProblem::Gone) => {
-                let mut s = self.state();
-                // Unless it joined again meanwhile.
-                if s.me.token == token {
-                    s.gone();
+        let (mut a, mut token, mut sure) = self.reach()?;
+        loop {
+            // Only what waits long is watched: anything else is over soon.
+            let moved = (wait >= WAIT).then(|| unless_moved(cancel));
+            let r = ask(&a, method, path, &token, body, wait, moved.as_ref().map_or(cancel, |m| &m.0));
+            drop(moved);
+            match &r {
+                Ok(_) => {
+                    if let Some(p) = self.state().proven.as_mut().filter(|p| p.0 == a) {
+                        p.1 = Instant::now();
+                    }
                 }
+                Err(HomeProblem::Gone) => {
+                    let mut s = self.state();
+                    // Unless it joined again meanwhile.
+                    if s.me.token == token {
+                        s.gone();
+                    }
+                }
+                Err(HomeProblem::Away) => {
+                    self.state().proven = None;
+                    // This device may have come into another network just now. What can be asked twice is asked again, by another way.
+                    if !sure && (method == "GET" || path == "/v1/sync") && !cancel.is_cancelled() {
+                        (a, token, _) = self.reach()?;
+                        sure = true;
+                        continue;
+                    }
+                }
+                _ => {}
             }
-            Err(HomeProblem::Away) => self.state().proven = None,
-            _ => {}
+            return r;
         }
-        r
+    }
+
+    /// Takes the addresses that are in an answer of Home.
+    fn learn(&self, j: &Json) {
+        let mut s = self.state();
+        let had = s.me.ways.clone();
+        if s.me.ways.learn(j) {
+            // What Home does not have any more is no longer asked, except the one that is good right now.
+            let me = &mut s.me;
+            let gone = |a: &String| had.known.iter().any(|k| k.1 == whole(a)) && !me.ways.known.iter().any(|k| k.1 == whole(a));
+            let mut n = 0;
+            me.addresses.retain(|a| {
+                n += 1;
+                n == 1 || !gone(a)
+            });
+            let l = s.me.line();
+            s.write(&l);
+        }
     }
 
     /// Lets the next device join.
@@ -688,6 +768,13 @@ impl Home {
     pub fn sync(&self) -> Result<Vec<HomeRecord>, HomeProblem> {
         let _one = self.one.lock().unwrap_or_else(|e| e.into_inner());
         self.forget();
+        let ask = {
+            let s = self.state();
+            s.me.proves && s.me.ways.mark.is_empty()
+        };
+        if ask && let Ok(j) = self.call("GET", "/v1/hello", "", Duration::from_secs(10), &Cancel::new()) {
+            self.learn(&j);
+        }
         let mut changed = BTreeSet::new();
         for _ in 0..1000 {
             self.reach()?; // the right time, before anything is sent
@@ -762,8 +849,14 @@ impl Home {
 
     /// Comes back when Home has something newer, when others than the `known` devices ask to be let in, when somebody has joined since `last` (none: from now on), when its library has another number than `library` (0: whatever it is), or after a while.
     pub fn wait(&self, known: &[String], last: Option<i64>, library: i64, cancel: &Cancel) -> Result<HomeNews, HomeProblem> {
-        let since = self.state().me.since;
-        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}&came={}&library={library}", known.join(","), last.map_or(String::new(), |n| n.to_string())), "", WAIT, cancel)?;
+        let (since, mark) = {
+            let s = self.state();
+            (s.me.since, s.me.ways.mark.clone())
+        };
+        let tail = if away::has_tailscale() { "on" } else { "none" };
+        let last = last.map_or(String::new(), |n| n.to_string());
+        let j = self.call("GET", &format!("/v1/wait?since={since}&known={}&came={last}&library={library}&at={mark}&tailscale={tail}", known.join(",")), "", WAIT, cancel)?;
+        self.learn(&j);
         Ok(HomeNews {
             news: j.int("rev").ok_or(HomeProblem::Other)? as u64 != self.state().me.since,
             asks: j.list("asks").iter().map(one).collect(),
@@ -772,6 +865,31 @@ impl Home {
             library: j.int("library").unwrap_or(0).max(0),
         })
     }
+}
+
+/// What an address said of itself.
+struct Met {
+    name: String,
+    now: i64,
+    proved: bool,
+}
+/// Makes sure that the Home of this token is at an address, which gets a question that only that one can answer, and never the token. A Home from before 0.4.0 has no answer: there its number counts, but only where this device has been (`used`), and never again after it has proven itself once.
+fn meet(at: &str, token: &str, home: &str, proves: bool, used: bool) -> Result<Met, HomeProblem> {
+    if !proves {
+        let f = hello(at, WHO)?;
+        if f.id != home || !f.proof && !used {
+            return Err(HomeProblem::Other);
+        }
+        if !f.proof {
+            return Ok(Met { name: f.name, now: f.now, proved: false });
+        }
+    }
+    let q = Question::new(token, at).ok_or(HomeProblem::Away)?;
+    let j = ask_within(at, "POST", "/v1/prove", "", &q.body, WHO, WHO, &Cancel::new()).map_err(|e| if e == HomeProblem::Away { e } else { HomeProblem::Other })?;
+    if !q.is_answer(&j, home) {
+        return Err(HomeProblem::Other);
+    }
+    Ok(Met { name: j.str("name").into(), now: j.int("now").unwrap_or_else(clock), proved: true })
 }
 
 fn one(j: &Json) -> HomeAsk {
@@ -785,13 +903,25 @@ pub fn is_near(at: &str) -> bool {
     host.parse().is_ok_and(near) && port.parse::<u16>().is_ok_and(|p| p > 0)
 }
 
-/// `http://192.168.1.20:18333/` as `192.168.1.20`; none when it cannot be an address.
+/// `http://192.168.1.20:18333/` as `192.168.1.20`; none when it cannot be an address. One with "https://" stays whole, as it may have a path.
 pub fn home_address(typed: &str) -> Option<String> {
     let t = typed.trim();
+    if t.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://")) {
+        return Place::read(t).map(|p| p.text());
+    }
     let t = t.strip_prefix("http://").unwrap_or(t).split(['/', '?']).next()?.trim();
     let t = t.strip_suffix(&format!(":{HOME_PORT}")).filter(|h| !h.contains(':') || h.ends_with(']')).unwrap_or(t);
     let good = !t.is_empty() && t.len() < 256 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]_%".contains(&b));
     good.then(|| t.to_lowercase())
+}
+
+/// As it is proven and told.
+fn whole(a: &str) -> String {
+    Place::read(a).map_or_else(|| a.into(), |p| p.text())
+}
+/// What the path of a call comes behind.
+fn base(a: &str) -> String {
+    if a.starts_with("https://") { a.into() } else { format!("http://{}", with_port(a)) }
 }
 
 fn with_port(a: &str) -> String {
@@ -812,7 +942,7 @@ pub fn hello(address: &str, wait: Duration) -> Result<HomeFound, HomeProblem> {
     if j.str("app") != "lectusplay-home" || j.str("id").is_empty() {
         return Err(HomeProblem::Other);
     }
-    Ok(HomeFound { address: a, id: j.str("id").into(), name: j.str("name").into(), new: j.yes("new"), logins: j.yes("logins"), web: j.yes("web"), now: j.int("now").unwrap_or_else(clock) })
+    Ok(HomeFound { address: a, id: j.str("id").into(), name: j.str("name").into(), new: j.yes("new"), logins: j.yes("logins"), web: j.yes("web"), now: j.int("now").unwrap_or_else(clock), proof: j.int("proof").is_some() })
 }
 
 /// Looks through the /24 of each of these addresses of this device, 64 at a time, half a second each. Tells how many of how many were asked, and each Home as it is found.
@@ -858,6 +988,7 @@ fn ask(address: &str, method: &str, path: &str, token: &str, body: &str, wait: D
 
 #[allow(clippy::too_many_arguments)]
 fn ask_within(address: &str, method: &str, path: &str, token: &str, body: &str, connect: Duration, wait: Duration, cancel: &Cancel) -> Result<Json, HomeProblem> {
+    let exchange = if address.starts_with("https://") { locked } else { exchange };
     let (code, b) = exchange(address, method, path, token, body, connect, wait, cancel).map_err(|e| if e.kind() == ErrorKind::InvalidData { HomeProblem::Other } else { HomeProblem::Away })?;
     let j = std::str::from_utf8(&b).ok().and_then(Json::read);
     match (code, j) {
@@ -868,6 +999,7 @@ fn ask_within(address: &str, method: &str, path: &str, token: &str, body: &str, 
         (403, Some(j)) if j.str("why") == "code" => Err(HomeProblem::Code),
         (403, Some(j)) if j.str("why") == "login" => Err(HomeProblem::Login),
         (403, Some(j)) if j.str("why") == "own" => Err(HomeProblem::Own),
+        (403, Some(j)) if j.str("why") == "away" => Err(HomeProblem::Failed("Away from home a new device signs in with a name and a password, or with a code.".into())),
         (409, Some(j)) if j.str("why") == "name" => Err(HomeProblem::Name),
         (429, Some(j)) if j.int("wait").is_some() => Err(HomeProblem::Many(j.int("wait").unwrap_or(0).clamp(1, 3600) as u32)),
         (404, Some(j)) if j.str("why") == "old" => Err(HomeProblem::Refused),
@@ -878,6 +1010,36 @@ fn ask_within(address: &str, method: &str, path: &str, token: &str, body: &str, 
         (_, None) => Err(HomeProblem::Other),
         (c, _) => Err(HomeProblem::Failed(format!("LectusPlay Home answered with error {c}."))),
     }
+}
+
+/// Ends what is `cancel`led when this device comes into another network, where an answer to a long question never arrives.
+fn unless_moved(cancel: &Cancel) -> (Cancel, Arc<()>) {
+    let (c, there) = (cancel.child(), Arc::new(()));
+    let (mine, gone, net) = (c.clone(), Arc::downgrade(&there), away::network());
+    let _ = std::thread::Builder::new().name("moved".into()).stack_size(128 << 10).spawn(move || {
+        while gone.strong_count() > 0 {
+            std::thread::sleep(Duration::from_millis(500));
+            if away::network() != net {
+                return mine.cancel();
+            }
+        }
+    });
+    (c, there)
+}
+
+/// The same over HTTPS, for an address of one's own.
+#[allow(clippy::too_many_arguments)]
+fn locked(address: &str, method: &str, path: &str, token: &str, body: &str, connect: Duration, wait: Duration, cancel: &Cancel) -> io::Result<(u16, Vec<u8>)> {
+    let auth = format!("Bearer {token}");
+    let mut headers = vec![("Content-Type", "application/json")];
+    if !token.is_empty() {
+        headers.push(("Authorization", &auth));
+    }
+    let ask = net::Ask { agent: "LectusPlay", headers: None, connect, wait, cancel };
+    net::send(&format!("{address}{path}"), &ask, &net::Post { method, headers: &headers, body }, 64 << 20).map_err(|f| match f {
+        Fail::Unsafe | Fail::Bad => ErrorKind::InvalidData.into(),
+        _ => ErrorKind::TimedOut.into(),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -941,6 +1103,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_a_kind_belongs_to() {
+        for (k, is) in [("hide|5|aa|x", "list"), ("group|5|x", "list"), ("order|5", "list"), ("episodes|5|aa:2:7", "list"), ("bell|5|x", "list"), ("chan|aa|x", "service"), ("chan|aa", "service"), ("last|5|x", "seen"), ("limit|5", "limit"), ("", "")] {
+            assert_eq!(kind(k), is, "{k}");
+        }
+    }
+
+    #[test]
     fn addresses() {
         for (typed, is) in [
             ("192.168.1.20", Some("192.168.1.20")),
@@ -948,6 +1117,8 @@ mod tests {
             ("http://Server.local:9000/x", Some("server.local:9000")),
             ("[fd7a::1]:18333", Some("[fd7a::1]")),
             ("fd7a::1", Some("fd7a::1")),
+            ("https://Films.example.org/lectusplay/", Some("https://films.example.org/lectusplay")),
+            ("https://", None),
             ("", None),
             ("a b", None),
             ("http://", None),

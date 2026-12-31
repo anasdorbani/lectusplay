@@ -17,9 +17,14 @@ const GUIDE_AGE: Duration = Duration::from_secs(6 * 3600);
 impl All {
     pub(crate) fn look_at_services(&self) {
         let now = self.home.services();
-        let mut l = held(&self.sources);
-        let new: Vec<Arc<Source>> = now.iter().filter_map(|s| l.iter().find(|x| x.is(s)).cloned().or_else(|| Source::new(s, &self.dir).map(Arc::new))).collect();
-        *l = new;
+        let said = self.home.channels();
+        let had = held(&self.sources).clone();
+        let new: Vec<Arc<Source>> = now.iter().filter_map(|s| had.iter().find(|x| x.is(s)).cloned().or_else(|| Source::new(s, &self.dir).map(Arc::new))).collect();
+        let others = new.iter().filter(|s| s.say(&said)).count();
+        *held(&self.sources) = new;
+        if others > 0 {
+            held(&self.shown).old = true;
+        }
     }
 
     /// What the guides have of what is wanted now; read again only when it has to be.

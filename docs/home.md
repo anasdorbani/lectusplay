@@ -49,11 +49,43 @@ A new Home begins with "Create your account"; that person is the admin. Everybod
 - The admin changes people, services and devices. Anybody else gets their own records and those they need to see, only the services they may see, with their age limit already applied, and changes only what is their own.
 - The login of a TV service never reaches a browser, not even the admin's. The page sees that there is one, and may write a new one.
 - A browser never names an address. It asks for a title and gets a ticket, which works for that browser only and ends 12 hours after its last use. Home fetches only what its own lists and their playlists lead to. Into the home network that is nothing but the services themselves; on the computer of Home, only at their very port.
-- A call with an `Origin` is refused unless that is the address it was asked at, and that address is one only a home network has (an address of the network, a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.ts.net`).
+- A call with an `Origin` is refused unless that is the address it was asked at, and that address is one only a home network has (an address of the network, a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.ts.net`), or the one the admin allowed ([Away from home](#away-from-home)).
 
 **What plays.** The browser plays films itself, HLS with hls.js, and channels (MPEG-TS) with mpegts.js; both come with the app. Browsers do not know every sound: AC-3, E-AC-3, DTS, TrueHD and MP2 are common on TV services. Home reads what is in a film or channel before it plays. When the browser does not know the sound, Home lets ffmpeg make AAC of it and leaves the picture of a service as it is: one ffmpeg for each film that plays, four for one browser and twelve in all, and it ends when the viewer leaves. The Docker image has a full ffmpeg in it, with the drivers for the graphics chips of Intel and AMD. Elsewhere Home takes the one that is installed (`HOME_FFMPEG`, beside the program, or `PATH`), and for its own library also one that the admin let it fetch, in `tools` in its data folder. Without one the picture plays, and the page says that this browser can't play the sound but the apps can. What the browser cannot show from a service (HEVC in many, MPEG-2 in all) plays in the apps. Films of its own library Home converts whole, picture and sound, for every device that needs it ([library.md](library.md)).
 
 **Memory.** The lists are loaded when the first browser comes and let go five minutes after the last one left. `tests/web_app_test.py` and `tests/web_play_test.py` try all of it in Chromium.
+
+## Away from home
+Home makes no account anywhere, opens no port and asks no router for one. A device finds it from outside through Tailscale, or by an address of one's own behind a reverse proxy.
+
+**Addresses.** One Home has several, and a device keeps them all. An address is written in one way only: `<host>:<port>` for the plain HTTP of the home (`192.168.1.20:18333`, the port always there, an IPv6 address in brackets), and `https://<name>[:<port>][/<path>]` for one of one's own (no `:443`, no `/` at the end); the host in small letters. `places` in the vectors has examples.
+- `GET /v1/hello` with a token also gives `"addresses":[{"at":"192.168.1.20:18333","kind":"home"},{"at":"100.101.102.103:18333","kind":"tailscale"},{"at":"https://films.example.org/lectusplay","kind":"own"}],"at":"<mark>"`, the best first: each network of the home, Tailscale by number and by name, the one of one's own. Without a good token they are never told. A `kind` nobody knows is an address like the others.
+- `GET /v1/wait?...&at=<mark>` brings the same two as soon as the list is not the one with this mark (empty: none yet). Without `at` they never come, so an older app sees nothing new. `&tailscale=on|off|none` says whether this device has Tailscale, for the page of the admin.
+- A device keeps what it is told in place of the list before. Those it joined by or that somebody typed stay beside it (four at most).
+
+**Which one is used.** The one that was good last is asked first, 250 ms later the next one in the order of Home as well, and so on, at once when nobody is left to wait for; the first that proves to be this Home is used. Nobody waits for a dead one. In another network than before, the first of the list is asked together with the last good one, and when a later one was faster the better ones get 300 ms more. `127.0.0.1` comes before all others. The one that was found counts for 60 s after its last answer, and only as long as the device is in the same network: its own addresses towards `192.0.2.1`, `192.168.1.1` and `100.100.100.100` are still the same (the system tells them, nothing is sent). When a call gets no answer, a `GET` and `/v1/sync` are asked once more by whatever is found then.
+
+**It is the same Home.** `192.168.1.20` is somebody else in a hotel. So before anything with the token is sent to an address, it has to prove that it is Home, and it never gets more than this question. What both know is the token on one side and its SHA-256 on the other, since joining; nothing new has to be given out.
+- `key = HMAC-SHA256(SHA-256(token), "lectusplay proof")`; the token as its 64 letters, both results as 32 bytes.
+- `POST /v1/prove {"nonce":"<32 hex, new each time>","at":"<the address that is asked, as above>","who":"<64 hex>"}` with `who = HMAC-SHA256(key, "device\n" + nonce + "\n" + at)`. No token, no number of the device: a stranger learns nothing.
+- Home looks for the device whose `who` this is and gives `{"proof":"<64 hex>","name","now"}` with `proof = HMAC-SHA256(key, "home\n" + nonce + "\n" + at + "\n" + <number of Home>)`. The device works out the same and compares all of it. Anything else is not its Home. `proofs` in the vectors has examples.
+- Home answers only when it was really asked at `at`: the `Host` is the same, and an address of the home was not asked for from outside. Otherwise a stranger in a hotel could fetch the answer from the real one. In all other cases 403 `{"why":"who"}`.
+- A device that was let go gets its proof for 400 days more, so that it hears the 401 for its token from Home itself.
+- **From before.** `hello` has `"proof":1` when Home can do this. A device that joined with 0.3.0 needs nothing new, as its token is all it takes: it asks for the proof as soon as `hello` has this. Once a Home has proven itself, the device remembers that and never again accepts one that cannot, whatever its `hello` says. A Home that cannot yet (0.3.0) is known by its number `id` as before, but only at addresses the device came in by itself. An older app with a new Home works as it did.
+
+**Behind a reverse proxy.** Off at first; `apps/home/proxy` has files for Caddy, nginx and Traefik.
+- Where a call comes from is decided by the name it asks for, not by the address it is from: a router or a container gives strangers addresses of the home. The `Host` is one that only a home network has (as for `Origin` above): it comes from the home. It is the address of one's own, with its port or without any: from outside, whoever asks. Another name: whoever asks is treated as from outside, and with any sign of a proxy (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`) nobody is answered, 403 `{"why":"address"}`.
+- `X-Forwarded-For`, `-Proto` and `-Host` count only from this very computer and from the proxies the admin named. The one who asks is the last in `X-Forwarded-For` that is no such proxy. `-Host` counts only when the `Host` itself is one of the home. At the address of one's own any other proxy gets 403 `{"why":"proxy"}`, and a call that came without a lock 403 `{"why":"https"}`. By a home's name a proxy that is not named may do what somebody outside may; one that is, asks for a device at home when the one who asks is at home (`tailscale serve`), and otherwise gets 403 `address` (`tailscale funnel`).
+- From outside `hello` always has `"new":false`; `/v1/setup` (403 `own`), `/v1/ask` (403 `away`) and joining a new Home without a code (403 `code`) are refused. Signing in, joining with a code or its key, and everything with a token work.
+- Wrong passwords are counted for the one who really asks, IPv6 by its /64, and for a name by itself outside and at home: nobody outside can lock somebody out at home.
+- The path of the address may stand in front of every path or be taken away by the proxy. An `Origin` has to be exactly the address. Over HTTPS the cookie is called `lectusplay-s`, has `Secure`, and goes only to the path.
+
+**For the admin** (others get 403 `own`): `GET /v1/away?tailscale=on|off|none`, with what this device says of itself:
+`{"state","next","tailscale":{"stands":"none|off|login|on","name"},"addresses":[...],"own":{"address","on","proxies":[...],"refused":{"from","why","at"}},"devices":[{"id","name","kind","way":"used|ready|home","used":<ms>}]}`
+- `state`: `nothing`, `here` (Tailscale only on this device), `home` (only on the computer of Home), `ready` (on both), `own` (the address of one's own is on). `next` is the one step to show: `get`, `sign_in` or `switch_on` on the computer of Home, `get_here` or `switch_on_here` on this device, or `""`.
+- `refused` is the last proxy that was sent away in the last day, and why: its address is the one to allow.
+- `PUT /v1/away {"own":{"address":"https://films.example.org","on":true,"proxies":["172.18.0.0/16"]}}` sets all of it and answers like `GET`. 400 `address` when it is no name with HTTPS, 400 `proxy` when one is not of the home network.
+- Home finds Tailscale at its network, at its socket (`/var/run/tailscale/tailscaled.sock`; a container needs it given) or with its program; `HOME_TAILSCALE` says where else.
 
 ## Installing it, and the apps from it
 - One program without anything around it, for Linux, Windows and macOS: `lectusplay-home` runs it, `lectusplay-home install` lets it start with the computer (a systemd user unit, a LaunchAgent, or the Run key of the Windows user), `remove` ends that, `status` tells. Or Docker. The app on a computer has it built in too: Settings, Your devices, "Use this computer as the home"; it then runs while the app is open, on the same port, and this device joins it at `127.0.0.1`. When another program has the port, it says so and stays off. Data: `~/.local/share/lectusplay-home`, `~/Library/Application Support/LectusPlay Home`, `%LOCALAPPDATA%\LectusPlay Home`, `/data` in Docker; the one inside the app is in the app's own data.
@@ -76,8 +108,9 @@ A title is `<sid>:<kind>:<xid>`, kind 0 channel, 1 film, 2 show, exactly as `ser
 | Key | Value |
 | --- | --- |
 | `service|<sid>` | `{type, name, addresses[], user, pass, url, guide, on}` |
-| `person|<who>` | `{name, face, color, kids, admin}`; exactly one person is `admin` (nobody marked: `0`; two marked after a merge: the smaller `who`), and the admin cannot be removed, only hand it over; `face` and `color` are names from `design/brand/faces.json` (an unknown or missing one: the entry at the person's id modulo the length); a device that gets a record without `face`, `color` or `admin` keeps what it has and says it again; `v: null` removes the person and what is theirs |
+| `person|<who>` | `{name, face, color, kids, admin}`; exactly one person is `admin` (nobody marked: `0`; two marked after a merge: the smaller `who`), and the last admin cannot be removed, only hand it over; further admins have `rule\|<who>`; `face` and `color` are names from `design/brand/faces.json` (an unknown or missing one: the entry at the person's id modulo the length); a device that gets a record without `face`, `color` or `admin` keeps what it has and says it again; `v: null` removes the person and what is theirs |
 | `limit|<who>` | what the admin set for a person, see Admin; none for the admin |
+| `rule|<who>` | `{admin: true}`: an admin beside the marked one, see Admin. Only Home writes it; what a device sends is not taken, and it hears what is right |
 | `pin|<who>` | `{salt, hash}`, hex: PBKDF2-HMAC-SHA256 of the PIN, 100,000 rounds, 16 bytes of salt, 32 bytes long; `v: null` is no PIN |
 | `used|<who>|<date>|<device>` | `{min}`: minutes watched on that day (`2027-01-16`, local) on that device, for the daily limit; the sum of all devices counts. Dropped after 7 days |
 | `more|<who>|<date>` | `{min}`: extra minutes the admin gave that day; they lengthen the daily minutes and also move `until` of that day |
@@ -88,9 +121,17 @@ A title is `<sid>:<kind>:<xid>`, kind 0 channel, 1 film, 2 show, exactly as `ser
 | `bell|<who>|<tmdb id>` | a film that is not in any list yet and the person wants to be told about: `{name, date}`, the date as `2027-01-16`; `v: null` when the bell is off or the film was seen to have come. Belongs to "my list" |
 | `last|<who>` | the last channel: `{title, name}` |
 | `set|<name>` | a setting that means the same everywhere: `{v}`, a text |
+| `chan|<sid>|<entry>`, `chan|<sid>`, `hide|<who>|...`, `group|<who>|<id>`, `order|<who>` | what the home and a person made of the channels, see [Live TV](#live-tv) |
+| `episodes|<who>|<title>` | the newest episode of this show first: `{first: "new", name, year}`; none, or any other `first`, is the oldest first. With another number the show is found by its tidy name and year |
 
 ### Admin
-The first person is the admin. Only the admin adds, changes, switches or removes services, adds and removes people, lets devices in, and sets limits. `limit|<who>` is
+The first person is the admin, and may make others admins, too. They may do everything the first one may, and no limits count for them. Home keeps who it is:
+- `GET /v1/admins` gives their numbers, the marked one first. `PUT /v1/admins/<who> {"admin": true|false}` makes somebody one or takes it away, for a device that may do everything, otherwise 403 `{"why":"own"}`. The last one stays: 409 `{"why":"last"}`. In the browser app these are the calls `admins` and `set_admin` of the line.
+- One person stays marked with `admin` in `person|<who>`, all others have a record `rule|<who>`. Apps up to 0.3.0 know only one admin, and would take the mark from a second one with their next change of a person. They do not know `rule` and leave it alone; for them the marked person is the admin and all others are not.
+- When the marked one gives it up or is removed, another admin gets the mark. A removal of the only admin is not taken, unless somebody marked comes in the same call.
+- There may be any number of people. Apps up to 0.3.0 add no more than six themselves, and show all that come.
+
+Only an admin adds, changes, switches or removes services, adds and removes people, lets devices in, and sets limits. `limit|<who>` is
 `{services, groups, age, unrated, minutes, until, record, settings}`; a missing field means no limit:
 - `services`: list of `sid`; missing = all, also ones added later.
 - `groups`: `{"<sid>:<kind>": {"mode": "only"|"not", "ids": ["<category id>", ...]}}`. `not` hides these and shows new ones, `only` shows these and hides new ones ("New groups: hidden until you allow them").
@@ -111,9 +152,71 @@ The device keeps to the limits, in every list, search, suggestion, Home row, his
 
 `apps/home/tests/vectors.json` has examples of all this to test against.
 
+## Live TV
+What counts for the whole home is only changed by the admin: another name for a channel, which guide belongs to it, and how far that guide is moved. What a person hides, groups and orders is only theirs. `apps/core/src/channels.rs` does all of this in one function, `apps/core/tests/channels.py` does it a second time from this text alone, and `apps/core/tests/channels.json` has examples with what must come out, for every language.
+
+**An entry** is a channel in 16 letters, so that a record can hold thousands. A service may give a channel another number at any time, so an entry has its number, and also its name and guide. The parts of a channel are `id` (its `xid`), `name` and `quality` (0 to 4) as the list of the app has them, and `guide`, its name in the guide in small letters, or empty.
+- `hash(bytes)` is FNV-1a with 64 bits (begin `cbf29ce484222325`, factor `100000001b3`, all hex), then `h ^= h>>33; h *= ff51afd7ed558ccd; h ^= h>>33; h *= c4ceb9fe1a85ec53; h ^= h>>33`, everything without a sign and cut to 64 bits. `letters(h, n)` are the lowest `6*n` bits of it as `n` letters of `A-Z a-z 0-9 - _` (A is 0), the highest six bits first.
+- `tidy(name)` is without all characters up to U+0020, and with A to Z made small; nothing else changes. `called` is `tidy(name)`, a line feed (U+000A), and `quality` as a digit. All texts are hashed as UTF-8.
+- The entry is `letters(hash(id), 5)`, `letters(hash(called), 2)`, `letters(hash(guide), 2)`, `letters(hash(called + "\n" + guide), 7)`, one behind the other. The last seven may be dots instead: then only the number counts.
+
+**Finding the channels of a list of entries**, all in one go. An entry and its service that come more than once in the list are one, and lead to the same channel.
+1. Each entry, in the order of the list: the first channel of that service with the same letters 1 to 5 (number) and the same last seven (name and guide).
+2. Each entry that found nothing yet, in the same order: the first channel of the service with the same last seven that no entry has.
+3. Each entry that found nothing yet, in the same order: the first channel with the same letters 1 to 5, and the same 6 and 7 (name) or the same 8 and 9 (guide).
+
+A channel is given once: when step 1 or 3 finds one that another entry has, the entry leads nowhere, and is not looked for again.
+
+An entry that leads nowhere stays in its record and does nothing: the channel may come back, or the service is off on this device.
+
+| Key | Value |
+| --- | --- |
+| `chan|<sid>|<entry>` | `{name, guide, shift}`, each may be missing: as the service says. `guide` is a channel of the guide, in small letters; empty is "No guide". `shift` is in minutes, more is later, at most 1440 either way (anything else counts as missing) |
+| `chan|<sid>` | `{shift}`: the guide of the whole service. A channel with its own `shift`, also 0, has only that one |
+| `hide|<who>|<sid>|<letter>` | `{hide, show}`: entries one behind the other, sorted. The record is that of the first letter of the entry, so there are 64 for each service, and hiding one channel writes a small one. `show` has those that are shown though their category is hidden |
+| `hide|<who>|<sid>|groups` | `{groups: [["<category id>", "<name>"], ...]}`: hidden categories, with all that comes into them later |
+| `group|<who>|<id>` | `{name, at, of, items}`: a group of one's own, `<id>` is 16 hex. Groups stand in the order of `at`, then of `<id>`. `of` is a list of `sid`; `items` has 17 letters for each channel: the place in `of` as one letter (A is 0), and the entry |
+| `order|<who>` | `{of, runs}`: channels that were moved. Each run is a text like `items`: first the channel they stand behind, then the one they stand before, then the moved ones. 17 dots are none: the begin or the end of all channels |
+
+**Putting it on a list.** What goes in: the channels of all services, each number of a service once, in the order the person chose for lists (`chorder`), with `limited` for those the admin does not let them see (or without those, if they are not known); and the categories this person may see. What comes out:
+1. *The home.* For each service the entries of its `chan` records, in the order of their keys as bytes, are found; the one that leads to a channel gives its name, guide and shift. A `name` of nothing or only spaces counts as missing. A shift of 0 is none.
+2. *Categories.* For each pair of `groups`: the category of that service with the same `tidy` name and the same id; else the first with that name; else the one with that id. It is hidden.
+3. *Hidden channels.* All in hidden categories; without those that the `show` of the service lead to; and with those that its `hide` lead to. The entries of all 64 records are found together, `show` and `hide` each by itself, in the order of their keys.
+4. *The order.* The entries of all runs are found together, in the order they are written. Then one run after the other: its channels are taken out of where they are and put, in their order, behind the first one. When that one leads nowhere: before the second one. When the first one is dots: at the very begin, unless the second one leads somewhere. When neither leads anywhere and the first is not dots, the run does nothing. An entry that leads nowhere is left out, and one that would go behind itself is passed over.
+5. *What is shown* is every channel that is neither hidden nor `limited`, in this order. *Hidden* is what this person hid, without what is `limited`, in the same order, to bring it back.
+6. *Own groups* have the channels their entries lead to, in the order of the group, and only what is shown: a hidden or limited channel never comes back through a group. A group in which nothing is shown stays, empty.
+
+**Changing it.**
+- Whoever renames a channel writes the record that counts for it now, whatever entry it has; its own entry is only for the first one. Other records that lead to the same channel by its number are removed.
+- An entry gets dots when it is hidden while another channel with the same last seven letters is still shown: some services have a channel twice, and the other one must not go when the first is gone.
+- Hiding a category takes its channels out of `show`. A channel that was hidden by itself stays hidden when the category comes back.
+- A group keeps what is in it but not shown. The order is written anew with as few moved channels as possible, and keeps the runs of channels that are not there now.
+- No value is longer than 60,000 bytes (about 3,400 channels in a group or moved by hand); an app says so when it is too many.
+- These kinds belong to "my list" on a device that switches kinds off, `chan` to "services". A person who is removed takes `hide`, `group`, `order` and `episodes` with them.
+- Apps up to 0.3.0 know none of these kinds. Home, phones and computers keep them as they are and pass them on; TVs leave them out and have them again after an update that asks from the start (`since` 0).
+
+**Choosing a guide.** The likeliest come first. A name is made small and without accents, `+` becomes the word `plus`, and words about the picture (`hd fhd uhd qhd sd hq lq 4k 8k hevc h264 h265 50fps`) are left out, unless nothing else is there; the rest is written together. Equal is 100. Otherwise it is 198 times the pairs of neighbouring letters they share, divided by all pairs of both; 30 less when their numbers are not the same. The best of the names and of the id without its last part (`.uk`, up to three letters) counts, and what is under 30 is left out.
+
+## Looking after it
+Everything below is for an admin (403 `{"why":"own"}` for anybody else), over HTTP with the token of a device and in the browser app through `home_ask`. A Home inside the app of a phone or a TV does not have it (404). What goes wrong comes as 400 `{"why","words"}`; the words can be shown as they are.
+
+### A copy of everything
+One file has all that cannot be made again: records, logins, devices, settings of the library and of ways in from outside, what was changed by hand, pictures somebody chose, the list of recordings. Films, recordings, and what Home fetches or makes again are not in it. Home makes one in the night to Sunday (at 3, or as soon as it runs again) and before the first start of another version. The newest five stay.
+
+- `GET /v1/care/copies` gives `{"copies": [{"id","made","why","version","home","bytes"}], "weekly", "folder", "at", "there", "last", "problem", "put_back": {"at","ok"}}`, the newest first. `why` is `week`, `update`, `back` (made before another one was put back), `hand` or `brought`; `version` is empty for data of 0.3.0. A copy that is damaged has `"broken": true`, one of a newer program `"newer": true`. `at` is the folder they are in, `there` whether it can be found, `problem` why the last one by itself was not made.
+- `POST /v1/care/copies` makes one now. `DELETE /v1/care/copies/<id>` throws one away. Both give the list.
+- `PUT /v1/care/copies {"weekly": true, "folder": "/mnt/other"}` changes either. An empty folder is `backup` in the data folder. In a container the folder has to be mounted.
+- `POST /v1/care/copies/<id>/back` puts one back: `{"again": true}`. First the copy is read as a whole, then one of today is made, and only then anything changes. Home ends and starts anew within the same program; whoever asks meanwhile waits for a moment, and `put_back` tells how it went. When the power goes in the middle, it is all of the old or all of the new.
+- `POST /v1/care/copies/<id>/file {"password"}` gives `{"at","name","bytes"}`: `GET <at>` is the file, locked with that password (8 characters at least), once and within half an hour, without a token. Without the password nobody can open it, not even Home.
+- `POST /v1/care/bring {"bytes"}` gives `{"at"}`. `PUT <at>?from=<n>` with up to 2 MB each brings the file and answers `{"got"}`; 409 with `{"got"}` says where to go on. `POST <at> {"password"}` ends it and gives the copy as it is in the list now. A wrong password (`why`: `password`) can be tried again. A plain `home.jsonl` of an older Home can be brought, too.
+
+A copy in the folder is not locked and has the logins of services in it, as the data folder does: choose a folder only you can read. The file: `LectusPlay copy 1`, then with gzip one line of JSON about it, each file as `{"file","size"}` and its bytes, and at the end `{"end": "<SHA-256 of all before>"}`. A locked one: `LectusPlay locked copy 1`, 16 bytes of salt, memory (KiB), rounds and lanes of Argon2id as three numbers of 32 bits (little endian), then pieces of 64 KiB with ChaCha20-Poly1305 (nonce: 7 zeros, the number of the piece in 4 bytes, 1 for the last one; all before the pieces is authenticated with each).
+
+**What wins when one is put back.** On the same home the records become those of the copy, newer than what any device has, so that devices take them and do not send the old ones again; what somebody changes afterwards counts as always. Nobody gets a way in back that was taken away since: devices, admins, PINs and passwords stay as they are now, and so do the ways from outside. Pictures that came since stay. On another computer the copy brings everything, its devices, too; who had joined there with full rights still has them, all others sign in once more.
+
 ## Films on the server
 Started with a folder, Home also gives its films: `GET /v1/films` lists them, `GET /v1/film/<id>` streams one (ranges, bearer token or `?token=`), `GET /v1/film/<id>/subs/<n>` gives a subtitle file beside it.
 `{"films":[{"id":"<16 hex>","name":"<file name without its end>","folder":"<folders above it, or empty>","ext":"mkv","size":<bytes>,"added":<ms>,"subs":[{"n":0,"name":"en","ext":"srt"}]}]}`
 
 ## Safety
-Tokens are kept hashed. Plain HTTP is for the home network only: the program refuses callers that are not from a private, link-local, loopback or Tailscale (100.64/10) address, and the web app shows nothing before somebody has signed in. Data lies in one folder with mode 700.
+Tokens are kept hashed, and a device sends its token only to an address that has proven to be Home. Plain HTTP is for the home network only: the program refuses callers that are not from a private, link-local, loopback or Tailscale (100.64/10) address, and the web app shows nothing before somebody has signed in. Data lies in one folder with mode 700.

@@ -7,9 +7,10 @@ use flate2::Compression;
 use flate2::bufread::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use lectusplay_core::{
-    Account, Cancel, Catalog, CatalogOptions, Client, Filter, Guard, Json, Kind, List, Login, Passed, Problem, Title, is_near, load_playlist, pass, place_of, playlist_catch_up_url,
+    Account, Cancel, Catalog, CatalogOptions, ChannelRules, Client, Filter, Guard, Json, Kind, List, Login, Passed, Problem, Title, channels_of, is_near, load_playlist, pass, place_of,
+    playlist_catch_up_url,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
 use std::net::IpAddr;
@@ -42,8 +43,44 @@ struct Lists {
     list: Option<Arc<List>>,
     at: Option<Instant>,
     screens: u32,
+    /// The records of the home about its channels, and what comes of them: how many milliseconds each guide is moved, and which were chosen by hand.
+    said: Vec<(String, String)>,
+    moved: HashMap<String, i64>,
+    chosen: HashSet<String>,
     /// What it told of single channels a moment ago, for services without a guide and for programmes that move at the last moment.
     near: HashMap<String, Vec<Airing>>,
+}
+
+impl Lists {
+    /// Channels by their numbers and guides, from the list of the service and from what the home says.
+    fn arrange(&mut self, sid: &str) {
+        let Some(list) = &self.list else { return };
+        let c = Catalog::new(vec![list.clone()], &CatalogOptions { merge: false, adult: true, ..CatalogOptions::default() });
+        let (titles, _) = c.list_titles(&Filter::default(), 0, usize::MAX);
+        let (all, groups) = channels_of(sid, list);
+        let s = ChannelRules::new("", self.said.iter().map(|r| (r.0.as_str(), r.1.as_str()))).see(&all, &groups);
+        let of = |i: &u32| all[*i as usize].id;
+        let names: HashMap<&str, &String> = s.names.iter().map(|(i, n)| (of(i), n)).collect();
+        let guides: HashMap<&str, &String> = s.guides.iter().map(|(i, g)| (of(i), g)).collect();
+        self.moved = s.shifts.iter().map(|(i, n)| (of(i).to_string(), *n as i64 * 60_000)).collect();
+        (self.channels, self.epgs, self.chosen) = Default::default();
+        for mut t in titles {
+            if let Some(n) = names.get(t.id.as_str()) {
+                t.name = n.to_string();
+            }
+            if let Some(g) = guides.get(t.id.as_str())
+                && t.epg.as_ref().map_or("", |e| e) != g.as_str()
+            {
+                self.chosen.insert(t.id.clone());
+                t.epg = Some(g.to_string()).filter(|g| !g.is_empty());
+            }
+            if let Some(e) = &t.epg {
+                self.epgs.entry(e.clone()).or_default().push((t.id.clone(), t.name.clone()));
+            }
+            let group = t.category.and_then(|n| c.categories().get(n as usize)).map(|c| c.name.clone()).unwrap_or_default();
+            self.channels.insert(t.id.clone(), Channel { title: t, group });
+        }
+    }
 }
 
 enum Way {
@@ -135,21 +172,24 @@ impl Source {
             }
             Way::Playlist(url) => (load_playlist(1, url, AGENT, cancel, &|_| {})?, self.screens_of(url, cancel)),
         };
-        let list = Arc::new(list);
-        let c = Catalog::new(vec![list.clone()], &CatalogOptions { merge: false, adult: true, ..CatalogOptions::default() });
-        let (titles, _) = c.list_titles(&Filter::default(), 0, usize::MAX);
-        let mut l = Lists { screens, at: Some(Instant::now()), list: Some(list), ..Lists::default() };
-        for t in titles {
-            if let Some(e) = &t.epg {
-                l.epgs.entry(e.clone()).or_default().push((t.id.clone(), t.name.clone()));
-            }
-            let group = t.category.and_then(|n| c.categories().get(n as usize)).map(|c| c.name.clone()).unwrap_or_default();
-            l.channels.insert(t.id.clone(), Channel { title: t, group });
-        }
-        let mut had = held(&self.lists);
-        l.near = std::mem::take(&mut had.near);
-        *had = l;
+        let mut l = held(&self.lists);
+        (l.screens, l.at, l.list) = (screens, Some(Instant::now()), Some(Arc::new(list)));
+        l.arrange(&self.sid);
         Ok(())
+    }
+
+    /// What the home says of channels. True when that is something else than before.
+    pub fn say(&self, records: &[(String, String)]) -> bool {
+        let mine = |k: &str| k.strip_prefix("chan|").and_then(|k| k.strip_prefix(self.sid.as_str())).is_some_and(|k| k.is_empty() || k.starts_with('|'));
+        let mut new: Vec<(String, String)> = records.iter().filter(|r| mine(&r.0)).cloned().collect();
+        new.sort_unstable();
+        let mut l = held(&self.lists);
+        if l.said == new {
+            return false;
+        }
+        l.said = new;
+        l.arrange(&self.sid);
+        true
     }
 
     /// A link with a login in it can be asked like a login, and a box with tuners says how many it has.
@@ -232,13 +272,27 @@ impl Source {
 
     /// What the guide has of what is wanted, not over at `from`.
     pub fn read(&self, want: &Want, from: i64) -> Found {
-        let (epgs, near) = {
+        let (epgs, moved, near) = {
             let l = held(&self.lists);
-            (l.epgs.clone(), l.near.clone())
+            // Only of its own guide: what the service tells of a channel is not in the one that was chosen.
+            let near: Vec<(String, Vec<Airing>)> = l.near.iter().filter(|(c, _)| !l.chosen.contains(*c)).map(|(c, a)| (c.clone(), a.clone())).collect();
+            (l.epgs.clone(), l.moved.clone(), near)
         };
-        let mut f = File::open(&self.file).ok().and_then(|f| guide::read(BufReader::with_capacity(1 << 16, MultiGzDecoder::new(BufReader::new(f))), &epgs, want, from).ok()).unwrap_or_default();
-        f.airings.iter_mut().for_each(|a| a.sid = self.sid.clone());
-        for (channel, l) in near {
+        let by = |channel: &str| moved.get(channel).copied().unwrap_or(0);
+        // One that is moved later may be over in the guide, but not here.
+        let first = from - moved.values().copied().max().unwrap_or(0).max(0);
+        let mut f = File::open(&self.file).ok().and_then(|f| guide::read(BufReader::with_capacity(1 << 16, MultiGzDecoder::new(BufReader::new(f))), &epgs, want, first).ok()).unwrap_or_default();
+        for a in &mut f.airings {
+            a.sid = self.sid.clone();
+            (a.start, a.stop) = (a.start + by(&a.channel), a.stop + by(&a.channel));
+        }
+        f.airings.retain(|a| a.stop >= from);
+        f.spans.iter_mut().for_each(|(c, s)| *s = (s.0 + by(c), s.1 + by(c)));
+        for (channel, mut l) in near {
+            for a in &mut l {
+                (a.start, a.stop) = (a.start + by(&channel), a.stop + by(&channel));
+                a.name = self.channel(&channel).map(|c| c.title.name).unwrap_or_else(|| std::mem::take(&mut a.name));
+            }
             if let (Some(a), Some(b)) = (l.first(), l.last()) {
                 let s = f.spans.entry(channel).or_insert((a.start, b.stop));
                 *s = (s.0.min(a.start), s.1.max(b.stop));
@@ -257,6 +311,10 @@ impl Source {
     /// Asks for the programmes of one channel. False when the service has no such question.
     pub fn look_near(&self, xid: &str, cancel: &Cancel) -> bool {
         let (Way::Login(c, _), Some(ch)) = (&self.way, self.channel(xid)) else { return false };
+        // The home chose another guide, so the one of the service is wrong.
+        if held(&self.lists).chosen.contains(xid) {
+            return false;
+        }
         let Ok(l) = c.channel_guide(&ch.title, cancel) else { return false };
         let mut l: Vec<Airing> = l.into_iter().map(|p| guide::of_core(p, &self.sid, xid, &ch.title.name)).collect();
         l.sort_by_key(|a| a.start);

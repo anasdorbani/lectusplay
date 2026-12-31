@@ -5,8 +5,10 @@
 mod address;
 mod airing;
 mod apps;
+mod away;
 mod browse;
 mod catalog;
+mod channels;
 mod client;
 mod discover;
 #[doc(hidden)] // the library of Home reads names with it
@@ -24,6 +26,8 @@ mod names;
 mod net;
 mod news;
 mod problem;
+#[allow(dead_code)] // the server has it, too, and uses the rest
+mod proof;
 mod records;
 mod regions;
 mod search;
@@ -35,11 +39,13 @@ mod xmltv;
 pub use address::Login;
 pub use airing::{find_airings, order_channels};
 pub use apps::{StreamingApp, streaming_app, streaming_apps};
+pub use away::HomeWay;
 pub use browse::{Fits, Front};
 pub use catalog::{AppShelf, Catalog, CatalogOptions, CategoryKey, ChannelGroup, Filter, Order, ServiceName, Title, Version};
-pub use client::{Account, AddressState, Client, Episode, MovieDetails, Progress, load_guide, load_playlist, playlist_catch_up_url, read_episodes};
+pub use channels::{Channel, ChannelEdit, ChannelRules, Group, GuideName, OwnGroup, Said, Seen, Spot, TooMany, channel_entry, channels_of, suggest_guides};
+pub use client::{Account, AddressState, Client, Episode, MovieDetails, Progress, load_guide, load_guide_names, load_playlist, playlist_catch_up_url, read_episodes};
 pub use discover::{
-    Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, PersonTold, Played, Review, SeasonTold, Shelf, Soon, Told, TraktCode, TraktPass, Work, arrived, films_on,
+    Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, PersonTold, Played, Review, SeasonTold, Shelf, Soon, Told, TraktCode, TraktPass, Work, arrived, films_on, in_lists, sorted_marks,
 };
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};
 pub use home::{
@@ -56,7 +62,7 @@ pub use records::Json;
 pub use regions::{own_languages, region_name};
 pub use search::{Found, Hit, Kinds, search_score};
 pub use store::{load_guide_file, save_guide};
-pub use xmltv::{Programme, guide_channels, guide_time, read_guide};
+pub use xmltv::{Programme, guide_channels, guide_names, guide_time, read_guide};
 
 /// Making [`Json`].
 pub mod say {

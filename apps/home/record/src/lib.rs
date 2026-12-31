@@ -31,7 +31,7 @@
 //!
 //! # What Home does besides
 //!
-//! - Calls [`Recorder::services_changed`] when a service or a limit changes, and [`Recorder::close`] at the end.
+//! - Calls [`Recorder::services_changed`] when a service, a limit or a `chan|...` record changes, and [`Recorder::close`] at the end.
 //! - Makes [`Recorder::folder`] a folder of the library (`mixed`), looks there after [`Event::Done`], and gives `marks` to the library.
 //! - `picture` is an address of the service: for a browser it goes through the seal, as other pictures do.
 //! - [`Recorder::busy`] says how many screens recordings use, for whoever wants to watch.
