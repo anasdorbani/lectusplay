@@ -12,7 +12,7 @@ import 'sound.dart';
 void listen(Library lib) {
   music = Music(lib is HomeHost ? (lib as HomeHost).home : null, () => lib.me.id, kept: () => lib.downs.songs);
   KeptMusic.pictureOut = HomeSync.pictureOut;
-  sound = Sound((l) => music.tickets(l), file: (s) => music.kept.file(s))..tell = _tell..over = () => lib is Limits && ((lib as Limits).hearLeft ?? const Duration(days: 1)) <= Duration.zero ? 'That’s it for today.' : null;
+  sound = Sound((l) => music.tickets(l), file: (s) => music.kept.file(s))..tell = _tell..over = () => lib is Limits && (lib.hearLeft ?? const Duration(days: 1)) <= Duration.zero ? 'That’s it for today.' : null;
   sound.addListener(_quiet);
   deck.addListener(() { if (deck.playing != null && sound.playing) sound.run(false); });
 }

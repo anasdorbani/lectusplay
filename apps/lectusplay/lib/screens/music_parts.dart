@@ -93,7 +93,7 @@ class SongRow extends StatelessWidget {
           if (by && song.artist.isNotEmpty) Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(size - 2, 500, Hue.soft)),
         ])),
         if (song.loved) const Padding(padding: EdgeInsets.only(left: 10), child: Ic('heart_full', size: 16, color: Hue.dim)),
-        if (kept) const Padding(padding: const EdgeInsets.only(left: 10), child: Ic('check', size: 16, color: Hue.dim)),
+        if (kept) const Padding(padding: EdgeInsets.only(left: 10), child: Ic('check', size: 16, color: Hue.dim)),
         const SizedBox(width: 12), Text(span(song.length), style: type(size - 2, 500, Hue.soft)),
       ])))),
       if (more != null) Padding(padding: const EdgeInsets.only(left: 4), child: Round('more', 'More about ${song.name}', more, color: const Color(0x00000000), ink: Hue.dim)),

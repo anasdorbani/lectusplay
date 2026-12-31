@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.1
+
+Please update the device that is your LectusPlay Home. If Home is the app on a TV, a phone or a computer, update that app.
+
+- **A device belongs to whoever signed in on it.** With a password it belongs to that person. Only the admin, and devices that belong to the whole home, can let others in or change limits.
+- When a person is removed, all their devices leave the home with them.
+- **Is a TV for everybody?** Let it join with a code instead of a password. On that TV: Settings, Your devices, "Leave", then "Connect your devices", press the name of your home and choose "Type a code". The code is on the admin's device under Settings, Your devices, "Type a code".
+
 ## 0.3.0
 
 Your devices tell you when a new one wants to join.

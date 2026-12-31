@@ -6,7 +6,6 @@ import '../aloud.dart';
 import '../casts.dart';
 import '../data.dart';
 import '../go.dart';
-import '../light.dart' show Lit;
 import '../look.dart';
 import '../parts.dart';
 import '../shelf.dart';
