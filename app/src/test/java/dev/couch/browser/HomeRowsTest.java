@@ -111,6 +111,7 @@ public class HomeRowsTest {
         until("the lists", () -> app.tv.ready && app.tv.doing == null && !app.tv.catalog.movies.isEmpty() && app.tv.status.over);
         app.goHome();
         until("the rows", () -> app.screen() instanceof HomeScreen && home().count(HomeRows.FILMS) > 0);
+        until("the highlight, which comes a frame after them", () -> focus() != null || app.getWindow().getDecorView().isInTouchMode());
     }
     private void saw(Item t, boolean done) {
         TvDb.Watched w = new TvDb.Watched();
