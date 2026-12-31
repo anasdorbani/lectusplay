@@ -17,6 +17,7 @@ Future<dynamic> ask(String method, String path, String token, [Object? body]) as
   try {
     final q = await c.openUrl(method, Uri.parse('$at$path'));
     q.headers.set('Authorization', 'Bearer $token');
+    q.headers.set('Host', '10.0.2.2:18444'); // without a network Home knows no address of its own
     final b = utf8.encode(body == null ? '' : jsonEncode(body));
     q..contentLength = b.length..add(b);
     return jsonDecode(await utf8.decoder.bind(await q.close()).join());
@@ -41,7 +42,7 @@ Future<void> main() async {
   final sound = Sound((l) async {
     say('asks ${l.map((s) => s.name).join('|')}');
     final a = await ask('POST', '/v1/tickets', token, {'items': [for (final s in l) {'item': s.id}], 'profile': {'DirectPlayProfiles': [{'Type': 'Audio', 'Container': 'flac', 'AudioCodec': 'flac'}, {'Type': 'Audio', 'Container': 'mp3', 'AudioCodec': 'mp3'}]}}) as Map;
-    return [for (final m in (a['items'] as List).cast<Map>()) Ticket(m['url'] as String, picture: m['picture'] as String)];
+    return [for (final m in (a['items'] as List).cast<Map>()) Ticket(Music.from(at, m['url'] as String), picture: Music.from(at, m['picture'] as String))];
   });
   var was = '';
   sound.addListener(() {

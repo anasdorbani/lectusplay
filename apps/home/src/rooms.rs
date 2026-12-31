@@ -49,7 +49,13 @@ fn by(home: &Home, device: String, who: String) -> By {
 }
 
 pub(super) fn answer(home: &Home, a: &Ask, body: &Value) -> Result<Value, No> {
-    let (device, who) = person(home, a)?;
+    let (mut device, mut who) = person(home, a)?;
+    // An app that is only in front hears of an ask this way, and of all that happens in its room.
+    if let Some(mark) = super::part_of(&a.query, "mark").filter(|_| a.method == "GET" && a.path == "/v1/together") {
+        let n = News::with(home, &device, &who, mark.parse().unwrap_or(0));
+        home.keep.wait_until(Duration::from_secs(10), &|| n.is_new(home));
+        (device, who) = person(home, a)?;
+    }
     ask(home, &device, &who, &a.method, &a.path, body)
 }
 pub(super) fn ask(home: &Home, device: &str, who: &str, method: &str, path: &str, body: &Value) -> Result<Value, No> {

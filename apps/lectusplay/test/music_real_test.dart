@@ -89,4 +89,32 @@ void main() {
     }
     await expectLater(music.tickets([const Song(id: 'ffffffffffffffffffffffffffffffff', name: 'gone')]), throwsA(anything));
   });
+
+  test('playlists and hearts', () async {
+    final l = await music.songs((await music.albums()).firstWhere((a) => a.name == 'Low Tide').id);
+    expect(await music.lists(), isEmpty);
+    final id = await music.makeList('Sunday morning', [l.first]);
+    await music.addTo(id, l); // the first is in it already
+    Future<List<String>> inside() async => [for (final s in (await music.lists()).single.songs) s.name];
+    expect(await inside(), ['First Water', 'Second Water']);
+    await music.put(id, l.last, 0); expect(await inside(), ['Second Water', 'First Water']);
+    await music.takeFrom(id, l.last); expect(await inside(), ['First Water']);
+    await music.nameList(id, 'Monday'); expect((await music.lists()).single.name, 'Monday');
+    await music.dropList(id); expect(await music.lists(), isEmpty);
+    await music.makeList('Empty'); expect((await music.lists()).single.songs, isEmpty);
+
+    await music.love(l.first.id, true); expect((await music.loved()).map((s) => s.name), ['First Water']);
+    await music.love(l.first.id, false); expect(await music.loved(), isEmpty);
+    final a = (await music.albums()).firstWhere((a) => a.name == 'Low Tide');
+    await music.love(a.id, true); expect((await music.albumOf(a.id))!.loved, true);
+    expect((await music.these([a.id])).single.name, 'Low Tide');
+    expect((await music.about(Artist(id: a.by.first.id, name: ''))).name, 'Ida Marsh');
+    await music.plays(l.first, const Duration(seconds: 5), on: true, over: false); await music.plays(l.first, const Duration(seconds: 20), on: false, over: true);
+  });
+
+  test('a ticket goes the way the device reaches Home', () {
+    expect(Music.from('http://100.64.0.2:18444', 'http://192.168.1.9:18444/s/ab/play.flac?x=1'), 'http://100.64.0.2:18444/s/ab/play.flac?x=1');
+    expect(Music.from('https://home.example', 'http://192.168.1.9:18444/s/ab/play.flac'), 'https://home.example/s/ab/play.flac');
+    expect(Music.from('http://a:1', ''), '');
+  });
 }

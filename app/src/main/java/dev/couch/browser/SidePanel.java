@@ -28,6 +28,8 @@ final class SidePanel extends FrameLayout {
         final Runnable run;
         /** Something small at the very end of the row. */
         View end;
+        /** Something small before the words of a heading. */
+        View before;
         boolean head, checked, checks, keep;
         Shift shift;
         /** Opens everything a shift goes through. */
@@ -43,6 +45,7 @@ final class SidePanel extends FrameLayout {
             this.run = run;
         }
 
+        Item before(View v) { before = v; return this; }
         static Item head(String label) { Item i = new Item(label, 0, null, null); i.head = true; return i; }
         static Item check(String label, String value, boolean on, Runnable run) { Item i = new Item(label, 0, value, run); i.checks = true; i.checked = on; return i; }
         static Item shift(String label, String value, Shift s) { Item i = new Item(label, 0, value, null); i.shift = s; return i; }
@@ -69,6 +72,9 @@ final class SidePanel extends FrameLayout {
     /** The words under the title. */
     private TextView under;
     void under(String s) { if (under != null) Loading.set(under, s); }
+    private final java.util.Map<Item, View> ticks = new java.util.HashMap<>();
+    /** Its tick is as `checked` says now. */
+    void check(Item i) { View v = ticks.get(i); if (v != null) v.setVisibility(i.checked ? VISIBLE : INVISIBLE); }
     void value(Item i, String s) { TextView t = values.get(i); if (t != null) Loading.set(t, s); }
     /** A line at the bottom that can change while the panel is open. */
     final TextView note;
@@ -99,8 +105,14 @@ final class SidePanel extends FrameLayout {
         for (Item i : items) {
             if (i.head) {
                 TextView h = ui.text(i.label, 26, 600, Ui.DIM);
-                h.setPadding(ui.px(28), 0, 0, 0);
-                box.addView(h, ui.lp(-1, -2, 0, start ? 30 : 26));
+                h.setPadding(ui.px(i.before == null ? 28 : 14), 0, 0, 0);
+                if (i.before == null) box.addView(h, ui.lp(-1, -2, 0, start ? 30 : 26));
+                else {
+                    LinearLayout r = ui.line();
+                    r.addView(i.before, ui.lp(34, 34, 28, 0));
+                    r.addView(h);
+                    box.addView(r, ui.lp(-1, -2, 0, start ? 30 : 26));
+                }
             } else if (i.options != null) {
                 TextView h = ui.text(i.label, 26, 600, Ui.DIM);
                 h.setPadding(ui.px(28), 0, 0, 0);
@@ -161,6 +173,7 @@ final class SidePanel extends FrameLayout {
         r.setPadding(ui.px(28), 0, ui.px(28), 0);
         ImageView icon = i.icon == 0 && !i.checks ? null : ui.icon(i.checks ? R.drawable.ic_check : i.icon, Ui.TEXT);
         if (icon != null) r.addView(icon, ui.lp(30, 30, 0, 0));
+        if (i.checks) ticks.put(i, icon);
         if (i.checks && !i.checked) icon.setVisibility(INVISIBLE);
         TextView label = ui.text(i.label, 30, 600, Ui.TEXT);
         Ui.oneLine(label);

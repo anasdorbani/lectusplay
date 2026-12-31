@@ -97,17 +97,20 @@ const App = {
   /** Hears when films came or went. */
   listen() {
     const n = App.hears = (App.hears || 0) + 1;
-    let library = 0, since = Home.rev || 0, asks = '';
+    let library = 0, since = Home.rev || 0, asks = '', places = '', quiet = 0;
     (function on() {
       if (App.hears !== n || !Home.token) return;
-      Home.ask('GET', '/v1/wait?since=' + since + '&library=' + library + '&known=' + asks, null, 90000).then(r => {
+      Home.ask('GET', '/v1/wait?since=' + since + '&library=' + library + '&known=' + asks + (App.framed ? '&at=' + places : ''), null, 90000).then(r => {
+        quiet = 0;
+        // Where else this Home can be reached, for the frame, which looks for it at the start.
+        if (r.addresses) { places = r.at || ''; App.tell({ places: r.addresses.map(a => a.at) }); }
         const news = library && r.library !== library;
         if (r.rev !== since && since) { clearTimeout(App.soon); App.soon = setTimeout(() => { if (Home.token) Channels.ask('').then(x => Menu.has('live', x.count > 0), () => {}); }, 3000); }
         library = r.library || library; since = r.rev; asks = (r.asks || []).map(a => a.ask).join(',');
         if (news) App.kinds();
         if (news && App.page.menu && !App.panel) App.page.again();
         setTimeout(on, 1500);
-      }, () => setTimeout(on, 10000));
+      }, e => { if (App.framed && !e.code && ++quiet > 1) App.tell({ lost: true }); setTimeout(on, 10000); });
     })();
   }
 };

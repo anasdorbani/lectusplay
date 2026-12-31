@@ -16,7 +16,10 @@ fn list(c: &Catalog, group: &str, by_name: bool) -> Vec<core::Title> {
 /// The groups inside one such as Sports, the largest first; none when they would not help. `code` is that of the group they are in.
 pub fn live_smaller(core: &Core, group: String) -> Vec<GroupOut> {
     let Some(g) = genre(&group) else { return vec![] };
-    core.all().channel_groups(g).into_iter().map(|x| GroupOut { name: x.name, code: group.clone(), count: x.channels.len() as u32 }).collect()
+    let c = core.all();
+    let count = |l: Vec<u32>| l.into_iter().filter(|n| core.line().is_none() || c.get(*n).is_some_and(|t| core.shown_one(&c, t).is_some())).count() as u32;
+    let l = c.channel_groups(g).into_iter().map(|x| GroupOut { name: x.name, code: group.clone(), count: count(x.channels) });
+    l.filter(|g| g.count > 0).collect()
 }
 
 /// The channels of a smaller group.
@@ -24,7 +27,8 @@ pub fn live_inside(core: &Core, group: String, name: String, by_name: bool) -> V
     let c = core.all();
     let Some(x) = genre(&group).and_then(|g| c.channel_groups(g).into_iter().find(|x| x.name == name)) else { return vec![] };
     let mine: HashSet<u32> = x.channels.into_iter().collect();
-    list(&c, &group, by_name).into_iter().filter(|t| mine.contains(&t.number)).map(plain).collect()
+    let l = list(&c, &group, by_name).into_iter().filter(|t| mine.contains(&t.number)).collect();
+    core.shown_channels(&c, l).into_iter().map(plain).collect()
 }
 
 /// The channel categories as the service has them, in its order. A name says its language when it does not already.
@@ -34,7 +38,11 @@ pub fn live_categories(core: &Core) -> Vec<GroupOut> {
         Some(l) if x.language > 0 && !x.name.contains(l) => format!("{}, {l}", x.name),
         _ => x.name.clone(),
     };
-    c.categories().iter().enumerate().filter(|(_, x)| x.kind == Kind::Live && !x.adult && x.count > 0).map(|(i, x)| GroupOut { name: named(x), code: format!("c{i}"), count: x.count }).collect()
+    // Without those in which nothing is left.
+    let shown = core.in_categories();
+    let count = |x: &core::Category| shown.as_ref().map_or(x.count, |m| m.get(&(x.service, x.id.clone())).copied().unwrap_or(0).min(x.count));
+    let l = c.categories().iter().enumerate().filter(|(_, x)| x.kind == Kind::Live && !x.adult).map(|(i, x)| GroupOut { name: named(x), code: format!("c{i}"), count: count(x) });
+    l.filter(|g| g.count > 0).collect()
 }
 
 /// How many bytes are free where this folder is; -1 when it can't be told.

@@ -50,6 +50,9 @@ may GET /media/Items/{id}/Read/{part}
 own POST /media/Items/{id}/Read
 own DELETE /media/Items/{id}/Read
 may GET /media/Items/{id}/Save
+open GET /media/Items/{id}/Save/{pass}/{name}
+open GET /media/Items/{id}/Read/page/{n}
+open GET /media/Items/{id}/Read/picture
 may GET /media/Items/Latest
 may GET /media/UserViews
 may GET /media/Shows/{id}/Seasons

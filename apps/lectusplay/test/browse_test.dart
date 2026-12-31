@@ -297,6 +297,10 @@ void main() {
   });
 
   group('search', () {
+    page('channels without a TV service', (t) async {
+      await t.pumpWidget(const SizedBox()); await put(t, Spy(empty: true), const SearchScreen(section: 'live')); await calm(t);
+      expect(find.text('No channels yet.'), findsOneWidget);
+    });
     page('films that come while it is open appear by themselves', (t) async {
       for (final words in const ['', 'metropolis']) {
         await t.pumpWidget(const SizedBox()); final lib = Late(); // a page of its own

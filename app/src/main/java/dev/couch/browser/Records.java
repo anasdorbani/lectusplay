@@ -116,7 +116,8 @@ final class Records {
         b.append('"');
     }
 
-    private static int bytes(String a, String b) {
+    /** The order of their bytes, which every language has alike. */
+    static int bytes(String a, String b) {
         byte[] x = a.getBytes(StandardCharsets.UTF_8), y = b.getBytes(StandardCharsets.UTF_8);
         for (int i = 0; i < x.length && i < y.length; i++) if (x[i] != y[i]) return (x[i] & 255) - (y[i] & 255);
         return x.length - y.length;
@@ -143,7 +144,8 @@ final class Records {
             case "list": case "bell": return on[LIST];
             case "person": case "limit": case "pin": return true;       // whom the rest belongs to and what they may do: no switch for that
             case "used": case "more": return !old(k);
-            case "service": return on[SERVICE];
+            case "service": case "chan": return on[SERVICE];
+            case "hide": case "group": case "order": case "episodes": return on[LIST];
             case "set": return on[SETTING];
             default: return false;
         }
@@ -195,18 +197,19 @@ final class Records {
     }
 
     /** No first exchange has come to its end yet, or a kind was switched on since. */
-    boolean first() { return rev() < 0; }
+    boolean first() { askAgain(); return rev() < 0; }
     long rev() { try (Cursor c = d().rawQuery("SELECT t FROM home WHERE k=''", null)) { return c.moveToNext() ? c.getLong(0) : -1; } }
     void rev(long n) { d().execSQL("INSERT OR REPLACE INTO home(k,t) VALUES('',?)", new Object[]{n}); }
 
-    void forget() { d().delete("home", null, null); d().delete("touched", null, null); asked.clear(); }
+    /** What was changed about channels stays, and is told to the next Home. */
+    void forget() { d().delete("home", "NOT (" + LIVE + ")", null); d().execSQL("UPDATE home SET send=1,row=NULL"); d().delete("touched", null, null); asked.clear(); }
 
     /** Reading and writing both stop for what is off. When it comes back, both sides are compared from the start. */
     void take(int kind, boolean yes) {
         if (on[kind] == yes) return;
         on[kind] = yes;
         if (yes) { d().delete("home", "k=''", null); asked.clear(); return; }
-        for (String k : kind == SEEN ? new String[]{"seen", "last"} : kind == LIST ? new String[]{"list", "bell"} : new String[]{kind == SERVICE ? "service" : "set"}) d().delete("home", "k LIKE ?", new String[]{k + "|%"});
+        for (String k : kind == SEEN ? new String[]{"seen", "last"} : kind == LIST ? new String[]{"list", "bell", "hide", "group", "order", "episodes"} : kind == SERVICE ? new String[]{"service", "chan"} : new String[]{"set"}) d().delete("home", "k LIKE ?", new String[]{k + "|%"});
     }
 
     /** What Home does not know yet. */
@@ -216,6 +219,28 @@ final class Records {
         for (Rec r : l) { n += r.k.length() + (r.v == null ? 0 : r.v.length()) + 60; if (n > 600000 && !out.isEmpty()) break; out.add(r); }
         return out;
     }
+    // ---- channels as people want them: the records are all there is, nothing else is written from them
+
+    private static final String LIVE = "k LIKE 'chan|%' OR k LIKE 'hide|%' OR k LIKE 'group|%' OR k LIKE 'order|%' OR k LIKE 'episodes|%'";
+    /** Some of them came from another device. */
+    boolean lined;
+    ChannelRules rules(int who) {
+        Map<String, String> m = new HashMap<>();
+        try (Cursor c = d().rawQuery("SELECT k,v FROM home WHERE v IS NOT NULL AND (" + LIVE + ")", null)) { while (c.moveToNext()) m.put(c.getString(0), c.getString(1)); }
+        return new ChannelRules("" + who, m);
+    }
+    /** Something was changed here: the values as ChannelEdits gives them. */
+    void put(Map<String, JSONObject> l) { in(() -> { for (Map.Entry<String, JSONObject> e : l.entrySet()) change(e.getKey(), e.getValue(), now(), null); }); }
+    /** Somebody was removed. */
+    void gone(int who) { in(() -> { for (Rec r : all("v IS NOT NULL AND (" + LIVE + ")")) if (!r.k.startsWith("chan|") && r.who().equals("" + who)) change(r.k, null, now(), null); }); }
+
+    /** Up to 0.3.0 the records about channels were passed over: they are asked for once, with all others. */
+    private void askAgain() {
+        if (tv.prefs.getBoolean("home:channels", false)) return;
+        if (rev() >= 0) d().delete("home", "k=''", null);
+        tv.prefs.edit().putBoolean("home:channels", true).apply();
+    }
+
     boolean waiting() { return tv.db.any("SELECT 1 FROM home WHERE send=1") || tv.db.any("SELECT 1 FROM touched"); }
     void sent(List<Rec> l) { in(() -> { for (Rec r : l) d().execSQL("UPDATE home SET send=0 WHERE k=? AND t=?", new Object[]{r.k, r.t}); }); }
     /** Home has lost what it had. */
@@ -254,7 +279,9 @@ final class Records {
                 if (c < 0 && !word) { put(had, true); continue; }
                 boolean title = r.k.startsWith("seen|") || r.k.startsWith("list|");
                 boolean same = had != null && java.util.Objects.equals(had.v, r.v);
-                r.row = title || same ? had == null ? null : had.row : r.v == null && had == null ? null : NEW;
+                boolean live = ChannelRules.takes(r.k);
+                lined |= live && !same;
+                r.row = live ? null : title || same ? had == null ? null : had.row : r.v == null && had == null ? null : NEW;
                 put(r, false);
                 if (title && !same) { if (r.row != null) rows.add(r.row); else if (r.v != null) lost.add(r); }
             }

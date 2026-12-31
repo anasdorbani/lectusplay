@@ -125,6 +125,7 @@ fn an_epub() {
     assert_eq!((l[2].side, l[5].deep, &l[0].ids, &l[14].ids), ("center", 1, &vec!["loom".to_string()], &vec!["end".to_string()]));
     assert_eq!(l.iter().map(|p| p.mark.as_str()).filter(|m| !m.is_empty()).collect::<Vec<_>>(), ["3.", "4.", "•"]);
     assert_eq!((l[4].src.as_str(), picture(&p, &l[4].src).map(|b| b == png(8, 6))), ("OEBPS/Images/whale.png", Some(true)));
+    assert_eq!((l[4].wide, l[4].high), (8, 6));
     assert_eq!((picture(&p, "OEBPS/book.opf"), picture(&p, "../a.png"), part(&p, 2)), (None, None, None));
 
     // The older list, and none at all: then the headings are the chapters.

@@ -160,7 +160,7 @@ An app on the device of anybody else gets and changes this:
 The first person is the admin, and may make others admins, too. They may do everything the first one may, and no limits count for them. Home keeps who it is:
 - `GET /v1/admins` gives their numbers, the marked one first. `PUT /v1/admins/<who> {"admin": true|false}` makes somebody one or takes it away, for a device that may do everything, otherwise 403 `{"why":"own"}`. The last one stays: 409 `{"why":"last"}`. In the browser app these are the calls `home_admins` and `home_set_admin` of the line.
 - One person stays marked with `admin` in `person|<who>`, all others have a record `rule|<who>`. Apps up to 0.3.0 know only one admin, and would take the mark from a second one with their next change of a person. They do not know `rule` and leave it alone; for them the marked person is the admin and all others are not.
-- When the marked one gives it up or is removed, another admin gets the mark. A removal of the only admin is not taken, unless somebody marked comes in the same call.
+- When the marked one gives it up or is removed, another admin gets the mark. A removal of the only admin is not taken, unless somebody marked comes in the same call, or the first person (`0`) never had a record: they are the admin again then (where people sign in, only if `0` has a login).
 - There may be any number of people. Apps up to 0.3.0 add no more than six themselves, and show all that come.
 
 Only an admin adds, changes, switches or removes services, adds and removes people, lets devices in, and sets limits. `limit|<who>` is
@@ -297,6 +297,7 @@ A Chromecast, a DLNA TV or an AirPlay screen fetches what it plays by itself, wi
 - `{who, items, profile, mimes, words, stream, sound?, subtitle?}`. `items`: up to 50 of `{item, file?}` (a title of the library) or `{sid, kind, id}` (a channel or a film of a service), one after the other. `profile`, `mimes`, `words` and `stream` are those of `Player::plays()`: the `DeviceProfile` of `PlaybackInfo`; the kinds of files the screen names itself; `vtt`, `srt` or empty, which subtitles it draws; and whether it knows no lists of pieces. `sound` and `subtitle` are the `Index` of the streams, for the first item. A subtitle that the screen does not draw goes into the picture.
 - It answers `{until, items: [{id, url, mime, form, sort, title, line, picture, ms, words: [{url, form, name, language}], again}]}` in the same order. `form` is `file`, `ts` or `mp4` (a list of pieces of that kind) or `stream`; `sort` is `film`, `song`, `photo` or `live`; `ms` how long it is, 0 when nobody knows. `Item::read` of `apps/cast` takes each of them. What this person may not see is 403 `{"why":"limit"}`, as everywhere.
 - `DELETE /v1/tickets/<ticket>` ends one.
+- `"own": true`: the device plays it itself, because its player can send no token, as on a TV of LG or Samsung. Only for one channel (`kind` 0), otherwise 400 `own`. `url` is a path then, with that of the address in front, and works without an address of the home. Such a ticket also works away from home, but only by the address of one's own that the admin allowed. It ends 10 minutes after its last use; a device has three at most, and the oldest goes. No other page may read it (no CORS). Any other ticket is for screens at home: asked for from outside it is 403 `away`.
 - `kind` is 0 for a channel and 1 for a film. `who` may be left out: then it is the person of the device, and for a device of the whole home the admin. The web app asks the same over its line (`home_ask`), as whoever watches there.
 - All items get a ticket or none does. Beside `limit` it says 404 `item`, `file` or `service`; 409 `form` when a service has something in a way that nothing can be made of; 502 `stream` when the service does not answer; 503 `ffmpeg` when it would have to be made and Home has no ffmpeg, and 503 `address` when Home knows no number of its own in the home network.
 
@@ -336,7 +337,7 @@ The same title at the same time on several devices, at home or away. Home keeps 
 
 | Call | What it does |
 | --- | --- |
-| `GET /v1/together` | the view |
+| `GET /v1/together` | the view; with `&mark=<n>` as soon as its mark is another one, at the latest after 10 s |
 | `GET /v1/together/now` | `{"now":<ms>}`, only for comparing the clocks |
 | `POST /v1/together {"title":{...},"at":0,"ask":["<who>"]}` | begins a room and asks these persons |
 | `POST /v1/together/<room>/in`, `/no`, `/out` | "Watch too", "Not now", "Watch on alone" |

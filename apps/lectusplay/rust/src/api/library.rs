@@ -194,6 +194,8 @@ pub(crate) struct Kept {
     guide: RwLock<HashMap<String, Vec<core::Programme>>>,
     /// Channels the guide does not have, and when the service was asked for them.
     asked: Mutex<HashMap<String, (i64, Vec<core::Programme>)>>,
+    /// All channels that its guide has, and when it was read for them.
+    guides: Mutex<Option<(i64, Arc<Vec<core::GuideName>>)>>,
     episodes: Mutex<HashMap<String, Arc<Vec<core::Episode>>>>,
     /// What belongs together as each person sees it, and when the server was asked.
     pub(crate) sets: Mutex<HashMap<String, (i64, Arc<Vec<core::jellyfin::Collection>>)>>,
@@ -213,6 +215,9 @@ pub struct Core {
     looking: AtomicU64,
     /// What the viewer wants to see of the lists, see api/wants.rs.
     pub(crate) wants: Mutex<crate::api::wants::Wants>,
+    /// What the household and the person made of the channels, see api/channels.rs.
+    pub(crate) wanted: Mutex<crate::api::channels::Wanted>,
+    line: RwLock<Option<Arc<crate::api::channels::Line>>>,
     /// What the admin lets them see, see api/limits.rs.
     pub(crate) limits: crate::api::limits::Allowed,
 }
@@ -275,6 +280,9 @@ pub(crate) fn words(p: Problem) -> String {
 impl Service {
     fn file(&self, dir: &Path, what: &str) -> PathBuf {
         dir.join(format!("{}-{what}", self.info.id))
+    }
+    pub(crate) fn number(&self) -> u16 {
+        self.info.id
     }
     /// Whom to ask about this title: a media server, or Home when it has a library. A list from before that names its files itself.
     pub(crate) fn server(&self, t: &core::Title, who: &str) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
@@ -380,7 +388,7 @@ impl Core {
     }
     #[frb(ignore)]
     fn empty(dir: PathBuf) -> Core {
-        Core { dir, services: RwLock::default(), catalog: RwLock::new(Arc::new(Catalog::new(vec![], &CatalogOptions::default()))), joining: Mutex::default(), files: Mutex::default(), looking: AtomicU64::new(0), wants: Mutex::default(), limits: Default::default() }
+        Core { dir, services: RwLock::default(), catalog: RwLock::new(Arc::new(Catalog::new(vec![], &CatalogOptions::default()))), joining: Mutex::default(), wanted: Mutex::default(), line: RwLock::default(), files: Mutex::default(), looking: AtomicU64::new(0), wants: Mutex::default(), limits: Default::default() }
     }
     #[frb(ignore)]
     pub fn again(&self) {
@@ -391,7 +399,25 @@ impl Core {
         let _one = self.joining.lock().unwrap();
         let c = Arc::new(self.made(self.limits.now()));
         *self.catalog.write().unwrap() = c.clone();
+        *self.line.write().unwrap() = self.line_for(&c);
         std::thread::spawn(move || c.prepare_search());
+    }
+    /// Only the rules about channels are others.
+    pub(crate) fn line_again(&self) {
+        let _one = self.joining.lock().unwrap();
+        *self.line.write().unwrap() = self.line_for(&self.all());
+    }
+    pub(crate) fn line(&self) -> Option<Arc<crate::api::channels::Line>> {
+        self.line.read().unwrap().clone()
+    }
+    /// The lists with channels of all services that are on.
+    pub(crate) fn live_lists(&self) -> Vec<Arc<List>> {
+        self.services.read().unwrap().iter().filter(|s| s.info.on).flat_map(|s| s.lists()).filter(|l| l.has(Kind::Live)).collect()
+    }
+    /// All channels, as they are shown.
+    fn channels(&self) -> Vec<core::Title> {
+        let c = self.all();
+        self.shown_channels(&c, c.list_titles(&base(Kind::Live), 0, usize::MAX).0)
     }
     #[frb(ignore)]
     pub(crate) fn made(&self, limited: Option<core::Limited>) -> Catalog {
@@ -557,17 +583,9 @@ impl Core {
 
     fn fetch_guide(&self, s: &Service, cancel: &Cancel, on: &(dyn Fn(Progress) + Send + Sync)) -> Result<u32, Problem> {
         let lists = s.lists();
-        let channels = core::guide_channels(&lists);
-        let (back, own) = { let w = self.wants.lock().unwrap(); (w.guide_days.max(1) as i64, w.guides.iter().find(|g| g.service == s.info.id).map(|g| g.link.clone()).filter(|l| !l.is_empty())) };
-        let (from, to) = (now() - back * 24 * HOUR, now() + LATER);
-        let mut g = match &s.client {
-            Some(c) => c.guide(own, &channels, from, to, cancel, on)?,
-            None if s.other.as_ref().is_some_and(|o| o.media().is_some()) => s.other.as_ref().and_then(|o| o.media()).unwrap().guide(&channels, now() - 2 * HOUR, now() + 48 * HOUR, cancel, on)?,
-            None => {
-                let url = own.or_else(|| lists.first().map(|l| l.guide_url().to_string())).unwrap_or_default();
-                if url.is_empty() { vec![] } else { core::load_guide(&url, lists[0].headers_for(&url), AGENT, &channels, from, to, cancel, on)? }
-            }
-        };
+        let mut channels = core::guide_channels(&lists);
+        channels.extend(self.chosen_guides(s.info.id));
+        let mut g = self.read_guide(s, &lists, &channels, cancel, on)?;
         let n = g.len() as u32;
         self.keep(s, cancel, || {
             // Beyond two days only the titles are looked at.
@@ -577,6 +595,67 @@ impl Core {
             *s.kept.guide.write().unwrap() = by_channel(g);
         });
         Ok(n)
+    }
+    /// A link of the viewer's own.
+    fn own_guide(&self, s: &Service) -> Option<String> {
+        self.wants.lock().unwrap().guides.iter().find(|g| g.service == s.info.id).map(|g| g.link.clone()).filter(|l| !l.is_empty())
+    }
+    fn read_guide(&self, s: &Service, lists: &[Arc<List>], channels: &HashSet<String>, cancel: &Cancel, on: &(dyn Fn(Progress) + Send + Sync)) -> Result<Vec<core::Programme>, Problem> {
+        let (back, own) = (self.wants.lock().unwrap().guide_days.max(1) as i64, self.own_guide(s));
+        let (from, to) = (now() - back * 24 * HOUR, now() + LATER);
+        Ok(match &s.client {
+            Some(c) => c.guide(own, &channels, from, to, cancel, on)?,
+            None if s.other.as_ref().is_some_and(|o| o.media().is_some()) => s.other.as_ref().and_then(|o| o.media()).unwrap().guide(&channels, now() - 2 * HOUR, now() + 48 * HOUR, cancel, on)?,
+            None => {
+                let url = own.or_else(|| lists.first().map(|l| l.guide_url().to_string())).unwrap_or_default();
+                if url.is_empty() { vec![] } else { core::load_guide(&url, lists[0].headers_for(&url), AGENT, &channels, from, to, cancel, on)? }
+            }
+        })
+    }
+
+    /// The channels of the guide of a service, to choose one by hand. Not `far`: only those that are here already, by the names of the channels that have them.
+    pub(crate) fn guide_names(&self, s: &Service, far: bool) -> Result<Arc<Vec<core::GuideName>>, Problem> {
+        let lists = s.lists();
+        if let Some((_, l)) = s.kept.guides.lock().unwrap().as_ref().filter(|x| now() - x.0 < 24 * HOUR) {
+            return Ok(l.clone());
+        }
+        let known = || {
+            let guide = s.kept.guide.read().unwrap();
+            let mut m: HashMap<&str, Vec<String>> = HashMap::new();
+            for c in lists.iter().flat_map(|l| core::channels_of("", l).0).filter(|c| guide.contains_key(c.guide)) {
+                m.entry(c.guide).or_default().push(c.name.into());
+            }
+            let mut l: Vec<_> = m.into_iter().map(|(id, names)| core::GuideName { id: id.into(), names }).collect();
+            l.sort_by(|a, b| a.id.cmp(&b.id));
+            Arc::new(l)
+        };
+        if !far || s.other.as_ref().is_some_and(|o| o.media().is_some()) {
+            return Ok(known());
+        }
+        let (cancel, own, on) = (s.kept.cancel.lock().unwrap().clone(), self.own_guide(s), |_: Progress| {});
+        let l = match (&s.client, own) {
+            (Some(c), None) => c.guide_names(&cancel, &on)?,
+            (_, own) => {
+                let url = own.or_else(|| lists.first().map(|l| l.guide_url().to_string())).unwrap_or_default();
+                if url.is_empty() {
+                    return Ok(known());
+                }
+                core::load_guide_names(&url, lists.first().and_then(|l| l.headers_for(&url)), AGENT, &cancel, &on)?
+            }
+        };
+        let l = Arc::new(l);
+        *s.kept.guides.lock().unwrap() = Some((now(), l.clone()));
+        Ok(l)
+    }
+    /// Reads what these channels of the guide say, beside what is there. Until the next update, unless one of them is chosen.
+    pub(crate) fn more_guides(&self, s: &Service, ids: HashSet<String>, cancel: &Cancel) -> Result<(), Problem> {
+        let new: HashSet<String> = { let g = s.kept.guide.read().unwrap(); ids.into_iter().filter(|i| !g.contains_key(i)).collect() };
+        if new.is_empty() {
+            return Ok(());
+        }
+        let g = by_channel(self.read_guide(s, &s.lists(), &new, cancel, &|_| {})?);
+        s.kept.guide.write().unwrap().extend(g);
+        Ok(())
     }
 
     #[frb(sync)]
@@ -658,16 +737,22 @@ impl Core {
             Some(b'c') => f.category = n,
             _ => {}
         }
-        self.all().list_titles(&f, from as usize, most as usize).0.into_iter().map(plain).collect()
+        let c = self.all();
+        if f.kind == Kind::Live && self.line().is_some() {
+            // What is hidden goes before the pages are counted.
+            let l = self.shown_channels(&c, c.list_titles(&f, 0, usize::MAX).0);
+            return l.into_iter().skip(from as usize).take(most as usize).map(plain).collect();
+        }
+        c.list_titles(&f, from as usize, most as usize).0.into_iter().map(plain).collect()
     }
 
     pub fn title(&self, key: String) -> Option<TitleOut> {
-        self.all().find_key(&key).map(plain)
+        self.all().find_key(&key).map(|t| plain(self.dressed(t)))
     }
     /// The entry that stands for this title and its other versions.
     pub fn head(&self, key: String) -> Option<TitleOut> {
         let c = self.all();
-        c.find_key(&key).and_then(|t| c.head(t.number)).map(plain)
+        c.find_key(&key).and_then(|t| c.head(t.number)).map(|t| plain(self.dressed(t)))
     }
     /// `language` is the one to put first, by its English name; anything else for none.
     pub fn versions(&self, key: String, language: String) -> Vec<TitleOut> {
@@ -690,9 +775,14 @@ impl Core {
     }
 
     pub fn find(&self, text: String, live: bool, movies: bool, shows: bool, most: u32) -> FoundOut {
-        let mut f = self.all().search(&text, Kinds { live, movies, series: shows }, most as usize);
+        let c = self.all();
+        let mut f = c.search(&text, Kinds { live, movies, series: shows }, most as usize);
         core::order_channels(&mut f.hits);
-        FoundOut { titles: f.hits.into_iter().map(|h| plain(h.title)).collect(), others: f.others.into_iter().map(|h| plain(h.title)).collect(), instead: f.instead }
+        // A channel is also found by the name that somebody here gave it.
+        let mut had = HashSet::new();
+        let renamed = if live { self.renamed(&text) } else { vec![] };
+        let titles = renamed.into_iter().chain(f.hits.into_iter().filter_map(|h| self.shown_one(&c, h.title))).filter(|t| had.insert(t.key.clone())).map(plain).collect();
+        FoundOut { titles, others: f.others.into_iter().filter_map(|h| self.shown_one(&c, h.title)).map(plain).collect(), instead: f.instead }
     }
 
     /// What channels show with these words in the title, from now to five days ahead, the soonest first. A new search ends the one before; so does an empty one.
@@ -703,7 +793,7 @@ impl Core {
         if text.trim().is_empty() {
             return vec![];
         }
-        let channels = self.all().list_titles(&base(Kind::Live), 0, usize::MAX).0;
+        let channels = self.channels();
         let services: Vec<_> = self.services.read().unwrap().iter().filter(|s| s.info.on).cloned().collect();
         for s in services {
             let guide = s.kept.guide.read().unwrap();
@@ -719,6 +809,10 @@ impl Core {
                 return vec![];
             }
         }
+        for (i, p) in &mut l {
+            let by = self.moved(&channels[*i].key).0;
+            (p.start, p.stop) = (p.start + by, p.stop + by);
+        }
         l.sort_by_key(|x| x.1.start);
         l.truncate(most as usize);
         l.into_iter().map(|(i, p)| AiringOut { channel: plain(channels[i].clone()), programme: p }).collect()
@@ -726,7 +820,7 @@ impl Core {
 
     /// All programmes that begin between these times, each with the place of its channel in the list. For api/discover.rs.
     pub(crate) fn shown(&self, from: i64, to: i64) -> (Vec<core::Title>, Vec<(usize, core::Programme)>) {
-        let channels = self.all().list_titles(&base(Kind::Live), 0, usize::MAX).0;
+        let channels = self.channels();
         let services: Vec<_> = self.services.read().unwrap().iter().filter(|s| s.info.on).cloned().collect();
         let mut l = vec![];
         for s in services {
@@ -734,7 +828,8 @@ impl Core {
             let mut seen = HashSet::new();
             for (i, t) in channels.iter().enumerate().filter(|(_, t)| t.service == s.info.id) {
                 let Some(g) = t.epg.as_deref().map(str::to_lowercase).filter(|e| seen.insert(e.clone())).and_then(|e| guide.get(&e)) else { continue };
-                l.extend(g.iter().filter(|p| (from..to).contains(&p.start)).map(|p| (i, p.clone())));
+                let by = self.moved(&t.key).0;
+                l.extend(g.iter().map(|p| core::Programme { start: p.start + by, stop: p.stop + by, ..p.clone() }).filter(|p| (from..to).contains(&p.start)).map(|p| (i, p)));
             }
         }
         (channels, l)
@@ -794,10 +889,12 @@ impl Core {
     /// What a channel shows, from two days ago to five days ahead. Asks the service when its guide has nothing.
     pub fn guide(&self, key: String) -> Vec<ProgrammeOut> {
         let Ok((s, t)) = self.place(&key) else { return vec![] };
+        let ((by, chosen), t) = (self.moved(&key), self.dressed(t));
         let some = t.epg.as_deref().and_then(|e| s.kept.guide.read().unwrap().get(&e.to_lowercase()).cloned());
         let l = match (some, &s.client) {
             (Some(l), _) => l,
-            (None, Some(c)) => {
+            // One that was chosen by hand is never filled with what the service says of the channel.
+            (None, Some(c)) if !chosen => {
                 let before = s.kept.asked.lock().unwrap().get(&key).filter(|x| now() - x.0 < HOUR).map(|x| x.1.clone());
                 before.unwrap_or_else(|| match c.channel_guide(&t, &Cancel::new()) {
                     Ok(l) => {
@@ -810,7 +907,7 @@ impl Core {
             _ => vec![],
         };
         let far = now() + LATER;
-        l.into_iter().filter(|p| p.start < far).map(programme).collect()
+        l.into_iter().map(|p| core::Programme { start: p.start + by, stop: p.stop + by, ..p }).filter(|p| p.start < far).map(programme).collect()
     }
 
     pub fn play(&self, key: String) -> Result<PlayOut, String> {

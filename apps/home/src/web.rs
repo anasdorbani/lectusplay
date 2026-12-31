@@ -351,6 +351,33 @@ fn read(s: &mut TcpStream) -> io::Result<Result<Ask, u16>> {
 }
 
 impl Ask {
+    /// A question that came over the line of a browser, where it is known who asks.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn by_line(method: &str, path: &str, query: &str, body: &serde_json::Value, at: SocketAddr) -> Ask {
+        let none = String::new;
+        Ask {
+            method: method.into(),
+            path: path.into(),
+            query: query.into(),
+            token: none(),
+            auth: none(),
+            other_token: none(),
+            range: none(),
+            host: at.to_string(),
+            agent: none(),
+            from: at.ip(),
+            to: at,
+            told: door::Told::default(),
+            way: door::Way::Strange,
+            https: false,
+            origin: None,
+            cookie: none(),
+            captions: false,
+            key: none(),
+            had: none(),
+            body: if body.is_null() { vec![] } else { body.to_string().into_bytes() },
+        }
+    }
     /// Finds out where this call comes from, and takes away what the address has in front of the paths of Home.
     fn enter(&mut self, home: &Home) -> Result<(), &'static str> {
         let s = home.away.door(self.from, &self.host, &self.told)?;

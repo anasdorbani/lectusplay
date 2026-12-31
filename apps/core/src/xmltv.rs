@@ -206,7 +206,7 @@ fn unescape(s: &str) -> String {
     while let Some(i) = r.find('&') {
         o.push_str(&r[..i]);
         r = &r[i..];
-        let known = r[1..].find(';').filter(|&e| e < 12).and_then(|e| {
+        let known = r[1..].bytes().take(12).position(|b| b == b';').and_then(|e| {
             let n = &r[1..=e];
             let c = match n {
                 "amp" => '&',

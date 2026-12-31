@@ -236,6 +236,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _before(Library lib, double left, double right) {
     final l = lib.searches;
+    if (section == 'live' && !lib.services.any((s) => s.on && s.channels > 0)) return Align(alignment: const Alignment(0, -.6), child: Padding(padding: const EdgeInsets.all(28), child: Text('No channels yet.', style: type(17, 500, Hue.soft))));
     if (l.isEmpty) return const SizedBox.expand();
     return ListView(padding: EdgeInsets.fromLTRB(left, 26, right, 28), children: [
       Row(children: [Text('Searched before', style: type(20, 600)), const SizedBox(width: 6), Round('trash', 'Clear searches', () { lib.forgetSearches(); setState(() {}); }, size: 44, inner: 18, color: const Color(0x00000000))]),

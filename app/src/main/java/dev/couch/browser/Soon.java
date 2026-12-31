@@ -260,7 +260,9 @@ final class Soon {
                     while (q.moveToNext()) {
                         TvDb.Soon s = new TvDb.Soon();
                         s.service = g.getKey(); s.epg = q.getString(0); s.show = new TvDb.Show();
-                        s.show.start = q.getLong(1); s.show.stop = q.getLong(2); s.show.title = q.getString(3); s.show.text = q.getString(4);
+                        Item of = channels.get(s.service + "/" + s.epg);
+                        long late = of == null ? 0 : of.moved * 60000L;
+                        s.show.start = q.getLong(1) + late; s.show.stop = q.getLong(2) + late; s.show.title = q.getString(3); s.show.text = q.getString(4);
                         all.add(s);
                         if (!by.containsKey(s.show.title)) { Titles.Name n = Titles.safe(s.show.title, Item.MOVIE); Discover.Card k = new Discover.Card(); k.kind = Item.MOVIE; k.name = n.title; k.year = (short) n.year; by.put(s.show.title, k); }
                     }

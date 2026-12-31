@@ -388,6 +388,8 @@ final class SettingsScreen extends Page {
         pick(R.drawable.ic_calendar, "Keep the guide for", "For programmes your service still has", "guideback", "3", new String[]{"1", "3", "7"}, new String[]{"1 day back", "3 days back", "7 days back"}, () -> { for (TvDb.Service s : tv.services) tv.updateNow(s); });
         pick(R.drawable.ic_clock, "Record a little longer", "In case a programme runs late", "extra", "3", new String[]{"0", "3", "10", "30"}, new String[]{"No", "3 minutes", "10 minutes", "30 minutes"}, null);
         row(R.drawable.ic_record, "Recordings", null, "", app::showRecordings);
+        Lineup mine = tv.catalog.line();
+        if (mine != null && !mine.hidden.isEmpty()) row(R.drawable.ic_eye_off, "Hidden channels", "Only you do not see them", "" + mine.hidden.size(), () -> { ChannelsScreen.start(ChannelsScreen.HIDDEN); app.showChannels(); });
     }
 
     private void remote() {

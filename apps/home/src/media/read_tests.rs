@@ -95,6 +95,10 @@ fn books_and_places() {
     assert!(code == 200 && all.ends_with("picture") && all.contains("filename*=UTF-8''my%20boat%20%C3%A9.jpg"), "{all}");
     let days = "/Items?recursive=true&includeItemTypes=Photo&sortBy=PremiereDate&sortOrder=Descending";
     assert_eq!((h.names(days, &ada), h.get(days, &ada)["Items"][1]["LectusTaken"].as_str().map(String::from)), ("Boat,Dawn".into(), Some("2021-05-01T05:10:00".into())));
+    // Which kinds there are for her, and only those of one kind.
+    let full = |who: &str| h.get("/UserViews", who)["Items"].as_array().unwrap().iter().map(|v| v["LectusCount"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!((full(&ada).iter().sum::<u64>(), full(&t).iter().sum::<u64>()), (5, 6));
+    assert_eq!((h.names(&format!("{days}&lectusKind=mixed,music"), &ada), h.names(&format!("{days}&lectusKind=photos"), &ada)), ("Boat,Dawn".into(), "".into()));
     // A heart, and what is not hers any more is gone, also with the address from before.
     assert_eq!(h.send("POST", &format!("/UserFavoriteItems/{}", id("Boat")), Value::Null, &ada).0, 200);
     assert_eq!(h.names("/Items?recursive=true&isFavorite=true", &ada), "Boat");

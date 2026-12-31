@@ -107,6 +107,20 @@ fn one_title_and_nothing_else() {
     ] {
         assert_eq!(ask(b.clone()).0, code, "{b}");
     }
+    // What a device plays itself is one channel and nothing else, and what screens get is not for outside.
+    for b in [
+        json!({"own": true}),
+        json!({"own": true, "items": [{"sid": "ab", "kind": 1, "id": "1"}]}),
+        json!({"own": true, "items": [{"sid": "ab", "kind": 0, "id": "1"}, {"sid": "ab", "kind": 0, "id": "2"}]}),
+    ] {
+        assert_eq!(ask(b.clone()), (400, json!({"why": "own"})), "{b}");
+    }
+    assert_eq!(ask(json!({"own": true, "items": [{"sid": "ab", "kind": 0, "id": "1"}]})).0, 404);
+    for own in ["true", "false"] {
+        let b = format!(r#"{{"own":{own},"items":[{{"sid":"ab","kind":0,"id":"1"}}]}}"#);
+        let (code, all) = raw(h.port, &format!("POST /v1/tickets HTTP/1.1\r\nHost: tv.example.org\r\nAuthorization: Bearer {leo}\r\nContent-Length: {}\r\n\r\n{b}", b.len()));
+        assert!(code == 403 && all.contains("away"), "{all}");
+    }
 
     // A photo, by itself and with a word for it that DLNA knows.
     let (_, all) = ask(json!({"items": [{"item": id("Pier")}]}));

@@ -376,8 +376,9 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
           itemBuilder: (_, i) {
             final item = l[(i - _middle) % l.length].item!;
             return AnimatedBuilder(animation: pages, child: Poster(item, width: 160, radius: 16, onTap: () => i == pages.page?.round() ? Go.title(context, item) : pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic)), builder: (_, child) {
-              final far = ((pages.position.hasContentDimensions ? pages.page! : _middle.toDouble()) - i).abs().clamp(0.0, 1.0);
-              return Center(child: Opacity(opacity: 1 - .5 * far, child: Transform.scale(scale: 1 - .17 * far, child: child)));
+              final off = i - (pages.position.hasContentDimensions ? pages.page! : _middle.toDouble()), far = off.abs().clamp(0.0, 1.0);
+              // Of two titles the other one would stand on both sides.
+              return Center(child: Opacity(opacity: l.length == 2 && off < 0 ? 1 - far : 1 - .5 * far, child: Transform.scale(scale: 1 - .17 * far, child: child)));
             });
           })),
         const SizedBox(height: 16),

@@ -224,6 +224,21 @@ fn browsers() {
     assert_eq!(stream::plain_picture(&home.watch, &format!("http://127.0.0.1:1/media/Items/a/Images/Primary?tag=b&ApiKey={}", home.watch.own)), "home:/Items/a/Images/Primary?tag=b");
     let theirs = "http://nas.lan/media/Items/a/Images/Primary?tag=b";
     assert_eq!(stream::plain_picture(&home.watch, theirs), theirs, "a Jellyfin may have its pictures at the same path");
+    // Lists of Home over the line, as whoever watches here; nothing that is not a list, and never as somebody else.
+    let films = m.ask(r#""home_ask","GET","/media/Items?includeItemTypes=Movie&recursive=true""#);
+    assert!(films.starts_with("0,") && films.contains(&gate), "{films}");
+    assert!(m.ask(r#""home_ask","GET","/media/UserViews""#).contains("LectusKind"));
+    for p in ["/media/Users", "/media/System/Info", "/media/Library/VirtualFolders", "/media/QuickConnect/Authorize", "/media/Sessions/Logout", "/media/", "/media/Nothing"] {
+        assert_eq!(m.ask(&format!("\"home_ask\",\"GET\",\"{p}\"")), "1,\"path\"", "{p}");
+        assert_eq!(m.ask(&format!("\"home_ask\",\"POST\",\"{p}\",{{}}")), "1,\"path\"", "{p}");
+    }
+    for p in ["PlaybackInfo", "Images/Primary", "File", "Download"] {
+        assert!(m.ask(&format!("\"home_ask\",\"GET\",\"/media/Items/{gate}/{p}\"")).starts_with("1,"), "{p}");
+    }
+    let heart = format!("\"home_ask\",\"POST\",\"/media/UserFavoriteItems/{gate}");
+    assert_eq!(l.ask(&format!("{heart}?userId=0\"")), "1,\"own\"");
+    assert!(home.keep.value(&format!("love|0|{gate}")).is_none());
+
     // A new shelf is news.
     m.ask("\"home_devices\"");
     std::thread::sleep(Duration::from_millis(200));

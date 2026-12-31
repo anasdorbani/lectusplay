@@ -17,7 +17,7 @@ class DownHome extends StatelessWidget {
   Widget build(BuildContext context) {
     final lib = LibraryOf.of(context), d = lib.downs, device = thisDevice(context), room = Room.of(context), size = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), space = barSpace(context), side = room.aside(size);
     final here = <String, Down>{for (final x in d.list) if (x.here && x.waits.isEmpty) x.item.id: x}, resume = [for (final r in lib.resume) if (here.containsKey(r.item.id) && (r.episode == null || (d.of(r.item, r.episode)?.here ?? false))) r], first = resume.firstOrNull;
-    final left = side ? space.left : room.side + pad.left, w = room.big ? Sizes.of(context).poster : 116.0;
+    final left = side ? space.left : room.side + pad.left, w = room.big ? Sizes.of(context).poster : ((size.width - left - room.side - pad.right - 28) / 3).clamp(90.0, 116.0); // three in a row on a phone
     Item seen(Down x) => x.item.poster == x.picture || x.picture.isEmpty ? x.item : Item(id: x.item.id, kind: x.item.kind, name: x.item.name, poster: x.picture, year: x.item.year, versions: x.item.versions);
     Widget poster(Down x) {
       final r = lib.resume.where((r) => r.item.id == x.item.id).firstOrNull, show = x.episode != null;

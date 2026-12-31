@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaFormat
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -23,6 +24,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -48,6 +50,7 @@ import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 
@@ -147,13 +150,15 @@ private class OnePlayer(private val app: Activity, private val picture: TextureR
         val live = c.argument<Boolean>("live")!!
         val from = c.argument<Number>("from")!!.toLong()
         val headers = c.argument<Map<String, String>>("headers")!!
-        val f = OkHttpDataSource.Factory(http).setUserAgent(headers["User-Agent"] ?: "LectusPlay").setDefaultRequestProperties(headers - "User-Agent")
+        val f = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(http).setUserAgent(headers["User-Agent"] ?: "LectusPlay").setDefaultRequestProperties(headers - "User-Agent"))
+        // A film that was taken along is a path, and may have any sign in it.
+        val at = c.argument<String>("url")!!.let { if (it.startsWith("/") || it.startsWith("file:/")) Uri.fromFile(File(it.removePrefix("file:"))) else Uri.parse(it) }
         val how = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
-        val what = MediaItem.Builder().setUri(c.argument<String>("url")).setMimeType(list)
+        val what = MediaItem.Builder().setUri(at).setMimeType(list)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(c.argument<String>("title")).setArtist(c.argument<String>("note")).build()).build()
         // Few tries here: the Dart side closes everything first, and then tries again.
-        val source = DefaultMediaSourceFactory(reading.of(f), how).setLoadErrorHandlingPolicy(Patience).createMediaSource(what)
+        val source = DefaultMediaSourceFactory(reading.of(f), Ends(how)).setLoadErrorHandlingPolicy(Patience).createMediaSource(what)
         if (live || from <= 0) player.setMediaSource(source) else player.setMediaSource(source, from)
         player.playWhenReady = on
         player.prepare()

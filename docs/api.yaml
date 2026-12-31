@@ -659,7 +659,7 @@ paths:
       x-right: guest
       tags: [Devices]
       summary: 'The room this device is in, and who asks'
-      parameters: [{name: who, in: query, schema: {type: string}}]
+      parameters: [{name: who, in: query, schema: {type: string}}, {name: mark, in: query, schema: {type: integer}, description: 'waits up to 10 s for another one'}]
       responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {mark: {type: integer}, now: {type: integer}, room: {type: object}, asks: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
     post:
       x-right: device

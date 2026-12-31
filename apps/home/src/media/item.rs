@@ -285,7 +285,12 @@ impl<'a> Teller<'a> {
                 let of = |s: Sort| l.iter().map(|n| self.x.at(*n)).filter(|c| c.sort == s && self.may.sees(self.x, c)).count();
                 o.put("ChildCount", within(&i.id, Sort::Album)).put("AlbumCount", of(Sort::Album)).put("SongCount", of(Sort::Song));
             }
-            Sort::Album | Sort::PhotoAlbum | Sort::Podcast => drop(o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count())),
+            Sort::PhotoAlbum => {
+                let all = super::query::inside(self.x, i, true);
+                o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count());
+                o.put("RecursiveItemCount", all.into_iter().map(|n| self.x.at(n)).filter(|c| !is_folder(c) && self.may.sees(self.x, c)).count());
+            }
+            Sort::Album | Sort::Podcast => drop(o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count())),
             _ => {}
         }
     }

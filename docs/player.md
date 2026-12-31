@@ -15,6 +15,20 @@ One small Dart interface (`apps/lectusplay/lib/engine.dart`), with the player th
 - HLS opens two connections; `http_multiple=0` in `demuxer-lavf-o` makes it one.
 - Never `player.screenshot()` on 32-bit ARM: it throws.
 
+## Music
+
+The queue is in Dart (`apps/lectusplay/lib/sound.dart`). A small player behind it gets the song and the next four, each with an address that is a ticket of Home, so nothing is asked between two songs.
+
+| Where | Player | Shown outside the app by |
+|---|---|---|
+| Android | Media3, in a service that goes on with the screen off | the lock screen and the media keys |
+| Linux | libmpv, a second one beside that of films | MPRIS, by the package `dbus` (MPL 2.0, used unchanged) |
+| Windows | the same | mpv's own media controls. Not tried yet |
+| iPhone, iPad, Mac | the same | the system's Now Playing (`Playing.swift`). Not tried yet |
+| A browser | two `<audio>`, a short silence between songs is possible | Media Session. Not tried yet |
+
+Evenly loud: Home measures every song, and louder ones are lowered to -14 LUFS. Nothing is made louder.
+
 ## Licences of libmpv
 
 media_kit's usual libraries have no TrueHD, and no PGS subtitles on Windows. `apps/lectusplay/packages` holds its library packages, changed only to fetch these builds:

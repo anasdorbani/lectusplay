@@ -4,6 +4,9 @@ part of 'real.dart';
 mixin _Home on Library implements HomeHost {
   Real get _r => this as Real;
   late final HomeSync _home;
+
+  /// Null until Home is open: the file is read once before that.
+  String Function(String url)? _here;
   bool _hasHome = false;
   Future<void> _openHome(String file) async {
     try { _home = await HomeSync.open(this, file); } catch (_) {
@@ -12,6 +15,7 @@ mixin _Home on Library implements HomeHost {
       _home = await HomeSync.open(this, file);
     }
     _hasHome = true;
+    _here = _home.pictureHere;
   }
 
   @override

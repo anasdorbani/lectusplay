@@ -28,8 +28,10 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     private static final java.util.Map<String, String> last = new java.util.HashMap<>();
     /** Somebody else came in: their Live TV starts with all channels, not where the other one was. */
     static void forget() { group = wide = null; sub = ""; last.clear(); }
+    /** The next Live TV starts here. */
+    static void start(String g) { forget(); group = g; }
     private List<Item> list = new ArrayList<>();
-    private Catalog sorting;
+    private List<Item> sorting;
     private final LinearLayout groups;
     private final TextView date, heading, where, tip, title, begins, ends, left, about, empty, words;
     private final Bones bones;
@@ -291,6 +293,9 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         sort();
         List<String> l = new ArrayList<>();
         l.add("Favourites");
+        List<Lineup.Own> own = new ArrayList<>(ChannelMenu.own(tv));
+        if (liftedGroup != null) Collections.sort(own, (a, b) -> Integer.compare(places.indexOf(a.id), places.indexOf(b.id)));
+        for (Lineup.Own g : own) l.add("own:" + g.id);
         l.add("All channels");
         if (!Regions.of(tv).isEmpty()) l.add(LANGUAGES);
         spokenPaint();
@@ -298,6 +303,8 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         for (Item t : tv.catalog.channels) if (!t.adult) any |= t.genres;
         for (String g : ORDER) if ((any >> java.util.Arrays.asList(Titles.GENRES).indexOf(g) & 1) == 1) l.add(g);
         if (tv.adults()) l.add("Adult");
+        int gone = tv.catalog.line() == null ? 0 : tv.catalog.line().hidden.size();
+        if (gone > 0) l.add(HIDDEN);
         if (group == null || !l.contains(group) && !group.startsWith("cat:")) { group = tv.favourites().isEmpty() ? "All channels" : "Favourites"; sub = ""; }
         if (!group.equals(wide)) wide = null;
         if (tv.catalog.subs != null) {                              // an update may have taken it away
@@ -306,12 +313,27 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             if (!there) sub = "";
             if (subs(group).isEmpty()) wide = null;
         }
+        boolean named = !tv.sids().isEmpty();
         for (String g : l) {
+            if (g.equals(HIDDEN)) continue;
+            if (g.equals("All channels") && named) {
+                add("New group", false, () -> menuOf().make(null));
+                View line = new View(app);
+                line.setBackgroundColor(Ui.GLASS);
+                groups.addView(line, ui.lp(-1, 2, 0, 10));
+            }
             add(g, true, () -> choose(g, ""));
             if (g.equals(wide)) rows(g, groups.getChildCount());
         }
         add("Categories", false, this::categories);
         add("Recordings", false, app::showRecordings);
+        if (gone > 0) {
+            add(HIDDEN, true, () -> choose(HIDDEN, ""));
+            TextView t = groups.findViewWithTag(HIDDEN);
+            t.setCompoundDrawables(null, null, new End("" + gone, false), null);
+            t.setContentDescription(HIDDEN + ", " + gone);
+            paint(t, false);
+        }
         choose(group, sub);
         if (had != null) { View v = groups.findViewWithTag(had); if (v != null) v.requestFocus(); else leave(false); }
     }
@@ -328,9 +350,9 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     /** Once for each list of channels, away from the screen's thread. */
     private void sort() {
         final Catalog c = tv.catalog;
-        if (c.subs != null || c == sorting || c.channels.isEmpty()) return;
-        sorting = c;
-        tv.ask(() -> { List<Item> l = new ArrayList<>(c.channels); Collections.sort(l, Catalog.order("name")); c.named = l; Regions.all(c); return c.subs = Groups.all(c, ORDER); }, (m, why) -> { if (!closed && c == tv.catalog) fillGroups(); });
+        if (c.subs != null || c.channels == sorting || c.channels.isEmpty()) return;
+        final List<Item> of = sorting = c.channels;
+        tv.ask(() -> { List<Item> l = new ArrayList<>(of); Collections.sort(l, Catalog.order("name")); if (c.channels != of) return null; if (c.named == null) c.named = l; Regions.all(c); return c.subs = Groups.all(c, ORDER); }, (m, why) -> { if (!closed && c == tv.catalog) fillGroups(); });
     }
 
     private static String tag(String g, String s) { return g.equals(wide) ? g + "/" + s : g; }
@@ -430,7 +452,8 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     }
 
     private void add(String g, boolean live, Runnable go) {
-        TextView t = ui.text(g, 28, 600, Ui.SOFT);
+        Lineup.Own mine = g.startsWith("own:") ? ChannelMenu.own(tv, g.substring(4)) : null;
+        TextView t = ui.text(mine != null ? mine.name : g, 28, 600, Ui.SOFT);
         Ui.oneLine(t);
         Ui.press(t);
         t.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -447,6 +470,14 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             if (on && live && !g.equals("Adult")) settle(260, () -> { if (t.isFocused()) take(t); });
         });
         if (live) arrow(t); else paint(t, false);
+        if (mine != null) {
+            android.graphics.drawable.BitmapDrawable face = new android.graphics.drawable.BitmapDrawable(getResources(), Faces.get(tv.me().face, tv.me().color, ui.px(34)));
+            face.setBounds(0, 0, ui.px(34), ui.px(34));
+            t.setCompoundDrawablePadding(ui.px(14));
+            t.setCompoundDrawables(face, null, mine.id.equals(liftedGroup) ? new End("\u2195", false) : null, null);
+            paint(t, false);
+            t.setOnLongClickListener(v -> { if (liftedGroup == null && filling == null) menuOf().group(mine); return true; });
+        }
         groups.addView(t, ui.lp(-1, 64, 0, groups.getChildCount() == 0 ? 0 : 6));
     }
 
@@ -472,7 +503,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     private List<Item> whole() {
         if (!sub.isEmpty()) for (Groups.Sub s : subs(group)) if (s.name.equals(sub)) {
             List<Item> l = new ArrayList<>(s.items);
-            if (byName(tv)) Collections.sort(l, Catalog.order("name"));
+            if (byName(tv)) { List<Item> n = tv.catalog.named; if (n == null) Collections.sort(l, Catalog.order("name")); else { java.util.Set<Item> in = new java.util.HashSet<>(l); l.clear(); for (Item t : n) if (in.contains(t)) l.add(t); } }
             return l;
         }
         return in(tv, group);
@@ -481,7 +512,9 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     /** The name of the list on the screen. */
     private String name() {
         if (hits != null) return "\u201c" + sought + "\u201d";
+        if (filling != null) return filling.name + ", " + filling.channels.size();
         if (!sub.isEmpty()) return sub;
+        if (group.startsWith("own:") && ChannelMenu.own(tv, group.substring(4)) != null) return ChannelMenu.own(tv, group.substring(4)).name;
         if (group.startsWith("cat:")) for (TvDb.Cat c : tv.catalog.cats) if (("cat:" + c.service + ":" + c.id).equals(group)) return c.name;
         return group;
     }
@@ -615,7 +648,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             more[more.length - 1] = v;
             by.put(v.epg, more);
         }
-        for (TvDb.Soon x : all) { Item[] a = by.get(x.epg); if (a != null) for (int i = 0; i < a.length; i += 2) if (a[i + 1].service == x.service && tv.ok(a[i])) l.add(new Object[]{a[i], x.show}); }
+        for (TvDb.Soon x : all) { Item[] a = by.get(x.epg); if (a != null) for (int i = 0; i < a.length; i += 2) if (a[i + 1].service == x.service && tv.ok(a[i])) { TvDb.Show s = x.show.moved(a[i + 1].moved); if (s.stop > now) l.add(new Object[]{a[i], s}); } }
         Tv.log("programmes: " + all.size() + ", read in " + (read - began) / 1000000 + " ms, all in " + (System.nanoTime() - began) / 1000000 + " ms", null);
         return l;
     }
@@ -634,7 +667,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     // ---------------------------------------------------------------- order
 
-    private static boolean byName(Tv tv) { return tv.set("chorder", "name").equals("name"); }
+    static boolean byName(Tv tv) { return tv.set("chorder", "name").equals("name"); }
     private void orderPaint() { String s = byName(tv) ? "By name" : "By number"; ((TextView) order.getChildAt(1)).setText(s); order.setContentDescription("Order: " + s.toLowerCase(java.util.Locale.ROOT)); }
     /** The channels of one language only, in whichever group. */
     private static final String LANGUAGES = "Languages";
@@ -666,6 +699,8 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     static List<Item> in(Tv tv, String g) {
         List<Item> l = new ArrayList<>();
         if (g.equals("Favourites")) return tv.favourites();
+        if (g.equals(HIDDEN)) return tv.catalog.line() == null ? l : tv.catalog.line().hidden;
+        if (g.startsWith("own:")) { Lineup.Own o = ChannelMenu.own(tv, g.substring(4)); return o == null ? l : new ArrayList<>(o.channels); }
         int k = java.util.Arrays.asList(Titles.GENRES).indexOf(g);
         List<Item> named = byName(tv) ? tv.catalog.named : null;
         for (Item t : named != null ? named : tv.catalog.channels) {
@@ -691,11 +726,13 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     private void show(Item keep) {
         String g = group;
         List<Item> l = list = list();
+        if (away != null && !has(l, away)) { l = list = new ArrayList<>(l); l.add(Math.min(awayAt, l.size()), away); keep = away; }
+        guide.away(away);
         heading.setText(name());
         guide.rows(l, app.chosen() == null || hits != null || has(l, keep) ? keep : app.chosen());
         guide.setVisibility(l.isEmpty() ? INVISIBLE : VISIBLE);
         if (l.isEmpty() && (!tv.ready || tv.doing != null || hits != null && looking)) bones.start(); else bones.stop();
-        empty.setText(!l.isEmpty() || bones.on() ? "" : hits != null ? "No channel or programme like that." : g.equals("Favourites") ? "No favourites yet. Hold OK on a channel to add it here." : "No channels here.");
+        empty.setText(!l.isEmpty() || bones.on() ? "" : hits != null ? "No channel or programme like that." : g.startsWith("own:") ? "Nothing in this group yet. Hold OK on its name to choose channels." : g.equals("Favourites") ? "No favourites yet. Hold OK on a channel to add it here." : "No channels here.");
         head.setVisibility(l.isEmpty() ? INVISIBLE : VISIBLE);
         if (l.isEmpty()) { shown = null; sign.set(null); picture(); }
         else if (!guide.isFocused()) focus(guide.channel(), guide.show());
@@ -707,6 +744,86 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         for (TvDb.Cat c : tv.catalog.cats) if (c.kind == Item.LIVE && !c.hidden && !c.adult && l.size() < 400)
             l.add(SidePanel.Item.check(c.name + (c.lang > 0 && !c.name.contains(Titles.LANGS[c.lang]) ? ", " + Titles.LANGS[c.lang] : ""), "" + c.count, ("cat:" + c.service + ":" + c.id).equals(group), () -> { choose("cat:" + c.service + ":" + c.id, ""); if (guide.size() > 0) guide.requestFocus(); }));
         app.openPanel("Categories", "As your service sorts them", l);
+    }
+
+    // ---------------------------------------------------------------- hiding, moving, filling a group
+
+    static final String HIDDEN = "Hidden";
+    private ChannelMenu changes;
+    private ChannelMenu menuOf() { if (changes == null) changes = new ChannelMenu(app, this); return changes; }
+
+    /** Hidden just now, and where it was: its row undoes it until the highlight moves on. */
+    private Item away;
+    private int awayAt;
+    void away(Item t) { away = t; awayAt = Math.max(0, list.indexOf(t)); guide.away(t); }
+
+    private Item lifted;
+    /** Favourites stand as they were added, and what is found as it fits. */
+    boolean canMove() { return hits == null && !group.equals("Favourites") && !group.equals(HIDDEN) && !group.equals("Adult") && list.size() > 1; }
+    void lift(Item t) {
+        lifted = t;
+        guide.lift(t);
+        guide.requestFocus();
+        app.say("Up and down move it, OK puts it down", R.drawable.ic_order, 4000);
+    }
+    /** Puts it down beside the one above it, in its group or in all lists of this person. */
+    private void down() {
+        Item t = lifted, over = guide.beside(-1), under = guide.beside(1);
+        List<Item> now = guide.rows();
+        lifted = null;
+        guide.lift(null);
+        list = now;
+        java.util.function.Consumer<Boolean> done = good -> { if (!good) { app.say("That is more than one list can hold", R.drawable.ic_alert, 4000); show(t); } };
+        Lineup.Own g = group.startsWith("own:") ? ChannelMenu.own(tv, group.substring(4)) : null;
+        if (g != null) menuOf().put(g.id, g.name, new ArrayList<>(now));
+        else tv.edit((e, f) -> { int i = f.at(t), by = f.at(over != null ? over : under); return i < 0 || by < 0 ? Collections.emptyMap() : e.place(i, by, over != null); }, done);
+    }
+
+    private String liftedGroup;
+    private List<String> places = new ArrayList<>();
+    void liftGroup(String id) {
+        places = new ArrayList<>();
+        for (Lineup.Own g : ChannelMenu.own(tv)) places.add(g.id);
+        liftedGroup = id;
+        fillGroups();
+        View v = groups.findViewWithTag("own:" + id);
+        if (v != null) v.requestFocus();
+        app.say("Up and down move it, OK puts it down", R.drawable.ic_order, 4000);
+    }
+    private void groupKey(int k) {
+        int at = places.indexOf(liftedGroup), to = at + (k == KeyEvent.KEYCODE_DPAD_UP ? -1 : k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : 0);
+        if (to != at && to >= 0 && to < places.size()) { Collections.swap(places, at, to); fillGroups(); }
+        if (k != KeyEvent.KEYCODE_DPAD_CENTER && k != KeyEvent.KEYCODE_ENTER) return;
+        List<String> l = new ArrayList<>(places);
+        liftedGroup = null;
+        fillGroups();
+        tv.edit((e, f) -> e.orderGroups(l), good -> { });
+    }
+
+    /** The group that is being filled: OK gives and takes a tick, in any list, and Back ends it. */
+    private Lineup.Own filling;
+    void fill(String id, String name, List<Item> has) {
+        filling = new Lineup.Own();
+        filling.id = id; filling.name = name;
+        filling.channels.addAll(has);
+        choose("All channels", "");
+        tick(null);
+        guide.requestFocus();
+        app.say("OK puts a channel in, Back when you are done", R.drawable.ic_check_list, 5000);
+    }
+    private void tick(Item t) {
+        if (t != null && !filling.channels.removeIf(x -> x.is(t))) filling.channels.add(t);
+        java.util.Set<String> l = new java.util.HashSet<>();
+        for (Item x : filling.channels) l.add(x.key());
+        guide.ticks(l);
+        heading.setText(name());
+    }
+    private void filled() {
+        Lineup.Own g = filling;
+        filling = null;
+        guide.ticks(null);
+        group = "own:" + g.id; sub = "";
+        menuOf().put(g.id, g.name, g.channels);
     }
 
     // ---------------------------------------------------------------- days
@@ -747,6 +864,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     @Override public void focus(Item t, TvDb.Show s) {
         if (t == null) return;
+        if (away != null && !t.is(away)) { away = null; guide.away(null); post(() -> { if (!closed && lifted == null) show(guide.channel()); }); }
         lay(true);
         long now = System.currentTimeMillis();
         boolean on = s != null && s.at(now) || s == null && day == 0;
@@ -819,6 +937,9 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     private static boolean kept(Item t, TvDb.Show s) { for (Item v = t; v != null; v = v.next) if (v.archive > 0 && s.start > System.currentTimeMillis() - v.archive * 86400000L) return true; return false; }
 
     @Override public void press(Item t, TvDb.Show s) {
+        if (lifted != null) { down(); return; }
+        if (filling != null) { tick(t); return; }
+        if (away != null && t.is(away)) { away = null; menuOf().hide(t, false); return; }
         long now = System.currentTimeMillis();
         if (s == null || s.at(now)) { if (t.contains(app.chosen())) live(t); else small(t); return; }
         if (s.start > now) { more(t, s); return; }
@@ -865,6 +986,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     }
 
     @Override public void more(Item t, TvDb.Show s) {
+        if (t == null || lifted != null || filling != null || away != null) return;
         long now = System.currentTimeMillis();
         List<SidePanel.Item> l = new ArrayList<>();
         boolean on = s == null || s.at(now);
@@ -885,7 +1007,8 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         l.add(new SidePanel.Item(fav ? "Remove from favourites" : "Add to favourites", fav ? R.drawable.ic_heart_full : R.drawable.ic_heart, null, () -> { app.save(t, TvDb.FAV); if ("Favourites".equals(group)) choose(group, ""); }));
         l.add(new SidePanel.Item("Add to a list", R.drawable.ic_save, null, () -> app.pickList(t)));
         l.add(new SidePanel.Item("Watch 2 or 4 channels", R.drawable.ic_grid, null, () -> app.showMulti(t)));
-        app.openPanel(s == null ? t.name : s.title, t.name, l);
+        if (!guide.deep()) menuOf().add(l, t, hits != null || !sub.isEmpty() ? "" : group);
+        app.openPanel(s == null ? t.name : s.title, s == null ? null : t.name, l);
     }
 
     @Override public void leave(boolean up) {
@@ -899,6 +1022,9 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     /** Back ends the channel in the corner, goes from the programmes to the channels, then to the groups, closes the second level, then out. */
     @Override public boolean back() {
+        if (lifted != null) { Item t = lifted; lifted = null; guide.lift(null); show(t); return true; }
+        if (liftedGroup != null) { liftedGroup = null; fillGroups(); return true; }
+        if (filling != null) { filled(); return true; }
         if (typing != null && typing.hasFocus()) { if (!typing.back()) unsearch(); return true; }
         if (sought != null && app.chosen() == null && guide.isFocused() && !guide.deep()) { typing.focusFirst(); return true; }
         if (app.chosen() != null) {
@@ -942,6 +1068,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     @Override public boolean key(KeyEvent e) {
         if (leaving) return true;
+        if (lifted != null && !guide.isFocused()) return true;
         if (typing != null && typing.hasFocus()) return typingKey(e);
         int d = e.getKeyCode() - KeyEvent.KEYCODE_0;
         if (d >= 0 && d <= 9) {
@@ -958,6 +1085,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             return true;
         }
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (liftedGroup != null && e.getKeyCode() != KeyEvent.KEYCODE_BACK) { if (down) groupKey(e.getKeyCode()); return true; }
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && (date.isFocused() || groups.getChildCount() > 0 && groups.getChildAt(0).isFocused())) { if (down && e.getRepeatCount() == 0) { from = findFocus(); seek.requestFocus(); } return true; }
         if (seek.isFocused() && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) { if (down) order.requestFocus(); return true; }
         if (order.isFocused() && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) { if (down) seek.requestFocus(); return true; }

@@ -46,7 +46,7 @@ pub fn plain(s: &str) -> String {
     while let Some(i) = r.find('&') {
         o.push_str(&r[..i]);
         r = &r[i..];
-        let Some(e) = r.find(';').filter(|e| *e < 12) else {
+        let Some(e) = r.bytes().take(12).position(|b| b == b';') else {
             o.push('&');
             r = &r[1..];
             continue;

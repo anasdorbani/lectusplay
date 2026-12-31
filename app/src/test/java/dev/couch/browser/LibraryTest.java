@@ -406,6 +406,51 @@ public class LibraryTest {
         assertFalse("not the poster of the show", ((PlayerScreen) app.screen()).framed());
     }
 
+    /** Play on the episode's page asks for the same, in the same order, as on the show's page, and neither waits for a place outside. */
+    @Test public void playingWaitsForNobody() throws Exception {
+        open();
+        add();
+        Item t = show("The Keeper's Log");
+        List<Play.Episode> l = Play.episodes(app.tv, t);
+        java.util.concurrent.CountDownLatch slow = new java.util.concurrent.CountDownLatch(1);
+        List<String> asked = new java.util.ArrayList<>();
+        for (int way = 0; way < 2; way++) {
+            app.goHome(); idle();
+            if (way == 0) app.openTitle(t); else app.go(new EpisodeScreen(app, new Episodes(app, t, t, l), 1));
+            until("the page", () -> shows("Season 1") || shows("season 1")); rest();
+            // Everything that asks for the page now hangs, as with an internet that does not answer.
+            for (int i = 0; i < 12; i++) { app.tv.ask(() -> { slow.await(); return null; }, null); app.tv.outside(() -> { slow.await(); return null; }, null); app.tv.calmly(() -> { slow.await(); return null; }, null); }
+            log();
+            StringBuilder b = new StringBuilder();
+            if (way == 0) new Episodes(app, t, t, l).start((Page) app.screen(), 1, 0); else click("Play");
+            Is film = () -> {
+                JSONArray a = log();
+                for (int i = 0; i < a.length(); i++) { String p = a.getJSONObject(i).getString("p"); if (!p.contains("/Images/") && !p.startsWith("/test") && !p.startsWith("/v1/")) b.append(p).append(' '); }
+                return b.indexOf("/stream") > 0;
+            };
+            until("it plays, way " + way, film);
+            asked.add(b.toString());
+            press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
+        }
+        slow.countDown();
+        System.err.println("ASKED " + asked);
+        assertTrue(asked.get(0), asked.get(0).contains("/PlaybackInfo"));
+        assertEquals("the same from both pages", asked.get(0), asked.get(1));
+    }
+
+    /** One's own films are no TV service: no languages, no channels, and one place where they are looked after. */
+    @Test public void ownFilmsAreNoTvService() throws Exception {
+        open();
+        add();
+        app.showSettings("TV services"); idle(); picture("own_services");
+        assertFalse(shows("Languages and categories")); assertFalse(shows("Remove Hall cupboard")); assertTrue(shows("Add a TV service"));
+        app.go(new ServicesScreen(app)); idle(); assertFalse(shows("Hall cupboard"));
+        app.showSettings("Library"); idle(); picture("own_library");
+        assertTrue(shows("Update now")); assertFalse(shows("Languages and categories")); assertFalse("the only one stays on", shows("Show them on this TV"));
+        app.go(new SmallScreens.Choose(app)); idle(); picture("own_choose");
+        assertFalse(shows("Not said")); assertFalse(shows("Channels")); assertTrue(shows("Hide repeats"));
+    }
+
     /** How often words are to be seen, not only there. */
     private int seen(String words) { int[] n = {0}; find(app.getWindow().getDecorView(), v -> { if (v instanceof TextView && words.contentEquals(((TextView) v).getText())) { float a = 1; for (View x = v; x != null; x = x.getParent() instanceof View ? (View) x.getParent() : null) a *= x.getAlpha(); if (a > 0.05f) n[0]++; } return false; }); return n[0]; }
 

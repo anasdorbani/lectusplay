@@ -59,6 +59,8 @@ pub struct Converter {
 const IDLE: Duration = Duration::from_secs(45);
 /// What nobody asked for this long gives way to the next film: whoever watches takes a piece every few seconds.
 pub(crate) const NOBODY: Duration = Duration::from_secs(20);
+/// Without an ffmpeg it is looked for again so often.
+const AGAIN: Duration = Duration::from_secs(30);
 const FORGET: Duration = Duration::from_secs(6 * 3600);
 /// Another size of the same film is watched meanwhile.
 const LEFT: Duration = Duration::from_secs(15);
@@ -426,9 +428,15 @@ fn kind(i: &Inside) -> String {
 
 /// Puts to sleep what nobody looks at. A film that pauses for long only needs its next piece to wake up.
 fn watch(c: Weak<Converter>, idle: Duration) {
+    let mut looked = Instant::now();
     loop {
         std::thread::sleep((idle / 10).clamp(Duration::from_millis(100), Duration::from_secs(5)));
         let Some(c) = c.upgrade() else { return };
+        // Somebody may put an ffmpeg on this computer meanwhile.
+        if looked.elapsed() > AGAIN {
+            looked = Instant::now();
+            lock(&c.program).take_if(|p| p.is_none());
+        }
         let l: Vec<_> = lock(&c.sessions).values().cloned().collect();
         for s in l {
             let all = s.family();

@@ -757,11 +757,13 @@ final class Sync {
         if (url.isEmpty()) return 0;
         Set<String> mine = new HashSet<>();
         try (Cursor c = db.getReadableDatabase().rawQuery("SELECT DISTINCT epg FROM item WHERE service=? AND kind=0 AND epg IS NOT NULL", new String[]{"" + s.id})) { while (c.moveToNext()) mine.add(c.getString(0)); }
+        mine.addAll(db.chosen(s.sid));
         long now = System.currentTimeMillis(), from = now - daysBack * 86400000L, to = now + daysOn * 86400000L;
         SQLiteDatabase d = db.getWritableDatabase();
         d.delete("prog", "service<0", null);
         int n = 0, had = 0;
         boolean open = false;
+        Map<String, Set<String>> names = new java.util.TreeMap<>();
         List<Object[]> rows = new ArrayList<>();
         SQLiteStatement st = d.compileStatement("INSERT INTO prog(service,epg,start,stop,title,text) VALUES(" + (-s.id) + ",?,?,?,?,?)");
         try {
@@ -775,7 +777,7 @@ final class Sync {
                 x.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
                 try { x.setFeature("http://xmlpull.org/v1/doc/features.html#relaxed", true); } catch (XmlPullParserException ignored) { }      // "Tom & Jerry" is common
                 x.setInput(in, null);
-                String epg = null, title = null, text = null;
+                String epg = null, title = null, text = null, called = null;
                 long start = 0, stop = 0;
                 for (int e = x.next(); e != XmlPullParser.END_DOCUMENT; e = x.next()) {
                     if (e == XmlPullParser.START_TAG) {
@@ -787,6 +789,13 @@ final class Sync {
                             stop = time(x.getAttributeValue(null, "stop"));
                             title = text = null;
                             if (!mine.contains(epg) || start == 0 || start > to || (stop == 0 ? start < from : stop < from || stop <= start)) epg = null;
+                        } else if (t.equals("channel")) {
+                            called = x.getAttributeValue(null, "id");
+                            called = called == null ? "" : clip(called.trim().toLowerCase(java.util.Locale.ROOT), 200);
+                            if (called.isEmpty() || names.size() >= 60000) called = null; else if (!names.containsKey(called)) names.put(called, new java.util.LinkedHashSet<>());
+                        } else if (called != null && epg == null && t.equals("display-name")) {
+                            String name = words(x).trim().replace('\n', ' ');
+                            if (!name.isEmpty() && names.get(called).size() < 4) names.get(called).add(clip(name, 100));
                         } else if (epg != null && title == null && t.equals("title")) title = words(x);
                         else if (epg != null && text == null && t.equals("desc")) text = clip(words(x), 400);
                     } else if (e == XmlPullParser.END_TAG && epg != null && "programme".equals(x.getName())) {
@@ -805,6 +814,7 @@ final class Sync {
                 if (n == 0 || n < had) throw e;
             }
             p.say("Saving the TV guide");
+            if (!names.isEmpty()) db.named(s.id, names);
             flush(d, st, rows);
             if (n == 0) return 0;
             // The end may be left out: then it lasts until the next one.

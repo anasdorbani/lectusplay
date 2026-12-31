@@ -4,7 +4,15 @@
 
 const E = document.getElementById('app');
 const Mine = { get at() { return Kept.get('at'); }, get token() { return Kept.get('token'); }, get home() { return Kept.get('home'); } };
-let entered = false, frame = null, address = null, nonce = '', waiting = 0, page = null, asked = 0;
+let entered = false, frame = null, address = null, nonce = '', waiting = 0, page = null, asked = 0, left = [];
+/** The addresses of Home for at home and away, as Home itself told them, and those that were typed. */
+const Places = {
+  read(k) { try { return JSON.parse(Kept.get(k) || '[]').filter(a => typeof a === 'string' && place(a) === a); } catch (e) { return []; } },
+  keep(k, l) { Kept.set(k, JSON.stringify(l)); },
+  /** The one that was good last comes first. */
+  all() { return [Mine.at].concat(Places.read('places'), Places.read('typed')).filter((a, n, l) => a && l.indexOf(a) === n); },
+  forget() { Kept.set('places', ''); Kept.set('typed', ''); }
+};
 
 /** An address as Home writes it itself (Place::read in apps/core/src/proof.rs): "192.168.1.20:18333", "https://films.example.org/tv"; '' when it is none. */
 function place(typed) {
@@ -34,13 +42,14 @@ function knock(at, most) {
 
 // ---- the frame
 
-function open(at) {
+/** `others` are asked when it is not Home. */
+function open(at, others) {
   clear();
-  address = at;
+  address = at; left = others || [];
   frame = put(E, el('iframe')).lastChild;
   frame.allow = 'autoplay; fullscreen';
   frame.src = base(at) + '/tv/';
-  waiting = setTimeout(() => nobody(), 15000);
+  waiting = setTimeout(() => next(nobody), left.length ? 9000 : 15000);
 }
 function tell(m) { m.lectusplay = 1; if (frame) frame.contentWindow.postMessage(m, base(address).split('/').slice(0, 3).join('/')); }
 window.addEventListener('message', e => {
@@ -56,30 +65,62 @@ window.addEventListener('message', e => {
     const good = m.proof && m.proof.proof === answer(address);
     nonce = '';
     if (good) return enter(Mine.token);
-    stranger();
+    next(stranger);
   } else if (!entered) return;
-  else if (m.joined && typeof m.joined.token === 'string') { Kept.set('token', m.joined.token); Kept.set('home', String(m.joined.home || '')); Kept.set('at', address); }
-  else if (m.gone) { Kept.set('token', ''); Kept.set('home', ''); }
+  else if (m.joined && typeof m.joined.token === 'string') { Kept.set('token', m.joined.token); Kept.set('home', String(m.joined.home || '')); Kept.set('at', address); Places.forget(); typed(); }
+  else if (m.gone) { Kept.set('token', ''); Kept.set('home', ''); Places.forget(); }
+  // Only from a Home that has proven itself: anybody else could lead this TV anywhere.
+  else if (Array.isArray(m.places)) { if (Mine.token) Places.keep('places', m.places.slice(0, 20).filter(a => typeof a === 'string' && place(a) === a)); }
+  else if (m.lost) lost();
   else if (m.leave) leave();
 });
 function enter(token) {
   let id = Kept.get('id');
   if (!id) Kept.set('id', id = random(8));
-  Kept.set('at', address);
+  Kept.set('at', address); if (token) typed();
   entered = true;
   tell({ enter: { token, id, name: Tv.name } });
   frame.classList.add('on'); frame.focus();
 }
+/** Keeps the address in use beside those that Home tells, four at most. */
+function typed() { if (Places.read('places').indexOf(address) < 0) Places.keep('typed', [address].concat(Places.read('typed').filter(a => a !== address)).slice(0, 4)); }
 function clear() { clearTimeout(waiting); asked++; empty(E); entered = false; frame = null; page = null; }
 
 // ---- finding Home
 
 function start() {
   clear();
-  const at = Mine.at, n = asked;
-  if (!at) return look();
+  const l = Places.all();
+  if (!l.length) return look();
   wait('');
-  knock(at, 6000).then(yes => { if (n !== asked) return; if (yes) open(at); else nobody(); });
+  search(l, nobody);
+}
+/** All of them, each a moment after the one before it. The first that answers is opened, and has to prove that it is Home. */
+function search(l, none) {
+  const n = asked;
+  let out = l.length, found = false;
+  l.forEach((at, k) => setTimeout(() => {
+    if (n !== asked || found) return;
+    knock(at, 6000).then(yes => {
+      if (n !== asked || found) return;
+      if (yes) { found = true; open(at, l.filter(a => a !== at)); } else if (!--out) none();
+    });
+  }, k * 250));
+}
+/** What answered was not Home: the ones that are left. */
+function next(none) {
+  const l = left, was = address, end = () => { address = was; none(); };
+  if (!l.length) return end();
+  clear(); wait(''); left = [];
+  search(l, end);
+}
+/** Home does not answer any more. When it does elsewhere, such as after the TV came into another network, it is opened there. */
+function lost() {
+  const n = asked, was = address;
+  if (lost.now) return;
+  lost.now = true;
+  setTimeout(() => { lost.now = false; }, 20000);
+  knock(was, 5000).then(yes => { if (!yes && n === asked) search(Places.all().filter(a => a !== was), () => {}); });
 }
 /** Asks everybody in the network of this TV. Only when the TV tells its own address, else it is typed. */
 function look() {
@@ -132,10 +173,10 @@ function said(title, words, buttons) {
 function nobody() {
   said('Home does not answer', 'Is it switched on? ' + (address || Mine.at), [['Try again', start], ['Another address', () => type('')]]);
   // Home may only be starting.
-  const n = asked, at = address || Mine.at;
-  (function again() { setTimeout(() => { if (n === asked) knock(at, 5000).then(yes => { if (n !== asked) return; if (yes) open(at); else again(); }); }, 5000); })();
+  const n = asked, at = address || Mine.at, l = [at].concat(Places.all().filter(a => a !== at));
+  (function again() { setTimeout(() => { if (n === asked) search(l, again); }, 5000); })();
 }
-function stranger() { said('This is another Home', 'At ' + address + ' is not the Home that this TV joined.', [['Try again', start], ['Join this one', () => { Kept.set('token', ''); Kept.set('home', ''); open(address); }], ['Another address', () => type('')]]); }
+function stranger() { said('This is another Home', 'At ' + address + ' is not the Home that this TV joined.', [['Try again', start], ['Join this one', () => { Kept.set('token', ''); Kept.set('home', ''); Places.forget(); open(address); }], ['Another address', () => type('')]]); }
 
 function type(begin) {
   clear();

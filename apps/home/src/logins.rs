@@ -106,7 +106,11 @@ impl All {
     pub fn is_last(&self, k: &str, r: &Record, new: &[(String, Record)]) -> bool {
         let Some(who) = k.strip_prefix("person|").filter(|_| r.v.is_none()) else { return false };
         let marked = |(k, r): &(String, Record)| k.starts_with("person|") && r.v.as_deref().and_then(Json::read).is_some_and(|v| v.yes("admin"));
-        who == self.admin() && self.is_here(who) && self.admins().len() < 2 && !new.iter().any(marked)
+        who == self.admin() && self.is_here(who) && self.admins().len() < 2 && !new.iter().any(marked) && !self.first_waits(who)
+    }
+    /// Whether the first person decides once `who` is gone. An app where they never chose a name has no record of them to send, so Home knows of them by that alone; where people sign in, they can too.
+    fn first_waits(&self, who: &str) -> bool {
+        who != "0" && !self.records.contains_key("person|0") && (self.logins.is_empty() || self.logins.contains_key("0"))
     }
     /// Somebody is no longer among the people: their devices and what they might go too, and one of the other admins gets the mark when it was theirs.
     pub fn gone(&mut self, who: &str) -> io::Result<()> {
@@ -393,6 +397,35 @@ pub mod tests {
     }
     fn set(k: &Keep, l: &str) {
         k.sync(0, &[Json::read(l).unwrap()]).unwrap();
+    }
+
+    #[test]
+    fn the_first_person_without_a_name() {
+        let (k, d) = keep("nameless");
+        let t = std::cell::Cell::new(crate::keep::now() - 1000);
+        let says = |k: &Keep, who: &str, v: &str| {
+            t.set(t.get() + 1);
+            set(k, &format!(r#"{{"k":"person|{who}","t":{},"v":{v}}}"#, t.get()))
+        };
+        k.join("", "", ID, "TV", "tv").unwrap();
+        // Handed over to Ben and back again: the app has nothing to say of the first person but that Ben goes.
+        says(&k, "5", r#"{"admin":true,"name":"Ben"}"#);
+        assert_eq!(k.admins(), ["5"]);
+        says(&k, "5", "null");
+        assert_eq!((k.admins(), k.value("person|5")), (vec!["0".to_string()], None));
+        // Where people sign in and the first one cannot, nobody would be left to decide.
+        says(&k, "5", r#"{"admin":true,"name":"Ben"}"#);
+        k.set_login(ID, "5", &made("Ben", "secret-1")).unwrap();
+        says(&k, "5", "null");
+        assert!(k.is_admin("5") && k.value("person|5").is_some());
+        // Nor when the first one was taken out.
+        let (k, d2) = keep("nameless2");
+        k.join("", "", ID, "TV", "tv").unwrap();
+        for (who, v) in [("0", r#"{"name":"Mia"}"#), ("5", r#"{"admin":true,"name":"Ben"}"#), ("0", "null"), ("5", "null")] {
+            says(&k, who, v);
+        }
+        assert_eq!((k.admins(), k.value("person|5").is_some()), (vec!["5".to_string()], true));
+        [d, d2].iter().for_each(|d| std::fs::remove_dir_all(d).unwrap());
     }
 
     #[test]

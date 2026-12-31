@@ -58,9 +58,17 @@ pub struct Piece {
     /// A picture: where it is in the book.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub src: String,
+    /// How large it is, when it can be shown.
+    #[serde(skip_serializing_if = "zero")]
+    pub wide: u32,
+    #[serde(skip_serializing_if = "zero")]
+    pub high: u32,
     /// The anchors that lead here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
+}
+fn zero(n: &u32) -> bool {
+    *n == 0
 }
 fn none(n: &u8) -> bool {
     *n == 0
@@ -154,9 +162,17 @@ pub fn part(path: &Path, n: usize) -> Option<Vec<Piece>> {
             return Err("no such part".into());
         }
         let place = b.parts.iter().enumerate().rev().map(|(n, p)| (p.to_lowercase(), n as u32)).collect();
-        Ok(pieces(&mut b, n, &place))
+        let mut l = pieces(&mut b, n, &place);
+        for p in l.iter_mut().filter(|p| !p.src.is_empty()).take(PICTURES) {
+            if let Some((wide, high, _)) = b.zip.read(&p.src, crate::pages::PICTURE).and_then(|b| crate::pictures::look_at(&b)) {
+                (p.wide, p.high) = (wide, high);
+            }
+        }
+        Ok(l)
     })
 }
+/// Of so many in one part it is said how large they are.
+const PICTURES: usize = 200;
 /// A picture in it, by the place that a piece named.
 pub fn picture(path: &Path, name: &str) -> Option<Vec<u8>> {
     careful(path, |p| Ok(Some(name).filter(|n| is_picture(n)).and_then(|n| Zip::open(p)?.read(n, crate::pages::PICTURE)).ok_or("no picture")?))

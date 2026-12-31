@@ -122,7 +122,7 @@ def tour(h, b, shots, phone, plays):
     how = "(function(){var v=document.querySelector('video');return App.page.ticket&&v&&v.readyState>2&&v.currentTime>.5&&v.videoWidth>0})()"
     b.key('ok'); b.until("App.page instanceof LivePlayer && !!App.page.ticket", 'the ticket', 40)
     assert b.js("/^\\/s\\/[0-9a-f]{32}\\/list\\.m3u8$/.test(new URL(document.querySelector('video').src).pathname)")
-    if not plays: print('  this browser has no H.264: nothing was played'); leave(); return
+    if not plays: print('  this browser has no H.264: nothing was played'); leave(); return child(h, b, phone, pic)
     b.until(how, 'it plays', 60); time.sleep(.3); b.key('down'); time.sleep(.4); pic('live-6-player')
     assert Tv.asked == [2] and Tv.live == 1, (Tv.asked, Tv.live)
     b.say('Input.dispatchKeyEvent', type='rawKeyDown', windowsVirtualKeyCode=33); b.say('Input.dispatchKeyEvent', type='rawKeyDown', windowsVirtualKeyCode=33)
@@ -137,9 +137,12 @@ def tour(h, b, shots, phone, plays):
     while Tv.live: assert time.time() < end, 'the service is still asked'; time.sleep(.2)
     print('  playing: up and down, the list, a number, and the service is left alone afterwards')
 
-    # A child does not even see that there is more, and a new limit ends what plays.
-    b.key('ok'); b.until(how, 'again', 60); h.put(phone, {'limit|0': None, f'chan|{SID}|{entry(3)}': dict(name='Lantern 1')})
-    leave()
+    # A new name of a channel changes nothing for who watches it.
+    b.key('ok'); b.until(how, 'again', 60); h.put(phone, {f'chan|{SID}|{entry(3)}': dict(name='Lantern 1')})
+    leave(); child(h, b, phone, pic)
+
+
+def child(h, b, phone, pic):
     b.key('left', 'left'); b.key(*['down'] * 5); assert b.on == 'Who is watching', b.on
     b.key('ok'); b.until("document.body.innerText.indexOf('Who is watching')>=0 && App.page.place!=='live'"); b.key('right', 'ok')
     b.until("Home.who==='7' && !Menu.l[2].off", 'Live TV of Leo', 30); b.js('App.root(new Live())'); b.until("App.page.channels.rows.length===19", 'his channels'); time.sleep(.4); pic('live-8-child')

@@ -545,6 +545,55 @@ public class HomeTest {
     }
 
     /** What the admin set and what was watched goes both ways, and only the admin lets devices in. */
+    /** Channels as the household and each person want them go both ways, and after an update from 0.3.0 the TV asks once for what it left out. */
+    @Test public void channelsAsPeopleWantThem() throws Exception {
+        String at = fake();
+        launch(null);
+        service();
+        Tv tv = app.tv;
+        Item a = tv.catalog.channels.get(0), b = tv.catalog.channels.get(1);
+        TvDb.Service of = tv.service(a.service);
+        // Hidden before there was a Home: it goes there when the TV joins.
+        tv.edit((e, f) -> e.hide(f.of(a), true), good -> { });
+        until("hidden here", () -> !tv.catalog.channels.contains(a) && tv.catalog.line() != null);
+        tv.prefs.edit().putString("test.home", at).commit();
+        app.showSettings("Your devices"); idle(); ((SettingsScreen) app.screen()).focusRow(0); press(OK);
+        until("found", () -> shows("Not now")); press(OK);
+        until("an account", () -> shows("Choose a password"));
+        box("Name").setText("Anna"); press(DOWN); box("New password").setText(WORDS); press(DOWN, OK);
+        until("joined", () -> tv.home.joined() && app.screen() instanceof SettingsScreen);
+        until("a code", () -> code() != null);
+        Other phone = new Other(at, "00112233aabbccdd", "Phone", "phone");
+        phone.join(code().digits);
+        assertEquals(200, phone.code);
+        String hidden = "hide|" + tv.who() + "|" + of.sid + "|";
+        until("Home has it", () -> { for (String k : phone.all().keySet()) if (k.startsWith(hidden)) return true; return false; });
+        // The phone gives a name to another one, and turns a show round.
+        String entry = Entries.of(new Entries.Channel(of.sid, b.xid, b.name, b.quality, b.epg, "", false));
+        phone.set("chan|" + of.sid + "|" + entry, new JSONObject().put("name", "Zebra crossing").put("shift", 30));
+        Item show = tv.catalog.shows.get(0);
+        phone.set("episodes|" + tv.who() + "|" + of.sid + ":2:" + show.xid, new JSONObject().put("first", "new").put("name", show.name).put("year", (int) show.year));
+        until("named here", () -> { for (Item t : tv.catalog.channels) if (t.is(b)) return t.name.equals("Zebra crossing") && t.moved == 30; return false; });
+        Episodes e = new Episodes(app, show, show, new ArrayList<>());
+        until("turned", e::turned);
+        e.turn();
+        assertFalse(e.turned());
+        until("Home knows", () -> phone.gone("episodes|" + tv.who() + "|" + of.sid + ":2:" + show.xid));
+        // An app of before passed these records over: it is in step, and does not have them.
+        synchronized (tv.home.records) {
+            tv.db.getWritableDatabase().execSQL("DELETE FROM home WHERE k LIKE 'chan|%'");
+            tv.prefs.edit().remove("home:channels").commit();
+        }
+        tv.lined();
+        until("not here", () -> tv.catalog.head(tv.catalog.get(b.key())).name.equals(b.name));
+        tv.db.wrote.run();
+        until("asked for and here again", () -> tv.catalog.head(tv.catalog.get(b.key())).name.equals("Zebra crossing"));
+        assertTrue(tv.prefs.getBoolean("home:channels", false));
+        // Whoever leaves the TV takes what is theirs along; the household's stays.
+        tv.home.records.gone(tv.who());
+        assertFalse(tv.home.records.rules(tv.who()).said.isEmpty()); assertTrue(tv.home.records.rules(tv.who()).hidden.isEmpty());
+    }
+
     @Test public void theAdminDecides() throws Exception {
         String at = fake(), day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date());
         Other phone = new Other(at, "ffeeddccbbaa0011", "Phone", "phone");

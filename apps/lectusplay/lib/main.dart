@@ -35,6 +35,7 @@ import 'version.dart';
 /// With --dart-define=DEMO=true it shows sample titles, for designs.
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb && Platform.isAndroid) unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge)); // pages go down to the edge, as after the player
   Links.begin();
   args.forEach(Links.take); // Windows and Linux open a lectusplay:// link by starting the app with it
   await readVersion();
@@ -66,6 +67,7 @@ void keepFresh(Real library) {
 /// What Flutter does not find by itself: the font and the player. The first line of a file names what it is about.
 Stream<LicenseEntry> licences() async* {
   yield LicenseEntryWithLineBreaks(['Schibsted Grotesk'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  yield LicenseEntryWithLineBreaks(['Literata'], await rootBundle.loadString('assets/read/OFL.txt'));
   final s = await rootBundle.loadString('assets/licences/${Platform.isAndroid ? 'media3' : 'mpv'}.txt'), end = s.indexOf('\n');
   yield LicenseEntryWithLineBreaks(s.substring(0, end).split(', '), s.substring(end).trim());
 }

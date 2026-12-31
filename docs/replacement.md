@@ -87,10 +87,10 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| Albums, artists, songs, genres | Yes | Yes | No | Yes, from the tags in the files | Home only: tested in the library; no page |
-| Without gaps, evenly loud | Yes | Yes | No | Yes | |
-| Words of a song | Yes | paid | No | From files and tags | Home only: tested in the library; no page |
-| Plays on in the background | Yes | Yes | No | Yes | |
+| Albums, artists, songs, genres | Yes | Yes | No | Yes, from the tags in the files | Home and pages for phones, tablets and computers, with playlists and hearts: tested with the real Home. No page for genres |
+| Without gaps, evenly loud | Yes | Yes | No | Yes | Linux: recorded, no silence of 5 ms between songs. Android: only clocked. Windows, Mac, iPhone: not tried |
+| Words of a song | Yes | paid | No | From files and tags | Home and a page that follows the song: tested |
+| Plays on in the background | Yes | Yes | No | Yes | Android in an emulator, with the screen off and the media keys; Linux with the media keys. Windows, Mac, iPhone: not tried |
 | Photos, by day and folder | Yes | Yes | No | Yes, with a slide show | Home only: tested in the library, also real iPhone, Samsung and Xiaomi photos; no page |
 | Books and comics | Yes | ? | No | EPUB, PDF, CBZ | Home only: tested in the library; no page |
 | Audiobooks | Yes | Yes | No | With chapters, speed and a place for each person | Home only: tested in the library; no page |
@@ -129,7 +129,7 @@ What each needs, what can be done here and what only the owner can give: [screen
 
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| LG | Yes | Yes | No | App | Joining, who is watching, Home, movies, shows, titles, episodes, people, playing, continuing, search, live TV: tested with the keys of a remote in browsers, not on a TV. Home gives it at `/tv/`; the package (.ipk) is a frame around it. No music and photos yet |
+| LG | Yes | Yes | No | App | Joining, who is watching, Home, movies, shows, titles, episodes, people, playing, continuing, search, live TV: tested with the keys of a remote in browsers, not on a TV. Home gives it at `/tv/`; the package (.ipk) is a frame around it. Music, photos and live TV away from home work there, too; no books yet |
 | Samsung | Newer ones | Yes | No | App | The same app. The package has to be signed with the owner's Samsung account |
 | Roku | Yes | Yes | No | App | Only what it needs is written down |
 | Apple TV | Beta | Yes | No | App | Only what it needs is written down |

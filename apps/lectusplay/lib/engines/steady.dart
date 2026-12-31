@@ -189,6 +189,7 @@ abstract class Steady extends Engine {
     if (_refused.contains(code)) return 'Your TV service said no. All your screens may be in use, or the subscription has ended.';
     if (code == 404 || code == 410 || live && code == 204) return live ? 'This channel isn’t sending a picture.' : 'Your TV service doesn’t have this any more. Another version may work.';
     if (code >= 500) return 'Your TV service has a problem. Try again in a few minutes.';
+    if (!url.contains('://')) return 'The film on this device can’t be read. Download it again.';
     return 'Your TV service doesn’t answer. Check the internet, then try again.';
   }
 

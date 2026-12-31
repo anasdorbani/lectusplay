@@ -7,11 +7,13 @@ One light app for the TVs of LG and Samsung exists: `apps/screens/web`. For Appl
 - **Home gives it itself, at `/tv/`.** So it is always as new as Home, talks only to the Home it came from, and needs nothing installed: in the browser of an LG or Samsung TV the address of Home is enough (`/` leads there).
 - **What is installed is a frame** (`apps/screens/shell`): it finds Home, keeps the token, and shows `/tv/` inside. It hands the token over only after Home has proven to be the right one, as every device does ([home.md](home.md), "Away from home"). In a frame the page shows nothing unless an installed app is around it.
 - It looks for Home by itself only when the TV tells its own address; otherwise the address is typed.
+- **Away from home.** Home tells the page its addresses (`/v1/wait` with `at`), and the page tells the frame, which keeps them only from a Home that has proven itself. At the start it asks the one that was good last and then the others, 250 ms apart. What answers is opened and has to prove that it is Home; a stranger, or one that says nothing for 9 seconds, is left for the next. When Home stops answering while the app is open, the frame looks for it at the other addresses.
 - Plain HTML, CSS and JavaScript for **Chromium 53**. `apps/screens/check.sh` finds everything that one does not know.
 - Playing is done by the TV's own player. `tv.js` has a list for each maker and year; what is not in it Home changes. If the TV still fails, Home is asked again, first without the file as it is, then for H.264 with AAC in 1080p, which all of them play. DTS and TrueHD are always changed: a TV that cannot play them gives no error, only silence. Subtitles are drawn by the page, those made of pictures are painted in by Home.
-- **Live TV** comes from `/v1/live` ([home.md](home.md), "Channels ready made"): Home puts names, order, hidden channels and limits on the lists, as an old TV would take seconds for it. Channels play with tickets, so only at home.
+- **Live TV** comes from `/v1/live` ([home.md](home.md), "Channels ready made"): Home puts names, order, hidden channels and limits on the lists, as an old TV would take seconds for it. Channels play with a ticket of the kind `own` ([home.md](home.md), "Other screens"), also away from home by an address of one's own.
+- **Music** goes on while somebody looks around, by one `<audio>`; the keys for playing are for it then, and a movie or a channel ends it. Loudness by `NormalizationGain`, down only. Between two songs there is a short gap: some of these TVs have only one player. **Photos**: folders, the newest first, then one after the other, by themselves with Play. Both stand in the menu only when there are any.
 - Holding OK on an episode opens its page, a press plays it.
-- Not there yet: music, photos and books, the addresses for away from home, profiles made on the TV; of live TV what was on before, recording, channels for adults, and hiding or ordering channels (done on another device, it counts here too).
+- Not there yet: books and audiobooks, playlists and the words of songs, profiles made on the TV; of live TV what was on before, recording, channels for adults, and hiding or ordering channels (done on another device, it counts here too).
 
 ## Which engine a TV has
 
@@ -53,10 +55,14 @@ The easiest first step is an LG or Samsung TV with its browser: open the address
 
 `tests/screens_test.py` drives the app with the keys of a remote against the real Home: joining, PIN, Home, movies, search, a title, playing, subtitles, sounds, continuing, seasons, the next episode, being let go. With `--frame` it tests the packed frame: typing the address, joining, coming in again after the proof, another Home at the same address, a website that puts the app in a frame.
 
-Three more, each with invented channels, shows and people:
+Five more, each with invented channels, shows and people:
 - `tests/screens_live_test.py`: groups, hidden and renamed channels, a child, numbers, favourites, the guide, playing, channel up and down.
 - `tests/screens_play_test.py`: subtitles made of pictures, versions, small pictures while looking for a place, skipping the intro, the next episode at the credits.
 - `tests/screens_depth_test.py`: marks with their places, awards, a person, an episode with only its own words.
+- `tests/screens_music_test.py`: artists, albums, songs one after the other, one that Home has to make, favourites, folders of photos, photos one after the other.
+- `tests/screens_away_test.py`: the frame away from home, a stranger at the address of Home, a channel through a proxy with a lock, back at home, and who gets such a ticket.
+
+`check.yml` runs all of them in the Chrome of today; the old browsers are tried by hand.
 
 Only a TV can tell: whether its player takes each format as its maker writes, HDR, how fast the lists move, the pointer of LG's remote, the frame inside webOS and Tizen (an app there is a file, which the browsers here showed too), its own address for finding Home, and Back leaving the app.
 

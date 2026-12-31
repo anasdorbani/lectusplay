@@ -76,6 +76,7 @@ Future<void> _open() async {
 /// The font, and the players that apps/pack/web.sh puts beside the app.
 Stream<LicenseEntry> _licences() async* {
   yield LicenseEntryWithLineBreaks(['Schibsted Grotesk'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  yield LicenseEntryWithLineBreaks(['Literata'], await rootBundle.loadString('assets/read/OFL.txt'));
   for (final s in utf8.decode(await fetchBytes('players.txt')).split('\n----\n')) { final t = s.trim(), end = t.indexOf('\n'); yield LicenseEntryWithLineBreaks([t.substring(0, end)], t.substring(end).trim()); }
 }
 

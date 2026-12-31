@@ -334,7 +334,8 @@ Future<bool> sure(BuildContext context, String title, String text, String button
   Quiet('Keep', () => Navigator.pop(c, false))])) ?? false;
 
 /// The main button; screen readers get its text and its press as one.
-Widget primary(String text, VoidCallback? onTap, {String? icon, double height = 56, double size = 17}) => MergeSemantics(child: MainButton(text, onTap, icon: icon, height: height, size: size));
+Widget primary(String text, VoidCallback? onTap, {String? icon, double height = 56, double size = 17}) =>
+  MergeSemantics(child: AnimatedOpacity(opacity: onTap == null ? .4 : 1, duration: const Duration(milliseconds: 150), child: MainButton(text, onTap, icon: icon, height: height, size: size)));
 
 /// The second button of a sheet: words only.
 class Quiet extends StatelessWidget {

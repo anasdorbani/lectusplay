@@ -26,6 +26,13 @@ class MpvSounder extends Sounder {
   Duration _place = Duration.zero, _long = Duration.zero;
   double _pace = 1;
 
+  /// Where the song that was just asked for begins.
+  Duration? _from;
+
+  /// Another place was asked for before the song was there.
+  Duration? _wish;
+  final _since = Stopwatch()..start();
+
   Future<void> _prepare() async {
     for (final (k, v) in [
       ('vid', 'no'), ('audio-display', 'no'), ('sid', 'no'), ('gapless-audio', 'yes'), ('prefetch-playlist', 'yes'), ('cache', 'yes'), ('cache-on-disk', 'no'), ('demuxer-readahead-secs', '60'), ('network-timeout', '15'), ('ytdl', 'no'),
@@ -60,6 +67,9 @@ class MpvSounder extends Sounder {
 
   void _moved(double s) {
     if (_cues.isEmpty) return;
+    // Right after another song was asked for, the last word about the old one may still come.
+    if (_from case final f?) { if ((_time(s) - f).abs() > const Duration(seconds: 1) && _since.elapsedMilliseconds < 3000) return; _from = null; }
+    if (_wish case final w?) { _wish = null; seek(w); return; }
     _place = _time(s);
     if (s > 0) _heard = true;
     onAt?.call(_place, _long);
@@ -97,7 +107,7 @@ class MpvSounder extends Sounder {
   Future<void> open(List<Cue> cues, Duration from, {required bool on}) async {
     await _ready;
     _load++; _loaded = false;
-    _cues = [...cues]; _at = 0; _heard = _over = false; _place = from; _long = cues.first.song.length;
+    _cues = [...cues]; _at = 0; _heard = _over = false; _place = _from = from; _wish = null; _since.reset(); _long = cues.first.song.length;
     await _mpv.setProperty('speed', '$_pace');
     await _mpv.setProperty('pause', on ? 'no' : 'yes');
     _loaded = true;
@@ -134,7 +144,9 @@ class MpvSounder extends Sounder {
   @override
   void seek(Duration to) {
     if (_cues.isEmpty) return;
-    _place = to; _over = false;
+    _place = to;
+    if (_from != null) { _wish = to; return; }
+    _over = false;
     unawaited(_ready.then((_) => _mpv.command(['seek', (to.inMilliseconds / 1000).toStringAsFixed(3), 'absolute', 'exact'])));
     _keys.runs(_on, to, _pace);
   }

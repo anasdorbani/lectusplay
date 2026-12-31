@@ -84,10 +84,14 @@ class DemoHome extends Homes {
 
   /// What the pages that look after Home get, by "GET /v1/care/disks"; a function gets what was sent. The part behind a "?" may be left out.
   Map<String, Object? Function(Object? body)> answers = {};
+
+  /// Answers what /media is asked (lib/demo_shelf.dart).
+  Object? Function(String method, Uri at, Object? body)? media;
   @override
   Future<dynamic> request(String method, String path, [Object? body]) async {
     if (method != 'GET') said.add('$method $path${body == null ? '' : ' ${jsonEncode(body)}'}');
     _maybe();
+    if (media != null && path.startsWith('/media/')) return jsonDecode(jsonEncode(media!(method, Uri.parse(path), body)));
     final a = answers['$method $path'] ?? answers['$method ${path.split('?').first}'];
     return a == null ? throw Homes.refusal(const {'why': 'path'}) : jsonDecode(jsonEncode(a(body)));
   }

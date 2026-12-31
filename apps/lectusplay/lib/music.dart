@@ -178,13 +178,19 @@ class Music {
   /// What the players of all systems take as it is; Home makes the rest into AAC.
   static const _plays = [('mp3', 'mp3'), ('flac', 'flac'), ('mp4,m4a', 'aac'), ('ogg', 'vorbis,opus'), ('wav', 'pcm_s16le')];
 
+  /// Home names its address in the house, as others in it need that. This device goes the way it reaches Home by now, which may be another one.
+  static String from(String at, String url) {
+    final u = Uri.tryParse(url), way = Uri.tryParse(at);
+    return u == null || !u.hasAuthority || way == null || !way.hasAuthority ? url : u.replace(scheme: way.scheme, host: way.host, port: way.port).toString();
+  }
+
   /// Addresses for these songs, in their order. Home gives at most fifty at once.
   Future<List<Ticket>> tickets(List<Song> l) async {
     final a = await home.request('POST', '/v1/tickets', {
       'who': who(), 'items': [for (final s in l) {'item': s.id, if (s.file.isNotEmpty) 'file': s.file}],
       'profile': {'DirectPlayProfiles': [for (final (c, k) in _plays) {'Type': 'Audio', 'Container': c, 'AudioCodec': k}]},
     });
-    final t = [for (final m in _maps((a as Map?)?['items'])) Ticket(_s(m['url']), picture: _s(m['picture']))];
+    final at = await home.base(), t = [for (final m in _maps((a as Map?)?['items'])) Ticket(from(at, _s(m['url'])), picture: from(at, _s(m['picture'])))];
     if (t.length != l.length || t.any((x) => x.url.isEmpty)) throw StateError('This cannot be played now.');
     return t;
   }

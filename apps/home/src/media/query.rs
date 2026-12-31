@@ -55,6 +55,8 @@ struct Filter {
     begun: bool,
     done: Option<bool>,
     loved: Option<bool>,
+    /// Only from folders of these kinds: their numbers.
+    shelves: Option<Vec<String>>,
     /// Nothing at all fits.
     none: bool,
 }
@@ -99,6 +101,10 @@ impl Filter {
             begun: is(&["isresumable"]),
             done: if is(&["isplayed"]) { Some(true) } else { q.yes("isplayed").or(is(&["isunplayed"]).then_some(false)) },
             loved: if is(&["isfavorite", "likes", "isfavoriteorlikes"]) { Some(true) } else { q.yes("isfavorite") },
+            shelves: q.get("lectuskind").map(|_| {
+                let l = q.small("lectuskind");
+                x.shelf.folders.iter().filter(|f| json!(f.kind).as_str().is_some_and(|k| l.iter().any(|l| l == k))).map(|f| f.id.clone()).collect()
+            }),
             // The library only has what is there.
             none: q.yes("ismissing") == Some(true) || q.yes("isunaired") == Some(true),
         }
@@ -113,6 +119,9 @@ impl Filter {
             return false;
         }
         if !self.media.is_empty() && !self.media.iter().any(|m| m.eq_ignore_ascii_case(media(i))) || self.folder.is_some_and(|f| f != is_folder(i)) {
+            return false;
+        }
+        if self.shelves.as_ref().is_some_and(|l| !folders(x, i).iter().any(|f| l.iter().any(|l| l == f))) {
             return false;
         }
         if self.people.as_ref().is_some_and(|p| !p.contains(&n)) || !self.years.is_empty() && !f.year.is_some_and(|y| self.years.contains(&y)) {

@@ -12,9 +12,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** All channels, movies and shows the user kept, in memory, and the search over them. Never changes once made. */
+/** All channels, movies and shows the user kept, in memory, and the search over them. Never changes once made, but for who looks at the channels (line). */
 final class Catalog {
-    final List<Item> channels = new ArrayList<>(), movies = new ArrayList<>(), shows = new ArrayList<>();
+    final List<Item> movies = new ArrayList<>(), shows = new ArrayList<>();
+    private final List<Item> whole = new ArrayList<>();
+    /** The channels as this person wants them. */
+    volatile List<Item> channels = whole;
+    private volatile Lineup line;
+    /** Whose channels they are. */
+    volatile int linedFor = -1;
+    /** All channels as the services have them. */
+    List<Item> whole() { return whole; }
+    /** What this person made of them; null when it is nothing. */
+    Lineup line() { return line; }
+    void line(Lineup l) {
+        if (l == null && line == null) return;
+        line = l;
+        channels = l == null ? whole : l.channels;
+        named = l == null ? null : l.named;
+        subs = null; regions = null;
+    }
     final List<TvDb.Cat> cats;
     /** The smaller groups inside Sports, News and so on, once somebody asked for them. */
     volatile Map<String, List<Groups.Sub>> subs;
@@ -184,7 +201,7 @@ final class Catalog {
             names[n] = t.hash != 0 ? t.hash : Titles.same(t.name).hashCode();
             if (t.kind != Item.LIVE) for (Item v = t; v != null; v = v.next) { int h = v == t ? names[n] : v.hash != 0 ? v.hash : Titles.same(v.name).hashCode(); if (v == t || h != names[n]) calls[many++] = (long) h << 32 | n; }
             for (Item v = t; v != null; v = v.next) v.at = n;
-            (t.kind == Item.LIVE ? channels : t.kind == Item.MOVIE ? movies : shows).add(t);
+            (t.kind == Item.LIVE ? whole : t.kind == Item.MOVIE ? movies : shows).add(t);
         }
         called = Arrays.copyOf(calls, many);
         Arrays.sort(called);
@@ -268,14 +285,14 @@ final class Catalog {
             for (int i = 0; i < c.length; i++) c[i] = at += in.n();
             in.done();
             called = c;
-            for (Item t : l) (t.kind == Item.LIVE ? channels : t.kind == Item.MOVIE ? movies : shows).add(t);
+            for (Item t : l) (t.kind == Item.LIVE ? whole : t.kind == Item.MOVIE ? movies : shows).add(t);
             known = every;
             names = h;
             all = l;
             return true;
         } catch (java.io.IOException | RuntimeException e) {
             Tv.log("the copy of the lists", e);
-            channels.clear(); movies.clear(); shows.clear();
+            whole.clear(); movies.clear(); shows.clear();
             keys = new Item[1];
             known = 0;
             return false;
@@ -642,12 +659,20 @@ final class Catalog {
         return m;
     }
 
-    /** The entry shown in lists that stands for this title and its other versions. */
+    /** The entry shown in lists that stands for this title and its other versions. A channel that is hidden still has one, as the service says. */
     Item head(Item t) {
         if (t == null) return null;
+        Item x = t.kind == Item.LIVE ? seen(t) : null;
+        if (x != null) return x;
         if (t.at < all.length && all[t.at].contains(t)) return all[t.at];
-        for (Item h : t.kind == Item.LIVE ? channels : t.kind == Item.MOVIE ? movies : shows) if (h.contains(t)) return h;
+        for (Item h : t.kind == Item.LIVE ? whole : t.kind == Item.MOVIE ? movies : shows) if (h.contains(t)) return h;
         return t;
+    }
+    /** A title as this person sees it, or null for a channel they hid. */
+    Item seen(Item t) {
+        Lineup l = line;
+        if (l == null || t.kind != Item.LIVE || !l.other.containsKey(t.at)) return t;
+        return l.other.get(t.at);
     }
     /** Finds these titles in the user's service, by name and year. */
     void match(List<Discover.Card> cards) {
@@ -722,6 +747,20 @@ final class Catalog {
 
     /** The titles called that, the closest name first. Spelling mistakes are only looked at when nothing has the words as they are. */
     Found search(String query, int kinds, int max) {
+        Found f = words(query, kinds, max);
+        Lineup l = line;
+        if (l == null || (kinds & 1) == 0) return f;
+        // Channels as this person sees them, also by the names that the household gave them.
+        Set<Item> had = new HashSet<>();
+        for (List<Hit> some : java.util.Arrays.asList(f.hits, f.others)) for (int i = some.size() - 1; i >= 0; i--) {
+            Item x = seen(some.get(i).item);
+            if (x == null) some.remove(i); else { some.set(i, new Hit(x, some.get(i).level)); had.add(x); }
+        }
+        for (Item t : l.renamed) if (!had.contains(t) && score(query, t.name) > 0) f.hits.add(new Hit(t, 2));
+        Collections.sort(f.hits, (a, b) -> a.level - b.level);
+        return f;
+    }
+    private Found words(String query, int kinds, int max) {
         Found f = new Found();
         List<String> q = split(query);
         if (q.isEmpty() || all.length == 0) return f;

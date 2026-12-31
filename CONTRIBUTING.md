@@ -48,6 +48,15 @@ flutter run
 
 Its pictures land in `apps/lectusplay/build/look`. [apps/README.md](apps/README.md) has the details of each system.
 
+**Music that is heard** has two tests with the real Home, `tests/sound_android.py` (an emulator) and `tests/sound_linux.py` (records the loudspeaker). Both play with `test/sound/sound_try.dart` in place of the app, and the top of each file says how to run it. Run them in a container without a network, or they may find the Home of your household. Build the small app first, `linux` or `apk`; from the emulator Home is at `10.0.2.2` in place of `127.0.0.1`:
+
+```bash
+flutter build linux --debug -t test/sound/sound_try.dart --dart-define=SONGS=WORK/files/music \
+  --dart-define=HOME_AT=http://127.0.0.1:18444 --dart-define=LOGIN="$(base64 -w0 login.json)"
+```
+
+`login.json` is somebody to set Home up with: `name`, `salt`, `rounds` and `stored`, as `POST /v1/setup` in [docs/home.md](docs/home.md) has them.
+
 **The core and Home** need only Rust: `cargo test --release` in `apps/core` and in `apps/home`.
 
 **The website** needs only Python. This makes it from `site/src` and the Markdown files, and checks every link:

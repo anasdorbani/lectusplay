@@ -15,10 +15,21 @@ final class Item {
     boolean adult;
     /** It came without a picture. Only known while the lists are put together. */
     boolean bare;
+    /** A guide that was chosen by hand, and the minutes that the guide is moved: more is later. See Lineup. */
+    boolean chosen;
+    short moved;
     float rating;
     String xid, name, epg, tag;
     /** The same title again in another quality or language. */
     Item next;
+
+    /** Alone, without its other versions. */
+    Item copy() {
+        Item t = new Item();
+        t.id = id; t.added = added; t.genres = genres; t.num = num; t.hash = hash; t.at = at; t.service = service; t.year = year; t.cat = cat; t.kind = kind; t.lang = lang; t.quality = quality;
+        t.archive = archive; t.season = season; t.extra = extra; t.adult = adult; t.bare = bare; t.rating = rating; t.xid = xid; t.name = name; t.epg = epg; t.tag = tag;
+        return t;
+    }
 
     String key() { return service + ":" + kind + ":" + xid; }
 

@@ -49,7 +49,7 @@ pub use shelf::Stock;
 use shelf::{Index, named};
 pub(super) use small::from_old;
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
@@ -178,7 +178,36 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
     if let Some(r) = read::open(home, stock, &p, &own, &q).filter(|_| get) {
         return r;
     }
-    let me = me.ok_or((401, "token"))?;
+    act(home, stock, a, &p, &own, q, me.ok_or((401, "token"))?)
+}
+
+/// What a browser may ask over its line: lists and what is kept for somebody. Pictures, pages and files have addresses of their own.
+const LINE: [&str; 17] = ["userviews", "items", "artists", "albums", "songs", "genres", "musicgenres", "persons", "years", "shows", "audio", "podcasts", "playlists", "useritems", "userplayeditems", "userfavoriteitems", "sessions"];
+
+/// The same questions over the line of a browser, for the one who watches there. Only what is told as JSON.
+pub(super) fn ask(home: &Home, me: Me, who: &str, method: &str, path: &str, body: &Value, at: std::net::SocketAddr) -> Result<Value, No> {
+    let stock = home.library.get().ok_or((404, "path"))?;
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let rest = path.strip_prefix("/media/").ok_or((404, "path"))?;
+    let small = rest.to_ascii_lowercase();
+    let (p, own): (Vec<&str>, Vec<&str>) = (small.split('/').filter(|x| !x.is_empty()).collect(), rest.split('/').filter(|x| !x.is_empty()).collect());
+    if !p.first().is_some_and(|w| LINE.contains(w)) || p.last().is_some_and(|w| ["playbackinfo", "logout", "download", "file"].contains(w)) {
+        return Err((404, "path").into());
+    }
+    let mut q = Q::of(query);
+    if q.get("userid").is_none() && !who.is_empty() {
+        q = q.with("userid", who.into());
+    }
+    let a = Ask::by_line(method, path, query, body, at);
+    match act(home, stock, &a, &p, &own, q, me)? {
+        Reply::Json(j) => Ok(j),
+        Reply::Done => Ok(json!({})),
+        _ => Err((404, "path").into()),
+    }
+}
+
+fn act(home: &Home, stock: &Stock, a: &Ask, p: &[&str], own: &[&str], q: Q, me: Me) -> Result<Reply, No> {
+    let get = matches!(a.method.as_str(), "GET" | "HEAD");
     let mut who = me.named(home, &q)?;
     // Whoever writes from a device of the whole home, and any app that is not LectusPlay, is the admin.
     if who.is_empty() && !me.device.is_empty() && (!get || !me.app.is_empty()) {
@@ -187,7 +216,7 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
     let x = stock.now();
     let places = stock.places.of(home, &x, &who);
     let c = Call { home, stock, a, q: &q, x, may: May::of(home, &who), me, who, places };
-    match (p.as_slice(), a.method.as_str()) {
+    match (p, a.method.as_str()) {
         (["users"], "GET" | "HEAD") => users::people(&c, None),
         (["users", id], "GET" | "HEAD") => users::people(&c, Some(id)),
         (["quickconnect", "authorize"], "POST") => users::quick(home, &c.me.who, &json!({"code": c.q.get("code").unwrap_or(""), "who": c.q.get("userid")})).map(|()| Reply::Json(true.into())),
@@ -262,7 +291,7 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["sessions", "playing", rest @ ..], "POST") => sessions::told(&c, rest),
         (["sessions", "capabilities", ..] | ["sessions", "viewing"], "POST") => Ok(Reply::Done),
         (["sessions", "logout"], "POST") => sessions::leave(&c),
-        _ => small::answer(&c, &p).unwrap_or(Err((404, "path").into())),
+        _ => small::answer(&c, p).unwrap_or(Err((404, "path").into())),
     }
 }
 
@@ -362,6 +391,11 @@ impl Call<'_> {
     }
 
     fn views(&self) -> Reply {
+        // How much this person can see in each: an app leaves out what is empty for them.
+        let mut full: HashMap<&str, usize> = HashMap::new();
+        for i in self.x.shelf.items.iter().filter(|i| self.may.sees(&self.x, i)) {
+            who::folders(&self.x, i).into_iter().for_each(|f| *full.entry(f).or_default() += 1);
+        }
         let l = self.x.shelf.folders.iter().filter(|f| self.may.folder(&f.id)).map(|f| {
             let kind = match f.kind {
                 FolderKind::Films => Some("movies"),
@@ -378,6 +412,7 @@ impl Call<'_> {
                 o["CollectionType"] = k.into();
             }
             o["LectusKind"] = json!(f.kind);
+            o["LectusCount"] = full.get(f.id.as_str()).copied().unwrap_or(0).into();
             o
         });
         let l: Vec<Value> = l.collect();

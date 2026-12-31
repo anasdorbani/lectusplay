@@ -13,7 +13,9 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -173,6 +175,7 @@ final class Tv {
             java.util.Set<Integer> some = l.services == null ? null : new java.util.HashSet<>();
             if (some != null) for (TvDb.Service s : services) if (l.sees(s)) some.add(s.id);
             mine = some;
+            line(c, p.id);
             catalog = c;
             SharedPreferences.Editor e = prefs.edit();
             if (few.isEmpty()) for (TvDb.Service s : services) if (!s.off) e.putString("n:" + s.id, count(c.channels, s) + "," + count(c.movies, s) + "," + count(c.shows, s));
@@ -201,6 +204,61 @@ final class Tv {
     }
 
     void reload() { opening.execute(this::load); }
+
+    // ---- channels as the household and this person want them (ChannelRules)
+
+    /** What is said about them now; read again whenever the channels are put together. */
+    volatile ChannelRules rules = new ChannelRules("", java.util.Collections.emptyMap());
+    Map<Integer, String> sids() { Map<Integer, String> m = new HashMap<>(); for (TvDb.Service s : services) if (!s.sid.isEmpty()) m.put(s.id, s.sid); return m; }
+
+    private void line(Catalog c, int who) {
+        ChannelRules r = home.records.rules(who);
+        rules = r;
+        try { c.line(r.empty() ? null : new Lineup(c, sids(), r)); } catch (RuntimeException e) { log("own channels", e); }
+        c.linedFor = who;
+        guides(r);
+    }
+    boolean newestFirst(String title, String name, int year) { return rules.newestFirst(title, name, year); }
+    void newestFirst(String title, String name, int year, boolean yes) {
+        home.records.put(ChannelEdits.newestFirst(rules, title, name, year, yes));
+        rules = home.records.rules(who());
+        db.wrote.run();
+    }
+    interface Edit { Map<String, org.json.JSONObject> by(ChannelEdits e, Lineup.Flat f) throws ChannelEdits.TooMany; }
+    /** Changes something about channels, and shows them so. `then` gets false when it is more than a record can hold. */
+    void edit(Edit what, java.util.function.Consumer<Boolean> then) {
+        opening.execute(() -> {
+            boolean good = true;
+            synchronized (loads) {
+                if (ready) try {
+                    int who = who();
+                    Lineup.Flat f = Lineup.flat(catalog, sids(), ChannelsScreen.byName(this));
+                    home.records.put(what.by(new ChannelEdits(home.records.rules(who), f.channels, f.groups), f));
+                    line(catalog, who);
+                } catch (ChannelEdits.TooMany e) { good = false; } catch (RuntimeException e) { log("changing channels", e); good = false; }
+            }
+            db.wrote.run();
+            changed();
+            final boolean g = good;
+            main.post(() -> then.accept(g));
+        });
+    }
+    /** The records about channels are others now, or somebody else sits here. */
+    void lined() {
+        opening.execute(() -> {
+            synchronized (loads) { if (ready) line(catalog, who()); }
+            changed();
+        });
+    }
+    /** A guide that somebody chose may not be here yet: only those of the channels are kept. Once for each. */
+    private void guides(ChannelRules r) {
+        for (TvDb.Service s : services) if (!s.off && r.said.containsKey(s.sid)) for (ChannelRules.Said x : r.said.get(s.sid).values())
+            if (x.guide != null && !x.guide.isEmpty() && s.updated > 0 && !Sync.guideUrl(s).isEmpty() && fetched.add(s.id + "/" + x.guide) && !db.any("SELECT 1 FROM prog WHERE service=? AND epg=? LIMIT 1", "" + s.id, x.guide)) {
+                slow.execute(() -> { Status t = status = Status.guide(s); guide(s, t); t.end(null); changed(); });
+                break;
+            }
+    }
+    private final java.util.Set<String> fetched = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     /** At the start. The lists stay as they are until somebody asks for new ones, unless they chose otherwise in Settings or the first loading was cut off. */
     private void refreshOld() {
@@ -523,8 +581,10 @@ final class Tv {
     List<TvDb.Show> shows(Item t, long from, long to) {
         List<TvDb.Show> l = new ArrayList<>();
         for (Item v = t; v != null && l.isEmpty(); v = v.next) {
-            l = db.shows(v.service, v.epg, from, to);
-            if (l.isEmpty()) l = db.shows(v.service, "#" + v.xid, from, to);
+            long by = v.moved * 60000L;
+            l = db.shows(v.service, v.epg, from - by, to - by);
+            if (l.isEmpty() && !v.chosen) l = db.shows(v.service, "#" + v.xid, from - by, to - by);
+            for (TvDb.Show s : l) { s.start += by; s.stop += by; }
         }
         return l;
     }
@@ -536,7 +596,7 @@ final class Tv {
     }
 
     /** Titles that may be shown now: adult ones only after the PIN. */
-    boolean ok(Item t) { return !t.adult || unlocked; }
+    boolean ok(Item t) { return (!t.adult || unlocked) && catalog.seen(t) != null; }
 
     List<Item> favourites() {
         List<Item> l = new ArrayList<>();
@@ -686,6 +746,7 @@ final class Tv {
         for (int i = l.size() - 1; i >= 0; i--) if (l.get(i).id == p.id) l.remove(i);
         people(l);
         db.forget(p.id);
+        home.records.gone(p.id);
         prefs.edit().remove("pin:" + p.id).remove("child:" + p.id).apply();
         java.io.File[] f = c.getNoBackupFilesDir().listFiles((d, n) -> n.startsWith("lists." + p.id));
         if (f != null) for (java.io.File x : f) x.delete();
@@ -704,7 +765,12 @@ final class Tv {
         if (p.id != num("who", 0)) ChannelsScreen.forget();
         keep("who", p.id);
         unlocked = false;
-        return look();
+        if (look()) return true;
+        if (!ready || catalog.linedFor == p.id) return false;
+        ChannelRules r = home.records.rules(p.id);
+        if (catalog.line() == null && r.empty()) { rules = r; catalog.linedFor = p.id; return false; }
+        lined();                                                    // the same lists, but they hid and moved other channels
+        return true;
     }
 
     /** Somebody with a PIN is here by name only, and has not typed it: MainActivity shows nothing but the question then. */

@@ -19,7 +19,7 @@
 //! | `GET /v1/moving` | [`Moving::state`] |
 //! | `POST /v1/moving/stop` | [`Moving::stop`] |
 //! | `GET /v1/moving/left` | [`Moving::left`]: what is not here yet |
-//! | `DELETE /v1/moving` | [`Moving::leave`]: forgets the login |
+//! | `DELETE /v1/moving` | [`Moving::leave`]: forgets the login, and how the last one ended when none is on |
 //!
 //! [`Moving::again`] belongs behind every change of the shelf (`Event::Changed`), on a thread of its own: it brings what was missing and is here now, without the other server.
 //! While a library is read for the first time the shelf changes often: once a minute is enough.

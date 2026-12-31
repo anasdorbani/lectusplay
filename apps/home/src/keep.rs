@@ -799,6 +799,12 @@ impl Keep {
         let a = self.news.wait_timeout_while(a, most, |a| a.rev == since && !a.over).unwrap_or_else(|e| e.into_inner()).0;
         !a.over
     }
+    /// Comes back when `new` says so, or after so long. Quick, as everybody is held meanwhile; whoever changes it calls `tell`.
+    #[allow(dead_code)]
+    pub(crate) fn wait_until(&self, most: Duration, new: &dyn Fn() -> bool) {
+        let a = self.all();
+        let _ = self.news.wait_timeout_while(a, most, |a| !a.over && !new());
+    }
     /// Records with a time of their own, from another server; the newer one wins, as with those of a device.
     #[allow(dead_code)]
     pub(crate) fn bring(&self, l: Vec<(String, Record)>) -> Result<(), Why> {

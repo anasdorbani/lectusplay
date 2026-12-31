@@ -59,11 +59,13 @@ pub fn plain(s: &str) -> String {
         o.push_str(&rest[..i]);
         rest = &rest[i..];
         // "5 < 6" is no mark.
-        let Some(e) = rest.find('>').filter(|_| rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!')) else {
+        if !rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!') {
             o.push('<');
             rest = &rest[1..];
             continue;
-        };
+        }
+        // Without an end here there is none further on either, and nobody looks for it again at every "<".
+        let Some(e) = rest.find('>') else { break };
         let tag = rest[1..e].trim_start_matches('/').to_lowercase();
         let tag = tag.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("");
         if ["p", "br", "li", "div", "ul", "ol", "h1", "h2", "h3"].contains(&tag) {
@@ -227,6 +229,11 @@ mod tests {
         assert_eq!(["", "x", "1:2:3:4", "99999999999999999999:1", "-5", "1:-1", "59.9"].map(minutes), [0, 0, 0, 0, 0, 0, 1]);
         assert_eq!(["", "yesterday", "2025-02-03T06:00:00Z", "0000-00-00"].map(time), [0, 0, 1_738_562_400, 0]);
         assert_eq!(plain("5 < 6 <br/>a<script>b</script> &lt;c&gt; <"), "5 < 6\nab <c> <");
+        assert_eq!(plain("a <b c<d"), "a <b c<d");
+        // A long text of nothing but signs takes no longer than any other.
+        let t = std::time::Instant::now();
+        ["<", "<a", "&", "< a>"].iter().for_each(|x| assert_eq!(plain(&x.repeat(2_000_000)).len(), LONGEST, "{x}"));
+        assert!(t.elapsed().as_secs() < 20, "{:?}", t.elapsed());
         let many: String = (0..5000).map(|i| format!("<item><guid>{i}</guid><enclosure url='http://x.example/{i}.mp3'/></item>")).collect();
         assert_eq!(read(format!("<rss><channel><title>x</title>{many}").as_bytes()).unwrap().episodes.len(), 2000);
     }

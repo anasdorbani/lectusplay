@@ -6,11 +6,16 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
+import androidx.media3.extractor.PositionHolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,6 +35,18 @@ class PlayersTest {
 
     /** Its makers want an Uri, which is Android's own and missing here. Nobody looks inside. */
     private val spec = Class.forName("sun.misc.Unsafe").let { c -> c.getMethod("allocateInstance", Class::class.java).invoke(c.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null), DataSpec::class.java) as DataSpec }
+
+    @Test fun strayBytesAtTheEndAreNoError() {
+        fun read(length: Long, position: Long, e: IOException): Int {
+            fun <T> fake(c: Class<T>, answer: (String) -> Any?): T = c.cast(java.lang.reflect.Proxy.newProxyInstance(c.classLoader, arrayOf(c)) { _, m, _ -> answer(m.name) })
+            val input = fake(ExtractorInput::class.java) { when (it) { "getLength" -> length; "getPosition" -> position; else -> null } }
+            return Ends.End(fake(Extractor::class.java) { if (it == "read") throw e else null }).read(input, PositionHolder())
+        }
+        assertEquals(Extractor.RESULT_END_OF_INPUT, read(73339156, 73339100, EOFException()))
+        // In the middle, and where nobody knows the length, it stays one.
+        for ((length, position) in listOf(73339156L to 40000000L, -1L to 500L)) assertThrows(EOFException::class.java) { read(length, position, EOFException()) }
+        assertThrows(java.io.InterruptedIOException::class.java) { read(100, 90, java.io.InterruptedIOException()) }
+    }
 
     @Test fun oneConnectionAtATime() {
         val r = Reading()

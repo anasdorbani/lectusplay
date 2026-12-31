@@ -765,6 +765,7 @@ final class Home {
             records.apply();
             if (called && !records.waiting()) { same = System.currentTimeMillis(); own.edit().putLong("same", same).putLong("ahead", records.ahead).apply(); }
             if (away) { away = false; tv.changed(); }
+            if (records.lined) { records.lined = false; tv.lined(); }
             if (records.went) tell(Watcher::went);
             if (services) records.install();
         } finally { quiet.set(false); busy = false; }

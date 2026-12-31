@@ -34,7 +34,7 @@ The Mac app is signed "ad hoc" and the Windows installer not at all, so both sys
 | `windows.sh`, `lectusplay.iss` | the installer, which it also tries out |
 | `web.sh` | the web app that LectusPlay Home gives to browsers, `apps/home/web.pack`. Before `home.sh` and `core.sh`, which take it in |
 | `home.sh`, `image.sh` | LectusPlay Home, and its Docker image |
-| `screens.sh` | the frame for the TVs of LG (.ipk) and Samsung (.wgt, unsigned), `docs/screens.md`. Not part of a release yet |
+| `screens.sh` | the frame for the TVs of LG (.ipk) and Samsung (.wgt, unsigned), `docs/screens.md`. In a release since the one after 0.3.0 |
 | `musl.sh` | the C compiler that `home.sh` and the Docker image need for Linux |
 | `version.sh`, `notes.sh` | the version, and the text of the release |
 
@@ -44,7 +44,7 @@ Files land in `out/`.
 
 Both workflows split the work over many computers of GitHub, which costs nothing for a public repository (at most 20 at once, 5 of them Macs):
 
-- `check.yml`: the web app in Chrome in three parts, the tests of the TV app in four parts and those of the phone and computer app in five, dealt out by `part.py`. A new test finds its part by itself.
+- `check.yml`: the web app in Chrome in parts, the app for LG and Samsung in six, the tests of the TV app in four parts and those of the phone and computer app in five, dealt out by `part.py`. A new test finds its part by itself.
 - `release.yml`: first the shared core, one job for each kind of processor, then every app, which takes the finished core (`LECTUSPLAY_CORE`). The web app is made before that, since the core of a computer has it inside. A core whose code did not change comes from the cache.
 - Flutter, the packages, Gradle's libraries and the pretend films are kept between runs. All of them can be deleted at any time (Actions, Caches); the next run makes them again.
 

@@ -120,6 +120,7 @@ final class ConnectScreen extends Page {
         f.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         f.setPadding(ui.px(32), 0, ui.px(32), 0);
         f.setText(value);
+        f.setSelection(f.length());                                 // one goes on behind it, and Down leaves at once
         if (icon != 0) ui.lead(f, icon, 32, 22, Ui.SOFT);
         f.setBackground(box(false));
         f.setContentDescription(label);

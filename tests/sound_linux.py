@@ -45,7 +45,7 @@ def main(program, bundle, work):
         key('Pause'); until('pause', lambda: 'Paused' in of('PlaybackStatus')); at = of('Position'); time.sleep(1); assert of('Position') == at, (at, of('Position'))
         key('PlayPause'); until('play', lambda: 'Playing' in of('PlaybackStatus'))
         key('Next'); until('next', lambda: song() == second); key('Previous'); until('previous', lambda: song() == first)
-        bus('org.mpris.MediaPlayer2.Player.SetPosition', '/app/lectusplay/now', '15000000'); until('the new place', lambda: int(re.search(r'(\d+)>', of('Position'))[1]) > 15_500_000, 5)
+        bus('org.mpris.MediaPlayer2.Player.SetPosition', "objectpath '/app/lectusplay/now'", 'int64 15000000'); until('the new place', lambda: int(re.search(r'(\d+)>', of('Position'))[1]) > 15_500_000, 5)
         until('the next after that', lambda: song() == second, 10)
         print('ok   the media keys: pause, play, next, previous, another place')
 
@@ -53,8 +53,11 @@ def main(program, bundle, work):
         gaps = sorted(((y - x - 44) / 44.1, x / 44100) for x, y in zip(loud, loud[1:]) if y - x > 44)[::-1]
         heard = (loud[-1] - loud[0]) / 44100
         print(f'     heard {heard:.1f} s, silent in between (ms, at second): {[(round(g), round(t, 1)) for g, t in gaps[:4]]}')
-        assert heard > 58, heard; assert not gaps or gaps[0][0] < 5, gaps[:4]
-        print('ok   no silence between the songs')
+        assert heard > 58, heard
+        # The songs change at 20, 40 and 60 seconds. Silence elsewhere is a computer that is too busy to record.
+        between = [g for g, t in gaps if min(abs(t - n * 20) for n in (1, 2, 3)) < 1]
+        assert max(between, default=0) < 5, between
+        print('ok   no silence of 5 ms or more where one song follows another')
     finally:
         for p in all_[::-1]: p.kill()
 

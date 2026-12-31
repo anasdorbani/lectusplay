@@ -56,6 +56,18 @@ final class GuideView extends View {
     private final RectF box = new RectF();
     private final Typeface medium, semi, bold;
     private List<Item> rows = new ArrayList<>();
+    /** Picked up to be put somewhere else: up and down move it. */
+    private Item lifted;
+    /** Which ones have a tick, while a group is filled; else null. */
+    private Set<String> ticks;
+    /** Hidden just now: its row says so until the highlight moves on. */
+    private Item away;
+    void lift(Item t) { lifted = t; if (t != null) { rows = new ArrayList<>(rows); deep = false; } invalidate(); }
+    void ticks(Set<String> l) { ticks = l; if (l != null && deep) names(); invalidate(); }
+    void away(Item t) { away = t; invalidate(); }
+    /** The channel beside the highlighted one in this list, or null. */
+    Item beside(int way) { return row + way < 0 || row + way >= rows.size() ? null : rows.get(row + way); }
+    List<Item> rows() { return rows; }
     private int row;
     private float top, dragFrom;
     private long from, low, cursor;
@@ -220,6 +232,11 @@ final class GuideView extends View {
 
     @Override public boolean onKeyDown(int k, KeyEvent e) {
         if (rows.isEmpty()) return super.onKeyDown(k, e);
+        if (lifted != null && k != KeyEvent.KEYCODE_DPAD_CENTER && k != KeyEvent.KEYCODE_ENTER && k != KeyEvent.KEYCODE_BACK) {
+            int to = row + (k == KeyEvent.KEYCODE_DPAD_UP ? -1 : k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : 0);
+            if (to != row && to >= 0 && to < rows.size()) { java.util.Collections.swap(rows, row, to); move(to); }
+            return true;
+        }
         switch (k) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (row == 0) { if (e.getRepeatCount() == 0) listener.leave(true); return true; }
@@ -248,7 +265,7 @@ final class GuideView extends View {
             case KeyEvent.KEYCODE_DPAD_RIGHT: {
                 if (!deep) {
                     List<TvDb.Show> l = shows.get(channel());
-                    if (l == null || l.isEmpty()) return true;     // nothing to go into
+                    if (l == null || l.isEmpty() || ticks != null) return true;     // nothing to go into
                     TvDb.Show f = show();
                     deep = true;
                     if (f != null && f.start > System.currentTimeMillis()) { time(f.start); return true; }      // to the programme that was searched
@@ -427,7 +444,26 @@ final class GuideView extends View {
             }
             float nx = in + m + ui.px(18), end0 = ox + names - ui.px(18);
             List<TvDb.Show> l = shows.get(t);
-            if (name && l != null && !l.isEmpty()) {                 // there is more to the right
+            if (t == lifted) {                                       // an arrow up and one down
+                float ax = end0 - ui.px(12), k = ui.px(8);
+                fill.setColor(dim(name ? Ui.ON : Ui.TEXT));
+                fill.setStyle(Paint.Style.STROKE);
+                fill.setStrokeWidth(ui.px(4));
+                fill.setStrokeCap(Paint.Cap.ROUND);
+                for (int s = -1; s <= 1; s += 2) { c.drawLine(ax - k, mid + s * k, ax, mid + s * 2 * k, fill); c.drawLine(ax, mid + s * 2 * k, ax + k, mid + s * k, fill); }
+                fill.setStyle(Paint.Style.FILL);
+                end0 -= ui.px(38);
+            } else if (ticks != null) {
+                float r = ui.px(15), ax = end0 - r;
+                boolean yes = ticks.contains(t.key());
+                fill.setColor(dim(name ? Ui.ON : yes ? Ui.TEXT : Ui.DIM));
+                fill.setStyle(Paint.Style.STROKE);
+                fill.setStrokeWidth(ui.px(yes ? 4 : 2));
+                fill.setStrokeCap(Paint.Cap.ROUND);
+                if (yes) { c.drawLine(ax - r * 0.7f, mid, ax - r * 0.1f, mid + r * 0.6f, fill); c.drawLine(ax - r * 0.1f, mid + r * 0.6f, ax + r, mid - r * 0.7f, fill); } else c.drawCircle(ax, mid, r, fill);
+                fill.setStyle(Paint.Style.FILL);
+                end0 -= ui.px(44);
+            } else if (name && l != null && !l.isEmpty()) {          // there is more to the right
                 float ax = end0 - ui.px(6), k = ui.px(8);
                 fill.setColor(dim(Ui.ON));
                 fill.setStyle(Paint.Style.STROKE);
@@ -445,9 +481,10 @@ final class GuideView extends View {
             if (t.num > 0 && num == null) numbers.put(t, num = "" + t.num);
             TvDb.Show f = found.isEmpty() ? null : found.get(t);
             if (f != null && f.stop > now) on = f;
-            boolean second = open > 0.5f ? num != null : on != null || num != null;
+            boolean second = t == away || (open > 0.5f ? num != null : on != null || num != null);
             words(c, t, t.name, nx, second ? mid - ui.px(15) : mid, end0 - nx, 27, semi, name ? Ui.ON : Ui.TEXT);
-            if (second) {
+            if (t == away) words(c, away, "Hidden. OK brings it back", nx, mid + ui.px(17), end0 - nx, 22, medium, name ? Ui.ON_SOFT : Ui.DIM);
+            else if (second) {
                 seen = Math.abs(1 - 2 * open);
                 Object line = lines.get(t);
                 if (line == null) { if (lines.size() > 600) lines.clear(); lines.put(t, line = new Object()); }

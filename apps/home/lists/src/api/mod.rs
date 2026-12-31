@@ -1,6 +1,8 @@
 //! The same files the app has. home.rs is missing: it is about joining a Home, and this is one.
 #[path = "../../../../lectusplay/rust/src/api/browse.rs"]
 pub mod browse;
+#[path = "../../../../lectusplay/rust/src/api/channels.rs"]
+pub mod channels;
 #[path = "../../../../lectusplay/rust/src/api/depth.rs"]
 pub mod depth;
 #[path = "../../../../lectusplay/rust/src/api/discover.rs"]

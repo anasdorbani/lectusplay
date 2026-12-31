@@ -8,6 +8,7 @@ use super::shelf::Index;
 use super::source::{beside_from, end_of};
 use super::who::{May, Me, known};
 use super::{Ask, Home, No, Reply, Stock, find, item, pictures, profile, sound};
+use crate::away::door::Way;
 use crate::keep::{hex, now, random};
 use crate::web::care::guests::MARK as GUEST;
 use crate::web::watch::{For, limit, stream, way};
@@ -24,6 +25,9 @@ use std::time::{Duration, Instant};
 
 /// It ends when it was not used for this long.
 const OLD: Duration = Duration::from_secs(12 * 3600);
+/// One that the device plays itself is asked for every few seconds, and nobody watches more than a few channels at once.
+const OWN_OLD: Duration = Duration::from_secs(600);
+const OWN: usize = 3;
 /// So many titles at once, so many tickets of one device, and so many subtitles of a film.
 const AT_ONCE: usize = 50;
 const EACH: usize = 200;
@@ -31,6 +35,8 @@ const WORDS: usize = 40;
 /// A Chromecast is a page in a browser: without these it plays no pieces and shows no subtitles.
 const CORS: &str =
     "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, Accept-Encoding, Range\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n";
+/// The page that plays its own ticket comes from Home itself, so no other page gets to read it.
+const QUIET: &str = "Referrer-Policy: no-referrer\r\n";
 const FLAGS: &str = "DLNA.ORG_FLAGS=01700000000000000000000000000000";
 const LIST: &str = "application/x-mpegurl";
 
@@ -99,6 +105,8 @@ pub struct Ticket {
     base: String,
     /// Where Home listens, which may be another number than the one in the address.
     port: u16,
+    /// The device that asked plays it itself, also away from home.
+    own: bool,
     used: Mutex<Instant>,
 }
 
@@ -121,8 +129,18 @@ impl Tickets {
 
 impl Ticket {
     fn fresh(&self) -> bool {
-        held(&self.used).elapsed() < OLD
+        held(&self.used).elapsed() < if self.own { OWN_OLD } else { OLD }
     }
+    fn head(&self) -> &'static str {
+        if self.own { QUIET } else { CORS }
+    }
+}
+/// Room for one more that this device plays itself: the oldest goes, and what runs for it.
+fn room(home: &Home, device: &str) {
+    let mut l: Vec<_> = held(&home.tickets.0).iter().filter(|x| x.1.own && x.1.device == device).map(|x| (*held(&x.1.used), x.0.clone())).collect();
+    l.sort();
+    let over = (l.len() + 1).saturating_sub(OWN);
+    l.iter().take(over).for_each(|x| end(home, |k, _| *k == x.1));
 }
 /// Takes back all of which this is true, and ends what runs with them.
 fn end(home: &Home, which: impl Fn(&str, &Ticket) -> bool) {
@@ -168,18 +186,35 @@ pub fn is_it(path: &str) -> bool {
 pub fn answer(home: &Home, a: &Ask) -> Result<Reply, No> {
     let me = Me::of(home, a, &Q::of(&a.query)).filter(|m| !m.device.is_empty() && m.app.is_empty()).ok_or((401, "token"))?;
     let body = if a.body.is_empty() { Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
-    let at = home_address(&a.host, a.to);
-    ask(home, &me, "", &a.method, &a.path, &body, at, a.to.port()).map(Reply::Json)
+    let mut to = To { base: home_address(&a.host, a.to).map(|at| format!("http://{at}")), own: false, port: a.to.port() };
+    if a.method == "POST" && ask::yes(&body, "own") == Some(true) {
+        (to.base, to.own) = (Some(a.under().into()), true);
+    }
+    // What a screen gets is for the home. Away from it a device may only play a channel itself, and only by the address the admin allowed.
+    if a.method == "POST" && !a.at_home() && !(to.own && matches!(a.way, Way::Named(_))) {
+        return Err((403, "away").into());
+    }
+    answered(home, &me, "", (&a.method, &a.path), &body, &to).map(Reply::Json)
+}
+/// Where a ticket is for.
+struct To {
+    /// What stands in front of its path; nothing when Home knows no address of its own in the home.
+    base: Option<String>,
+    own: bool,
+    port: u16,
 }
 /// `watches`: who looks at it now, when the question names nobody.
 #[allow(clippy::too_many_arguments)]
 pub fn ask(home: &Home, me: &Me, watches: &str, method: &str, path: &str, b: &Value, at: Option<SocketAddr>, port: u16) -> Result<Value, No> {
+    answered(home, me, watches, (method, path), b, &To { base: at.map(|at| format!("http://{at}")), own: false, port })
+}
+fn answered(home: &Home, me: &Me, watches: &str, (method, path): (&str, &str), b: &Value, to: &To) -> Result<Value, No> {
     match (method, path.strip_prefix("/v1/tickets").unwrap_or("x")) {
         ("POST", "") => {
             let q = Q::of("");
             let who = me.named(home, &if word(b, "who").is_empty() { q } else { q.with("userid", word(b, "who")) })?;
             let who = [who.as_str(), watches].into_iter().find(|w| !w.is_empty()).map_or_else(|| home.keep.admin(), String::from);
-            make(home, me, &who, b, at.ok_or((503, "address"))?, port)
+            make(home, me, &who, b, to)
         }
         ("DELETE", id) if id.len() > 1 => {
             home.tickets.get(&id[1..]).filter(|t| t.device == me.device).ok_or((404, "ticket"))?;
@@ -204,9 +239,14 @@ pub fn look(home: &Home) {
     end(home, |k, _| over.iter().any(|o| o == k));
 }
 
-fn make(home: &Home, me: &Me, who: &str, b: &Value, at: SocketAddr, port: u16) -> Result<Value, No> {
+fn make(home: &Home, me: &Me, who: &str, b: &Value, to: &To) -> Result<Value, No> {
+    let front = to.base.as_ref().ok_or((503, "address"))?;
     let l = field(b, "items").as_array().filter(|l| !l.is_empty() && l.len() <= AT_ONCE).ok_or((400, "bad"))?;
     let mimes = field(b, "mimes").as_array().map_or(&[][..], |l| l).iter().take(300).filter_map(|m| m.as_str()).map(|m| m.to_lowercase()).collect();
+    // Films and songs have addresses of their own for that.
+    if to.own && (l.len() > 1 || !word(&l[0], "item").is_empty() || ask::int(&l[0], "kind") != Some(0)) {
+        return Err((400, "own").into());
+    }
     let words = match word(b, "words") {
         "" => "",
         "vtt" => "vtt",
@@ -218,9 +258,12 @@ fn make(home: &Home, me: &Me, who: &str, b: &Value, at: SocketAddr, port: u16) -
     let mut made = vec![];
     for (n, i) in l.iter().enumerate() {
         let (id, chosen) = (hex(&random::<16>()), if n == 0 { (index("sound"), index("subtitle")) } else { (None, None) });
-        let base = format!("http://{at}/s/{id}");
-        let one = if word(i, "item").is_empty() { of_service(home, me, who, &s, i, &id, base, port)? } else { of_library(home, me, who, &s, i, chosen, base, port)? };
+        let base = format!("{front}/s/{id}");
+        let one = if word(i, "item").is_empty() { of_service(home, me, who, &s, i, &id, base, to)? } else { of_library(home, me, who, &s, i, chosen, base, to.port)? };
         made.push((id, one));
+    }
+    if to.own {
+        room(home, &me.device);
     }
     // All of them or none.
     let l: Vec<Value> = made
@@ -230,7 +273,7 @@ fn make(home: &Home, me: &Me, who: &str, b: &Value, at: SocketAddr, port: u16) -
             told
         })
         .collect();
-    Ok(json!({"until": now() + OLD.as_millis() as i64, "items": l}))
+    Ok(json!({"until": now() + if to.own { OWN_OLD } else { OLD }.as_millis() as i64, "items": l}))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -290,7 +333,10 @@ fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, dr
     });
     let first = drawn.filter(|n| l.iter().any(|w| w.0 == *n));
     let words = l.iter().map(|w| (w.0, s.words)).collect();
-    Ok((Ticket { device: me.device.clone(), who: who.into(), item: i.id.clone(), file: f.id.clone(), what, mime, picture, words, first, base, port, used: Mutex::new(Instant::now()) }, told))
+    Ok((
+        Ticket { device: me.device.clone(), who: who.into(), item: i.id.clone(), file: f.id.clone(), what, mime, picture, words, first, base, port, own: false, used: Mutex::new(Instant::now()) },
+        told,
+    ))
 }
 
 /// "1927", "Season 1, episode 2", or who sings.
@@ -360,14 +406,16 @@ fn how(stock: &Stock, s: &Screen, (x, i, f): (&Index, &Item, &File), drawn: Opti
 }
 
 #[allow(clippy::too_many_arguments)]
-fn of_service(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, id: &str, base: String, port: u16) -> Result<(Ticket, Value), No> {
+fn of_service(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, id: &str, base: String, to: &To) -> Result<(Ticket, Value), No> {
+    let (own, port) = (to.own, to.port);
     let kind = ask::int(b, "kind").filter(|k| matches!(k, 0 | 1)).ok_or((400, "bad"))?;
     let (sid, live) = (word(b, "sid").to_string(), kind == 0);
     let key = format!("{kind}:{}", word(b, "id"));
     let host = For { watch: &home.watch, device: &me.device, who: who.into() };
     let t = home.watch.title(home, port, &sid, &key, &host)?;
-    let more = format!("{CORS}{}", dlna(false, live));
-    let to = stream::Screen { head: more, mime: String::new(), base: format!("/s/{id}"), places: vec![], stream: s.stream, can: of_channel(s) };
+    let more = if own { QUIET.into() } else { format!("{CORS}{}", dlna(false, live)) };
+    // At a screen the path alone is enough; behind a proxy it begins with that of the address.
+    let to = stream::Screen { head: more, mime: String::new(), base: if own { base.clone() } else { format!("/s/{id}") }, places: vec![], stream: s.stream, can: of_channel(s) };
     let of = stream::for_screen(&home.watch, &me.device, t.play, live, t.service, to, &|sort| mime(sort, &s.mimes));
     let of = of.map_err(|w| (if w == "ffmpeg" { 503 } else { 502 }, w))?;
     // What it is was looked at: a channel in lists goes to those that know them, and a film only to those that play it.
@@ -408,7 +456,21 @@ fn of_service(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, id: &str, 
     });
     let what = What::Service { ticket: of.id, sid, key, limit: Mutex::new(limit(&home.keep, who).0), made };
     Ok((
-        Ticket { device: me.device.clone(), who: who.into(), item: String::new(), file: String::new(), what, mime, picture, words: vec![], first: None, base, port, used: Mutex::new(Instant::now()) },
+        Ticket {
+            device: me.device.clone(),
+            who: who.into(),
+            item: String::new(),
+            file: String::new(),
+            what,
+            mime,
+            picture,
+            words: vec![],
+            first: None,
+            base,
+            port,
+            own,
+            used: Mutex::new(Instant::now()),
+        },
         told,
     ))
 }
@@ -447,17 +509,19 @@ pub fn give(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result<()>> {
     let rest = a.path.strip_prefix("/s/")?;
     let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
     let with = a.method != "HEAD";
-    let no = |s: &mut TcpStream, code: u16, why: &str| Some(short(s, code, "application/json", &json!({"why": why}).to_string(), "", with));
-    // Screens are at home, and the way from outside leads to none but those of guests.
-    if !a.at_home() && !home.tickets.get(id).is_some_and(|t| t.who.starts_with(GUEST)) {
+    let found = home.tickets.get(id);
+    let head = found.as_ref().map_or(CORS, |t| t.head());
+    let no = |s: &mut TcpStream, code: u16, why: &str| Some(short(s, code, "application/json", &json!({"why": why}).to_string(), head, with));
+    // Screens are at home. The way from outside leads to none but those of guests, and to what a device plays itself.
+    if !a.at_home() && !found.as_ref().is_some_and(|t| t.who.starts_with(GUEST) || t.own && matches!(a.way, Way::Named(_))) {
         return no(s, 403, "path");
     }
     match a.method.as_str() {
-        "OPTIONS" => return Some(short(s, 204, "text/plain", "", "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n", true)),
+        "OPTIONS" => return Some(short(s, 204, "text/plain", "", &format!("{head}Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n"), true)),
         "GET" | "HEAD" => {}
         _ => return no(s, 405, "method"),
     }
-    let Some(t) = home.tickets.get(id) else { return no(s, 404, "ticket") };
+    let Some(t) = found else { return no(s, 404, "ticket") };
     if alive(home, &t).is_err() {
         end(home, |k, _| k == id);
         return no(s, 404, "ticket");
@@ -477,7 +541,7 @@ pub fn give(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result<()>> {
 }
 
 fn short(s: &mut TcpStream, code: u16, sort: &str, body: &str, more: &str, with: bool) -> io::Result<()> {
-    let head = format!("HTTP/1.1 {code} {}\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n{CORS}{more}Connection: close\r\n\r\n", said(code), body.len());
+    let head = format!("HTTP/1.1 {code} {}\r\nContent-Type: {sort}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n{more}Connection: close\r\n\r\n", said(code), body.len());
     s.write_all(if with { head + body } else { head }.as_bytes())
 }
 
@@ -546,8 +610,8 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
             let run = Run::of(stock.convert()?, (&x, &i, f), plans, session_of(id))?;
             match run.answer(&rest.split('/').collect::<Vec<_>>(), "")? {
                 Reply::File { path, sort, .. } => file(s, &path, &sort, ""),
-                Reply::Text { sort: pieces::LIST, text } => Ok(short(s, 200, &t.mime, &text, "", with)),
-                Reply::Text { sort, text } => Ok(short(s, 200, sort, &text, "", with)),
+                Reply::Text { sort: pieces::LIST, text } => Ok(short(s, 200, &t.mime, &text, t.head(), with)),
+                Reply::Text { sort, text } => Ok(short(s, 200, sort, &text, CORS, with)),
                 _ => Err(no()),
             }
         }
@@ -627,7 +691,7 @@ fn of_made(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, m: &Ma
         let rest = if rest == "list.m3u8" { "main.m3u8" } else { rest };
         return match run(&m.plans).answer(&[rest], "")? {
             Reply::File { path, sort, .. } => Ok(send(s, &path, &sort, &format!("Cache-Control: no-store\r\n{CORS}"), &a.range, with, &mut goes)),
-            Reply::Text { text, .. } => Ok(short(s, 200, &t.mime, &text, "", with)),
+            Reply::Text { text, .. } => Ok(short(s, 200, &t.mime, &text, t.head(), with)),
             _ => Err((404, "path").into()),
         };
     }
@@ -653,8 +717,8 @@ fn of_theirs(s: &mut TcpStream, home: &Home, a: &Ask, t: &Ticket, ticket: &str, 
     }
     if t.mime == LIST || SAME[9].contains(&t.mime.as_str()) {
         match stream::cut(&home.watch, ticket, rest, t.port) {
-            Some(Ok(p)) if rest == "list.m3u8" => return Ok(short(s, 200, &t.mime, &std::fs::read_to_string(p).map_err(|_| (503, "stream"))?, "", with)),
-            Some(Ok(p)) => return Ok(send(s, &p, "video/mp2t", &format!("Cache-Control: no-store\r\n{CORS}"), &a.range, with, &mut || true)),
+            Some(Ok(p)) if rest == "list.m3u8" => return Ok(short(s, 200, &t.mime, &std::fs::read_to_string(p).map_err(|_| (503, "stream"))?, t.head(), with)),
+            Some(Ok(p)) => return Ok(send(s, &p, "video/mp2t", &format!("Cache-Control: no-store\r\n{}", t.head()), &a.range, with, &mut || true)),
             Some(Err(code)) => return Err((code, "stream").into()),
             None => {}
         }

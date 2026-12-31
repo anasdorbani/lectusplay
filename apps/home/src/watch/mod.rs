@@ -612,6 +612,12 @@ impl Speaker<'_> {
                     super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id, who: String::new() }.picture(u));
                     return Ok(j.to_string());
                 }
+                // Music, photos and books, as whoever watches here.
+                if word(1).starts_with("/media/") {
+                    let who = held(&self.who).clone();
+                    let me = super::media::Me::browser(&self.r.id, &self.r.who, self.r.admin);
+                    return super::media::ask(self.home, me, &who, word(0), word(1), &b, self.to).map(|j| j.to_string()).map_err(plainly);
+                }
                 // Recordings are for everybody, as whoever watches here.
                 let path = word(1).split('?').next().unwrap_or("");
                 if super::media::tickets::is_it(path) {

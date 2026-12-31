@@ -16,6 +16,7 @@ import 'screens/down_page.dart' show showDowns;
 import 'screens/services.dart' as parts;
 import 'shell.dart';
 import 'start.dart' show Who;
+import 'yours.dart';
 
 /// The slim menu at the left. The pointer or the keyboard over it opens it with names, over the page. Fingers cover what they touch, so there a long press says the name.
 class Strip extends StatefulWidget {
@@ -80,6 +81,7 @@ class _StripState extends State<Strip> {
     // The whole menu has to fit on a low window.
     final step = min(46.0, (MediaQuery.sizeOf(context).height - pad.vertical - 26 - 22 - (low ? 34 : 49) - 14) / (LibraryOf.of(context).downs.there ? 12 : 11));
     Widget row(String icon, String name, {Widget? mark, VoidCallback? tap}) {
+      if (icon == 'heart') name = yours.name;
       final on = icon == widget.here, c = on ? const Color(0xFFFFFFFF) : LibraryOf.of(context).downs.alone ? inks(LibraryOf.of(context).downs, icon) : const Color(0xFF9A93A8);
       final r = Press(node: _node(icon), label: name, chosen: on, radius: 14, onTap: tap ?? () => _go(icon), child: _Warm(
         always: on && open, child: SizedBox(height: step, child: Row(children: [

@@ -63,6 +63,8 @@ final class TvDb extends SQLiteOpenHelper {
         long start, stop;
         String title, text;
         boolean at(long t) { return start <= t && t < stop; }
+        /** The same, so many minutes later. */
+        Show moved(int minutes) { if (minutes == 0) return this; Show s = new Show(); s.start = start + minutes * 60000L; s.stop = stop + minutes * 60000L; s.title = title; s.text = text; return s; }
     }
 
     static final class Watched {
@@ -124,6 +126,7 @@ final class TvDb extends SQLiteOpenHelper {
         add(d, "service", "sid TEXT");
         d.execSQL("CREATE TABLE IF NOT EXISTS home(k TEXT PRIMARY KEY, t INTEGER, v TEXT, send INTEGER, row TEXT)");
         d.execSQL("CREATE INDEX IF NOT EXISTS home_r ON home(row)");
+        d.execSQL("CREATE TABLE IF NOT EXISTS guide(service INTEGER, epg TEXT, names TEXT, PRIMARY KEY(service, epg))");
         d.execSQL("CREATE TABLE IF NOT EXISTS kept(k TEXT PRIMARY KEY, t INTEGER, v TEXT)");
         d.execSQL("CREATE TABLE IF NOT EXISTS touched(tab TEXT, who INTEGER, key TEXT, old INTEGER, PRIMARY KEY(tab, who, key))");
         for (String[] t : new String[][]{{"w_in", "INSERT", "watched", "NEW"}, {"w_out", "DELETE", "watched", "OLD"}, {"w_ver", "UPDATE OF ver", "watched", "NEW"}, {"s_in", "INSERT", "saved", "NEW"}, {"s_out", "DELETE", "saved", "OLD"}}) {
@@ -319,7 +322,7 @@ final class TvDb extends SQLiteOpenHelper {
         SQLiteDatabase d = getWritableDatabase();
         d.beginTransaction();
         try {
-            for (String t : new String[]{"cat", "item", "part", "prog"}) d.delete(t, "service=?", new String[]{"" + service});
+            for (String t : new String[]{"cat", "item", "part", "prog", "guide"}) d.delete(t, "service=?", new String[]{"" + service});
             d.delete("service", "id=?", new String[]{"" + service});
             for (String t : new String[]{"saved", "watched", "info", "mark"}) d.delete(t, "key LIKE ?", new String[]{service + ":%"});
             d.delete("todo", "service=? AND state IN ('wait')", new String[]{"" + service});
@@ -420,6 +423,38 @@ final class TvDb extends SQLiteOpenHelper {
 
     boolean hasGuide() {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT 1 FROM prog WHERE service>0 LIMIT 1", null)) { return c.moveToNext(); }
+    }
+
+    /** Guides that somebody chose for a channel of this service (ChannelRules). */
+    java.util.Set<String> chosen(String sid) {
+        java.util.Set<String> l = new java.util.HashSet<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT v FROM home WHERE v IS NOT NULL AND k LIKE ?", new String[]{"chan|" + sid + "|%"})) {
+            while (c.moveToNext()) try { String g = ChannelRules.str(new org.json.JSONObject(c.getString(0)), "guide"); if (!g.isEmpty()) l.add(g); } catch (org.json.JSONException e) { /* nothing that can be read */ }
+        }
+        return l;
+    }
+
+    /** What the channels of a guide are called there, to choose one by hand. */
+    void named(int service, java.util.Map<String, java.util.Set<String>> names) {
+        SQLiteDatabase d = getWritableDatabase();
+        d.beginTransactionNonExclusive();
+        try {
+            d.delete("guide", "service=?", new String[]{"" + service});
+            for (java.util.Map.Entry<String, java.util.Set<String>> e : names.entrySet()) d.execSQL("INSERT INTO guide(service,epg,names) VALUES(?,?,?)", new Object[]{service, e.getKey(), String.join("\n", e.getValue())});
+            d.setTransactionSuccessful();
+        } finally { d.endTransaction(); }
+    }
+    List<Guess.Name> guides(int service) {
+        List<Guess.Name> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT epg,names FROM guide WHERE service=? ORDER BY epg", new String[]{"" + service})) { while (c.moveToNext()) l.add(new Guess.Name(c.getString(0), java.util.Arrays.asList(c.getString(1).split("\n")))); }
+        return l;
+    }
+
+    /** Guides that channels of a service have, by the names of those channels. */
+    List<Guess.Name> used(int service) {
+        List<Guess.Name> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT epg,MIN(name) FROM item WHERE service=? AND kind=0 AND epg IS NOT NULL GROUP BY epg", new String[]{"" + service})) { while (c.moveToNext()) l.add(new Guess.Name(c.getString(0), java.util.Collections.singletonList(c.getString(1)))); }
+        return l;
     }
 
     static final class Soon { int service; String epg; Show show; }

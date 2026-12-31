@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data.dart';
 import 'look.dart';
 import 'parts.dart';
+import 'screens/devices.dart' show homeOf;
 import 'screens/home.dart';
 import 'screens/library.dart';
 import 'screens/live.dart';
@@ -10,8 +11,10 @@ import 'screens/music_bar.dart' show OverBar;
 import 'screens/no_tv.dart';
 import 'screens/add.dart';
 import 'screens/update.dart';
+import 'screens/yours.dart';
 import 'start.dart' show Who;
 import 'strip.dart';
+import 'yours.dart';
 
 const tabs = [('home', 'Home'), ('tv', 'Live'), ('film', 'Movies'), ('shows', 'Shows'), ('heart', 'My list')];
 
@@ -44,6 +47,8 @@ class _ShellState extends State<Shell> {
   @override
   void initState() { super.initState(); Shell._here = this; }
   @override
+  void didChangeDependencies() { super.didChangeDependencies(); final lib = LibraryOf.of(context); yours.look(lib, homeOf(lib)); }
+  @override
   void dispose() { if (identical(Shell._here, this)) Shell._here = null; for (final s in scopes) { s.dispose(); } super.dispose(); }
 
   void go(int i) {
@@ -52,14 +57,14 @@ class _ShellState extends State<Shell> {
   }
 
   @override
-  Widget build(BuildContext context) => OverBar(ListenableBuilder(listenable: LibraryOf.of(context).downs, builder: (context, _) => _shell(context)));
+  Widget build(BuildContext context) => OverBar(ListenableBuilder(listenable: Listenable.merge([LibraryOf.of(context).downs, yours]), builder: (context, _) => _shell(context)));
 
   Widget _shell(BuildContext context) {
     final lib = LibraryOf.of(context), room = Room.of(context);
     if (lib.services.isEmpty) return const AddScreen(first: true);
     final places = IndexedStack(index: at, sizing: StackFit.expand, children: [
       for (var i = 0; i < 5; i++) FocusScope(node: scopes[i], autofocus: i == widget.start, canRequestFocus: i == at, child: !seen.contains(i) ? const SizedBox.shrink() : TickerMode(enabled: i == at, child: ExcludeFocus(excluding: i != at, child: switch (i) {
-        0 => const HomeScreen(), 1 => hasTv(lib) ? const LiveScreen() : const NoTv(), 2 => const LibraryScreen(kind: Kind.movie), 3 => const LibraryScreen(kind: Kind.show), _ => const LibraryScreen(),
+        0 => const HomeScreen(), 1 => hasTv(lib) ? const LiveScreen() : const NoTv(), 2 => const LibraryScreen(kind: Kind.movie), 3 => const LibraryScreen(kind: Kind.show), _ => const YoursScreen(),
       }))),
     ]);
     Widget faded(Widget bar) => ValueListenableBuilder(valueListenable: barsGone, builder: (_, gone, bar) => IgnorePointer(ignoring: gone > .5, child: Opacity(opacity: 1 - gone, child: bar)), child: bar);
@@ -72,11 +77,12 @@ class _ShellState extends State<Shell> {
   }
 
   Widget _tab(int i, {required double width, required double height, double icon = 22, double text = 11}) {
-    final (n, l) = tabs[i];
+    final (n, name) = tabs[i];
+    final l = n == 'heart' ? yours.name : name;
     final on = i == at, c = on ? const Color(0xFFFFFFFF) : inks(LibraryOf.of(context).downs, n);
     return Press(label: l, chosen: on, onTap: () => go(i), radius: height * .4, child: AnimatedContainer(
       duration: const Duration(milliseconds: 200), curve: Curves.easeOut, width: width, height: height, decoration: BoxDecoration(color: on ? Hue.here : const Color(0x007C3AED), borderRadius: BorderRadius.circular(height * .4)),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Ic(n, size: icon, color: c), const SizedBox(height: 3), Text(l, maxLines: 1, style: type(text, 600, c))])));
+      child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [Ic(n, size: icon, color: c), const SizedBox(height: 3), Text(l, maxLines: 1, style: type(text, 600, c))]))));
   }
 
   Widget _bottom(BuildContext context, Room room) {
@@ -91,7 +97,7 @@ class _ShellState extends State<Shell> {
 
   /// A phone on its side is too low for a bar at the bottom.
   Widget _slim(BuildContext context) => Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(left: MediaQuery.paddingOf(context).left), child: SizedBox(width: 64, child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [
-    for (final (i, (icon, name)) in tabs.indexed) Press(label: name, chosen: i == at, onTap: () => go(i), radius: 16, child: AnimatedContainer(
+    for (final (i, (icon, name)) in tabs.indexed) Press(label: icon == 'heart' ? yours.name : name, chosen: i == at, onTap: () => go(i), radius: 16, child: AnimatedContainer(
       duration: const Duration(milliseconds: 200), curve: Curves.easeOut, width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: i == at ? Hue.here : const Color(0x007C3AED), borderRadius: BorderRadius.circular(16)), child: Ic(icon, size: 22, color: i == at ? const Color(0xFFFFFFFF) : inks(LibraryOf.of(context).downs, icon)))),
     const Who(beside: true), // HOOK start.dart
   ]))));

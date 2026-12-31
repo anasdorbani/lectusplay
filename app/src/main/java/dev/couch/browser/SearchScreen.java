@@ -220,7 +220,13 @@ final class SearchScreen extends Page implements Typing.Asks {
             if (!others.isEmpty()) posters("By actor, director or kind", others.subList(0, Math.min(30, others.size())), true);
         }
         List<TvDb.Soon> soon = new ArrayList<>();
-        for (TvDb.Soon x : r.soon) { Item c = tv.catalog.channel(x.service, x.epg); if (c != null && tv.ok(c)) soon.add(x); }
+        long since = System.currentTimeMillis();
+        for (TvDb.Soon x : r.soon) {
+            Item c = tv.catalog.channel(x.service, x.epg);
+            if (c == null || !tv.ok(c)) continue;
+            for (Item v = c; v != null; v = v.next) if (v.moved != 0 && v.service == x.service && x.epg.equals(v.epg)) { TvDb.Soon y = new TvDb.Soon(); y.service = x.service; y.epg = x.epg; y.show = x.show.moved(v.moved); x = y; break; }
+            if (x.show.stop > since) soon.add(x);
+        }
         if (!soon.isEmpty()) {
             heading("On now and soon");
             for (TvDb.Soon x : soon) {

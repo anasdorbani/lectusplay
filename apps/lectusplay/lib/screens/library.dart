@@ -15,8 +15,11 @@ import 'options.dart' show resumeOf;
 
 /// Movies, shows, or My list when [kind] is null: a preview, and rows that go on sideways. The full lists are in Search.
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, this.kind});
+  const LibraryScreen({super.key, this.kind, this.above});
   final Kind? kind;
+
+  /// Stands in place of the preview.
+  final Widget? above;
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
@@ -89,7 +92,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (widget.kind == null) {
       final l = lib.list;
       return Front(
-        name: 'My list', lead: l.isEmpty ? const [] : items(l.take(6)),
+        above: widget.above, name: 'My list', lead: l.isEmpty ? const [] : items(l.take(6)),
         actions: phone || Room.of(context) == Room.upright ? [if (lib.downs.there) Round('download', 'Downloads', () => showDowns(context), size: button, inner: 22), Round('clock', 'History', () => Go.history(context), size: button, inner: 22), Round('search', 'Search', () => Go.search(context), size: button, inner: 22)] : const [],
         empty: const _Nothing('heart', 'Tap the heart on a film, a show or a channel to keep it here.'),
         lanes: [

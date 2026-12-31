@@ -141,7 +141,7 @@ fn one_file_leaves() {
     let t = named(&l, Sort::Movie, "Tide");
     let small = t.files.iter().find(|f| f.way.contains("480p")).unwrap().id.clone();
     assert!(l.part(&t.id, &["no such file".into()]).is_err());
-    l.part(&t.id, &[small.clone()]).unwrap();
+    l.part(&t.id, std::slice::from_ref(&small)).unwrap();
     let mut n: Vec<usize> = l.shelf().items.iter().filter(|i| i.name() == "Tide").map(|i| i.files.len()).collect();
     n.sort();
     assert_eq!(n, [1, 2]);

@@ -70,7 +70,7 @@ fn plain(s: &str) -> String {
             r = r.split_once('>').map_or("", |x| x.1);
             continue;
         }
-        let known = r[1..].find(';').filter(|e| *e < 10).and_then(|e| {
+        let known = r[1..].bytes().take(10).position(|b| b == b';').and_then(|e| {
             let c = match &r[1..=e] {
                 "amp" => '&',
                 "lt" => '<',

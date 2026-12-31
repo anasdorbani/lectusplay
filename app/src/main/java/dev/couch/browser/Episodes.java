@@ -76,9 +76,14 @@ final class Episodes {
     // ---------------------------------------------------------------- their order
 
     private String key() { return "turned:" + tv.who() + ":" + show.key(); }
-    /** Newest first: kept for this show and this person. */
-    boolean turned() { return tv.set(key(), "").equals("1"); }
-    void turn() { tv.keep(key(), turned() ? "" : "1"); }
+    private String title() { TvDb.Service s = tv.service(show.service); return s == null || s.sid.isEmpty() ? null : s.sid + ":2:" + show.xid; }
+    /** Newest first: kept for this show and this person, on every device. Only on this TV for a service that has not said its name. */
+    boolean turned() { return tv.set(key(), "").equals("1") || title() != null && tv.newestFirst(title(), show.name, show.year); }
+    void turn() {
+        boolean yes = !turned();
+        tv.keep(key(), yes && title() == null ? "1" : "");
+        if (title() != null) tv.newestFirst(title(), show.name, show.year, yes);
+    }
     /** The places of a season's episodes in "all", in that order. */
     List<Integer> of(int season) {
         List<Integer> l = new ArrayList<>();

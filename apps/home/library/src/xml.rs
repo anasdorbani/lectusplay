@@ -148,7 +148,7 @@ pub fn unescape(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         o.push_str(&rest[..i]);
         rest = &rest[i..];
-        let known = rest.find(';').filter(|e| *e <= 10).and_then(|e| {
+        let known = rest.bytes().take(11).position(|b| b == b';').and_then(|e| {
             let c = match &rest[1..e] {
                 "amp" => '&',
                 "lt" => '<',

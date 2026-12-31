@@ -243,6 +243,8 @@ public class LibraryLimitsTest {
     @Test public void oneHomeIsOneService() throws Exception {
         add();
         Tv tv = app.tv;
+        until("in step", () -> !tv.home.busy() && !tv.home.records.waiting());
+        on.pause().stop(); ShadowLooper.idleMainLooper(1000, TimeUnit.MILLISECONDS);      // Home itself would send it again, and rightly
         TvDb.Service s = tv.services.get(0).copy(), n = HomeFilms.service(at, tv.home.id(), token, "Home");
         for (int i = 0; i < 6; i++) {
             until("free", () -> tv.doing == null);

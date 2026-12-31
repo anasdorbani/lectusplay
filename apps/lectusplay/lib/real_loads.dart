@@ -79,7 +79,6 @@ class RealDowns extends Downs {
   }
 
   Future<bool> _anybody() async {
-    print('ANY ${_r._home.joined} ${_r._home.away} ${_r._home.same} $_born ${_r._home.address} ${[for (final s in _r._services) (s['on'], _Sources._kindOf(s), s['addresses'])]}');
     final h = _r._home, same = h.same, at = <String>{if (h.joined) h.address};
     if (h.joined && !h.away && same != null && same.isAfter(_born)) return true;
     for (final s in _r._services) {

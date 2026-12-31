@@ -152,6 +152,46 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'page-${{ strategy.job-index }}', path: '${{ runner.temp }}/*.png', retention-days: 5, if-no-files-found: ignore }
 
+  # The app for the TVs of LG and Samsung, in a browser of today that plays H.264. Those as old as the TVs are only tried by hand (tests/screens_test.py).
+  screens:
+    name: TVs of LG and Samsung, ${{ matrix.name }}
+    needs: talk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: what every TV knows and the app, tests: screens lg, first: apps/screens/check.sh }
+          - { name: movies that Home changes, tests: screens samsung --converted }
+          - { name: the installed frame, tests: screens samsung --frame out/LectusPlay-Samsung-unsigned.wgt, first: apps/pack/screens.sh }
+          - { name: live TV and away from home, tests: 'screens_live, screens_away' }
+          - { name: playing and pages in depth, tests: 'screens_play, screens_depth' }
+          - { name: music and photos, tests: screens_music }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: apps/pack/ffmpeg.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: talk, path: apps }
+      - if: matrix.first
+        run: ${{ matrix.first }}
+      - name: Test
+        env:
+          TESTS: ${{ matrix.tests }}
+          PICTURES: ${{ runner.temp }}/screens
+        run: |
+          chmod +x apps/home/target/release/lectusplay-home
+          IFS=',' read -ra all <<<"$TESTS"
+          for t in "${all[@]}"; do
+            read -r name more <<<"$t"; read -ra more <<<"$more"
+            echo "$name"; python3 "tests/${name}_test.py" apps/home/target/release/lectusplay-home "$(command -v google-chrome)" ${more[@]+"${more[@]}"} --shots "$PICTURES"
+          done
+      - name: How it looked
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'screens-${{ strategy.job-index }}', path: '${{ runner.temp }}/screens/*.png', retention-days: 5, if-no-files-found: ignore }
+
   analyze:
     name: Phone and computer app, analyze
     runs-on: ubuntu-24.04

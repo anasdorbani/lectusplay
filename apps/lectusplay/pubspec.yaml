@@ -50,6 +50,7 @@ flutter:
     - assets/from/
     - assets/fonts/OFL.txt
     - assets/licences/
+    - assets/read/
     - assets/start/
     - assets/logos/
   fonts:

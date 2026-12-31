@@ -11,7 +11,8 @@ from library_change_test import Line, login, signed_in
 
 class Device:
     """One that only knows what Home tells it: a line that waits all the time, a clock of its own that is wrong, and a film that runs by itself."""
-    def __init__(self, h, token, who, wrong):
+    def __init__(self, h, token, who, wrong, only=False):
+        self.only = only                                                    # asks for the rooms alone, as the app does
         self.h, self.token, self.who, self.wrong, self.view, self.over, self.fault = h, token, who, wrong, {}, False, None
         self.ahead = min(self.asked() for _ in range(3))[1]
         self.thread = threading.Thread(target=self.wait, daemon=True); self.thread.start()
@@ -22,6 +23,7 @@ class Device:
     def wait(self):
         try:
             while not self.over:
+                if self.only: self.view = self.h.json(f"/v1/together?mark={self.view.get('mark', 0)}&who={self.who}", self.token); continue
                 a = self.h.json(f"/v1/wait?since=999999&together={self.view.get('mark', 0)}&who={self.who}", self.token)
                 if 'together' in a: self.view = a['together']
         except Exception as e: self.fault = None if self.over else e

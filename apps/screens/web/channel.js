@@ -40,17 +40,17 @@ class LivePlayer extends Page {
     const c = this.c, turn = this.turns = (this.turns || 0) + 1;
     if (this.over || document.hidden) return;
     if (!c) { this.soon = setTimeout(() => this.open(), 300); return; }
-    const at = c.id.indexOf(':0:'), body = { who: Home.who, items: [{ sid: c.id.slice(0, at), kind: 0, id: c.id.slice(at + 3) }], profile: Tv.profile(2), mimes: ['application/vnd.apple.mpegurl'], stream: false };
+    const at = c.id.indexOf(':0:'), body = { own: true, who: Home.who, items: [{ sid: c.id.slice(0, at), kind: 0, id: c.id.slice(at + 3) }], profile: Tv.profile(2), mimes: ['application/vnd.apple.mpegurl'], stream: false };
     // A service with one screen gives nothing new before the last one is given back.
     (this.closing || Promise.resolve()).then(() => Home.ask('POST', '/v1/tickets', body, 40000)).then(r => {
-      const path = r.items[0].url.replace(/^https?:\/\/[^/]+/, ''), id = path.split('/')[2];
+      const path = r.items[0].url, id = path.split('/s/')[1].split('/')[0];
       if (this.over || turn !== this.turns) return LivePlayer.over(id);
       this.ticket = id; this.good = Date.now();
-      this.v.src = Home.base + path;
+      this.v.src = path;
       const p = this.v.play(); if (p && p.catch) p.catch(() => {});
     }).catch(e => {
       if (this.over || turn !== this.turns || e.code === 401) return;
-      if (e.code === 403) return this.say(e.why === 'limit' ? 'This channel is not for you' : 'Live TV plays at home only');
+      if (e.code === 403) return this.say(e.why === 'limit' ? 'This channel is not for you' : 'Live TV does not play away from home by this address');
       if (e.code === 503 && e.why === 'ffmpeg') return this.say('Home cannot give channels to a TV yet. Its converter is missing.');
       this.retry();
     });
