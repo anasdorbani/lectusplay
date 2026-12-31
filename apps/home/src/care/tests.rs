@@ -446,6 +446,8 @@ fn nobody_comes_back_in() {
     k.set_admin(TV, "1", true).unwrap();
     let id = copies::make(&d, &Set::default(), "hand", "x", VERSION, Some(&k), "").unwrap();
     k.set_admin(TV, "1", false).unwrap();
+    // A moment later: of two changes in the same millisecond neither is the newer one.
+    std::thread::sleep(Duration::from_millis(2));
     set(&k, "pin|1", json!({"p": "new"}));
     drop(k);
     back::stage(&d, &d.join("backup").join(id)).unwrap();

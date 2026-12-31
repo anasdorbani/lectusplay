@@ -444,23 +444,28 @@ class ChannelMark extends StatelessWidget {
   }
 }
 
-/// A [LinearGradient] over a large area. It is painted small and made larger: many phones count with 16 bits in the engine's shader for
+/// A gradient over a large area. It is painted small and made larger: many phones count with 16 bits in the engine's shader for
 /// gradients, and one of more than 256 dots then turns into its last colour half way.
 class Fade extends StatelessWidget {
   const Fade(this.gradient, {super.key});
-  final LinearGradient gradient;
+  final Gradient gradient;
   @override
   Widget build(BuildContext context) => CustomPaint(painter: _FadePainter(gradient), size: Size.infinite);
 }
 
 class _FadePainter extends CustomPainter {
   const _FadePainter(this.gradient);
-  final LinearGradient gradient;
+  final Gradient gradient;
   static const _box = Rect.fromLTWH(0, 0, 100, 100);
   @override
-  void paint(Canvas canvas, Size size) => canvas
-    ..scale(size.width / 100, size.height / 100)
-    ..drawRect(_box, Paint()..shader = gradient.createShader(_box));
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    // A round one stays round: the box has the shape of the area.
+    final round = gradient is RadialGradient, k = size.longestSide / 100, box = round ? Offset.zero & size / k : _box;
+    canvas
+      ..scale(round ? k : size.width / 100, round ? k : size.height / 100)
+      ..drawRect(box, Paint()..shader = gradient.createShader(box));
+  }
   @override
   bool shouldRepaint(_FadePainter old) => old.gradient != gradient;
 }

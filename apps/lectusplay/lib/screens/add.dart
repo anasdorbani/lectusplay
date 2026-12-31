@@ -84,6 +84,6 @@ class _Tile extends StatelessWidget {
 class _Light extends StatelessWidget {
   const _Light();
   @override
-  Widget build(BuildContext context) => const RepaintBoundary(child: DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(
-    center: Alignment(.36, -1), radius: .78, colors: [Color(0xFF4C1D95), Color(0xF24A1A92), Color(0x804A1A92), Color(0x1F4A1A92), Color(0x004A1A92)], stops: [0, .38, .62, .84, 1]))));
+  Widget build(BuildContext context) => const RepaintBoundary(child: Fade(RadialGradient(
+    center: Alignment(.36, -1), radius: .78, colors: [Color(0xFF4C1D95), Color(0xF24A1A92), Color(0x804A1A92), Color(0x1F4A1A92), Color(0x004A1A92)], stops: [0, .38, .62, .84, 1])));
 }

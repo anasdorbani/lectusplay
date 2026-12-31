@@ -3,7 +3,9 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lectusplay/parts.dart';
@@ -68,5 +70,25 @@ void main() {
     expect(asked['/posters/1.jpg'], 1);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 20));
+  });
+
+  // Fade paints on at most 100 dots, since some phones break a larger gradient off half way; what is seen has to be the same.
+  testWidgets('a glow painted small looks like the large one', (t) async {
+    const glow = RadialGradient(center: Alignment(.36, -1), radius: .78, colors: [Color(0xFF4C1D95), Color(0xF24A1A92), Color(0x804A1A92), Color(0x004A1A92)], stops: [0, .38, .62, 1]);
+    const line = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4C1D95), Color(0x004A1A92)]);
+    for (final size in const [Size(700, 400), Size(300, 580)]) {
+      for (final g in const <Gradient>[glow, line]) {
+        final seen = <List<int>>[];
+        for (final w in [Fade(g), DecoratedBox(decoration: BoxDecoration(gradient: g))]) {
+          final key = GlobalKey();
+          await t.pumpWidget(Align(alignment: Alignment.topLeft, child: RepaintBoundary(key: key, child: SizedBox.fromSize(size: size, child: w))));
+          await t.runAsync(() async { final i = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(); seen.add((await i.toByteData())!.buffer.asUint8List()); });
+        }
+        var far = 0;
+        for (var i = 0; i < seen[0].length; i += 97) { far = max(far, (seen[0][i] - seen[1][i]).abs()); }
+        expect(far, lessThan(5), reason: '${g.runtimeType} at $size');
+        expect(seen[0].any((b) => b > 100), isTrue);
+      }
+    }
   });
 }

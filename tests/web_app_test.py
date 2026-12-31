@@ -90,6 +90,9 @@ async def main(first, second, third, fourth):
             await m.plays(wide=None)
             for _ in range(6): await m.g.keyboard.press('ArrowRight')
             await m.plays(after=30, wide=None)
+            for _ in range(60):     # its place is told every ten seconds; what a page says while it closes can get lost on a busy computer
+                if fourth.seen('Metropolis') >= 60: break
+                await m.g.wait_for_timeout(500)
             await m.open()          # the page is loaded again in the middle of a film
             await m.tap('Mia', exact=True)
             await m.sees('Who’s watching')

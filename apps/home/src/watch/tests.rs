@@ -168,7 +168,8 @@ fn browsers() {
         assert_eq!(l.ask(q), "1,\"own\"", "{q}");
     }
     assert!(m.ask("\"home_devices\"").starts_with("0,[["));
-    // Whoever joins now is news everywhere.
+    // Whoever joins now is news everywhere: to a line that listens already, which a new one does not show.
+    std::thread::sleep(Duration::from_millis(500));
     k.all().let_in("eeeeeeeeeeeeeeee", "iPhone", "phone", "").unwrap();
     k.news.notify_all();
     for b in [&mut m, &mut l] {

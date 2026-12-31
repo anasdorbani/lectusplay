@@ -63,8 +63,8 @@ class LibPage extends StatelessWidget {
 class _Glow extends StatelessWidget {
   const _Glow();
   @override
-  Widget build(BuildContext context) => const RepaintBoundary(child: DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(
-    center: Alignment(.3, -1.25), radius: .9, colors: [Color(0xB34C1D95), Color(0x994A1A92), Color(0x4D4A1A92), Color(0x144A1A92), Color(0x004A1A92)], stops: [0, .3, .58, .82, 1]))));
+  Widget build(BuildContext context) => const RepaintBoundary(child: Fade(RadialGradient(
+    center: Alignment(.3, -1.25), radius: .9, colors: [Color(0xB34C1D95), Color(0x994A1A92), Color(0x4D4A1A92), Color(0x144A1A92), Color(0x004A1A92)], stops: [0, .3, .58, .82, 1])));
 }
 
 /// Tiles to choose one of: an icon (or a dot) above its name.

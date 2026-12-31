@@ -481,7 +481,7 @@ class _JoinState extends State<JoinHome> {
     final text = ConstrainedBox(constraints: BoxConstraints(maxWidth: wide ? 620 * k : 520), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: body));
     final code = picture ? AnimatedOpacity(opacity: squares.isEmpty ? 0 : 1, duration: const Duration(milliseconds: 220), child: QrPicture(squares, wide ? 360 * k : min(260, s.width - 80))) : null;
     return Scaffold(backgroundColor: const Color(0xFF000000), body: Stack(fit: StackFit.expand, children: [
-      RepaintBoundary(child: DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(center: Alignment(wide ? .36 : .7, -1), radius: 1.05, colors: [for (final a in const [1.0, .95, .5, .12, 0.0]) light.withValues(alpha: a)], stops: const [0, .38, .62, .84, 1])))),
+      RepaintBoundary(child: Fade(RadialGradient(center: Alignment(wide ? .36 : .7, -1), radius: 1.05, colors: [for (final a in const [1.0, .95, .5, .12, 0.0]) light.withValues(alpha: a)], stops: const [0, .38, .62, .84, 1]))),
       Center(child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(28 + pad.left, pad.top + 76, 28 + pad.right, pad.bottom + 32),
         child: wide && code != null ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [code, SizedBox(width: 100 * k), Flexible(child: text)])

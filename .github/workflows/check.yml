@@ -43,13 +43,13 @@ jobs:
       - name: Core
         working-directory: apps/core
         run: |
-          cargo test --release --locked
+          cargo test --release --locked --no-fail-fast
           cargo clippy --release --locked --all-targets -- -D warnings
           cargo fmt --check
       - name: Home
         working-directory: apps/home
         run: |
-          cargo test --release --locked
+          cargo test --release --locked --no-fail-fast
           cargo clippy --release --locked --all-targets -- -D warnings
           python3 lists/make.py check
           cargo test --release --locked --manifest-path lists/Cargo.toml --target-dir target
