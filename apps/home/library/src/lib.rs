@@ -1,124 +1,512 @@
 //! The library of LectusPlay Home (docs/library.md): folders of this computer, what lies in them, and what is known about it.
 #![forbid(unsafe_code)]
-#![allow(dead_code)] // until all of it is in use
 
+mod beside;
+mod build;
+mod index;
 mod item;
-#[allow(dead_code)]
+mod known;
+mod look;
+mod merge;
 mod names;
 #[cfg(test)]
 mod names_test;
+mod nfo;
+mod pictures;
+mod settings;
+mod shape;
+mod tree;
 mod types;
+mod work;
+mod xml;
 pub use item::*;
 pub use lectusplay_convert as convert;
 pub use lectusplay_know as know;
 pub use types::*;
 
-use know::{Found, Look, Picture};
+use convert::Inside;
+use index::{Index, Piece};
+use know::{Found, Know, Look, Picture, Sort};
+use known::Known;
+use look::{Want, Wants};
+use pictures::Pictures;
 use serde_json::Value;
+use settings::Set;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::sync::{Arc, Mutex, RwLock};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// How what is in a file is found out.
+#[doc(hidden)]
+pub struct Probe {
+    /// Whether there is a program for it.
+    pub ready: Box<dyn Fn() -> bool + Send + Sync>,
+    #[allow(clippy::type_complexity)]
+    pub read: Box<dyn Fn(&Path) -> Result<Inside, String> + Send + Sync>,
+}
 
 pub struct Library {
+    dir: PathBuf,
     told: Box<dyn Fn(Event) + Send + Sync>,
+    know: Know,
+    images: Pictures,
+    probe: Probe,
+    set: Mutex<Set>,
+    known: Mutex<Known>,
     shelf: RwLock<Arc<Shelf>>,
-    settings: Mutex<Settings>,
+    /// Taken before `known`, never the other way round.
+    index: Mutex<Index>,
+    /// Whether the index could be believed.
+    trusted: bool,
+    /// Numbers of files that were moved: "<folder>/<way>".
+    moved: Mutex<BTreeMap<String, tree::Id>>,
+    wants: Mutex<Wants>,
+    bell: Condvar,
+    work_lock: Mutex<()>,
+    work: Condvar,
+    /// What the three threads do now, the most important first.
+    does: Mutex<[Option<State>; 3]>,
+    /// When a state was told last, and when a look ended.
+    last: Mutex<(Option<Instant>, i64)>,
+    faces: Mutex<(u64, HashMap<String, String>)>,
+    /// Seconds a file has to lie still.
+    settle: i64,
+    /// Tests: waits are short.
+    quick: bool,
+    over: AtomicBool,
+    threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
 type Done = Result<(), String>;
+const NOT_THERE: &str = "This is not in the library any more.";
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// Seconds since 1970.
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
 
 impl Library {
     /// Reads what was known, so the shelf is full at once. Nothing is looked at before [`Library::begin`].
     pub fn open(o: Open) -> io::Result<Arc<Library>> {
-        std::fs::create_dir_all(&o.dir)?;
-        let folders = o.films.iter().map(|p| Folder { id: "films".into(), name: "Films".into(), path: p.to_string_lossy().into_owned(), kind: FolderKind::Mixed, fixed: true }).collect();
-        Ok(Arc::new(Library { told: o.told, shelf: RwLock::new(Arc::new(Shelf { folders, ..Shelf::default() })), settings: Mutex::default() }))
+        // Beside the library, where Home may have put one itself.
+        let own = o.dir.parent().unwrap_or(&o.dir).join("tools");
+        let tools: Arc<Mutex<Option<convert::Tools>>> = Arc::default();
+        let t = tools.clone();
+        let ready = move || {
+            let mut t = lock(&t);
+            if t.is_none() {
+                *t = convert::find_tools(&own);
+            }
+            t.is_some()
+        };
+        let read = move |p: &Path| {
+            let t = lock(&tools).clone().ok_or("There is no ffmpeg.")?;
+            convert::probe(&t, p)
+        };
+        Self::open_with(o, Probe { ready: Box::new(ready), read: Box::new(read) }, 5)
     }
+
+    #[doc(hidden)]
+    pub fn open_with(o: Open, probe: Probe, settle: i64) -> io::Result<Arc<Library>> {
+        std::fs::create_dir_all(&o.dir)?;
+        let set = settings::load(&o.dir, o.films.as_deref());
+        let know = Know::open(o.dir.join("know"), &o.outside);
+        know.set_language(&set.open.language, &set.open.country);
+        know.use_tmdb(&set.key);
+        let mut known = Known { folders: set.folders.clone(), ..Known::default() };
+        let (index, trusted) = Index::open(&o.dir, &mut known);
+        // A folder that was taken away while Home did not run.
+        let ids: Vec<String> = known.trees.keys().filter(|t| !known.folders.iter().any(|f| f.id == **t)).cloned().collect();
+        if !ids.is_empty() {
+            ids.iter().for_each(|i| drop(known.trees.remove(i)));
+            known.build(now());
+        }
+        known.new_shape = true;
+        let shelf = known.shelf(&Shelf::default());
+        let moved = std::fs::read(o.dir.join("moved.json")).ok().and_then(|b| serde_json::from_slice::<BTreeMap<String, String>>(&b).ok()).unwrap_or_default();
+        Ok(Arc::new(Library {
+            images: Pictures::open(o.dir.join("pictures"))?,
+            quick: !o.outside.is_empty(),
+            dir: o.dir,
+            told: o.told,
+            know,
+            probe,
+            set: Mutex::new(set),
+            known: Mutex::new(known),
+            shelf: RwLock::new(Arc::new(shelf)),
+            index: Mutex::new(index),
+            trusted,
+            moved: Mutex::new(moved.into_iter().filter_map(|(k, v)| Some((k, tree::unhex(&v)?))).collect()),
+            wants: Mutex::default(),
+            bell: Condvar::new(),
+            work_lock: Mutex::default(),
+            work: Condvar::new(),
+            does: Mutex::default(),
+            last: Mutex::default(),
+            faces: Mutex::default(),
+            settle,
+            over: AtomicBool::new(false),
+            threads: Mutex::default(),
+        }))
+    }
+
+    /// The first look, and everything that goes on by itself after it.
     pub fn begin(self: &Arc<Self>) {
+        let mut l = lock(&self.threads);
+        if !l.is_empty() || self.over.load(SeqCst) {
+            return;
+        }
+        for f in self.folders() {
+            self.want(&f.id, if self.trusted { Want::Quick } else { Want::Full });
+        }
+        for (name, run) in [("looker", Library::looker as fn(Arc<Library>)), ("reader", Library::reader), ("asker", Library::asker), ("keeper", Library::keeper)] {
+            let me = self.clone();
+            match std::thread::Builder::new().name(format!("library {name}")).spawn(move || run(me)) {
+                Ok(h) => l.push(h),
+                Err(e) => eprintln!("The library cannot work: {e}"),
+            }
+        }
+    }
+    /// Ends all threads and writes what is not written yet.
+    pub fn stop(&self) {
+        self.over.store(true, SeqCst);
+        self.know.stop();
+        self.bell.notify_all();
+        drop(lock(&self.work_lock));
+        self.work.notify_all();
+        let l = std::mem::take(&mut *lock(&self.threads));
+        for h in l {
+            // It may be one of them that calls this.
+            if h.thread().id() != std::thread::current().id() {
+                let _ = h.join();
+            }
+        }
+        self.save();
+    }
+
+    /// Shows what the others found, a little at a time, and writes it down.
+    fn keeper(self: Arc<Self>) {
+        let (mut shown, mut saved, begun) = (Instant::now(), Instant::now(), Instant::now());
+        while !self.over.load(SeqCst) {
+            std::thread::sleep(Duration::from_millis(if self.quick { 20 } else { 250 }));
+            // In the first minutes somebody waits for it; later it only costs.
+            let pause = if self.quick { Duration::ZERO } else { Duration::from_secs(if begun.elapsed().as_secs() < 600 { 2 } else { 10 }) };
+            if shown.elapsed() >= pause && lock(&self.known).is_new() {
+                self.publish();
+                shown = Instant::now();
+            }
+            if saved.elapsed().as_secs() >= 20 {
+                self.save();
+                saved = Instant::now();
+            }
+        }
+    }
+
+    fn publish(&self) {
+        let rev = {
+            let mut k = lock(&self.known);
+            if !k.is_new() {
+                return;
+            }
+            let last = self.shelf();
+            let s = k.shelf(&last);
+            let rev = s.rev;
+            *self.shelf.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(s);
+            rev
+        };
+        (self.told)(Event::Changed(rev));
+    }
+    fn save(&self) {
+        let mut x = lock(&self.index);
+        let (p, all) = {
+            let mut k = lock(&self.known);
+            let live = k.items.len() + k.trees.values().map(|t| t.len()).sum::<usize>();
+            let all = x.is_old(live);
+            (Piece::of(&mut k, all), all)
+        };
+        let Some(p) = p else { return };
+        if let Err(e) = if all { x.write_all(p) } else { x.write(p) } {
+            eprintln!("The library could not be written: {e}");
+        }
+    }
+    fn keep_moved(&self, new: Vec<(String, tree::Id)>) {
+        if new.is_empty() {
+            return;
+        }
+        let mut l = lock(&self.moved);
+        l.extend(new);
+        let j: BTreeMap<&String, String> = l.iter().map(|(k, v)| (k, tree::hex(v))).collect();
+        if let Ok(b) = serde_json::to_vec(&j) {
+            let _ = settings::write_whole(&self.dir.join("moved.json"), &b, false);
+        }
+    }
+    /// What one of the threads does now; None for nothing.
+    fn doing(&self, who: usize, s: Option<State>) {
+        // Each beginning and each end is told, and between them a little.
+        let end = s.is_none();
+        let turn = std::mem::replace(&mut lock(&self.does)[who], s).is_none() || end;
+        {
+            let mut l = lock(&self.last);
+            if !turn && l.0.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
+                return;
+            }
+            l.0 = Some(Instant::now());
+        }
         (self.told)(Event::Scan(self.state()));
     }
-    pub fn stop(&self) {}
+
+    // ---- what there is
+
     pub fn shelf(&self) -> Arc<Shelf> {
         self.shelf.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
     pub fn folders(&self) -> Vec<Folder> {
-        self.shelf().folders.clone()
+        lock(&self.set).folders.clone()
     }
     /// The folders as the admin sees them: whether they are there, and how much is in them.
     pub fn folder_states(&self) -> Vec<FolderState> {
-        self.folders().iter().map(|f| FolderState::of(f, std::path::Path::new(&f.path).is_dir(), 0)).collect()
-    }
-    pub fn add_folder(&self, _name: &str, _path: &str, _kind: FolderKind) -> Result<Folder, String> {
-        Err("Not ready yet.".into())
-    }
-    pub fn change_folder(&self, _id: &str, _name: Option<&str>, _path: Option<&str>, _kind: Option<FolderKind>) -> Done {
-        Err("Not ready yet.".into())
-    }
-    pub fn remove_folder(&self, _id: &str) -> Done {
-        Err("Not ready yet.".into())
-    }
-    pub fn places(&self, path: &str) -> Result<Places, String> {
-        Ok(Places { path: path.into(), ..Places::default() })
-    }
-    pub fn settings(&self) -> Settings {
-        self.settings.lock().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-    /// Any of the settings; `tmdb` is the key, "" takes it away. The error is "key" when TMDB does not know it.
-    pub fn set_settings(&self, _change: Value) -> Done {
-        Ok(())
-    }
-    pub fn scan(self: &Arc<Self>, _folder: Option<&str>, _all: bool) {}
-    pub fn state(&self) -> State {
-        State::default()
+        let s = self.shelf();
+        let mut n: HashMap<&str, usize> = HashMap::new();
+        for i in s.items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show | Sort::Video)) {
+            *n.entry(&i.folder).or_default() += 1;
+        }
+        let away = lock(&self.known).away.clone();
+        self.folders().iter().map(|f| FolderState::of(f, !away.contains(&f.id) && Path::new(&f.path).is_dir(), n.get(f.id.as_str()).copied().unwrap_or(0))).collect()
     }
     pub fn counts(&self) -> Counts {
-        Counts::default()
+        let mut c = Counts::default();
+        for i in &self.shelf().items {
+            match i.sort {
+                Sort::Movie => c.movies += 1,
+                Sort::Show => c.shows += 1,
+                Sort::Episode => c.episodes += 1,
+                Sort::Video => c.videos += 1,
+                Sort::Extra => c.extras += 1,
+                Sort::Collection => c.collections += 1,
+                _ => {}
+            }
+        }
+        c.unsure = lock(&self.known).items.values().filter(|k| work::is_unsure(k)).count();
+        c
     }
+    /// Titles nobody outside knows for sure.
     pub fn unsure(&self) -> Vec<Arc<Item>> {
-        vec![]
+        let k = lock(&self.known);
+        let mut l: Vec<_> = k.items.values().filter(|k| work::is_unsure(k)).collect();
+        l.sort_by(|a, b| a.order.cmp(&b.order));
+        l.into_iter().map(|k| k.item.clone()).collect()
     }
-    pub fn look_for(&self, _id: &str, _q: &str, _year: i32) -> Result<Vec<Found>, String> {
-        Ok(vec![])
+    pub fn state(&self) -> State {
+        let last = lock(&self.last).1;
+        let s = lock(&self.does).iter().flatten().next().cloned().unwrap_or_default();
+        State { last, ..s }
+    }
+
+    // ---- folders and settings
+
+    pub fn add_folder(&self, name: &str, path: &str, kind: FolderKind) -> Result<Folder, String> {
+        let f = {
+            let mut s = lock(&self.set);
+            let mut new = s.clone();
+            let f = new.add(name, path, kind)?;
+            new.save(&self.dir)?;
+            *s = new;
+            f
+        };
+        self.folders_are_new();
+        self.want(&f.id, Want::Full);
+        Ok(f)
+    }
+    pub fn change_folder(&self, id: &str, name: Option<&str>, path: Option<&str>, kind: Option<FolderKind>) -> Done {
+        let other = {
+            let mut s = lock(&self.set);
+            let mut new = s.clone();
+            let path = path.map(|p| new.fits(p, id)).transpose()?;
+            let f = new.folders.iter_mut().find(|f| f.id == id).ok_or("This folder is not in the library.")?;
+            if f.fixed && path.as_ref().is_some_and(|p| *p != f.path) {
+                return Err("This folder is given when Home starts, and can only be changed there.".into());
+            }
+            let old = f.clone();
+            if let Some(n) = name.map(str::trim).filter(|n| !n.is_empty()) {
+                f.name = n.into();
+            }
+            f.path = path.unwrap_or(std::mem::take(&mut f.path));
+            f.kind = kind.unwrap_or(f.kind);
+            let other = f.path != old.path || f.kind != old.kind;
+            new.save(&self.dir)?;
+            *s = new;
+            other
+        };
+        self.folders_are_new();
+        if other {
+            let mut k = lock(&self.known);
+            k.shape_again(Some(id));
+            k.build(now());
+            drop(k);
+            self.want(id, Want::Full);
+        }
+        self.publish();
+        Ok(())
+    }
+    /// Out of the library; no file is touched.
+    pub fn remove_folder(&self, id: &str) -> Done {
+        {
+            let mut s = lock(&self.set);
+            let mut new = s.clone();
+            match new.folders.iter().find(|f| f.id == id) {
+                None => return Err("This folder is not in the library.".into()),
+                Some(f) if f.fixed => return Err("This folder is given when Home starts, and can only be taken away there.".into()),
+                _ => {}
+            }
+            new.folders.retain(|f| f.id != id);
+            new.save(&self.dir)?;
+            *s = new;
+        }
+        self.folders_are_new();
+        {
+            let mut k = lock(&self.known);
+            k.put(id, tree::Tree::new(), now());
+            k.trees.remove(id);
+            k.away.remove(id);
+            k.build(now());
+        }
+        self.publish();
+        self.save();
+        Ok(())
+    }
+    fn folders_are_new(&self) {
+        let l = self.folders();
+        let mut k = lock(&self.known);
+        k.folders = l;
+        k.new_shape = true;
+    }
+    /// Folders of this computer to choose from; "" begins at the top.
+    pub fn places(&self, path: &str) -> Result<Places, String> {
+        settings::places(path)
+    }
+    pub fn settings(&self) -> Settings {
+        lock(&self.set).open.clone()
+    }
+    /// Any of the settings; `tmdb` is the key, "" takes it away. The error is "key" when TMDB does not know it.
+    pub fn set_settings(&self, change: Value) -> Done {
+        let key = change.get("tmdb").and_then(Value::as_str).map(|k| k.trim().to_string());
+        if let Some(k) = &key {
+            self.know.set_tmdb(k).map_err(|_| "key")?;
+        }
+        let again = {
+            let mut s = lock(&self.set);
+            let mut new = s.clone();
+            new.change(&change)?;
+            if let Some(k) = key {
+                new.key = k;
+            }
+            new.open.tmdb = !new.key.is_empty();
+            let again = new.key != s.key || (&new.open.language, &new.open.country) != (&s.open.language, &s.open.country);
+            new.save(&self.dir)?;
+            *s = new;
+            again
+        };
+        if again {
+            let s = self.settings();
+            self.know.set_language(&s.language, &s.country);
+            let mut k = lock(&self.known);
+            let ids: Vec<String> = k.items.values().filter(|k| k.asked > 0).map(|k| k.item.id.clone()).collect();
+            for i in ids {
+                k.change(&i, |k, _| k.asked = 0);
+            }
+        }
+        self.work.notify_all();
+        Ok(())
+    }
+    /// Looks now, in the background. `all` reads every file again.
+    pub fn scan(self: &Arc<Self>, folder: Option<&str>, all: bool) {
+        for f in self.folders().iter().filter(|f| folder.is_none_or(|x| x == f.id)) {
+            self.want(&f.id, if all { Want::All } else { Want::Full });
+        }
+    }
+
+    // ---- pictures
+
+    /// The picture of an item, at most so wide and high (0 for any), as a file on this computer.
+    pub fn picture(&self, id: &str, look: Look, index: usize, wide: u32, high: u32) -> Option<Shown> {
+        let s = self.shelf();
+        let i = s.find(id)?;
+        let mut l = i.facts.pictures.iter().filter(|p| p.look == look).skip(index);
+        // One that is gone gives way to the next, but only for the first place.
+        let first = l.next()?;
+        self.shown(&first.at, wide, high).or_else(|| if index == 0 { l.find_map(|p| self.shown(&p.at, wide, high)) } else { None })
+    }
+    pub fn person_picture(&self, name: &str, wide: u32) -> Option<Shown> {
+        let s = self.shelf();
+        let plain = lectusplay_core::folder::same(name);
+        let at = {
+            let mut l = lock(&self.faces);
+            if l.0 != s.rev || l.1.is_empty() {
+                let mut m = HashMap::new();
+                for p in s.items.iter().flat_map(|i| &i.facts.people).filter(|p| !p.picture.is_empty()) {
+                    m.entry(lectusplay_core::folder::same(&p.name)).or_insert_with(|| p.picture.clone());
+                }
+                *l = (s.rev, m);
+            }
+            l.1.get(&plain)?.clone()
+        };
+        self.shown(&at, wide, 0)
+    }
+    fn shown(&self, at: &str, wide: u32, high: u32) -> Option<Shown> {
+        let know = self.settings().outside.then_some(&self.know);
+        self.images.shown(at, wide, high, know)
+    }
+
+    // ---- what a person says
+
+    pub fn look_for(&self, id: &str, q: &str, year: i32) -> Result<Vec<Found>, String> {
+        let s = self.shelf();
+        let i = s.find(id).ok_or(NOT_THERE)?;
+        let q = if q.trim().is_empty() { i.name() } else { q.trim() };
+        self.know.search(i.sort, q, year)
     }
     /// `from` "none": none of them, and never asked again; "": look anew.
     pub fn matched(&self, _id: &str, _from: &str, _key: &str) -> Done {
-        Ok(())
+        Err("Not ready yet.".into())
     }
     /// The layer of a person. Null takes a field back; `edition: {<file>: ""}` names editions.
     pub fn hand(&self, _id: &str, _change: Value) -> Done {
-        Ok(())
+        Err("Not ready yet.".into())
     }
-    pub fn pictures(&self, _id: &str, _look: Look) -> Result<Vec<Picture>, String> {
-        Ok(vec![])
+    pub fn pictures(&self, id: &str, look: Look) -> Result<Vec<Picture>, String> {
+        let s = self.shelf();
+        Ok(s.find(id).ok_or(NOT_THERE)?.facts.pictures.iter().filter(|p| p.look == look).cloned().collect())
     }
     /// One of those `pictures` gave; "" goes back to what is chosen by itself.
     pub fn choose_picture(&self, _id: &str, _look: Look, _at: &str) -> Done {
-        Ok(())
+        Err("Not ready yet.".into())
     }
-    pub fn bring_picture(&self, _id: &str, _look: Look, _bytes: &[u8]) -> Done {
-        Ok(())
+    pub fn bring_picture(&self, _id: &str, _look: Look, bytes: &[u8]) -> Done {
+        self.images.bring(bytes)?;
+        Err("Not ready yet.".into())
     }
     pub fn join(&self, _ids: &[String]) -> Done {
-        Ok(())
+        Err("Not ready yet.".into())
     }
     pub fn part(&self, _id: &str) -> Done {
-        Ok(())
+        Err("Not ready yet.".into())
     }
     /// Makes one without an id, otherwise changes what is given. The id comes back.
-    pub fn set_collection(&self, id: Option<&str>, _name: Option<&str>, _members: Option<Vec<String>>, _about: Option<&str>) -> Result<String, String> {
-        Ok(id.unwrap_or("").into())
+    pub fn set_collection(&self, _id: Option<&str>, _name: Option<&str>, _members: Option<Vec<String>>, _about: Option<&str>) -> Result<String, String> {
+        Err("Not ready yet.".into())
     }
     pub fn remove_collection(&self, _id: &str) -> Done {
-        Ok(())
-    }
-    /// The picture of an item, at most so wide and high (0 for any), as a file on this computer.
-    pub fn picture(&self, _id: &str, _look: Look, _index: usize, _wide: u32, _high: u32) -> Option<Shown> {
-        None
-    }
-    pub fn person_picture(&self, _name: &str, _wide: u32) -> Option<Shown> {
-        None
+        Err("Not ready yet.".into())
     }
     /// Where the intro and the rest are in a file. What somebody set by hand stays when others are found.
     pub fn set_marks(&self, _file: &str, _marks: Vec<Mark>) -> Done {
-        Ok(())
+        Err("Not ready yet.".into())
     }
 }

@@ -197,7 +197,22 @@ pub fn extra(stem: &str, size: u64) -> Option<(String, &'static str)> {
         "trailer" | "teaser" => return Some((String::new(), "trailer")),
         _ => {}
     }
-    folder::is_extra_name(stem, size).then(|| (String::new(), if s.contains("trailer") || s.contains("teaser") { "trailer" } else if s.contains("sample") { "" } else if s.contains("deleted") { "deleted" } else if s.contains("interview") { "interview" } else { "making" }))
+    folder::is_extra_name(stem, size).then(|| {
+        (
+            String::new(),
+            if s.contains("trailer") || s.contains("teaser") {
+                "trailer"
+            } else if s.contains("sample") {
+                ""
+            } else if s.contains("deleted") {
+                "deleted"
+            } else if s.contains("interview") {
+                "interview"
+            } else {
+                "making"
+            },
+        )
+    })
 }
 
 /// "Season 1", "Staffel 2", "The Keeper's Log S01", "Specials": the show's name when it is there, and the number.
