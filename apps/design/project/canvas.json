@@ -2085,6 +2085,286 @@
    "h": 844,
    "title": "A show, phone",
    "radius": 36
+  },
+  "NewFilmDesk.dc.html": {
+   "x": 0,
+   "y": 49510,
+   "w": 1440,
+   "h": 1560,
+   "title": "A movie in depth, computer (scrolls): name, one line, marks, story. The rest comes by going down",
+   "radius": 24
+  },
+  "NewMarks.dc.html": {
+   "x": 1520,
+   "y": 49510,
+   "w": 1440,
+   "h": 900,
+   "title": "Marks: five, two, one, none. Each only when it really exists, always with where it comes from",
+   "radius": 24
+  },
+  "NewFilmTv.dc.html": {
+   "x": 3040,
+   "y": 49510,
+   "w": 1920,
+   "h": 1080,
+   "title": "A movie in depth, TV: the first glance",
+   "radius": 24
+  },
+  "NewFilmTvDown.dc.html": {
+   "x": 5040,
+   "y": 49510,
+   "w": 1920,
+   "h": 1080,
+   "title": "A movie in depth, TV: further down",
+   "radius": 24
+  },
+  "NewFilmPhone.dc.html": {
+   "x": 7040,
+   "y": 49510,
+   "w": 390,
+   "h": 1760,
+   "title": "A movie in depth, phone (scrolls)",
+   "radius": 36
+  },
+  "NewShowDesk.dc.html": {
+   "x": 0,
+   "y": 51690,
+   "w": 1440,
+   "h": 1800,
+   "title": "A show in depth, computer (scrolls): one dot for each episode, the better the larger. A press on a dot leads to the episode, on Season 2 to the season",
+   "radius": 24
+  },
+  "NewShowTv.dc.html": {
+   "x": 1520,
+   "y": 51690,
+   "w": 1920,
+   "h": 1080,
+   "title": "A show in depth, TV: the first glance",
+   "radius": 24
+  },
+  "NewShowTvDown.dc.html": {
+   "x": 3520,
+   "y": 51690,
+   "w": 1920,
+   "h": 1080,
+   "title": "A show in depth, TV: the highlight goes along the dots, beside them stands which episode it is",
+   "radius": 24
+  },
+  "NewShowPhone.dc.html": {
+   "x": 5520,
+   "y": 51690,
+   "w": 390,
+   "h": 2050,
+   "title": "A show in depth, phone (scrolls)",
+   "radius": 36
+  },
+  "NewShowLong.dc.html": {
+   "x": 5990,
+   "y": 51690,
+   "w": 390,
+   "h": 844,
+   "title": "A very long show, phone: one sees at once where it is good. A press on a row leads to its season",
+   "radius": 36
+  },
+  "NewSeasonDesk.dc.html": {
+   "x": 0,
+   "y": 54160,
+   "w": 1440,
+   "h": 1860,
+   "title": "A season, computer (scrolls): one logo above the marks says where they are from. The best has a small star; the story of an episode not seen yet melts away",
+   "radius": 24
+  },
+  "NewSeasonTv.dc.html": {
+   "x": 1520,
+   "y": 54160,
+   "w": 1920,
+   "h": 1080,
+   "title": "A season, TV: OK plays, holding OK opens the page of the episode",
+   "radius": 24
+  },
+  "NewSeasonPhone.dc.html": {
+   "x": 3520,
+   "y": 54160,
+   "w": 390,
+   "h": 1300,
+   "title": "A season, phone (scrolls): a press plays, the i opens the page of the episode",
+   "radius": 36
+  },
+  "NewEpisodeDesk.dc.html": {
+   "x": 0,
+   "y": 56440,
+   "w": 1440,
+   "h": 1480,
+   "title": "An episode, computer (scrolls): everything about it, once it was seen",
+   "radius": 24
+  },
+  "NewEpisodeNextDesk.dc.html": {
+   "x": 1520,
+   "y": 56440,
+   "w": 1440,
+   "h": 900,
+   "title": "An episode not seen yet, computer: the story begins and melts away, nobody\u2019s part is told, and what people wrote waits",
+   "radius": 24
+  },
+  "NewEpisodeTv.dc.html": {
+   "x": 3040,
+   "y": 56440,
+   "w": 1920,
+   "h": 1080,
+   "title": "An episode, TV: behind holding OK. The two beside it stand at the end of the row",
+   "radius": 24
+  },
+  "NewEpisodeNextTv.dc.html": {
+   "x": 5040,
+   "y": 56440,
+   "w": 1920,
+   "h": 1080,
+   "title": "An episode not seen yet, TV",
+   "radius": 24
+  },
+  "NewEpisodeTvDown.dc.html": {
+   "x": 7040,
+   "y": 56440,
+   "w": 1920,
+   "h": 1080,
+   "title": "An episode, TV: further down",
+   "radius": 24
+  },
+  "NewEpisodePhone.dc.html": {
+   "x": 9040,
+   "y": 56440,
+   "w": 390,
+   "h": 1364,
+   "title": "An episode, phone (scrolls): a sweep to the side goes to the one beside it",
+   "radius": 36
+  },
+  "NewEpisodeNextPhone.dc.html": {
+   "x": 9510,
+   "y": 56440,
+   "w": 390,
+   "h": 990,
+   "title": "An episode not seen yet, phone",
+   "radius": 36
+  },
+  "NewLifeDesk.dc.html": {
+   "x": 0,
+   "y": 58340,
+   "w": 1440,
+   "h": 1660,
+   "title": "A person in depth, computer (scrolls): what is here first, then everything, by year. White is here, grey is not",
+   "radius": 24
+  },
+  "NewLifeTv.dc.html": {
+   "x": 1520,
+   "y": 58340,
+   "w": 1920,
+   "h": 1080,
+   "title": "A person in depth, TV",
+   "radius": 24
+  },
+  "NewLifeTvDown.dc.html": {
+   "x": 3520,
+   "y": 58340,
+   "w": 1920,
+   "h": 1080,
+   "title": "A person in depth, TV: further down, everything by year",
+   "radius": 24
+  },
+  "NewLifePhone.dc.html": {
+   "x": 5520,
+   "y": 58340,
+   "w": 390,
+   "h": 1670,
+   "title": "A person in depth, phone (scrolls)",
+   "radius": 36
+  },
+  "NewOnNowTv.dc.html": {
+   "x": 0,
+   "y": 60430,
+   "w": 1920,
+   "h": 1080,
+   "title": "On now, TV: a movie on a channel has its poster and its marks. Holding OK has About as its first row then, which opens its page",
+   "radius": 24
+  },
+  "NewOnNowPageTv.dc.html": {
+   "x": 2000,
+   "y": 60430,
+   "w": 1920,
+   "h": 1080,
+   "title": "On now, its page, TV: Watch goes to the channel. From the start plays it from the beginning, wherever it is there",
+   "radius": 24
+  },
+  "NewOnNowDesk.dc.html": {
+   "x": 4000,
+   "y": 60430,
+   "w": 1440,
+   "h": 960,
+   "title": "On now, computer: marks and one line under the name; a press on the name opens its page",
+   "radius": 24
+  },
+  "NewOnNowPhone.dc.html": {
+   "x": 5520,
+   "y": 60430,
+   "w": 390,
+   "h": 844,
+   "title": "On now, phone",
+   "radius": 36
+  },
+  "NewOnNowPagePhone.dc.html": {
+   "x": 5990,
+   "y": 60430,
+   "w": 390,
+   "h": 1010,
+   "title": "On now, its page, phone",
+   "radius": 36
+  },
+  "NewAlbumMoreDesk.dc.html": {
+   "x": 0,
+   "y": 61930,
+   "w": 1440,
+   "h": 1540,
+   "title": "An album in depth, computer (scrolls)",
+   "radius": 24
+  },
+  "NewAlbumMoreTv.dc.html": {
+   "x": 1520,
+   "y": 61930,
+   "w": 1920,
+   "h": 1080,
+   "title": "An album in depth, TV: OK on a song plays it",
+   "radius": 24
+  },
+  "NewAlbumMorePhone.dc.html": {
+   "x": 3520,
+   "y": 61930,
+   "w": 390,
+   "h": 1750,
+   "title": "An album in depth, phone (scrolls)",
+   "radius": 36
+  },
+  "NewBookDesk.dc.html": {
+   "x": 3990,
+   "y": 61930,
+   "w": 1440,
+   "h": 1440,
+   "title": "A book in depth, computer (scrolls): also the movie that was made from it",
+   "radius": 24
+  },
+  "NewBookTv.dc.html": {
+   "x": 5510,
+   "y": 61930,
+   "w": 1920,
+   "h": 1080,
+   "title": "A book in depth, TV: it is listened to here, reading is for the other screens",
+   "radius": 24
+  },
+  "NewBookPhone.dc.html": {
+   "x": 7510,
+   "y": 61930,
+   "w": 390,
+   "h": 1840,
+   "title": "A book in depth, phone (scrolls)",
+   "radius": 36
   }
  },
  "order": [
@@ -2346,7 +2626,42 @@
   "NewGuideTimePhone.dc.html",
   "NewEpisodesTv.dc.html",
   "NewEpisodesDesk.dc.html",
-  "NewEpisodesPhone.dc.html"
+  "NewEpisodesPhone.dc.html",
+  "NewFilmDesk.dc.html",
+  "NewMarks.dc.html",
+  "NewFilmTv.dc.html",
+  "NewFilmTvDown.dc.html",
+  "NewFilmPhone.dc.html",
+  "NewShowDesk.dc.html",
+  "NewShowTv.dc.html",
+  "NewShowTvDown.dc.html",
+  "NewShowPhone.dc.html",
+  "NewShowLong.dc.html",
+  "NewSeasonDesk.dc.html",
+  "NewSeasonTv.dc.html",
+  "NewSeasonPhone.dc.html",
+  "NewEpisodeDesk.dc.html",
+  "NewEpisodeNextDesk.dc.html",
+  "NewEpisodeTv.dc.html",
+  "NewEpisodeNextTv.dc.html",
+  "NewEpisodeTvDown.dc.html",
+  "NewEpisodePhone.dc.html",
+  "NewEpisodeNextPhone.dc.html",
+  "NewLifeDesk.dc.html",
+  "NewLifeTv.dc.html",
+  "NewLifeTvDown.dc.html",
+  "NewLifePhone.dc.html",
+  "NewOnNowTv.dc.html",
+  "NewOnNowPageTv.dc.html",
+  "NewOnNowDesk.dc.html",
+  "NewOnNowPhone.dc.html",
+  "NewOnNowPagePhone.dc.html",
+  "NewAlbumMoreDesk.dc.html",
+  "NewAlbumMoreTv.dc.html",
+  "NewAlbumMorePhone.dc.html",
+  "NewBookDesk.dc.html",
+  "NewBookTv.dc.html",
+  "NewBookPhone.dc.html"
  ],
  "notes": {
   "row0": {
@@ -2565,6 +2880,55 @@
    "text": "New, 12: newest or oldest episode first",
    "kind": "title1",
    "maxW": 3910
+  },
+  "row31": {
+   "x": 0,
+   "y": 49280,
+   "text": "New, 13: in depth, a movie and its marks",
+   "kind": "title1",
+   "maxW": 7430
+  },
+  "row32": {
+   "x": 0,
+   "y": 51460,
+   "text": "New, 13: in depth, a show",
+   "kind": "title1",
+   "maxW": 6380
+  },
+  "row33": {
+   "x": 0,
+   "y": 53930,
+   "text": "New, 13: in depth, a season",
+   "kind": "title1",
+   "maxW": 3910
+  },
+  "row34": {
+   "x": 0,
+   "y": 56210,
+   "text": "New, 13: in depth, an episode",
+   "kind": "title1",
+   "maxW": 9900
+  },
+  "row35": {
+   "x": 0,
+   "y": 58110,
+   "text": "New, 13: in depth, a person",
+   "kind": "title1",
+   "maxW": 5910
+  },
+  "row36": {
+   "x": 0,
+   "y": 60200,
+   "text": "New, 13: in depth, what is on now",
+   "kind": "title1",
+   "maxW": 6380
+  },
+  "row37": {
+   "x": 0,
+   "y": 61700,
+   "text": "New, 13: in depth, an album and a book",
+   "kind": "title1",
+   "maxW": 7900
   }
  },
  "designSystems": []

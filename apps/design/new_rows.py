@@ -16,4 +16,11 @@ NEW=[('New, 1: the library, for the admin',['NewLibDesk','NewLibPhone','NewLibTv
  ('New, 11: the menu',['NewMenuTv','NewYoursTv','NewMenuGives','NewMenuDesk','NewYoursPhone','NewMenuGivesPhone']),
  ('New, 12: live TV, what is only yours',['NewChHoldTv','NewChGroupTv','NewChHiddenTv','NewHiddenTv','NewGroupsTv','NewGroupOrderTv','NewGroupFillTv','NewChHoldDesk','NewGroupsDesk','NewGroupFillDesk','NewChHoldPhone','NewChGroupPhone','NewChHiddenPhone','NewHiddenPhone','NewGroupsPhone','NewGroupOrderPhone','NewGroupFillPhone']),
  ('New, 12: live TV, what counts for everyone',['NewChNameTv','NewGuidePickTv','NewGuideTimeTv','NewChannelDesk','NewChannelsDesk','NewChNamePhone','NewGuidePickPhone','NewGuideTimePhone']),
- ('New, 12: newest or oldest episode first',['NewEpisodesTv','NewEpisodesDesk','NewEpisodesPhone'])]
+ ('New, 12: newest or oldest episode first',['NewEpisodesTv','NewEpisodesDesk','NewEpisodesPhone']),
+ ('New, 13: in depth, a movie and its marks',['NewFilmDesk','NewMarks','NewFilmTv','NewFilmTvDown','NewFilmPhone']),
+ ('New, 13: in depth, a show',['NewShowDesk','NewShowTv','NewShowTvDown','NewShowPhone','NewShowLong']),
+ ('New, 13: in depth, a season',['NewSeasonDesk','NewSeasonTv','NewSeasonPhone']),
+ ('New, 13: in depth, an episode',['NewEpisodeDesk','NewEpisodeNextDesk','NewEpisodeTv','NewEpisodeNextTv','NewEpisodeTvDown','NewEpisodePhone','NewEpisodeNextPhone']),
+ ('New, 13: in depth, a person',['NewLifeDesk','NewLifeTv','NewLifeTvDown','NewLifePhone']),
+ ('New, 13: in depth, what is on now',['NewOnNowTv','NewOnNowPageTv','NewOnNowDesk','NewOnNowPhone','NewOnNowPagePhone']),
+ ('New, 13: in depth, an album and a book',['NewAlbumMoreDesk','NewAlbumMoreTv','NewAlbumMorePhone','NewBookDesk','NewBookTv','NewBookPhone'])]
