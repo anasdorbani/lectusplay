@@ -32,12 +32,13 @@ class One(socketserver.BaseRequestHandler):
         r.heard.append(b)
         if not r.to: return s.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 14\r\nConnection: close\r\n\r\nThe pool is up')
         if r.lock: b = b.replace(b'\r\n', b'\r\nX-Forwarded-For: 203.0.113.9\r\nX-Forwarded-Proto: https\r\n', 1)
+        # All of the question first, then the answer: one line with a lock is not for two threads at once, or now and then a piece of an answer comes broken.
+        head, _, body = b.partition(b'\r\n\r\n'); long = next((int(l.split(b':')[1]) for l in head.split(b'\r\n') if l.lower().startswith(b'content-length:')), 0) - len(body)
         u = socket.create_connection(('127.0.0.1', r.to)); u.sendall(b)
-        def up():
-            try:
-                while x := s.recv(65536): u.sendall(x)
-            except OSError: pass
-        threading.Thread(target=up, daemon=True).start()
+        while long > 0:
+            x = s.recv(65536)
+            if not x: return u.close()
+            u.sendall(x); long -= len(x)
         try:
             while x := u.recv(65536): s.sendall(x)
         except OSError: pass
@@ -119,8 +120,8 @@ def main(a):
         b.there = False; b.until("Places.read('places').length>0", 'the addresses', 20); assert own in b.js("Places.read('places')"), b.js("Kept.get('places')")
         assert b.js("Places.read('typed')") == [f'127.0.0.1:{here.port}']; token = b.js("Kept.get('token')"); print('  Home tells the frame where else it is')
 
-        # In the holiday flat somebody else has the address that Home has at home.
-        number = here.port; here.end(); stranger = Road(0, port=number)
+        # The TV is switched off, and in the holiday flat somebody else has the address that Home has at home.
+        b.open('about:blank'); number = here.port; here.end(); stranger = Road(0, port=number)
         b.open((app / 'index.html').as_uri()); inside(60); b.until("App.page&&App.page.place==='home'", 'Home, from away', 40)
         assert frame('address') == own and b.js('Home.base') == UNDER, frame('address'); pic('away-1-home')
         assert stranger.heard and not any(token.encode() in x for x in stranger.heard), 'the stranger heard nothing'; print('  away from home it finds Home by its own address, past a stranger')
