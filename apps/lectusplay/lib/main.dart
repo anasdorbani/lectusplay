@@ -10,6 +10,7 @@ import 'data.dart';
 import 'demo.dart';
 import 'engine.dart';
 import 'engines/media3.dart';
+import 'engines/media3_sound.dart';
 import 'engines/mpv.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
 import 'faces.dart';
 import 'home.dart' show HomeHere;
@@ -36,6 +37,7 @@ Future<void> main(List<String> args) async {
   await Faces.one.load();
   if (const bool.fromEnvironment('DEMO')) return runApp(LectusPlay(library: Demo(), start: true));
   Platform.isAndroid ? Media3Engine.start() : MpvEngine.start();
+  if (Platform.isAndroid) Media3Sounder.start();
   LicenseRegistry.addLicense(licences);
   await RustLib.init();
   await HomeHere.one.begin((await getApplicationSupportDirectory()).path);

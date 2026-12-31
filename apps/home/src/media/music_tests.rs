@@ -183,7 +183,10 @@ fn as_it_is_or_made() {
         assert_eq!(kind(&q), "audio/mp4", "{q}");
     }
     // From the middle it is made while it is fetched.
-    let part = crate::web::tests::ask_bytes(h.port, &format!("GET /media/Audio/{flac}/universal?container=mp3&audioCodec=aac&startTimeTicks=100000000 HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {t}\r\n\r\n"));
+    let part = crate::web::tests::ask_bytes(
+        h.port,
+        &format!("GET /media/Audio/{flac}/universal?container=mp3&audioCodec=aac&startTimeTicks=100000000 HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {t}\r\n\r\n"),
+    );
     let at = part.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
     let (said, to) = (String::from_utf8_lossy(&part[..at]).into_owned(), h.dir.join("part.mp4"));
     std::fs::write(&to, &part[at + 4..]).unwrap();

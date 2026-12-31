@@ -135,7 +135,7 @@ class RealDowns extends Downs {
 
   String _said = '';
   Timer? _wait;
-  bool _telling = false;
+  final _tells = _Turn(), _looks = _Turn();
 
   /// The library changed: only what is another now goes to the core.
   void _told() {
@@ -146,21 +146,21 @@ class RealDowns extends Downs {
     _wait ??= Timer(const Duration(milliseconds: 400), () { _wait = null; unawaited(_tell().then((_) => _look()).catchError((_) {})); });
   }
 
-  Future<void> _tell() async {
-    if (_telling || _over) return;
-    _telling = true;
-    try {
-      final keys = await _d.titles(), services = {for (final s in _r._services) s['id'] as int};
-      // A file of the app that was damaged has nobody and nothing in it: that is no reason to throw films away.
-      if (services.isNotEmpty) {
-        for (final s in {for (final k in keys) int.parse(k.split(':').first)}.difference(services)) { await _d.without(service: s); }
-        final who = [for (final p in _r.people) loads.LoadPersonIn(who: p.id, limits: _r._limits(p.id))];
-        final now = jsonEncode([keys..sort(), for (final p in _r.people) [p.id, _r.limitOf(p.id).raw], for (final s in _r.services) [s.id, s.on, '${s.updated}', s.movies, s.shows]]);
-        if (now != _said) { _said = now; _items.clear(); await _d.people(all: who); }
-      }
-      await _d.places(all: [for (final k in keys) ...await _placesOf(k)]);
-    } finally { _telling = false; }
-  }
+  /// A service was removed, and its films go, also when it was the last one.
+  void gone(int service) => unawaited(_d.without(service: service).then((_) => _look()).catchError((_) {}));
+
+  Future<void> _tell() => _tells.run(() async {
+    if (_over) return;
+    final keys = await _d.titles(), services = {for (final s in _r._services) s['id'] as int};
+    // A file of the app that was damaged has nobody and nothing in it: that is no reason to throw films away.
+    if (services.isNotEmpty) {
+      for (final s in {for (final k in keys) int.parse(k.split(':').first)}.difference(services)) { await _d.without(service: s); }
+      final who = [for (final p in _r.people) loads.LoadPersonIn(who: p.id, limits: _r._limits(p.id))];
+      final now = jsonEncode([keys..sort(), for (final p in _r.people) [p.id, _r.limitOf(p.id).raw], for (final s in _r.services) [s.id, s.on, '${s.updated}', s.movies, s.shows]]);
+      if (now != _said) { _said = now; _items.clear(); await _d.people(all: who); }
+    }
+    await _d.places(all: [for (final k in keys) ...await _placesOf(k)]);
+  });
 
   /// The title that stands in the lists for this version of it.
   Future<String> _head(String key) async => (await _r._core.head(key: key))?.key ?? key;
@@ -201,31 +201,23 @@ class RealDowns extends Downs {
   DownRoom _room = const DownRoom();
   final _items = <String, Item>{}, _pages = <String, loads.LoadPageOut>{};
   String _who = '';
-  bool _looking = false, _again = false;
   Timer? _next;
   void _soon() { if (!_over) _next ??= Timer(const Duration(milliseconds: 300), () { _next = null; unawaited(_look().catchError((_) {})); }); }
 
-  Future<void> _look() async {
-    if (_looking) { _again = true; return; }
-    _looking = true;
-    try {
-      do {
-        _again = false;
-        final who = _r.me.id, l = <Down>[], had = {for (final d in _list) d.id: d.state};
-        for (final x in await _d.list(who: who)) { l.add(await _down(x, who)); }
-        final n = [for (final f in await _d.follows(who: who)) DownNext(await _item(f.of, ''), f.next, seenGo: f.seenGo)], u = await _d.rules(), m = await _d.room();
-        _pages.removeWhere((id, _) => !l.any((d) => d.id == id));
-        _who = who; _list = l; _nexts = n;
-        _rules = DownRules(wifiOnly: u.wifiOnly, most: u.most, size: u.size, seenGo: u.seenGo, days: u.days);
-        _room = DownRoom(used: m.used.toInt(), free: m.free.toInt(), place: m.place, there: m.there, moving: m.moving);
-        final moves = l.where((d) => d.moves).firstOrNull;
-        unawaited(_net.working(moves?.item.name, moves?.part ?? 0));
-        // The next of a show came into the list by itself: how far it is has to be known, too.
-        if (l.any((d) => !had.containsKey(d.id))) _told();
-        notifyListeners();
-      } while (_again);
-    } finally { _looking = false; }
-  }
+  Future<void> _look() => _looks.run(() async {
+    final who = _r.me.id, l = <Down>[], had = {for (final d in _list) d.id: d.state};
+    for (final x in await _d.list(who: who)) { l.add(await _down(x, who)); }
+    final n = [for (final f in await _d.follows(who: who)) DownNext(await _item(f.of, ''), f.next, seenGo: f.seenGo)], u = await _d.rules(), m = await _d.room();
+    _pages.removeWhere((id, _) => !l.any((d) => d.id == id));
+    _who = who; _list = l; _nexts = n;
+    _rules = DownRules(wifiOnly: u.wifiOnly, most: u.most, size: u.size, seenGo: u.seenGo, days: u.days);
+    _room = DownRoom(used: m.used.toInt(), free: m.free.toInt(), place: m.place, there: m.there, moving: m.moving);
+    final moves = l.where((d) => d.moves).firstOrNull;
+    unawaited(_net.working(moves?.item.name, moves?.part ?? 0));
+    // The next of a show came into the list by itself: how far it is has to be known, too.
+    if (l.any((d) => !had.containsKey(d.id))) _told();
+    notifyListeners();
+  });
 
   Future<Item> _item(loads.LoadTitle t, String picture) async {
     final i = _items[t.key] ??= await () async {
@@ -370,4 +362,14 @@ class RealDowns extends Downs {
     if (_r.now.difference(_sent).inSeconds >= 30) _sendPlace();
   }
   void _sendPlace() { final p = _place; _place = null; if (p == null) return; _sent = _r.now; unawaited(p()); }
+}
+
+/// One at a time, and whoever asks meanwhile waits for one more that began after they asked.
+class _Turn {
+  Future<void>? _now;
+  bool _again = false;
+  Future<void> run(Future<void> Function() f) {
+    if (_now case final n?) { _again = true; return n; }
+    return _now = () async { try { do { _again = false; await f(); } while (_again); } finally { _now = null; } }();
+  }
 }

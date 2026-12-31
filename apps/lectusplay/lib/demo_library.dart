@@ -8,7 +8,7 @@ void demoLibrary(DemoHome home, DateTime now, List<Person> people, {bool calm = 
   final folders = [folder('films', 'Movies', 'films', 1240, fixed: true), folder('f2', 'Shows', 'shows', 186), folder('f3', 'Our videos', 'home', 312, path: '/media/videos'), folder('f4', 'Music', 'music', 4210), folder('f5', 'Photos', 'photos', 18300), folder('f6', 'Old disk', 'films', 88, path: '/mnt/old', there: false)];
   final settings = <String, Object?>{'language': 'en', 'country': 'DE', 'outside': true, 'nfo': false, 'tmdb': false, 'others': false, 'sets': true, 'themes': false, 'before': ''};
   final films = Demo.films, unsure = [
-    if (!calm) for (final (i, (file, name, year)) in const [('gen_1926_final2.mkv', 'The General', 1926), ('Metro polis.avi', 'Metro polis', 0), ('dvd_rip_07.mkv', 'Dvd rip', 0)].indexed) {'id': 'u$i', 'kind': i == 2 ? 'show' : 'movie', 'name': name, 'year': year, 'picture': films.first.wide, 'file': 'in/$file', 'folder': 'films'},
+    if (!calm) for (final (i, (file, name, year)) in const [('gen_1926_final2.mkv', 'The General', 1926), ('Metro polis.avi', 'Metro polis', 0), ('dvd_rip_07.mkv', 'Dvd rip', 0)].indexed) {'id': 'u$i', 'kind': i == 2 ? 'show' : 'movie', 'name': name, 'year': year, 'picture': films.firstWhere((f) => f.wide.isNotEmpty).wide, 'file': 'in/$file', 'folder': 'films'},
   ];
   Map<String, Object?> found(Item i) => {'from': 'wikidata', 'key': i.id, 'name': i.name, 'year': i.year ?? 0, 'about': i.plot, 'picture': i.poster};
   final hand = <String, Object?>{'name': 'The General'};
@@ -45,7 +45,7 @@ void demoLibrary(DemoHome home, DateTime now, List<Person> people, {bool calm = 
     'GET /v1/library/item/a1': item,
     'PUT /v1/library/item/a1': (b) { for (final e in (b! as Map).cast<String, Object?>().entries) { e.value == null ? hand.remove(e.key) : hand[e.key] = e.value; } return <String, Object>{}; },
     'GET /v1/library/pictures/a1': (_) => {'pictures': [for (final (n, i) in films.skip(1).take(6).indexed) {'url': '$n', 'show': i.poster, 'chosen': n == chosen, 'credit': n == chosen ? 'Poster: public domain, from Wikimedia Commons' : ''}]},
-    'GET /v1/library/pictures/a1?kind=backdrop': (_) => {'pictures': [for (final (n, i) in films.skip(1).take(4).indexed) {'url': '$n', 'show': n.isEven ? films.first.wide : i.poster, 'chosen': n == 0, 'credit': ''}]},
+    'GET /v1/library/pictures/a1?kind=backdrop': (_) => {'pictures': [for (final (n, i) in films.skip(1).take(4).indexed) {'url': '$n', 'show': n.isEven ? films.firstWhere((f) => f.wide.isNotEmpty).wide : i.poster, 'chosen': n == 0, 'credit': ''}]},
     'GET /v1/library/pictures/a1?kind=logo': (_) => {'pictures': <Object>[]},
     'PUT /v1/library/pictures/a1': (b) { chosen = int.tryParse('${(b! as Map)['url']}') ?? 0; return <String, Object>{}; },
     'POST /v1/library/join': (_) => <String, Object>{},

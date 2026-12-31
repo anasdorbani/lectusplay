@@ -223,10 +223,7 @@ fn songs_and_photos() {
             f
         };
         let mut l = items();
-        for (sort, name, f) in [
-            (Sort::Song, "Tide", make("tide.flac", &["sine=d=6", "-ac", "2"])),
-            (Sort::Photo, "Pier", make("p.jpg", &["testsrc2=s=260x130:d=1", "-frames:v", "1"])),
-        ] {
+        for (sort, name, f) in [(Sort::Song, "Tide", make("tide.flac", &["sine=d=6", "-ac", "2"])), (Sort::Photo, "Pier", make("p.jpg", &["testsrc2=s=260x130:d=1", "-frames:v", "1"]))] {
             let mut i = item(sort, name, "films");
             i.files = vec![f];
             i.facts.pictures = vec![picture(Look::Poster, "own:p")];

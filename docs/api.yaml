@@ -645,8 +645,8 @@ paths:
       x-right: device
       tags: [Devices]
       summary: 'Answers as soon as something is new, after 25 s at the latest'
-      parameters: [{name: since, in: query, required: true, schema: {type: integer}}, {name: known, in: query, schema: {type: string}}, {name: came, in: query, schema: {type: string}}, {name: library, in: query, schema: {type: integer}}, {name: together, in: query, schema: {type: integer}}, {name: who, in: query, schema: {type: string}}, {name: at, in: query, schema: {type: string}}]
-      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {rev: {type: integer}, asks: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
+      parameters: [{name: since, in: query, required: true, schema: {type: integer}}, {name: known, in: query, schema: {type: string}}, {name: came, in: query, schema: {type: string}}, {name: library, in: query, schema: {type: integer}}, {name: together, in: query, schema: {type: integer}}, {name: recordings, in: query, schema: {type: integer}}, {name: who, in: query, schema: {type: string}}, {name: at, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {rev: {type: integer}, asks: {type: array, items: {type: object}}, recordings: {type: integer}, needs: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/playing:
     post:
       x-right: device

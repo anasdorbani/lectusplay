@@ -81,6 +81,7 @@ def test(h, b, shots):
     while b.js('App.page.at') >= 0: b.key('up')
     b.key('right', 'right'); b.until("document.querySelector('.peek').style.display!=='none' && /Trickplay/.test(document.querySelector('.peek div').style.backgroundImage)", 'the small picture', 5)
     u = b.js("document.querySelector('.peek div').style.backgroundImage.slice(5,-2)"); assert h.ask(u[u.index('/media'):])[1][:2] == b'\xff\xd8', u
+    time.sleep(.3); assert b.js("getComputedStyle(document.querySelector('.head')).opacity") == '0', 'the title lies under the small picture'
     pic('play-3-small'); b.key('stop'); b.until("App.page instanceof TitlePage"); print('  small pictures')
 
     # The intro is skipped by one press, and at the credits the next episode is offered and comes by itself.

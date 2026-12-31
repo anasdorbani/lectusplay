@@ -20,7 +20,7 @@ import 'sign_in.dart' show Turning;
 class LibraryPane extends StatelessWidget {
   const LibraryPane({super.key});
 
-  static const _soon = Duration(seconds: 3);
+  static const _soon = Duration(seconds: 2);
 
   @override
   Widget build(BuildContext context) => CarePane<LibraryNow>(every: _soon, ask: (_) => adminOf(context).now(), build: (context, l, now) {

@@ -69,13 +69,13 @@ class _MovingRunState extends State<MovingRun> {
         const SizedBox(height: 14), Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600)),
       ])))));
     }
-    final words = at != null ? 'What ${at.name} watched' : s.words.isEmpty ? 'It begins' : s.words;
+    final words = at != null ? 'What ${lib.people.where((p) => p.id == at.who).firstOrNull?.name ?? at.name} watched' : s.words.isEmpty ? 'It begins' : s.words;
     final share = s.people.isEmpty ? 0.0 : s.people.fold(0.0, (a, c) => a + c.share) / s.people.length;
     return LibPage('Bring everything', head: false, glow: true, middle: true, most: double.infinity, [
       Column(children: [
         Wrap(alignment: WrapAlignment.center, spacing: 14, runSpacing: 26, children: [for (final c in s.people) one(c)]), const SizedBox(height: 34),
         Text(words, textAlign: TextAlign.center, style: type(big ? 34 : 26, 700, careWhite, big ? 44 : 34, -.4)), const SizedBox(height: 8),
-        if (share > 0) Text('${(share * 100).floor()} of 100', style: type(17, 600)), const SizedBox(height: 16),
+        if (share > 0) Text('${(share * 100).floor()} %', style: type(17, 600)), const SizedBox(height: 16),
         const Text('This goes on by itself. You can close this page.', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Schibsted', fontSize: 15, color: Hue.soft, height: 1.35)), const SizedBox(height: 22),
         Pill('Stop', () => doing(context, m.stop())),
       ]),

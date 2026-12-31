@@ -4,6 +4,8 @@
     <!-- Recording goes on while another app is in front: Recording.kt -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Music with the screen off: Listening.kt -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Films come over Wi-Fi only, unless somebody allows more: Loading.kt. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -51,6 +53,9 @@
         </activity>
         <service android:name=".Recording" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".Loading" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".Listening" android:exported="false" android:foregroundServiceType="mediaPlayback">
+            <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
+        </service>
         <service android:name=".HomeHere" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <!-- "No" in a notification: lib/notices_system.dart -->
         <receiver android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" android:exported="false" />

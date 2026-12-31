@@ -73,6 +73,12 @@ own DELETE /media/UserFavoriteItems/{id}
 may GET /v1/films
 may GET /v1/film/{id}
 may GET /v1/film/{id}/subs/{n}
+may GET /v1/live
+may GET /v1/live/channels
+may GET /v1/live/guide
+may GET /v1/live/picture/{name}
+own POST /v1/live/heart
+own POST /v1/live/last
 may POST /v1/tickets
 own DELETE /v1/tickets/{ticket}
 may POST /v1/downloads/sizes

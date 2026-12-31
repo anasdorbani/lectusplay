@@ -14,8 +14,8 @@ use lectusplay_record::{Airing, By, Event, Recorder, Recording, Service, Setup, 
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 /// Films with their year and episodes with their numbers, by the name in small letters.

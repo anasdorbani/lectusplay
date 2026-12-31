@@ -386,6 +386,26 @@ public class LibraryTest {
             press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
         }
     }
+    /** In the player an episode has its own picture or none, and one that Home still fetches takes its place later. */
+    @Test public void theFrameOfAPictureThatComesLater() throws Exception {
+        open();
+        add();
+        Item t = show("The Keeper's Log");
+        List<Play.Episode> l = Play.episodes(app.tv, t);
+        app.showSettings("Your devices"); seconds(10);
+        for (File f : new File(app.getCacheDir(), "pics").listFiles()) f.delete();
+        app.pics.trim(); app.pics.forgive();
+        Http.text(HOME + "/test/late?n=1");
+        app.watch(Play.episode(app.tv, t, t, l, 2), 0); idle();
+        PlayerScreen p = (PlayerScreen) app.screen();
+        until("no empty frame", () -> !p.framed());
+        until("it came", p::framed);
+        press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
+        l.get(2).pic = "";
+        app.watch(Play.episode(app.tv, t, t, l, 2), 0); rest();
+        assertFalse("not the poster of the show", ((PlayerScreen) app.screen()).framed());
+    }
+
     /** How often words are to be seen, not only there. */
     private int seen(String words) { int[] n = {0}; find(app.getWindow().getDecorView(), v -> { if (v instanceof TextView && words.contentEquals(((TextView) v).getText())) { float a = 1; for (View x = v; x != null; x = x.getParent() instanceof View ? (View) x.getParent() : null) a *= x.getAlpha(); if (a > 0.05f) n[0]++; } return false; }); return n[0]; }
 
@@ -441,7 +461,7 @@ public class LibraryTest {
         assertEquals("3 titles need you. Which movie or show is it?", at());
         picture("lib_folders");
         press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("Our videos. 312 videos", at());
-        press(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue(shows("Who sees it")); picture("lib_folder");
+        press(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue(shows("Who sees it")); assertTrue(shows("What is in it")); picture("lib_folder");
         click("Noor"); idle();
         Limits.Group g = app.tv.limits(noor.id).groups.get(Limits.sid(s) + ":1");
         assertNotNull(g); assertFalse(g.sees("ours")); assertTrue(g.sees("films"));
@@ -463,6 +483,7 @@ public class LibraryTest {
         find(app.getWindow().getDecorView(), v -> "folder:films".equals(v.getTag())).performClick(); idle(); assertFalse(shows("Take out of LectusPlay")); app.closePanel();
         find(app.getWindow().getDecorView(), v -> "folder:ours".equals(v.getTag())).performClick(); idle(); click("Take out of LectusPlay"); idle(); assertTrue(shows("Your files stay where they are")); click("Take it out");
         until("it is gone", () -> !shows("Our videos"));
+        find(app.getWindow().getDecorView(), v -> "folder:casts".equals(v.getTag())).performClick(); idle(); assertTrue(shows("Who sees it")); assertFalse("it stays one for podcasts", shows("What is in it")); app.closePanel();
         // While nothing is looked through the page has no line for it.
         Http.text(HOME + "/test/admin?still=1"); app.screen(); ((LibraryScreen) app.screen()).again(); until("it is still", () -> !shows("412 of 1,240"));
         rest(); picture("lib_still");

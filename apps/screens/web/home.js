@@ -118,7 +118,7 @@ const Title = {
     else if (Title.long(i)) l.push(long(Title.long(i)));
     if (l.length) put(e, el('span', '', l.join(', ')));
     const marks = i.LectusMarks || [];
-    if (marks.length) marks.slice(0, 4).forEach(m => put(e, markSign(m)));
+    if (marks.length) inOrder(marks).slice(0, 4).forEach(m => put(e, markSign(m)));
     else if (i.CommunityRating) { const s = put(el('span', 'star'), icon('star_full', 28), el('span', '', i.CommunityRating.toFixed(1))); s.firstChild.style.color = '#FFC43D'; put(e, s); }
     if (i.OfficialRating) put(e, el('span', 'age', i.OfficialRating));
     return e;

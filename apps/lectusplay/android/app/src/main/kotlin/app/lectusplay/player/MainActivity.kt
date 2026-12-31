@@ -23,11 +23,13 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var float: MethodChannel? = null
     private var players: Players? = null
+    private var sound: Listening.Remote? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         players = Players(this, flutterEngine)
         val m = flutterEngine.dartExecutor.binaryMessenger
+        sound = Listening.listen(this, m)
         Recording.listen(this, m)
         HomeHere.listen(this, m)
         Loading.listen(this, m)
@@ -53,8 +55,13 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         players?.free()
         players = null
+        sound?.free()
+        sound = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
+
+    /** Back on the first page leaves the app, but music goes on: the page only steps behind. */
+    override fun popSystemNavigator(): Boolean = sound?.plays == true && moveTaskToBack(true)
 
     private fun canFloat() = Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 

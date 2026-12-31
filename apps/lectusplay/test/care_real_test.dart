@@ -96,6 +96,15 @@ void main() {
     await care.setCopies(weekly: true);
   });
 
+  test('a copy is put back: people and lists are as they were then', () async {
+    final c = (await care.copy()).all.first, before = (await care.copies()).back;
+    ada.savePerson(const Person(name: 'Later')); await ada.home.sync();
+    await care.putBack(c);
+    await until(() async { try { final b = (await care.copies()).back; return b != null && b != before && b.$2; } on NoHome { return false; } }, 'that Home is back');
+    await until(() async { try { await ada.home.sync(); } on NoHome { return false; } return !ada.people.any((p) => p.name == 'Later'); }, 'that the person is gone here, too');
+    expect(ada.people.map((p) => p.name), ['Ada', 'Lin']); expect((await care.copies()).all.any((c) => c.why == 'back'), isTrue);
+  });
+
   test('keys and news', () async {
     final key = await care.makeKey('Garden screen', {'now'});
     expect((await care.keys()).$1.single.name, 'Garden screen');

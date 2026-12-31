@@ -41,7 +41,11 @@ impl Converter {
         // Which one works is found out with its beginning, and only once for each kind of picture.
         let way = ways.into_iter().find(|w| {
             let good = *w == NOTHING || self.worked(*w, &i) || self.goes(&t, &has, begin, from, to, *w);
-            if good { self.works_well(*w, &i) } else { self.is_bad(*w, &i) }
+            if good {
+                self.works_well(*w, &i)
+            } else {
+                self.is_bad(*w, &i)
+            }
             good
         });
         let way = way.ok_or("This computer cannot convert this channel.")?;

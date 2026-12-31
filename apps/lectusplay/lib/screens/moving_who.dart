@@ -108,9 +108,9 @@ class _WhoState extends State<WhoScreen> {
       const SizedBox(width: 14),
       Expanded(child: ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(17, 600, careWhite, 22)), Text(under, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(14, 500, Hue.soft, 19))]))),
       const SizedBox(width: 12), const Ic('right', size: 20, color: Hue.dim), const SizedBox(width: 14),
-      Press(label: said, radius: 30, onTap: () => _pick(p), child: Container(width: big ? 330 : null, height: 60, padding: const EdgeInsets.fromLTRB(8, 8, 16, 8), decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(30)), child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Press(label: said, radius: 30, onTap: () => _pick(p), child: Container(width: big ? 330 : null, constraints: const BoxConstraints(minHeight: 60), padding: const EdgeInsets.fromLTRB(8, 8, 16, 8), decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(30)), child: Row(mainAxisSize: MainAxisSize.min, children: [
         face, const SizedBox(width: 12),
-        if (big) Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(to?.name ?? 'Leave out', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600, to == null ? Hue.soft : careWhite, 21)), if (made) Text('New', style: type(13, 500, Hue.soft, 17))])),
+        if (big) Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(to?.name ?? 'Leave out', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600, to == null ? Hue.soft : careWhite, 21)), if (made) Text('New', style: type(13, 500, Hue.soft, 17))])),
         const Ic('down', size: 20, color: Hue.soft),
       ]))),
     ]));

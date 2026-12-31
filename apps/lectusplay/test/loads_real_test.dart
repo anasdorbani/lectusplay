@@ -287,6 +287,12 @@ void main() {
     await until(() => l.downs.of(gate)?.here ?? false, 'what the system brought is not here');
     expect(inbox.listSync(), isEmpty);
     expect((await l.open(item: gate)).url, startsWith('file:'));
+
+    // Its service is removed, the only one: all its files go, but for the film that is open right now.
+    int files() => Directory('${data.path}/downloads').listSync(recursive: true).where((f) => f.path.contains('/film.')).length;
+    expect(files(), greaterThan(1));
+    l.remove(l.services.single.id);
+    await until(() => l.downs.list.isEmpty && files() <= 1, 'films of a removed service stay', 20);
     (l.downs as RealDowns).close();
     await l.settled();
   });

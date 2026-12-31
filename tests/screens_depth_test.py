@@ -44,7 +44,7 @@ def known(index):
     l = [json.loads(x) for x in index.read_text().splitlines()]
     for x in l:
         layers = (x.get('item') or {}).get('layers') or {}
-        name = (layers.get('nfo') or {}).get('name')
+        name = next((f['name'] for f in layers.values() if f.get('name')), '')
         if name in MARKS: layers['outside'] = {**(layers.get('outside') or {}), **MARKS[name]}
     index.write_text(''.join(json.dumps(x) + '\n' for x in l))
 
@@ -59,9 +59,9 @@ def tour(h, b, shots, phone):
     items = {i['Name']: i for i in h.json('/media/Items?recursive=true&includeItemTypes=Movie,Series', phone)['Items']}
     def title(name): b.js('App.open(new TitlePage(%s))' % json.dumps(items[name])); b.until("App.page.extras && App.page.i.People && !!App.lit", name)
 
-    title('Metropolis'); b.until("document.querySelectorAll('.page:not(.away) .sign-of img').length===4", 'four marks with logos')
-    assert b.js("[].map.call(document.querySelectorAll('.page:not(.away) .sign-of'),function(e){return e.firstChild.alt+' '+e.textContent}).join()") == 'TMDB 8.2,Rotten Tomatoes 97 %,IMDb 8.3,Metacritic 98 %'
-    assert b.js("[].every.call(document.querySelectorAll('.page:not(.away) .sign-of img'),function(e){return e.naturalWidth>50})"), 'the logos are there'
+    title('Metropolis'); b.until("document.querySelectorAll('.page:not(.away) .mark-of img').length===4", 'four marks with logos')
+    assert b.js("[].map.call(document.querySelectorAll('.page:not(.away) .mark-of'),function(e){return e.firstChild.alt+' '+e.textContent}).join()") == 'Rotten Tomatoes 97%,IMDb 8.3,Metacritic 98,TMDB 82%'
+    assert b.js("[].every.call(document.querySelectorAll('.page:not(.away) .mark-of img'),function(e){return e.naturalWidth>50&&e.offsetHeight===30&&getComputedStyle(e).opacity==='1'&&getComputedStyle(e).position==='static'})"), 'the logos are to be seen'
     pic('depth-1-movie')
     while 'Golden' not in b.on: b.key('down')
     assert b.js("document.querySelectorAll('.award').length") == 2 and b.js("document.querySelector('.award.won').textContent") == 'Golden LanternWon, 1928'; pic('depth-2-awards')
@@ -74,11 +74,11 @@ def tour(h, b, shots, phone):
     b.key('ok'); b.until("App.page instanceof Person && App.page.all.rows.length===2", 'the person')
     assert 'The keeper' in text() and 'The driver' in text() and 'Actor' in text() and 'Movies' in text() and 'Shows' in text(), text(); pic('depth-3-person')
     b.key('down'); assert "The Keeper's Log" in b.on, b.on; b.key('ok'); b.until("App.page instanceof TitlePage && App.page.episodes && App.page.episodes.length===3", 'the show')
-    assert '8.8' in text(); print('  a person, and from there to a show')
+    assert '88%' in text(); print('  a person, and from there to a show')
 
     # An episode: a press plays, holding OK opens its page.
     b.key('down', 'down'); assert 'First night' in b.on, b.on; pic('depth-4-episodes'); hold(); b.until("App.page instanceof EpisodePage && App.page.show && !!App.page.after", 'its page')
-    t = text(); assert 'The lamp goes out in the first storm of the year.' in t and '7.1' in t and 'Lantern Post' in t and '8.8' not in t and SHOW not in t, t
+    t = text(); assert 'The lamp goes out in the first storm of the year.' in t and '7.1' in t and 'Lantern Post' in t and '88%' not in t and SHOW not in t, t
     assert 'Read all of it' in t and b.on == 'Play', (t, b.on); pic('depth-5-episode')
     b.until("[].some.call(document.querySelectorAll('.page:not(.away) .under'),function(e){return e.textContent==='Guest'}) || App.page.all.rows.length>1"); assert 'The harbour master' not in t, 'who the guest is stays a secret'
     while b.on != 'Read all of it': b.key('right')
@@ -86,7 +86,7 @@ def tour(h, b, shots, phone):
     # The next one has only the words of the show, and the one after it none.
     while b.on != 'S1 E2': b.key('right')
     b.key('ok'); b.until("App.page.i.Name==='Second night' && App.page.show && App.page.before && !!App.page.after", 'the next one'); t = text()
-    assert SHOW not in t and 'Three keepers' not in t and '8.8' not in t and 'Ann Ode' not in t and 'Lamp of the Year' not in t, t; pic('depth-7-nothing')
+    assert SHOW not in t and 'Three keepers' not in t and '88%' not in t and 'Ann Ode' not in t and 'Lamp of the Year' not in t, t; pic('depth-7-nothing')
     b.key('right'); assert b.on == 'Not seen', b.on; b.key('ok'); b.until("/Play again/.test(document.querySelector('.page:not(.away) .btn').textContent)", 'seen')
     b.key('back'); b.until("App.page instanceof TitlePage", 'back at the show')
     b.key('ok'); b.until("App.page instanceof Player", 'a press plays'); b.key('stop'); b.until("App.page instanceof TitlePage")
@@ -106,7 +106,9 @@ def main(a):
         h.put(phone, {'person|0': dict(name='Mia', admin=True, face='', color='')})
         end = time.time() + 120
         while len([i for i in h.json('/media/Items?recursive=true&includeItemTypes=Movie,Episode', phone)['Items'] if i.get('RunTimeTicks')]) < 5: assert time.time() < end, 'the titles do not come'; time.sleep(.5)
-        h.stop(); known(at / 'data/library/index'); h.start()
+        index = at / 'data/library/index'
+        while not all(f'"name":"{n}"' in index.read_text() for n in MARKS): assert time.time() < end, 'they are not written down'; time.sleep(.5)
+        h.stop(); known(index); h.start()
         engine = next((w for w in subprocess.run([a[1], '--version'], capture_output=True, text=True).stdout.split() if w[:1].isdigit()), ''); print('Chromium', engine)
         b = Browser(a[1], LG % engine, [] if '--window' in a else ['--headless'])
         tour(h, b, shots, phone); print('good')

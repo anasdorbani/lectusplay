@@ -89,9 +89,9 @@ void main() {
   });
 
   test('about as loud, and never louder than it was made', () {
-    const a = Song(id: 'a', name: 'a', gain: -6, albumGain: -12), quiet = Song(id: 'b', name: 'b', gain: 5), none = Song(id: 'c', name: 'c');
+    const a = Song(id: 'a', name: 'a', gain: -10, albumGain: -16), quiet = Song(id: 'b', name: 'b', gain: 5), usual = Song(id: 'u', name: 'u', gain: -4), none = Song(id: 'c', name: 'c');
     expect(Sound.loudness(a, album: false), closeTo(.501, .001)); expect(Sound.loudness(a, album: true), closeTo(.251, .001));
-    expect((Sound.loudness(quiet, album: false), Sound.loudness(none, album: true)), (1, 1));
+    expect((Sound.loudness(quiet, album: false), Sound.loudness(usual, album: false), Sound.loudness(none, album: true)), (1, 1, 1));
     expect(Sound.loudness(const Song(id: 'd', name: 'd', gain: -500), album: false), greaterThan(0));
   });
 

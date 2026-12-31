@@ -1,0 +1,51 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:lectusplay/engines/media3_sound.dart';
+import 'package:lectusplay/music.dart';
+import 'package:lectusplay/sound.dart';
+
+// A small app for tests/sound_android.py: music in the real service of Android, from a real Home, and every change as a line in the log. It has no page.
+const at = String.fromEnvironment('HOME_AT');
+
+Future<dynamic> ask(String method, String path, String token, [Object? body]) async {
+  final c = HttpClient();
+  try {
+    final q = await c.openUrl(method, Uri.parse('$at$path'));
+    q.headers.set('Authorization', 'Bearer $token');
+    if (body != null) q.write(jsonEncode(body));
+    return jsonDecode(await (await q.close()).transform(utf8.decoder).join());
+  } finally { c.close(); }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Media3Sounder.start();
+  final clock = Stopwatch()..start();
+  void say(String s) => debugPrint('TRY ${clock.elapsedMilliseconds} $s'); // ignore: avoid_print
+  runApp(const ColoredBox(color: Colors.black));
+  final joined = await ask('POST', '/v1/setup', '', {'login': jsonDecode(utf8.decode(base64.decode(const String.fromEnvironment('LOGIN')))), 'device': {'id': 'aabbccdd00112233', 'name': 'Phone', 'kind': 'phone'}});
+  final token = joined['token'] as String;
+  await ask('POST', '/v1/library/folders', token, {'name': 'Music', 'path': const String.fromEnvironment('SONGS'), 'kind': 'music'});
+  List<Song> songs = const [];
+  while (songs.length < 3 || songs.any((s) => s.length == Duration.zero)) {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final j = await ask('GET', '/media/Items?recursive=true&includeItemTypes=Audio&sortBy=SortName', token) as Map;
+    songs = [for (final m in (j['Items'] as List).cast<Map>()) if (!'${m['Name']}'.startsWith('Kind')) Music.song(m.cast<String, dynamic>(), at)];
+  }
+  final sound = Sound((l) async {
+    say('asks ${l.map((s) => s.name).join('|')}');
+    final a = await ask('POST', '/v1/tickets', token, {'items': [for (final s in l) {'item': s.id}], 'profile': {'DirectPlayProfiles': [{'Type': 'Audio', 'Container': 'flac', 'AudioCodec': 'flac'}, {'Type': 'Audio', 'Container': 'mp3', 'AudioCodec': 'mp3'}]}}) as Map;
+    return [for (final m in (a['items'] as List).cast<Map>()) Ticket(m['url'] as String, picture: m['picture'] as String)];
+  });
+  var was = '';
+  sound.addListener(() {
+    final now = '${sound.song?.name} ${sound.playing ? 'plays' : 'rests'}${sound.waiting ? ' waits' : ''}${sound.problem == null ? '' : ' ${sound.problem}'}';
+    if (now != was) { was = now; say('now $now at ${sound.position.inMilliseconds}'); }
+  });
+  Timer.periodic(const Duration(seconds: 5), (_) => say('at ${sound.song?.name} ${sound.position.inMilliseconds} of ${sound.length.inMilliseconds}'));
+  sound.repeat(Again.all);
+  await sound.play([...songs, ...songs, ...songs], album: true);
+}

@@ -129,7 +129,7 @@ What each needs, what can be done here and what only the owner can give: [screen
 
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| LG | Yes | Yes | No | App | Joining, who is watching, Home, movies, shows, titles, playing, continuing, search: tested with the keys of a remote in Chromium 53, 68 and 156, not on a TV. Home gives it at `/tv/`; the package (.ipk) is a frame around it. No live TV yet |
+| LG | Yes | Yes | No | App | Joining, who is watching, Home, movies, shows, titles, episodes, people, playing, continuing, search, live TV: tested with the keys of a remote in browsers, not on a TV. Home gives it at `/tv/`; the package (.ipk) is a frame around it. No music and photos yet |
 | Samsung | Newer ones | Yes | No | App | The same app. The package has to be signed with the owner's Samsung account |
 | Roku | Yes | Yes | No | App | Only what it needs is written down |
 | Apple TV | Beta | Yes | No | App | Only what it needs is written down |

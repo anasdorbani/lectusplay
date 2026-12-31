@@ -29,6 +29,18 @@ pub(crate) const LEAST: u64 = 300 << 20;
 /// Without an ffmpeg it is looked for again so often.
 const AGAIN: Duration = Duration::from_secs(30);
 
+/// The ffmpeg that was found, and when somebody looked. One may come later: the admin lets Home get it.
+pub(crate) struct Found(Mutex<(Option<Tools>, Instant)>);
+impl Found {
+    pub(crate) fn get(&self, dir: &Path) -> Option<Tools> {
+        let mut t = held(&self.0);
+        if t.0.is_none() && t.1.elapsed() > AGAIN {
+            *t = (find_tools(dir), Instant::now());
+        }
+        t.0.clone()
+    }
+}
+
 /// How many bytes of a disk are free, None when nobody knows.
 pub type Free = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
 
@@ -111,8 +123,7 @@ pub(crate) struct All {
     pub dir: PathBuf,
     pub data: PathBuf,
     pub clock: Clock,
-    /// What was found, and when somebody looked.
-    pub ffmpeg: Mutex<(Option<Tools>, Instant)>,
+    pub ffmpeg: Found,
     pub free: Free,
     pub state: Mutex<Kept>,
     pub sources: Mutex<Vec<Arc<Source>>>,
@@ -227,13 +238,8 @@ impl All {
     pub(crate) fn archive(&self, sid: &str, channel: &str) -> u32 {
         self.source(sid).and_then(|s| s.channel(channel)).map_or(0, |c| c.title.archive_days as u32)
     }
-    /// An ffmpeg may come later: the admin lets Home get it.
     pub fn tools(&self) -> Option<Tools> {
-        let mut t = held(&self.ffmpeg);
-        if t.0.is_none() && t.1.elapsed() > AGAIN {
-            *t = (find_tools(&self.data.join("tools")), Instant::now());
-        }
-        t.0.clone()
+        self.ffmpeg.get(&self.data.join("tools"))
     }
     pub fn may_see(&self, who: &str, a: &Airing) -> bool {
         let c = self.source(&a.sid).and_then(|s| s.channel(&a.channel));
@@ -301,7 +307,12 @@ impl All {
                 let watching = self.home.watching(sid);
                 let shared = held(&self.feeds).iter().any(|f| f.0.sid == *sid && f.0.channel == p.airing.channel && !f.0.is_over());
                 if watching > 0 && !shared && self.lines(sid) + watching >= self.screens(&self.set(), sid) {
-                    self.home.told(Event::Needs { sid: sid.clone(), id: p.id.clone(), words: format!("“{}” is recorded in a minute, and needs this screen.", p.airing.title), airing: Box::new(p.airing.clone()) });
+                    self.home.told(Event::Needs {
+                        sid: sid.clone(),
+                        id: p.id.clone(),
+                        words: format!("“{}” is recorded in a minute, and needs this screen.", p.airing.title),
+                        airing: Box::new(p.airing.clone()),
+                    });
                 }
             }
         }
@@ -479,7 +490,7 @@ impl Recorder {
             dir,
             data: o.data,
             clock,
-            ffmpeg: Mutex::new((o.tools, Instant::now())),
+            ffmpeg: Found(Mutex::new((o.tools, Instant::now()))),
             free: o.free.unwrap_or_else(|| Box::new(free)),
             state: Mutex::new(state),
             sources: Mutex::default(),
@@ -569,4 +580,17 @@ impl Drop for Recorder {
 /// Of the nearest folder that is there.
 fn free(p: &Path) -> Option<u64> {
     p.ancestors().find(|p| p.exists()).and_then(|p| fs4::available_space(p).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ffmpeg_that_comes_later() {
+        let nowhere = Path::new("/nowhere");
+        assert_eq!(find_tools(nowhere).is_some(), Found(Mutex::new((None, Instant::now().checked_sub(AGAIN * 2).unwrap()))).get(nowhere).is_some());
+        // Not at every question.
+        assert!(Found(Mutex::new((None, Instant::now()))).get(nowhere).is_none());
+    }
 }

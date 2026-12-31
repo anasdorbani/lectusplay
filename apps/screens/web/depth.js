@@ -1,11 +1,14 @@
 'use strict';
 // Titles in depth: whose marks they are, what was won, a page for an episode and one for a person. Never the show's marks, story or people at an episode (DESIGN.md, "Only its own words").
 
+const MARKERS = ['Rotten Tomatoes', 'IMDb', 'Metacritic', 'TMDB', 'TVmaze', 'Trakt'];
 const LOGOS = { 'IMDb': 'imdb', 'Metacritic': 'metacritic', 'TMDB': 'tmdb', 'Trakt': 'trakt', 'TVmaze': 'tvmaze' };
 
+/** As in the other apps: the best known first. */
+function inOrder(l) { const at = m => { const n = MARKERS.indexOf(m.From); return n < 0 ? 99 : n; }; return l.map((m, n) => [m, at(m) * 100 + n]).sort((a, b) => a[1] - b[1]).map(x => x[0]); }
 /** A mark as its place gives it, with the logo of the place or its name. */
 function markSign(m) {
-  const n = m.Of === 100 ? Math.round(m.Mark) + ' %' : m.Mark.toFixed(1) + (m.Of === 10 ? '' : ' / ' + m.Of), e = el('span', 'sign-of');
+  const whole = m.Of ? m.Mark * 100 / m.Of : 0, n = m.From === 'Metacritic' ? '' + Math.round(whole) : m.Of === 100 || m.From === 'TMDB' || m.From === 'Trakt' ? Math.round(whole) + '%' : (whole / 10).toFixed(1), e = el('span', 'mark-of');
   const logo = m.From === 'Rotten Tomatoes' ? (m.Mark < 60 ? 'rotten' : 'fresh') : LOGOS[m.From];
   if (logo) { const i = put(e, el('img')).lastChild; i.src = logo + '.png'; i.alt = m.From; } else put(e, el('span', 'from', m.From));
   return put(e, el('span', '', n));
@@ -24,7 +27,7 @@ function sentence(story) {
 /** What it won, golden, and then what it was named for, grey. */
 function awards(l) {
   const all = l.filter(a => a.Won).concat(l.filter(a => !a.Won));
-  return new Row({ title: 'Awards', high: 160, flow: all.map(a => ({ e: put(el('div', 'award' + (a.Won ? ' won' : '')), icon('trophy', 34), put(el('div'), el('div', 'semi', a.Name), el('div', 'under', [a.Won ? 'Won' : 'Nominated', a.Year || ''].filter(x => x).join(', ')))) })) });
+  return new Row({ title: 'Awards', high: 190, flow: all.map(a => ({ e: put(el('div', 'award' + (a.Won ? ' won' : '')), icon('trophy', 34), put(el('div'), el('div', 'semi', a.Name), el('div', 'under', [a.Won ? 'Won' : 'Nominated', a.Year || ''].filter(x => x).join(', ')))) })) });
 }
 
 /** The quiet line at the end: who knows the facts, and who made the pictures. OK shows all of it. */
@@ -131,9 +134,12 @@ class EpisodePage extends Page {
 
 /** Faces with their parts; `quiet` leaves out what guests play. */
 function people(title, l, quiet) {
-  l = l.slice(0, 24);
+  // Who directs and plays stands there once, with both.
+  const own = p => p.Type === 'GuestStar' && quiet ? 'Guest' : p.Role || (p.Type === 'GuestStar' ? 'Guest' : p.Type), all = [], parts = {};
+  l.forEach(p => { if (!parts[p.Id]) { parts[p.Id] = []; all.push(p); } if (parts[p.Id].indexOf(own(p)) < 0) parts[p.Id].push(own(p)); });
+  l = all.slice(0, 24);
   return new Row({ title, high: 320, step: 217, fit: 8, count: l.length, card: n => {
-    const p = l[n], under = p.Type === 'GuestStar' && quiet ? 'Guest' : p.Role || (p.Type === 'GuestStar' ? 'Guest' : p.Type);
+    const p = l[n], under = parts[p.Id].map((x, k) => k && JOBS[x] ? x.toLowerCase() : x).join(', ');
     return { e: card({ face: true, wide: 169, high: 136, src: p.PrimaryImageTag ? Home.picture(p.Id, 'Primary', p.PrimaryImageTag, 200) : '', name: p.Name, below: true, under }), ok: () => App.open(new Person(p)) };
   } });
 }

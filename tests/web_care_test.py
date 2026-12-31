@@ -1,11 +1,12 @@
 """Looking after LectusPlay Home in a browser: the page of Home itself, a copy taken along and brought in again, a key, a link for a guest, who watches now; nothing of it for a child.
-python3 tests/web_care_test.py PROGRAM     needs playwright with Chromium, and PROGRAM built after apps/pack/web.sh; pictures go to the folder PICTURES"""
-import asyncio, json, os, pathlib, sys, tempfile, time
+python3 tests/web_care_test.py PROGRAM     needs ffmpeg, playwright with Chromium, and PROGRAM built after apps/pack/web.sh; pictures go to the folder PICTURES"""
+import asyncio, json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.async_api import async_playwright, expect
 from web_home import Home, new_page
 
 expect.set_options(timeout=60000)
 began, errors = time.time(), []
+CLIP = pathlib.Path(__file__).parent / 'media/moon.webm'          # every Chromium plays it as it is
 def step(s): print(f'{time.time() - began:5.1f} s  {s}', flush=True)
 
 
@@ -56,8 +57,8 @@ async def main(home, there, at):
 
         await m.tap('Search', exact=True)
         await m.g.wait_for_timeout(500)
-        await m.write('own film')
-        await m.tap('Own Film')
+        await m.write('paper moon')
+        await m.tap('The Paper Moon')
         await m.tap('More', exact=True)
         await m.tap('A link for a guest', exact=True)
         await m.tap('1 week', exact=True)
@@ -65,7 +66,7 @@ async def main(home, there, at):
         await m.sees('Copy link')
         await m.snap('care-link')
         g = care('/v1/guests')['guests']
-        assert [(x['name'], x['most']) for x in g] == [('Own Film', 3)], g
+        assert [(x['name'], x['most']) for x in g] == [('The Paper Moon', 3)], g
         step('a link')
         await m.g.keyboard.press('Escape')
         await m.g.wait_for_timeout(1000)
@@ -73,12 +74,12 @@ async def main(home, there, at):
         await m.plays(wide=None)
         for _ in range(100):
             now = care('/v1/care/watched')['now']
-            if any(x['name'] == 'Own Film' and x['who'] == '0' for x in now): break
+            if any(x['name'] == 'The Paper Moon' and x['who'] == '0' for x in now): break
             await m.g.wait_for_timeout(100)
         else: raise AssertionError(now)
         await m.leave()
         for _ in range(100):
-            if not any(x['name'] == 'Own Film' for x in care('/v1/care/watched')['now']): break
+            if not any(x['name'] == 'The Paper Moon' for x in care('/v1/care/watched')['now']): break
             await m.g.wait_for_timeout(100)
         else: raise AssertionError('it plays for ever')
         step('who watches now')
@@ -94,7 +95,12 @@ async def main(home, there, at):
     assert not errors, '\n'.join(errors)
 
 
+if not CLIP.exists():
+    CLIP.parent.mkdir(exist_ok=True)
+    subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=640x360:r=25:d=60', '-f', 'lavfi', '-i', 'sine=d=60', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-g', '25', '-c:a', 'libopus', str(CLIP)], check=True)
 with tempfile.TemporaryDirectory() as data:
+    (pathlib.Path(data) / 'home/films').mkdir(parents=True)
+    shutil.copy(CLIP, pathlib.Path(data) / 'home/films/The Paper Moon (1999).webm')
     home = Home(sys.argv[1], f'{data}/home', made=False, env={'HOME_OUTSIDE': 'http://127.0.0.1:9'})
     try:
         there = home.make('m3u\nnone', dict(type='xtream', name='Harbour TV', addresses=['http://127.0.0.1:9'], user='test', url='', guide='', on=True, **{'pass': 'pw'}))

@@ -228,6 +228,19 @@ An entry that leads nowhere stays in its record and does nothing: the channel ma
 
 **Choosing a guide.** The likeliest come first. A name is made small and without accents, `+` becomes the word `plus`, and words about the picture (`hd fhd uhd qhd sd hq lq 4k 8k hevc h264 h265 50fps`) are left out, unless nothing else is there; the rest is written together. Equal is 100. Otherwise it is 198 times the pairs of neighbouring letters they share, divided by all pairs of both; 30 less when their numbers are not the same. The best of the names and of the id without its last part (`.uk`, up to three letters) counts, and what is under 30 is left out.
 
+### Channels ready made
+For an app that cannot work out lists of thousands of channels itself, such as the one on the TVs of LG and Samsung. Home puts all of the above on them, and the limits of who asks (`?userId=` as in `/media`), and leaves out the channels for adults. With the token of a device; not for keys of other programs. An `id` here is `<sid>:0:<xid>`, times are in milliseconds.
+
+| Call | What it does |
+| --- | --- |
+| `GET /v1/live` | `{"count","groups":[{"id","name","own","count"}],"last"}`: first `hearts`, the favourites, then own groups (`own:<id>`), then the categories. `last` is the channel seen last, or "". The first call ever waits until the lists are there; the guide comes later |
+| `GET /v1/live/channels?group=&from=&most=` | `{"group","count","from","at","channels":[{"id","name","number","picture","group","heart","past","now","next"}]}`. Without `group` it is all of them; `most` is 1 to 100, else 60. `now` and `next` are `{"name","about","start","stop"}` or null. With `at=<id>` or `number=<n>` it answers the part with that channel and its place in `at`: looked for in the group first, then in all, and then `group` is "" |
+| `GET /v1/live/guide?id=&back=<hours>` | `{"channel","programmes":[...]}`: from now, or so many hours before, to five days ahead |
+| `POST /v1/live/heart {"id","on"}`, `POST /v1/live/last {"id"}` | writes the records `list|<who>|<id>` and `last|<who>` |
+| `GET /v1/live/picture/<name>?ApiKey=<token>` | the picture of a channel. Its address stands in `picture` |
+
+Errors: 401 `token`, 404 `group` or `channel`, 429 `many`. A channel plays with a ticket ([Other screens](#other-screens)), so only at home. Home begins its list with three pieces of two seconds, as browsers give up on less.
+
 ## Recordings
 Home records from the services of the type `xtream` and `m3u`: one programme, a whole series, or a time on a channel. `apps/home/record` does it, `apps/home/src/media/taped.rs` tells it who may what. Everybody who is signed in asks for themselves, at `/v1/recordings`; a device of the whole home says who asks with `?userId=`, as in `/media`, and without it is the admin. In a browser the same goes over the line as `home_ask`, for whoever watches there, with addresses of pictures that only Home understands. Not for apps made for Jellyfin, and not in a Home inside the app of a phone or a TV (404). All bodies and answers are JSON, times are milliseconds since 1970.
 

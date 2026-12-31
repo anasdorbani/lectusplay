@@ -43,7 +43,16 @@ pub fn want(home: &Arc<Home>) {
 /// A file as the converter wants it, when it is known what is in it.
 pub fn film(s: &Shelf, i: &Item, f: &File) -> Option<Film> {
     let path = s.path(i, f).filter(|_| f.inside.ms > 0)?;
-    Some(Film { key: f.id.clone(), path, inside: f.inside.clone(), size: f.size, changed: f.changed, added: f.added, marked: f.marks.iter().any(|m| m.by == "found" && m.what != "advert"), song: false })
+    Some(Film {
+        key: f.id.clone(),
+        path,
+        inside: f.inside.clone(),
+        size: f.size,
+        changed: f.changed,
+        added: f.added,
+        marked: f.marks.iter().any(|m| m.by == "found" && m.what != "advert"),
+        song: false,
+    })
 }
 
 /// The seasons with their episodes in order, and everything else alone; the newest first.

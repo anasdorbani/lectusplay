@@ -125,6 +125,7 @@ jobs:
           - { name: changes, test: web_app, only: services login changes forgotten }
           - { name: what plays, test: web_play, only: '' }
           - { name: a link for a guest, test: guest, only: '' }
+          - { name: looking after Home, test: web_care, only: '' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

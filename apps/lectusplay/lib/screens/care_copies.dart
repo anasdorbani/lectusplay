@@ -35,12 +35,13 @@ class _CopiesState extends State<CopiesPane> {
     final began = DateTime.now();
     var words = 'LectusPlay Home did not come back yet. Look at it in a minute.';
     try {
+      final before = (await now.care.copies()).back;
       await now.care.putBack(c);
       // It starts anew within itself, and says then how it went.
       while (mounted && DateTime.now().difference(began).inSeconds < 90) {
         await Future<void>.delayed(const Duration(seconds: 1));
         try {
-          if ((await now.care.copies()).back case (final at, final ok) when at.isAfter(began.subtract(const Duration(minutes: 10)))) { words = ok ? 'Everything is back as it was $day.' : 'It could not be put back. Everything is as it was before.'; break; }
+          if ((await now.care.copies()).back case final b? when b != before) { final ok = b.$2; words = ok ? 'Everything is back as it was $day.' : 'It could not be put back. Everything is as it was before.'; break; }
         } on NoHome { /* in a moment */ }
       }
       unawaited(now.care.home.sync().catchError((_) {}));

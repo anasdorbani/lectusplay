@@ -690,20 +690,28 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     /** The poster, or for a channel its mark. */
     private void art(String channel, String url) {
         int w = channel != null ? 132 : 200, h = channel != null ? 132 : 300;
-        Ui.gone(mark, channel == null && (url == null || url.isEmpty()));
         mark.setLayoutParams(ui.lp(w, h, 0, 0));
         mark.setBackground(ui.round(channel != null ? 0 : Ui.RAISED, channel != null ? 24 : 16));
-        ((LinearLayout.LayoutParams) ((View) title.getParent()).getLayoutParams()).leftMargin = mark.getVisibility() == GONE ? 0 : ui.px(36);
+        frame(channel != null || url != null && !url.isEmpty());
         View l = channel == null ? null : ui.letter(channel, w);
         if (l != null) mark.addView(l, new LayoutParams(-1, -1));
         ImageView i = new ImageView(app);
         i.setScaleType(channel != null ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
         mark.addView(i, new LayoutParams(-1, -1));
         app.pics.into(i, url, ui.px(channel != null ? w : 540), new Pics.Got() {      // the still of an episode is wide, and only its middle shows
-            @Override public void on(android.graphics.Bitmap b) { if (l != null) l.setVisibility(INVISIBLE); }
-            @Override public void none() { if (channel == null) { Ui.gone(mark, true); ((LinearLayout.LayoutParams) ((View) title.getParent()).getLayoutParams()).leftMargin = 0; title.requestLayout(); } }
+            @Override public void on(android.graphics.Bitmap b) { if (l != null) l.setVisibility(INVISIBLE); frame(true); }
+            @Override public void none() { if (channel == null) frame(false); }       // Home may still be fetching it: then it comes later
         });
     }
+    /** Without a picture the words begin where it would have been. */
+    private void frame(boolean on) {
+        Ui.gone(mark, !on);
+        View words = (View) title.getParent();
+        ((LinearLayout.LayoutParams) words.getLayoutParams()).leftMargin = on ? ui.px(36) : 0;
+        words.requestLayout();
+    }
+    /** For tests: whether the picture has its place. */
+    boolean framed() { return mark.getVisibility() == VISIBLE; }
 
     private ImageView tool(String label, int icon, Runnable press) {
         ImageView v = ui.dot(label, icon, ICON, () -> { used = moves(label) ? null : label; press.run(); });

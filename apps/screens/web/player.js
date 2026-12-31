@@ -176,6 +176,8 @@ class Player extends Page {
   small(at) {
     const all = this.to != null && this.src && this.i.Trickplay && this.i.Trickplay[this.src.Id], t = all && all[Object.keys(all)[0]];
     this.peek.style.display = t ? '' : 'none';
+    // The two would lie over each other.
+    this.top.classList.toggle('off', !!t);
     if (!t) return;
     const n = Math.min(t.ThumbnailCount - 1, Math.floor(at * 1000 / t.Interval)), each = t.TileWidth * t.TileHeight, k = n % each;
     if (!this.peek.firstChild) put(this.peek, el('div'), el('span'));

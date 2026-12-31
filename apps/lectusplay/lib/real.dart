@@ -551,6 +551,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
     for (final m in [...everybodys('saved'), ...everybodys('history')]) { m.removeWhere((k, _) => k.startsWith('$service:')); }
     _health.removeWhere((k, _) => k.startsWith('$service '));
     _counts.remove(service);
+    _downs?.gone(service);
     final told = _tell();
     _keep(); notifyListeners(); unawaited(told);
   }

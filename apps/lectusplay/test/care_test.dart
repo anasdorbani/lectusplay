@@ -17,6 +17,7 @@ import 'package:lectusplay/screens/care_guests.dart';
 import 'package:lectusplay/screens/options.dart';
 import 'package:lectusplay/screens/settings.dart';
 import 'package:lectusplay/screens/sign_in.dart' show Entry;
+import 'package:lectusplay/screens/who.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'look.dart';
@@ -101,6 +102,14 @@ void main() {
       for (final (id, row) in rows) { await show(t, const SettingsScreen(page: 'home'), house(), size: size, text: 1.3); await tap(t, row); expect(t.takeException(), isNull, reason: '$id $size'); await shut(t); }
     }
   });
+
+  for (final (n, size) in const [('phone', phone), ('flat', flat), ('tablet', tablet), ('computer', computer)]) {
+    testWidgets('fourteen people at the start on $n', (t) async {
+      final h = House(names: [for (var i = 0; i < 14; i++) const ['Ada', 'Lin', 'Mia', 'Noor', 'Alex', 'Eva', 'Jonas'][i % 7]]);
+      await look(t, 'care-who-$n', size, library: h, home: WhoPage(people: h.people, me: h.me, onPick: (_, _) {}, onAdd: () {}, onEdit: () {}));
+      await shut(t);
+    });
+  }
 
   testWidgets('only admins see it, and only with a Home', (t) async {
     Finder has(String s) => find.text(s);

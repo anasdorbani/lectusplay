@@ -187,5 +187,7 @@ fn two_files_are_one_film() {
     let (code, _) = h.send("POST", "/Sessions/Playing/Stopped", json!({"ItemId": second, "MediaSourceId": second, "PositionTicks": 50_000_000}), &app);
     let at = h.get(&format!("/Items/{gate}?userId=0"), &t)["UserData"]["PlaybackPositionTicks"].clone();
     assert_eq!((code, seconds(&at)), (204, 25));
-    assert_eq!(seconds(&h.get(&format!("/Videos/{gate}/AdditionalParts?userId=0"), &t)["Items"][0]["UserData"]["PlaybackPositionTicks"]), 5);
+    // Records know whole seconds, and the first file is a little longer than 20.
+    let at = h.get(&format!("/Videos/{gate}/AdditionalParts?userId=0"), &t)["Items"][0]["UserData"]["PlaybackPositionTicks"].as_i64().unwrap();
+    assert!((40_000_000..=50_000_000).contains(&at), "{at}");
 }

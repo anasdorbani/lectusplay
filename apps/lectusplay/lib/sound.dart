@@ -205,10 +205,13 @@ class Sound extends ChangeNotifier {
 
   // ---- the player
 
+  /// Home's numbers lead to -18 LUFS. Ordinary songs of today are about here, and stay as they are; only louder ones are lowered to it.
+  static const _usual = 4.0; // -14 LUFS
+
   /// A quiet song stays as it is: making it louder than it was recorded could distort it.
   static double loudness(Song s, {required bool album}) {
     final g = (album ? s.albumGain : null) ?? s.gain ?? s.albumGain;
-    return g == null || g >= 0 ? 1 : pow(10, max(g, -40) / 20).toDouble();
+    return g == null || g + _usual >= 0 ? 1 : pow(10, max(g + _usual, -40) / 20).toDouble();
   }
 
   /// Those after the one that plays, as many as are kept ready.

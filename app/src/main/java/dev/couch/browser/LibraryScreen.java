@@ -220,9 +220,10 @@ final class LibraryScreen extends Page {
         List<SidePanel.Item> l = new ArrayList<>();
         l.add(new SidePanel.Item("Look through it now", R.drawable.ic_reload, null, () -> send("POST", "/v1/library/scan", body("folder", id), "Looking through " + name)));
         l.add(new SidePanel.Item("Name", R.drawable.ic_pencil, name, () -> app.ask("Name of this folder", "Movies", name, v -> { if (!v.trim().isEmpty()) send("PUT", at, body("name", v.trim()), null); })));
-        l.add(new SidePanel.Item("What is in it", ICONS[kind(x)], NAMES[kind(x)], () -> {
+        // One for podcasts belongs to Home, which writes them there: none is changed from or to it.
+        if (!x.optString("kind").equals("podcasts")) l.add(new SidePanel.Item("What is in it", ICONS[kind(x)], NAMES[kind(x)], () -> {
             List<SidePanel.Item> k = new ArrayList<>();
-            for (int i = 0; i < KINDS.length; i++) { final String to = KINDS[i]; k.add(SidePanel.Item.check(NAMES[i], null, i == kind(x), () -> send("PUT", at, body("kind", to), null))); }
+            for (int i = 0; i < 8; i++) { final String to = KINDS[i]; k.add(SidePanel.Item.check(NAMES[i], null, i == kind(x), () -> send("PUT", at, body("kind", to), null))); }
             app.openPanel("What is in it", name, k);
             app.panel().up = () -> open(x, null);
         }));
