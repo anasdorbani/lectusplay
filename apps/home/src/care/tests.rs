@@ -255,7 +255,8 @@ fn only_whole_ones() {
         fs::write(&at, b).unwrap();
         // A few bits of the packing mean nothing: then it is still the same, to the letter.
         match back::stage(&d, &at) {
-            Err(e) => assert_eq!(e, Bad::Broken),
+            // The bit may be in the number of the version, which is read first.
+            Err(e) => assert!(matches!(e, Bad::Broken | Bad::Newer(_)), "{e:?}"),
             Ok(_) => assert_eq!(fs::read(d.join("care/back.part/files/home.jsonl")).unwrap(), OLD.as_bytes()),
         }
     }

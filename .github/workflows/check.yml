@@ -226,6 +226,15 @@ jobs:
           chmod +x ../home/target/release/lectusplay-home
           read -ra files <<<"$(../pack/part.py app "$PART")"; echo "${files[@]}"
           flutter test --no-pub --concurrency=2 "${files[@]}"
+      # Rooms, a TV and a Chromecast: only without a network, so that nobody's real screen is ever asked. Skipped is failed here.
+      - name: Test with other screens
+        if: matrix.part == '1/5'
+        working-directory: apps/lectusplay
+        run: |
+          (cd ../cast && cargo build --release --locked --example stand)
+          export LECTUSPLAY_HOME=$PWD/../home/target/release/lectusplay-home LECTUSPLAY_STAND=$PWD/../cast/target/release/examples/stand
+          sudo --preserve-env unshare -n bash -c 'ip link set lo up; ip addr add 10.99.0.2/24 dev lo; ip route add default dev lo; exec setpriv --reuid "$0" --regid "$1" --clear-groups env HOME="$2" PATH="$3" flutter test --no-pub test/others_real_test.dart' "$(id -u)" "$(id -g)" "$HOME" "$PATH" | tee out.log
+          grep -q 'All tests passed' out.log && ! grep -q ' ~' out.log
       - name: The pictures that the tests drew
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

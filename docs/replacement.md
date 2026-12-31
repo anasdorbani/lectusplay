@@ -111,7 +111,7 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
 | Watching together | Yes | No | No | Yes | Phones, tablets, computers, browser: two apps in one room with the real Home. The TV cannot join yet |
-| Chromecast, AirPlay, DLNA | Yes, a plug-in for DLNA | Yes | To the TV app only | Yes | Chromecast and DLNA from the apps, only against stand-ins. AirPlay hardly |
+| Chromecast, AirPlay, DLNA | Yes, a plug-in for DLNA | Yes | To the TV app only | Yes | Chromecast and DLNA from the apps with the real Home, only against stand-ins of the screens. AirPlay hardly |
 | Remote for another device | Yes | Yes | For the TV app | Any device to any other | For TVs and screens; not for a computer or a browser yet |
 | Webhooks | plug-in | paid | No | Yes | In the app: tested with the real Home and a server that listens |
 | Open, described API, keys | Yes | Yes | docs/home.md, no keys | Yes; also what apps for Jellyfin need | docs/api.yaml, with keys made in the app: tested. Apps for Jellyfin cannot be let in yet |

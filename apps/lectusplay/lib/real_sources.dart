@@ -215,6 +215,7 @@ mixin _Sources on Library {
     _shelf = number;
     if (_reading) return;
     _reading = true;
+    var failed = 0;
     try {
       while (true) {
         final read = _shelf;
@@ -222,7 +223,14 @@ mixin _Sources on Library {
         for (final s in [..._lib._services]) {
           if (s['on'] != true || _kindOf(s) != 'home' || s['shelf'] == read) continue;
           if (kIsWeb) { await _lib._again(); continue; } // Home has read it itself
-          if (_lib._running.contains(s['id'])) { waits = true; } else if (s['updated'] != null) { await _readAgain(s); }
+          if (_lib._running.contains(s['id'])) {
+            waits = true;
+          } else if (s['updated'] != null) {
+            // Home may be busy for a moment. When it is away for longer, the app asks again once it is back or in front.
+            if (!await _readAgain(s) && ++failed < 6) waits = true;
+          } else { // nothing was there the first time: a new Home was still looking through its folders
+            await _lib.update(s['id'] as int).drain<void>().catchError((_) {});
+          }
         }
         if (!waits && _shelf == read) return;
         await Future<void>.delayed(const Duration(seconds: 5));

@@ -8,3 +8,4 @@ build-*.log
 /out/
 target/
 /apps/home/web.pack
+__pycache__/

@@ -153,9 +153,10 @@ fn it_goes_on_at_another_address() {
         // Once for what is new since the start, and then for the address.
         let own = || a.ways().iter().any(|w| w.kind == "own" && w.at == "https://films.example.org/lectusplay");
         let w = t.spawn(move || {
-            let mut library = 0;
+            let (mut library, mut taped) = (0, 0);
             (0..5).any(|_| {
-                library = a.wait(&[], None, library, 0, cancel).unwrap().library;
+                let n = a.wait(&[], None, library, taped, cancel).unwrap();
+                (library, taped) = (n.library, n.taped);
                 a.sync().is_ok() && own()
             })
         });

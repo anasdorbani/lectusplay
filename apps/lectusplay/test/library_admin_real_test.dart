@@ -132,4 +132,21 @@ void main() {
     await until(() async => await film(mia, 'Tide') == null, 'that it is gone'); expect(File('${all.path}/more/Tide (1950).mkv').existsSync(), isTrue);
     await expectLater(lib.remove((await lib.now()).folders.first), throwsA(isA<NoHome>()));
   });
+
+  // The last one: the core has one Home for each program, and this is another.
+  test('a new Home without a film yet: the first one comes by itself', () async {
+    final films = Directory('${all.path}/new/films')..createSync(recursive: true), s = await ServerSocket.bind('127.0.0.1', 0), to = s.port; await s.close();
+    final h = await Process.start(Platform.environment['LECTUSPLAY_HOME'] ?? '${root.path}/apps/home/target/release/lectusplay-home', ['--data', '${all.path}/new/data', '--port', '$to', '--films', films.path], environment: {'HOME_FOUND_PORT': '0', 'HOME_SCREENS': 'off', 'HOME_OUTSIDE': 'http://127.0.0.1:1'});
+    addTearDown(() => h.kill(ProcessSignal.sigkill));
+    unawaited(h.stderr.drain<void>());
+    await h.stdout.transform(utf8.decoder).firstWhere((l) => l.contains('running'));
+    final a = await Real.start(Directory('${all.path}/new/app'));
+    await a.home.join('127.0.0.1:$to');
+    a.home.front(true); addTearDown(() => a.home.front(false));
+    await until(() => a.librarySid != null, 'the library as a service');
+    await Future<void>.delayed(const Duration(seconds: 3)); // it was read, and there was nothing
+    expect(await film(a, 'Tide'), isNull);
+    File('${all.path}/more/Tide (1950).mkv').copySync('${films.path}/Tide (1950).mkv');
+    await until(() async => await film(a, 'Tide') != null, 'the first film');
+  });
 }

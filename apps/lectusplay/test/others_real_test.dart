@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
 import 'package:lectusplay/engine.dart';
@@ -21,7 +22,8 @@ import 'home_library.dart' as own;
 
 // Two apps in one room, and a film on a TV and a Chromecast: the real app, the real core and the real Home; only the screens are stand-ins (apps/cast/examples/stand.rs).
 // Home looks for screens at the stand-ins only, and it runs where there is no network but this computer's own.
-//   unshare -rn sh -c 'ip link set lo up; LECTUSPLAY_HOME=.../lectusplay-home LECTUSPLAY_STAND=.../stand LECTUSPLAY_ROOT=... flutter test --no-pub test/others_real_test.dart'
+// A TV is never sent to 127.0.0.1, so the computer needs an address of a home as well, here on `lo`.
+//   unshare -rn sh -c 'ip link set lo up; ip addr add 10.99.0.2/24 dev lo; ip route add default dev lo; LECTUSPLAY_HOME=.../lectusplay-home LECTUSPLAY_STAND=.../stand LECTUSPLAY_ROOT=... flutter test --no-pub test/others_real_test.dart'
 final program = Platform.environment['LECTUSPLAY_HOME'], stand = Platform.environment['LECTUSPLAY_STAND'];
 
 Future<void> until(FutureOr<bool> Function() f, Object Function() what, [int seconds = 30]) async {
@@ -45,7 +47,7 @@ class Seat {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
-  final alone = NetworkInterface.list().then((l) => l.isEmpty);
+  final alone = NetworkInterface.list().then((l) => l.every((i) => i.name == 'lo'));
   late Directory dir;
   late int port;
   Process? home, screens;
@@ -79,11 +81,14 @@ void main() {
     final p = mia.savePerson(const Person(name: 'Leo'))!;
     await mia.home.sync(); await leo.home.sync();
     leo.become(p.id);
+    // As when they are open: whoever joined before Home had looked through its folder hears of the films when it has.
+    for (final l in [mia, leo]) { l.home.front(true); }
     for (final l in [mia, leo]) { await until(() async => (await l.find('Copper')).movies.isNotEmpty && (await l.find('Lantern')).shows.isNotEmpty, () => 'the films of Home do not come'); }
   });
   tearDownAll(() async {
     if (home == null) return;
     home!.kill(ProcessSignal.sigkill); await home!.exitCode; screens!.kill(); await screens!.exitCode;
+    for (final l in [mia, leo]) { l.home.front(false); }
     await mia.settled(); await leo.settled(); cleanUp(dir);
   });
   bool skips() { if (home != null) return false; markTestSkipped('needs LECTUSPLAY_HOME and LECTUSPLAY_STAND, and no network'); return true; }
@@ -104,8 +109,7 @@ void main() {
     await b.rooms.join(b.rooms.asks.first.room);
     await until(() => a.rooms.room!.people.length == 2, () => 'Mia does not see Leo');
     // Leo's device still loads: the room waits.
-    await until(() => a.rooms.room!.waits.isNotEmpty && !a.engine.playing, () => 'nobody waits: ${a.rooms.room!.waits}, ${a.engine.playing}');
-    expect(a.rooms.room!.waits, [leo.me.id]);
+    await until(() => listEquals(a.rooms.room!.waits, [leo.me.id]) && !a.engine.playing, () => 'it does not wait for Leo alone: ${a.rooms.room!.waits}, ${a.engine.playing}');
     b.ready = true;
     // The engine of the test goes in steps of a quarter of a second, so half a second is as near as they can be measured.
     bool same() => a.engine.playing && b.engine.playing && (a.at - b.at).abs() <= 500;
