@@ -3,6 +3,7 @@ package dev.couch.browser;
 import android.annotation.SuppressLint;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -176,19 +177,24 @@ final class PeopleScreen extends Page {
         if (l.any() && !app.tv.hasPin()) app.go(new SmallScreens.Pin(app, true, d -> { app.tv.pin(d); save.run(); }).asks("Choose your PIN", "Four digits. Without it, everybody could come in as you and change this.")); else save.run();
     }
 
-    /** With the highlight where it was. */
+    /** With the highlight where it was, or where it goes back to when a panel or another page is over this one. */
     private void refill() {
         if (closed) return;
-        int had = -1;
-        boolean mine = false;
-        for (int i = 0; i < right.getChildCount(); i++) if (right.getChildAt(i).hasFocus()) had = i;
-        for (int i = 0; i < left.getChildCount(); i++) mine |= left.getChildAt(i).isFocused();
-        Object f = mine ? findFocus().getTag() : null;
-        int tool = had == 0 ? ((LinearLayout) right.getChildAt(0)).indexOfChild(((LinearLayout) right.getChildAt(0)).getFocusedChild()) : 0;
+        View on = findFocus(), before = app.before(), was = on != null ? on : isAttachedToWindow() ? before : (View) getTag(R.id.stay);
+        int row = place(right, was), list = place(left, was), tool = row == 0 ? place((ViewGroup) right.getChildAt(0), was) : 0;
+        Object who = list < 0 ? null : left.getChildAt(list).getTag();
         fill();
-        if (had == 0) { LinearLayout h = (LinearLayout) right.getChildAt(0); h.getChildAt(Math.min(tool, h.getChildCount() - 1)).requestFocus(); }
-        else if (had > 0) right.getChildAt(Math.min(had, right.getChildCount() - 1)).requestFocus();
-        else if (mine) (f == null ? left.getChildAt(left.getChildCount() - 1) : chosen()).requestFocus();
+        View now = null;
+        if (row == 0) { LinearLayout h = (LinearLayout) right.getChildAt(0); now = h.getChildAt(Math.min(tool, h.getChildCount() - 1)); }
+        else if (row > 0) now = right.getChildAt(Math.min(row, right.getChildCount() - 1));
+        else if (list >= 0) now = who == null ? left.getChildAt(left.getChildCount() - 1) : chosen();
+        if (now == null) return;
+        if (on != null) now.requestFocus(); else if (isAttachedToWindow()) app.before(now); else setTag(R.id.stay, now);
+    }
+    /** Which child of `in` is this view or has it inside, or -1. */
+    private static int place(ViewGroup in, View v) {
+        while (v != null && v.getParent() != in) v = v.getParent() instanceof View ? (View) v.getParent() : null;
+        return v == null ? -1 : in.indexOfChild(v);
     }
 
     private void chooseServices(Tv.Person p) { chooseServices(p, null); }

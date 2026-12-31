@@ -33,7 +33,9 @@ Future<void> both(Real a, Real b) async { await a.home.sync(); await b.home.sync
 
 void main() {
   setUpAll(() async {
-    final root = Platform.environment['LECTUSPLAY_ROOT']!;
+    var d = Directory(Platform.environment['LECTUSPLAY_ROOT'] ?? Directory.current.path);
+    while (!File('${d.path}/tests/fake_tv.py').existsSync()) { d = d.parent; }
+    final root = d.path;
     home.root = Directory(root);
     await RustLib.init(externalLibrary: ExternalLibrary.open(Platform.environment['LECTUSPLAY_BRIDGE'] ?? '$root/apps/lectusplay/rust/target/release/liblectusplay_bridge.so'));
     final s = await ServerSocket.bind('127.0.0.1', 0);

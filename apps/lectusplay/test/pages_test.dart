@@ -24,6 +24,12 @@ void main() {
       testWidgets('$name $n', (t) => look(t, '$name-$n', s, home: page, then: name == 'search' ? () => t.enterText(find.byType(TextField), 'the') : null));
     }
   }
+  // Search before anybody typed: the rows of Home, with and without earlier searches.
+  for (final (n, s) in sizes) {
+    testWidgets('begin $n', (t) => look(t, 'begin-$n', s, home: const SearchScreen()));
+    testWidgets('begin again $n', (t) => look(t, 'begin-again-$n', s, home: const SearchScreen(), library: (Demo(at: DateTime(2026, 12, 28, 20, 59))..searched('metropolis')..searched('buster keaton')..searched('news')..searched('the lighthouse keeper'))));
+    testWidgets('begin live $n', (t) => look(t, 'begin-live-$n', s, home: const SearchScreen(section: 'live')));
+  }
   // What opens over a page.
   Finder press(String s) => find.byWidgetPredicate((w) => w is Press && '${w.label}'.startsWith(s)).hitTestable().first;
   for (final (n, s) in sizes) {

@@ -74,7 +74,7 @@ def tour(h, b, shots, phone):
     b.key('ok'); b.until("App.page instanceof Person && App.page.all.rows.length===2", 'the person')
     assert 'The keeper' in text() and 'The driver' in text() and 'Actor' in text() and 'Movies' in text() and 'Shows' in text(), text(); pic('depth-3-person')
     b.key('down'); assert "The Keeper's Log" in b.on, b.on; b.key('ok'); b.until("App.page instanceof TitlePage && App.page.episodes && App.page.episodes.length===3", 'the show')
-    assert '88%' in text(); print('  a person, and from there to a show')
+    b.until("document.body.textContent.indexOf('88%')>=0", 'its marks'); print('  a person, and from there to a show')
 
     # An episode: a press plays, holding OK opens its page.
     b.key('down', 'down'); assert 'First night' in b.on, b.on; pic('depth-4-episodes'); hold(); b.until("App.page instanceof EpisodePage && App.page.show && !!App.page.after", 'its page')

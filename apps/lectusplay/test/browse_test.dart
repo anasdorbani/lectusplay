@@ -72,6 +72,19 @@ class First extends Spy {
   Future<Pageful> page(Kind kind, Ask ask, {int from = 0, int count = 60}) async => films ? super.page(kind, ask, from: from, count: count) : const Pageful([], 0);
 }
 
+/// Nothing at all.
+class Bare extends First {
+  Bare() : super(films: false);
+  @override
+  List<Channel> get onNow => const [];
+  @override
+  List<Region> get regions => const [];
+  @override
+  Future<List<Channel>> channels({String? group}) async => const [];
+  @override
+  Future<List<Channel>> recent() async => const [];
+}
+
 /// A service with 20,000 films, or one that answers late.
 class Many extends Spy {
   final late = <String, Completer<Found>>{};
@@ -312,6 +325,50 @@ void main() {
         lib.come(); await t.pump(const Duration(seconds: 1)); await calm(t);
         expect(none, findsNothing); expect(find.byWidgetPredicate((w) => w is Press && '${w.label}'.startsWith(words.isEmpty ? 'The General' : 'Metropolis')), findsWidgets);
       }
+    });
+    page('the rows of Home stand there until something is found, and again when the field is empty', (t) async {
+      for (final size in const [phone, flat, tablet, upright, computer, large]) {
+        await t.pumpWidget(const SizedBox()); final lib = Many();
+        await put(t, lib, const SearchScreen(), size: size);
+        void rows(bool yes) { for (final s in const ['Top 10 this week', 'Films for you']) { expect(find.text(s), yes ? findsOneWidget : findsNothing, reason: '$s at $size'); } }
+        rows(true);
+        expect(find.text('Continue'), findsNothing); expect(find.byType(Poster), findsWidgets);
+        await t.enterText(find.byType(TextField), 'a'); await t.pump(const Duration(milliseconds: 250));
+        rows(true); // the answer is still on its way: never an empty page
+        lib.late['a']!.complete(Found([Demo.films[1]], const [], const [])); await calm(t);
+        rows(false); expect(poster('Charade'), findsOneWidget);
+        await tap(t, icon('Clear')); rows(true);
+        // From there a film opens, as on Home.
+        await t.tap(find.byType(Poster).hitTestable().first); await calm(t);
+        expect(find.byType(TitleScreen), findsOneWidget);
+      }
+    });
+    page('on a computer the arrows go from the field into the rows and back', (t) async {
+      await put(t, Spy(), const SearchScreen(), size: computer);
+      final field = t.widget<TextField>(find.byType(TextField)).focusNode!;
+      expect(field.hasFocus, isTrue);
+      await key(t, down); expect(field.hasFocus, isFalse); expect(here(), startsWith('Charade'));
+      await key(t, down); expect(here(), isNot(startsWith('Charade')));
+      await key(t, up, 2); expect(field.hasFocus, isTrue);
+      await key(t, down); await key(t, LogicalKeyboardKey.keyM); await calm(t); // a letter goes into the field from anywhere
+      expect(field.hasFocus, isTrue); expect(t.widget<TextField>(find.byType(TextField)).controller!.text, 'm');
+    });
+    page('channels before typing: those watched, on now and films tonight, and nothing else', (t) async {
+      await put(t, Spy(), const SearchScreen(section: 'live'));
+      expect(find.text('On now'), findsOneWidget); expect(find.text('Films on TV tonight'), findsOneWidget); expect(find.text('Films for you'), findsNothing);
+      await tap(t, label('Everything'));
+      expect(find.text('Films for you'), findsOneWidget);
+    });
+    page('without any service it says what will be there', (t) async {
+      await put(t, Bare(), const SearchScreen());
+      expect(find.text('Films, shows and channels appear here once your service has loaded.'), findsOneWidget);
+    });
+    page('looking through the rows with a finger puts the keys away', (t) async {
+      await put(t, Spy(), const SearchScreen());
+      final field = t.widget<TextField>(find.byType(TextField)).focusNode!..requestFocus(); await t.pump();
+      expect(field.hasFocus, isTrue);
+      await t.drag(find.text('Films for you'), const Offset(0, -200)); await calm(t);
+      expect(field.hasFocus, isFalse);
     });
     page('a late answer is dropped', (t) async {
       final lib = Many();

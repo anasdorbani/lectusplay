@@ -1561,7 +1561,7 @@ mod tests {
         {
             // Removed on a device, and nobody remembers after a long time.
             let h = Keep::open(&d, "Attic").unwrap();
-            sync(&h, 0, &[set(&k, now(), "null")]);
+            sync(&h, 0, &[set(&k, now() + 1, "null")]);
             h.own_films().unwrap();
             assert_eq!(value(&h), Some(None));
             h.all().forget(now() + REMOVED + DAY);

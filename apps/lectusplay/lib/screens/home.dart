@@ -23,7 +23,28 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with HomeRows {
+  @override
+  Widget build(BuildContext context) {
+    final d = LibraryOf.of(context).downs;
+    return ListenableBuilder(listenable: d, builder: (context, _) => _all(context, d.alone));
+  }
+
+  /// While nobody answers, what is on this device stands in place of the preview, and the rows stay as they were last.
+  Widget _all(BuildContext context, bool alone) {
+    final lib = LibraryOf.of(context);
+    final lead = [for (final l in lib.latest) Slot(item: l.item, badge: l.word, trailer: l.trailer)];
+    return Stack(fit: StackFit.expand, children: [Front(
+      wide: true, lead: alone ? const [] : lead, above: alone ? const DownHome() : null, loading: !alone && coming, actions: !Room.of(context).aside(MediaQuery.sizeOf(context)) ? const [_Busy(), _Search(), _Gear(), Who(size: 44)] : Room.of(context) == Room.phone ? const [_Busy(), _Search(), _Gear()] : const [],
+      empty: alone ? null : Text('Films, shows and channels appear here once your service has loaded.', style: type(17, 500, Hue.soft, 24)),
+      lanes: lanes(context)),
+      if (lib.arrivals.firstOrNull case final i?) Positioned(left: 16, right: 16, bottom: max(barSpace(context).bottom, 24), child: Center(child: _Arrived(i, key: ValueKey(i.id)))),
+    ]);
+  }
+}
+
+/// What the rows of Home are made of. The search page has them, too, until somebody types.
+mixin HomeRows<T extends StatefulWidget> on State<T> {
   // Keeps what is on now true while the page stays open.
   late final Timer minute = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) setState(() {}); });
   final shelves = <Kind, List<Shelf>>{};
@@ -62,14 +83,10 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final d = LibraryOf.of(context).downs;
-    return ListenableBuilder(listenable: d, builder: (context, _) => _all(context, d.alone));
-  }
+  bool get coming => shelves.length < 2;
 
-  /// While nobody answers, what is on this device stands in place of the preview, and the rows stay as they were last.
-  Widget _all(BuildContext context, bool alone) {
+  /// All rows, those with nothing in them as well.
+  List<Lane> lanes(BuildContext context) {
     final lib = LibraryOf.of(context), regions = lib.regions, been = lib.pages.history, phone = !Room.of(context).big;
     final said = {for (final s in lib.suggestions('home')) s.title: s};
     Shelf? shelf(Kind k, String name) => shelves[k]?.where((s) => s.name == name).firstOrNull;
@@ -79,31 +96,43 @@ class _HomeScreenState extends State<HomeScreen> {
       return Lane(id, title, note: own?.note ?? s?.note ?? '', slots: items(own?.items ?? s?.items ?? const [], own?.notes ?? const {}));
     }
     Iterable<Item> watched(Kind k) => [for (final b in been) if (b.item.kind == k) b.item];
-    final fresh = lib.latest, lead = [for (final l in fresh) Slot(item: l.item, badge: l.word, trailer: l.trailer)];
     final apps = {for (final k in Kind.values) for (final a in shelf(k, 'Streaming services')?.apps ?? const <App>[]) a.name: a}.values;
-    return Stack(fit: StackFit.expand, children: [Front(
-      wide: true, lead: alone ? const [] : lead, above: alone ? const DownHome() : null, loading: !alone && shelves.length < 2, actions: !Room.of(context).aside(MediaQuery.sizeOf(context)) ? const [_Busy(), _Search(), _Gear(), Who(size: 44)] : Room.of(context) == Room.phone ? const [_Busy(), _Search(), _Gear()] : const [],
-      empty: alone ? null : Text('Films, shows and channels appear here once your service has loaded.', style: type(17, 500, Hue.soft, 24)),
-      lanes: [
-        Lane('continue', 'Continue', slots: [for (final r in lib.resume) Slot(item: r.item, resume: r, note: phone ? r.note.replaceFirst(RegExp(r' left$'), '') : null, said: r.note)]),
-        Lane('channels', 'Channels you watch', cut: Cut.station, slots: [for (final c in mine) Slot(channel: c)]),
-        Lane('top', 'Top 10 this week', cut: Cut.top, slots: items(lib.top.take(10))),
-        mineLane('films', 'Films for you', Kind.movie), mineLane('shows', 'Shows for you', Kind.show),
-        Lane('soon', 'Soon in cinemas', cut: Cut.soon, slots: [for (final s in lib.soon) Slot(soon: s, trailer: s.trailer)]),
-        Lane('now', 'On now', cut: Cut.station, slots: [for (final c in now) Slot(channel: c)], chips: regions.isEmpty ? const [] : ['All', for (final r in regions) r.name], chip: regions.indexWhere((r) => r.name == lib.region) + 1, onChip: (i) => lib.region = i == 0 ? '' : regions[i - 1].name),
-        Lane('tonight', 'Films on TV tonight', cut: Cut.tonight, slots: [for (final t in lib.tonight) if (t.programme.end.isAfter(lib.now)) Slot(tonight: t)]),
-        if (said['New movies'] case final n?) Lane('new films', 'New films', note: n.note, slots: items(n.items, n.notes), open: () => Go.search(context, section: 'movies', ask: const Ask(all: true, sort: 1)))
-        else Lane('new films', 'New films', feed: films, open: () => Go.search(context, section: 'movies', ask: const Ask(all: true, sort: 1))),
-        if (said['New episodes'] case final n?) Lane('new episodes', 'New episodes', note: n.note, slots: items(n.items, n.notes))
-        else Lane('new episodes', 'New episodes', feed: episodes, open: () => Go.search(context, section: 'shows', ask: const Ask(all: true, sort: 1))),
-        Lane('apps', 'Streaming services', cut: Cut.app, slots: [for (final a in apps) Slot(app: a)]),
-        Lane('awards', 'Award winners', slots: items(lib.awards)),
-        Lane('short', 'Short enough for tonight', note: 'Under 90 minutes', slots: items(lib.short)),
-        Lane('films watched', 'Films you watched', slots: items(watched(Kind.movie))), Lane('shows watched', 'Shows you watched', slots: items(watched(Kind.show))),
-      ]),
-      if (lib.arrivals.firstOrNull case final i?) Positioned(left: 16, right: 16, bottom: max(barSpace(context).bottom, 24), child: Center(child: _Arrived(i, key: ValueKey(i.id)))),
-    ]);
+    return [
+      Lane('continue', 'Continue', slots: [for (final r in lib.resume) Slot(item: r.item, resume: r, note: phone ? r.note.replaceFirst(RegExp(r' left$'), '') : null, said: r.note)]),
+      Lane('channels', 'Channels you watch', cut: Cut.station, slots: [for (final c in mine) Slot(channel: c)]),
+      Lane('top', 'Top 10 this week', cut: Cut.top, slots: items(lib.top.take(10))),
+      mineLane('films', 'Films for you', Kind.movie), mineLane('shows', 'Shows for you', Kind.show),
+      Lane('soon', 'Soon in cinemas', cut: Cut.soon, slots: [for (final s in lib.soon) Slot(soon: s, trailer: s.trailer)]),
+      Lane('now', 'On now', cut: Cut.station, slots: [for (final c in now) Slot(channel: c)], chips: regions.isEmpty ? const [] : ['All', for (final r in regions) r.name], chip: regions.indexWhere((r) => r.name == lib.region) + 1, onChip: (i) => lib.region = i == 0 ? '' : regions[i - 1].name),
+      Lane('tonight', 'Films on TV tonight', cut: Cut.tonight, slots: [for (final t in lib.tonight) if (t.programme.end.isAfter(lib.now)) Slot(tonight: t)]),
+      if (said['New movies'] case final n?) Lane('new films', 'New films', note: n.note, slots: items(n.items, n.notes), open: () => Go.search(context, section: 'movies', ask: const Ask(all: true, sort: 1)))
+      else Lane('new films', 'New films', feed: films, open: () => Go.search(context, section: 'movies', ask: const Ask(all: true, sort: 1))),
+      if (said['New episodes'] case final n?) Lane('new episodes', 'New episodes', note: n.note, slots: items(n.items, n.notes))
+      else Lane('new episodes', 'New episodes', feed: episodes, open: () => Go.search(context, section: 'shows', ask: const Ask(all: true, sort: 1))),
+      Lane('apps', 'Streaming services', cut: Cut.app, slots: [for (final a in apps) Slot(app: a)]),
+      Lane('awards', 'Award winners', slots: items(lib.awards)),
+      Lane('short', 'Short enough for tonight', note: 'Under 90 minutes', slots: items(lib.short)),
+      Lane('films watched', 'Films you watched', slots: items(watched(Kind.movie))), Lane('shows watched', 'Shows you watched', slots: items(watched(Kind.show))),
+    ];
   }
+}
+
+/// The rows of Home on the search page, from which somebody can begin without typing. [live]: only what is on TV.
+class SearchStart extends StatefulWidget {
+  const SearchStart({super.key, this.live = false, this.above, required this.within});
+  final bool live;
+  final Widget? above;
+  final Within within;
+  @override
+  State<SearchStart> createState() => _SearchStartState();
+}
+
+class _SearchStartState extends State<SearchStart> with HomeRows {
+  static const _live = {'channels', 'now', 'tonight'}, _not = {'continue', 'channels', 'soon', 'films watched', 'shows watched'};
+  @override
+  Widget build(BuildContext context) => Front(
+    lanes: [for (final l in lanes(context)) if (widget.live ? _live.contains(l.id) : !_not.contains(l.id)) l], above: widget.above, within: widget.within, loading: !widget.live && coming,
+    empty: widget.live ? null : Text('Films, shows and channels appear here once your service has loaded.', style: type(17, 500, Hue.soft, 24)));
 }
 
 /// A film somebody waited for can be watched now.

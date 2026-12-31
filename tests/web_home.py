@@ -106,7 +106,7 @@ class Page:
         await self.sees(name, exact=exact)
         for more in range(5):
             await self.g.wait_for_timeout(350)          # pages slide in
-            try: await b.click(force=True, timeout=5000); break
+            try: await b.click(force=True, timeout=5000 if more < 4 else LONG); break
             except Error:                               # drawn anew at that moment
                 if more == 4: raise
         await self.g.wait_for_timeout(150)

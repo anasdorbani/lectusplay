@@ -680,6 +680,9 @@ public class HomeTest {
         int to = label(focus()).startsWith("Remove") ? LEFT : RIGHT;
         for (int i = 0; i < 5 && !label(focus()).startsWith("Make admin"); i++) press(to);
         picture("admins-ben"); assertEquals("Make admin", label(focus()));
+        // News while a panel or another page is over it: the highlight comes back to the same button.
+        press(OK); assertTrue(shows("Make Ben an admin, too?")); tv.changed(); idle(); press(KeyEvent.KEYCODE_BACK); assertEquals("under a panel", "Make admin", label(focus()));
+        View people = app.screen(); app.go(new SmallScreens.Pin(app, false, d -> { })); idle(); ((Screen) people).again(); app.pop(); idle(); assertEquals("under a page", "Make admin", label(focus()));
         press(OK); assertTrue(shows("Make Ben an admin, too?")); assertTrue(shows("Without a PIN anybody here can come in as Ben.")); idle(); picture("admins-ask");
         for (int i = 0; i < 4 && !label(focus()).startsWith("Make Ben"); i++) press(DOWN);
         press(OK); assertTrue(shows("Enter the admin\u2019s PIN"));
@@ -885,6 +888,7 @@ public class HomeTest {
     @Test public void movesItsAccountsToTheRealOne() throws Exception { move(real()); }
     @Test public void movesItsAccountsToAnOlderHome() throws Exception { String at = fake(); fake.old = true; move(at); }
     private void move(String at) throws Exception {
+        Faces.start(c());                                           // this test may be the first one
         c().getSharedPreferences("tv", 0).edit().putString("people", "[{\"id\":4,\"name\":\"Anna\",\"face\":\"" + Faces.of(3) + "\",\"color\":\"Pink\",\"admin\":true},{\"id\":9,\"name\":\"Ben\"}]").putString("who", "4").commit();
         launch(at);
         service();

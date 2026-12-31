@@ -13,7 +13,8 @@ import '../parts.dart';
 import '../station.dart';
 import '../strip.dart';
 import 'filter.dart';
-import 'front.dart' show clockSpan;
+import 'front.dart' show Slot, Within, clockSpan;
+import 'home.dart' show SearchStart;
 import 'options.dart';
 import 'rows.dart';
 import 'services.dart' show thousands;
@@ -36,7 +37,7 @@ class _SearchScreenState extends State<SearchScreen> {
   static const sections = [('', 'grid', 'Everything'), ('movies', 'film', 'Movies'), ('shows', 'shows', 'Shows'), ('live', 'tv', 'Channels')];
   late final node = FocusNode(onKeyEvent: _inField);
   final field = TextEditingController();
-  final strands = GlobalKey<StrandsState>(), wall = GlobalKey<WallState>();
+  final strands = GlobalKey<StrandsState>(), begin = GlobalKey<StrandsState>(), wall = GlobalKey<WallState>();
   late String section = widget.section;
   late Ask? ask = widget.ask;
   Timer? wait;
@@ -45,6 +46,7 @@ class _SearchScreenState extends State<SearchScreen> {
   String asked = ''; // what [found] answers
   int turn = 0;
   Item? lit;
+  Slot? glow; // what is under the pointer before anybody typed
 
   // The full list, a page at a time wherever it is looked at.
   final pages = <int, List<Item>>{}, asking = <int>{};
@@ -144,7 +146,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   // ---- keyboard
 
-  bool _into() => strands.currentState?.focus() ?? wall.currentState?.focus() ?? false;
+  bool _into() => strands.currentState?.focus() ?? begin.currentState?.focus() ?? wall.currentState?.focus() ?? false;
 
   KeyEventResult _inField(FocusNode n, KeyEvent k) {
     if (k is KeyUpEvent) return KeyEventResult.ignored;
@@ -171,8 +173,10 @@ class _SearchScreenState extends State<SearchScreen> {
     final side = room.aside(size) && room != Room.phone, left = side ? z.left + pad.left : room.side + pad.left, right = room.side + pad.right;
     final poster = room == Room.phone ? 102.0 : z.poster, text = field.text.trim();
     final Widget body;
-    if (text.isNotEmpty) {
-      body = f == null ? const SizedBox.expand() : _results(f, lib, poster, z, left, right, room == Room.phone);
+    // Until the first answer comes, what was there stays.
+    final results = text.isNotEmpty && f != null;
+    if (results) {
+      body = _results(f, lib, poster, z, left, right, room == Room.phone);
     } else if (lists) {
       body = failed && count == null
         ? Align(alignment: const Alignment(0, -.5), child: Row(mainAxisSize: MainAxisSize.min, children: [Text('This could not be loaded.', style: type(17, 500, Hue.soft)), const SizedBox(width: 14), Round('reload', 'Try again', _list, named: false)]))
@@ -187,15 +191,16 @@ class _SearchScreenState extends State<SearchScreen> {
                 : SizedBox.expand(child: Pic(x.poster, width: w, wait: const Pulse(radius: 0), other: _named(x, w)))));
             });
     } else {
-      body = _before(lib, left, right);
+      body = _before(lib, left, right, room == Room.phone);
     }
     final shine = lit ?? (f == null ? null : [...f.movies, ...f.shows].firstOrNull) ?? pages[0]?.firstOrNull;
-    return Scaffold(resizeToAvoidBottomInset: false, body: Beside(here: 'search', child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: Lit(text.isEmpty && !lists ? '' : shine?.poster ?? '', strength: .55, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Scaffold(resizeToAvoidBottomInset: false, body: Beside(here: 'search', child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: Lit(!results && !lists ? (glow?.item ?? glow?.tonight?.film ?? lib.top.firstOrNull)?.poster ?? '' : shine?.poster ?? '', strength: .55, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: EdgeInsets.fromLTRB(left, side ? pad.top + 30 : max(pad.top + 6, 12), right, 0), child: size.width < 700
         ? Column(children: [_line(room, side), const SizedBox(height: 10), Row(children: [..._icons(), const Spacer(), if (lists) _button()])])
         : Row(children: [SizedBox(width: min(620, (size.width - left - right) * .56), child: _line(room, side)), const SizedBox(width: 18), ..._icons(), const Spacer(), if (lists) _button()])),
-      if (lists && text.isEmpty) _chosen(left, right),
-      Expanded(child: body),
+      if (lists && !results) _chosen(left, right),
+      // Fingers that look through the page don't need the keys on the screen any more.
+      Expanded(child: NotificationListener<ScrollStartNotification>(onNotification: (n) { if (Room.touch && n.dragDetails != null && node.hasFocus) node.unfocus(); return false; }, child: body)),
     ])))));
   }
 
@@ -234,16 +239,25 @@ class _SearchScreenState extends State<SearchScreen> {
     ]));
   }
 
-  Widget _before(Library lib, double left, double right) {
-    final l = lib.searches;
-    if (section == 'live' && !lib.services.any((s) => s.on && s.channels > 0)) return Align(alignment: const Alignment(0, -.6), child: Padding(padding: const EdgeInsets.all(28), child: Text('No channels yet.', style: type(17, 500, Hue.soft))));
-    if (l.isEmpty) return const SizedBox.expand();
-    return ListView(padding: EdgeInsets.fromLTRB(left, 26, right, 28), children: [
-      Row(children: [Text('Searched before', style: type(20, 600)), const SizedBox(width: 6), Round('trash', 'Clear searches', () { lib.forgetSearches(); setState(() {}); }, size: 44, inner: 18, color: const Color(0x00000000))]),
-      const SizedBox(height: 8),
-      for (final s in l.take(12)) Align(alignment: Alignment.centerLeft, child: Press(label: s, radius: 14, onTap: () { field.value = TextEditingValue(text: s, selection: TextSelection.collapsed(offset: s.length)); _typed(s); setState(() {}); }, child: SizedBox(height: 48, child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const SizedBox(width: 4), const Ic('clock', size: 20, color: Hue.dim), const SizedBox(width: 14), Flexible(child: Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(17, 600))), const SizedBox(width: 14)])))),
-    ]);
+  /// Nothing typed yet: what was searched before, and the rows of Home under it.
+  Widget _before(Library lib, double left, double right, bool phone) {
+    final l = lib.searches.take(12).toList(), live = section == 'live';
+    if (live && !lib.services.any((s) => s.on && s.channels > 0)) return Align(alignment: const Alignment(0, -.6), child: Padding(padding: const EdgeInsets.all(28), child: Text('No channels yet.', style: type(17, 500, Hue.soft))));
+    void again(String s) { field.value = TextEditingValue(text: s, selection: TextSelection.collapsed(offset: s.length)); _typed(s); setState(() {}); }
+    return SearchStart(
+      key: ValueKey(live), live: live, within: Within(rows: begin, left: left, right: right, up: () { node.requestFocus(); return true; }, lit: (s) => setState(() => glow = s)),
+      above: l.isEmpty ? null : Padding(padding: EdgeInsets.only(top: phone ? 14 : 20, bottom: phone ? 14 : 22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: EdgeInsets.only(left: left, right: right), child: Row(children: [
+          Flexible(child: Text('Searched before', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(phone ? 20 : 22, 600))), const SizedBox(width: 6),
+          Round('trash', 'Clear searches', () { lib.forgetSearches(); setState(() {}); }, size: 44, inner: 18, color: const Color(0x00000000)),
+        ])),
+        const SizedBox(height: 6),
+        SingleChildScrollView(scrollDirection: Axis.horizontal, padding: EdgeInsets.only(left: left, right: right), child: Row(spacing: 8, children: [
+          for (final s in l) Press(label: s, radius: 22, onTap: () => again(s), child: Container(
+            constraints: const BoxConstraints(minHeight: 44, maxWidth: 260), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(22)),
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 9, children: [const Ic('clock', size: 17, color: Hue.dim), Flexible(child: Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600)))]))),
+        ])),
+      ])));
   }
 
   Widget _results(Found f, Library lib, double poster, Sizes z, double left, double right, bool phone) {

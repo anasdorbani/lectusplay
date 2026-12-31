@@ -55,10 +55,19 @@ class Lane {
   bool get empty => chips.isEmpty && (feed == null ? slots.isEmpty : feed!.end && feed!.items.isEmpty);
 }
 
+/// Rows without a preview, inside another page: its margins, its way up, and what lights it.
+class Within {
+  const Within({required this.rows, required this.left, required this.right, required this.up, required this.lit});
+  final GlobalKey<StrandsState> rows;
+  final double left, right;
+  final bool Function() up;
+  final ValueChanged<Slot> lit;
+}
+
 /// A page that opens with a big preview and rows under it: Home, Movies, Shows and My list. On a computer the preview stays and says what is under the pointer or the highlight;
 /// with fingers all of it scrolls. Until somebody points or moves, it changes by itself.
 class Front extends StatefulWidget {
-  const Front({super.key, required this.lanes, this.lead = const [], this.name = '', this.wide = false, this.actions = const [], this.empty, this.loading = false, this.surprise, this.above});
+  const Front({super.key, required this.lanes, this.lead = const [], this.name = '', this.wide = false, this.actions = const [], this.empty, this.loading = false, this.surprise, this.above, this.within});
   final List<Lane> lanes;
 
   /// What the preview shows by itself.
@@ -80,6 +89,7 @@ class Front extends StatefulWidget {
 
   /// In place of the preview: scrolls away with the rows.
   final Widget? above;
+  final Within? within;
   static const every = Duration(seconds: 8);
   @override
   State<Front> createState() => _FrontState();
@@ -121,6 +131,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
 
   /// It moves on by itself only while nobody has pointed at something, no other page or panel is over it, and movement is welcome.
   void _run() {
+    if (widget.within != null) return;
     final go = widget.lead.length > 1 && words == null && !away && !MediaQuery.disableAnimationsOf(context);
     if (go && !tick.isAnimating) tick.forward(from: tick.value == 1 ? 0 : null);
     if (!go && tick.isAnimating) tick.stop();
@@ -144,7 +155,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     void say() { if (mounted) { setState(() => words = s); _run(); } }
     // Words follow the keyboard at once. A pointer on its way somewhere else changes nothing.
     if (Pointer.rests) { say(); } else { _rest = Timer(const Duration(milliseconds: 90), say); }
-    _more = Timer(const Duration(milliseconds: 260), () { if (mounted && words?.id == s.id) { setState(() => lit = s); _tell(s); } });
+    _more = Timer(const Duration(milliseconds: 260), () { if (mounted && words?.id == s.id) { setState(() => lit = s); widget.within?.lit(s); _tell(s); } });
   }
 
   /// Asks for the story and the wide picture, once.
@@ -228,7 +239,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     LibraryOf.of(context);
     final room = Room.of(context), size = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), bar = barSpace(context), z = Sizes.of(context);
     final tall = room == Room.phone && size.height > size.width, flat = room == Room.phone && !tall, fixed = !Room.touch && room.aside(size) && !flat;
-    final left = bar.left > 0 ? bar.left : room.side + pad.left, right = tall ? room.side : bar.left > 0 && !flat ? z.right + pad.right : room.side + pad.right;
+    final left = widget.within?.left ?? (bar.left > 0 ? bar.left : room.side + pad.left), right = widget.within?.right ?? (tall ? room.side : bar.left > 0 && !flat ? z.right + pad.right : room.side + pad.right);
     final poster = tall ? 102.0 : flat ? 96.0 : z.poster, gap = room == Room.phone ? 10.0 : z.gap, head = room == Room.phone ? 20.0 : z.head;
     final lanes = [for (final l in widget.lanes) if (!l.empty) _strand(l, poster, gap, head, room == Room.phone)];
     _reel = tall && !widget.wide; _big = tall && widget.wide;
@@ -239,6 +250,11 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
       rows = widget.loading ? _bones(left, poster, gap, head) : Padding(padding: EdgeInsets.fromLTRB(left, 40, right, 0), child: widget.empty ?? const SizedBox.shrink());
     } else {
       rows = const SizedBox.shrink();
+    }
+    if (widget.within case final w?) {
+      final keys = MediaQuery.viewInsetsOf(context).bottom;
+      return lanes.isEmpty ? ListView(primary: false, padding: EdgeInsets.zero, children: [?widget.above, widget.loading ? _bones(left, poster, gap, head) : Padding(padding: EdgeInsets.fromLTRB(left, 40, right, 0), child: widget.empty ?? const SizedBox.shrink())])
+        : Strands(lanes, key: w.rows, above: widget.above ?? SizedBox(height: room == Room.phone ? 8 : 20), left: left, right: right, gap: gap, between: tall ? 24 : flat ? 20 : z.between, head: head, bottom: keys + pad.bottom + 28, up: w.up);
     }
     Widget strands(Widget? above) => Strands(lanes, key: this.strands, above: above, left: left, right: right, gap: gap, between: tall ? 24 : flat ? 20 : z.between, head: head, bottom: max(bar.bottom, 40), up: _up);
     Widget page(Widget top) => fixed && widget.above == null

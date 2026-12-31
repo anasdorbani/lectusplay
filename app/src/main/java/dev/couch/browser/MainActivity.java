@@ -1495,6 +1495,10 @@ public class MainActivity extends Activity {
         panel.focusFirst();
     }
 
+    /** Where the highlight of the page goes once the panel over it closes, or null; a page that is drawn anew meanwhile puts another view there. */
+    View before() { return panel == null ? null : focusBefore; }
+    void before(View v) { if (panel != null) focusBefore = v; }
+
     void closePanel() {
         if (panel == null) return;
         SidePanel p = panel;

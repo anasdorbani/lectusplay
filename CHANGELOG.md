@@ -12,6 +12,7 @@ Please update LectusPlay Home first, then the apps. Before a new version starts 
 - Posters, stories, cast, ages and marks for your own films, also from NFO files and pictures beside them. A free TMDB key brings the most.
 - Change a name, a picture or a story yourself, and join or separate versions of a film.
 - A page for every season, episode and person, with marks and where each one comes from.
+- **Search is never empty:** until you type, it shows rows of films, shows and channels like Home.
 - **Coming from Jellyfin?** Settings brings people, what was seen, places, favourites and playlists over.
 
 ### Playing
