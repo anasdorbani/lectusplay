@@ -88,7 +88,8 @@ impl Know {
             return Ok(vec![]);
         }
         let kinds = kinds(sort).iter().map(|k| format!("P31={k}")).collect::<Vec<_>>().join("|");
-        self.look(&format!("{name} haswbstatement:{kinds}"), most)
+        let s = self.kept(&format!("open/look/{sort:?}/{most}/{name}"), crate::keep::WEEK, || Ok(self.look(&format!("{name} haswbstatement:{kinds}"), most)?.join(" ")))?;
+        Ok(s.split(' ').filter(|s| !s.is_empty()).map(String::from).collect())
     }
     /// The one with this number elsewhere, or "".
     pub(crate) fn with_id(&self, property: &str, id: &str) -> Got<String> {
@@ -181,7 +182,7 @@ impl Know {
     pub(crate) fn data_pictures(&self, l: &mut [Found]) -> Got<()> {
         let items = self.items(&l.iter().map(|f| f.key.clone()).collect::<Vec<_>>())?;
         let of: Vec<(&Item, i32)> = l.iter().filter_map(|f| Some((&**items.get(&f.key)?, f.year))).collect();
-        for ((i, _), p) in of.iter().zip(self.posters(&of, false)?) {
+        for ((i, _), p) in of.iter().zip(self.posters(&of, 1)?) {
             if let (Some(f), Some(p)) = (l.iter_mut().find(|f| f.key == i.key), p.into_iter().find(|p| matches!(p.look, Look::Poster | Look::Thumb))) {
                 f.picture = p.at;
             }
@@ -189,18 +190,11 @@ impl Know {
         Ok(())
     }
 
-    /// The same for many titles, with one question for the items of all of them. Only those that are sure at once.
-    pub(crate) fn data_many(&self, titles: &[(Sort, String, i32)]) -> Got<Vec<Option<Found>>> {
-        let looked: Vec<Vec<String>> = titles
-            .iter()
-            .map(|(s, n, _)| match self.look_name(*s, n, 10) {
-                // Too busy for this one is not too busy for all.
-                Err(Fail::Down(_)) => Ok(vec![]),
-                r => r,
-            })
-            .collect::<Got<_>>()?;
+    /// The same for many titles, by their exact names. Only those that are sure at once.
+    pub(crate) fn data_many(&self, sort: Sort, titles: &[(String, i32)]) -> Got<Vec<Option<Found>>> {
+        let looked = self.named(sort, titles)?;
         self.items(&looked.concat())?;
-        titles.iter().zip(&looked).map(|((s, n, y), keys)| Ok(self.judged(*s, n, *y, keys)?.into_iter().next().filter(|f| f.sure >= crate::sure::SURE))).collect()
+        titles.iter().zip(&looked).map(|((n, y), keys)| Ok(self.judged(sort, n, *y, keys)?.into_iter().next().filter(|f| f.sure >= crate::sure::SURE))).collect()
     }
 
     /// Names and pictures of people, genres and the like, in this language or the nearest.
@@ -216,6 +210,20 @@ impl Know {
                     None => {}
                 }
             }
+        }
+        ask.retain(|k| k.len() > 1 && k.len() < 20 && k[1..].bytes().all(|b| b.is_ascii_digit()));
+        if ask.is_empty() {
+            return Ok(o);
+        }
+        match self.described_things(language, &ask) {
+            Ok(new) => {
+                self.remember(language, &new);
+                o.extend(new);
+                return Ok(o);
+            }
+            Err(Fail::Stopped) => return Err(Fail::Stopped),
+            // It may be down alone. The other way takes more questions.
+            Err(_) => {}
         }
         for l in ask.chunks(MANY) {
             let ids = l.join("%7C");
@@ -237,14 +245,17 @@ impl Know {
                     t.file = f.replace('_', " ");
                 }
             }
-            let mut had = self.things.lock().unwrap_or_else(|e| e.into_inner());
-            if had.len() > 50_000 {
-                had.clear();
-            }
-            had.extend(new.iter().map(|(k, t)| ((language.to_string(), k.clone()), t.clone())));
+            self.remember(language, &new);
             o.extend(new);
         }
         Ok(o)
+    }
+    fn remember(&self, language: &str, new: &HashMap<String, Thing>) {
+        let mut had = self.things.lock().unwrap_or_else(|e| e.into_inner());
+        if had.len() > 50_000 {
+            had.clear();
+        }
+        had.extend(new.iter().map(|(k, t)| ((language.to_string(), k.clone()), t.clone())));
     }
 }
 

@@ -55,11 +55,20 @@ fn sort(name: &str) -> &'static str {
     }
 }
 
+/// The page of the app as it is under an address with a path: everything beside it is found from there. A page that was packed stays as it is.
+pub fn under(f: &'static File, path: &str) -> std::borrow::Cow<'static, [u8]> {
+    match std::str::from_utf8(f.bytes) {
+        Ok(t) if f.name == "index.html" && !path.is_empty() => t.replacen("<base href=\"/\">", &format!("<base href=\"{path}/\">"), 1).into_bytes().into(),
+        _ => f.bytes.into(),
+    }
+}
+
 /// `had` is the mark of the one the browser has: when that is still the same, it gets nothing more. So a new version of Home is there at once.
-pub fn give(s: &mut TcpStream, f: &File, had: &str, more: &str, with: bool) -> io::Result<()> {
+pub fn give(s: &mut TcpStream, f: &'static File, had: &str, more: &str, path: &str, with: bool) -> io::Result<()> {
+    let bytes = under(f, path);
     let mark = format!("\"{}\"", f.mark);
     let same = had.split(',').any(|h| h.trim().trim_start_matches("W/") == mark);
-    let (code, n) = if same { (304, 0) } else { (200, f.bytes.len()) };
+    let (code, n) = if same { (304, 0) } else { (200, bytes.len()) };
     let packed = if f.packed { "Content-Encoding: gzip\r\n" } else { "" };
     let head = format!(
         "HTTP/1.1 {code} {}\r\nContent-Type: {}\r\nContent-Length: {n}\r\n{packed}Vary: Accept-Encoding\r\nETag: {mark}\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n{more}\r\n",
@@ -67,7 +76,7 @@ pub fn give(s: &mut TcpStream, f: &File, had: &str, more: &str, with: bool) -> i
         sort(f.name)
     );
     s.write_all(head.as_bytes())?;
-    if with && !same { s.write_all(f.bytes) } else { Ok(()) }
+    if with && !same { s.write_all(&bytes) } else { Ok(()) }
 }
 
 #[cfg(test)]
@@ -78,6 +87,8 @@ mod tests {
     fn a_pack() {
         let l = read(b"index.html 0 aa 5\na/b.js 1 bb 3\n\nhelloxyz").unwrap();
         assert_eq!((l.len(), l[0].bytes, l[1].bytes, l[1].packed, l[1].name), (2, &b"hello"[..], &b"xyz"[..], true, "a/b.js"));
+        let page = Box::leak(Box::new(File { name: "index.html", packed: false, mark: "aa", bytes: b"<base href=\"/\"><img src=\"icon.svg\">" }));
+        assert_eq!((&*under(page, ""), &*under(page, "/lectusplay")), (page.bytes, &b"<base href=\"/lectusplay/\"><img src=\"icon.svg\">"[..]));
         assert!(read(b"").is_none() && read(b"a 0 aa 9\n\nshort").is_none());
     }
 }

@@ -9,9 +9,9 @@ mod files;
 mod inside;
 pub(in crate::web) mod line;
 mod seal;
-mod stream;
+pub(super) mod stream;
 
-use super::{Ask, Home, joined, near, one, ours, page, say, why};
+use super::{Ask, Home, joined, near, one, page, say, why};
 use crate::keep::{self, Keep, Why, hex, random};
 use crate::login::Mac;
 use crate::records::{self, map, number, text};
@@ -30,6 +30,8 @@ use std::time::{Duration, Instant};
 
 const JSON: &str = "application/json; charset=utf-8";
 const COOKIE: &str = "lectusplay";
+/// Over HTTPS it has another name: a page without a lock may not write over one that has it.
+const LOCKED: &str = "lectusplay-s";
 /// The lists stay this long after the last one has gone: a page is opened again, a laptop wakes up.
 const STAY: Duration = Duration::from_secs(300);
 const LINES: usize = 40;
@@ -123,12 +125,13 @@ impl Watch {
 
     /// Who asks, by the cookie.
     fn rights(&self, k: &Keep, a: &Ask) -> Option<Rights> {
-        let c = a.cookie.split(';').find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('='))?;
+        let named = if a.https { LOCKED } else { COOKIE };
+        let c = a.cookie.split(';').find_map(|c| c.trim().strip_prefix(named)?.strip_prefix('='))?;
         let id = c.split_once('.')?.0;
         let (h, who) = k.browser(id)?;
         let own = self.cookie_of(id, &h);
         let same = own.len() == c.len() && std::hint::black_box(own.bytes().zip(c.bytes()).fold(0, |n, (a, b)| n | (a ^ b))) == 0;
-        same.then(|| Rights { id: id.into(), admin: who.is_empty() || who == k.admin(), who })
+        same.then(|| Rights { id: id.into(), admin: who.is_empty() || k.is_admin(&who), who })
     }
 
     /// The lists, for one more line.
@@ -179,7 +182,7 @@ pub(super) fn sid(home: &str) -> String {
     keep::hash(&format!("folder\n{home}"))[..16].into()
 }
 
-fn services(k: &Keep) -> Vec<Known> {
+pub(super) fn services(k: &Keep) -> Vec<Known> {
     let mut l = vec![];
     k.newer(0, &mut |k, _, v| {
         if let (Some(sid), Some(v)) = (k.strip_prefix("service|"), v) {
@@ -192,7 +195,7 @@ fn services(k: &Keep) -> Vec<Known> {
 
 /// What somebody may see: nothing for the admin, and a child has limits even before anybody set some.
 pub(super) fn limit(k: &Keep, who: &str) -> (String, bool) {
-    if who == k.admin() {
+    if k.is_admin(who) {
         return (String::new(), false);
     }
     let kids = k.value(&format!("person|{who}")).and_then(|v| records::Json::read(&v)).is_some_and(|p| p.yes("kids"));
@@ -214,10 +217,10 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
         // A TV gets the app for TVs instead.
         let app = get && (a.path != "/" || page::looks(&a.agent) != page::Looks::Tv);
         let f = files::find(if a.path == "/" { "index.html" } else { &a.path[1..] }).filter(|_| app)?;
-        return Some(files::give(s, f, &a.had, if a.path == "/" { PAGE } else { "" }, with));
+        return Some(files::give(s, f, &a.had, if a.path == "/" { PAGE } else { "" }, a.under(), with));
     };
     let no = |s: &mut TcpStream, code, w: &str| Some(say(s, code, JSON, "", &why(w), with));
-    if a.origin.as_deref().is_some_and(|o| !ours(o, &a.host)) {
+    if !a.by_ours() {
         return no(s, 403, "page");
     }
     let (w, k) = (&home.watch, &home.keep);
@@ -225,7 +228,7 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
         // Whoever just signed in gives the token back for the cookie: from then on no script has anything to give away.
         let Some(id) = k.who(&a.token) else { return no(s, 401, "token") };
         return match k.swap(&id) {
-            Ok(h) => Some(say(s, 200, JSON, &cookie(&w.cookie_of(&id, &h), 34_560_000), "{}", with)),
+            Ok(h) => Some(say(s, 200, JSON, &cookie(a, &w.cookie_of(&id, &h), 34_560_000), "{}", with)),
             Err(_) => no(s, 500, "disk"),
         };
     }
@@ -244,7 +247,7 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
         (("me", ""), true) => say(s, 200, JSON, "", &map([("id", text(&r.id)), ("who", text(&r.who)), ("admin", records::Json::Bool(r.admin)), ("home", text(&k.name))]).text(), with),
         (("out", ""), false) if a.method == "POST" => {
             let _ = k.let_go(&r.id);
-            say(s, 200, JSON, &cookie("", 0), "{}", with)
+            say(s, 200, JSON, &cookie(a, "", 0), "{}", with)
         }
         (("line", ""), true) if a.origin.is_some() && !a.key.is_empty() => speak(s, home, a, r),
         (("p", name), true) => stream::picture(s, home, name, with),
@@ -256,8 +259,9 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
 }
 
 /// Not for scripts, and not sent when another page leads here.
-fn cookie(v: &str, seconds: u32) -> String {
-    format!("Set-Cookie: {COOKIE}={v}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Strict\r\n")
+fn cookie(a: &Ask, v: &str, seconds: u32) -> String {
+    let (name, locked) = if a.https { (LOCKED, "; Secure") } else { (COOKIE, "") };
+    format!("Set-Cookie: {name}={v}; Path={}/; Max-Age={seconds}; HttpOnly{locked}; SameSite=Strict\r\n", a.under())
 }
 
 /// What the lists need of Home.
@@ -271,7 +275,7 @@ impl Host for For<'_> {
     fn picture(&self, url: &str) -> String {
         format!("{}{}", allowed::PICTURE, self.watch.seal.close("p", &stream::plain_picture(self.watch, url)))
     }
-    fn play(&self, mut p: PlayOut, live: bool) -> PlayOut {
+    fn play(&self, mut p: PlayOut, live: bool, service: u16) -> PlayOut {
         // Home gives a film of its own only to whom may see it: it asks itself as who watches.
         let key = &self.watch.own;
         let itself = p.more.as_ref().is_some_and(|m| m.headers.iter().any(|h| h.1.contains(key)));
@@ -280,7 +284,7 @@ impl Host for For<'_> {
             p.url = own(&p.url, itself);
             p.more.iter_mut().flat_map(|m| &mut m.subtitles).for_each(|s| s.url = own(&s.url, false));
         }
-        stream::ticket(self.watch, self.device, p, live)
+        stream::ticket(self.watch, self.device, p, live, service)
     }
 }
 
@@ -384,6 +388,10 @@ impl Speaker<'_> {
                 self.say("[\"gone\"]");
                 return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
             };
+            // Somebody became an admin, or is none any more: the browser comes back with what counts now.
+            if !self.r.who.is_empty() && k.is_admin(&self.r.who) != self.r.admin {
+                return drop(held(&self.out).shutdown(std::net::Shutdown::Both));
+            }
             last = to;
             if !came.is_empty() {
                 self.say(&records::Json::List(vec![text("came"), records::Json::List(came.iter().map(joined).collect())]).text());
@@ -471,6 +479,7 @@ impl Speaker<'_> {
             match w {
                 Why::Own => "own",
                 Why::Name => "name",
+                Why::Last => "last",
                 Why::Disk => "disk",
                 _ => "bad",
             }
@@ -483,7 +492,14 @@ impl Speaker<'_> {
                 if (word(0), word(1)) == ("POST", "/v1/quick") {
                     return super::media::quick(self.home, &self.r.who, &b).map(|()| "{}".to_string()).map_err(plainly);
                 }
-                let mut j = super::admin::answer(self.home, self.r.admin, &self.at(), word(0), word(1), &b).map_err(plainly)?;
+                // Recordings are for everybody, as whoever watches here.
+                let mut j = if super::media::taped::is_it(word(1).split('?').next().unwrap_or("")) {
+                    let who = held(&self.who).clone();
+                    super::media::taped::ask(self.home, &who, self.r.admin, word(0), word(1), &b)
+                } else {
+                    super::admin::answer(self.home, self.r.admin, word(0), word(1), &b)
+                }
+                .map_err(plainly)?;
                 super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id, who: String::new() }.picture(u));
                 return Ok(j.to_string());
             }
@@ -522,6 +538,7 @@ impl Speaker<'_> {
                     own()?;
                 }
                 k.let_go(word(0)).map_err(no)?;
+                super::media::loads::gone(self.home, word(0));
             }
             "asked" => {
                 own()?;
@@ -537,6 +554,8 @@ impl Speaker<'_> {
                 let l = k.logins().into_iter().filter(|(who, _)| self.r.admin || *who == self.r.who);
                 return Ok(records::Json::List(l.map(|(who, name)| records::Json::List(vec![text(&who), text(&name)])).collect()).text());
             }
+            "admins" => return Ok(records::Json::List(k.admins().iter().map(|w| text(w)).collect()).text()),
+            "set_admin" => k.set_admin(&self.r.id, word(0), matches!(l.get(1), Some(Json::Bool(true)))).map_err(no)?,
             "set_login" => k.set_login(&self.r.id, word(0), &records::Json::read(word(1)).ok_or("bad")?).map_err(no)?,
             "remove_login" => drop(k.remove_login(&self.r.id, word(0)).map_err(no)?),
             _ => return Err("path".into()),

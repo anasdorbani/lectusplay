@@ -2,11 +2,12 @@
 
 use super::ask::{self, Q, when};
 use super::item::{Teller, is_folder, kind, media, ticks};
+use super::music::artists;
 use super::places::Places;
 use super::shelf::{Index, fold, named};
 use super::who::{May, folders};
 use super::{No, Reply};
-use lectusplay_library::Item;
+use lectusplay_library::{Item, Named};
 use lectusplay_library::know::Sort;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
@@ -36,6 +37,15 @@ struct Filter {
     tags: Vec<String>,
     years: Vec<i32>,
     people: Option<HashSet<u32>>,
+    /// Artists that play in it, that the album is by, that only play along, and that do not.
+    artists: Vec<String>,
+    whole: Vec<String>,
+    along: Vec<String>,
+    never: Vec<String>,
+    albums: Vec<String>,
+    /// The same by their names.
+    named: Vec<String>,
+    titled: Vec<String>,
     words: String,
     starts: String,
     from: String,
@@ -53,6 +63,8 @@ impl Filter {
         let numbers = |names: &str, ids: &str, what: &str| -> HashSet<String> { q.names(names).iter().map(|n| named(what, n)).chain(q.small(ids).iter().map(|i| ask::id(i))).collect() };
         let mut people: Vec<String> = q.list("personids").iter().map(|i| ask::id(i)).collect();
         people.extend(q.get("person").map(|n| named("person", n)));
+        let ids = |k| q.list(k).iter().map(|i| ask::id(i)).collect::<Vec<String>>();
+        let small = |k| q.names(k).iter().map(|n| fold(n)).collect::<Vec<String>>();
         let text = |k| fold(q.get(k).unwrap_or(""));
         let marks = q.small("filters");
         let is = |l: &[&str]| marks.iter().any(|m| l.contains(&m.as_str()));
@@ -71,6 +83,13 @@ impl Filter {
             tags: q.names("tags").iter().map(|a| a.to_lowercase()).collect(),
             years: q.list("years").iter().filter_map(|y| y.parse().ok()).collect(),
             people: (!people.is_empty()).then(|| people.iter().filter_map(|p| x.people().get(p)).flat_map(|p| p.items.iter().copied()).collect()),
+            artists: ids("artistids"),
+            whole: ids("albumartistids"),
+            along: ids("contributingartistids"),
+            never: ids("excludeartistids"),
+            albums: ids("albumids"),
+            named: small("artists"),
+            titled: small("albums"),
             words: text("searchterm"),
             starts: text("namestartswith"),
             from: text("namestartswithorgreater"),
@@ -111,12 +130,35 @@ impl Filter {
         if !any(&self.genres, "genre", &f.genres) || !any(&self.studios, "studio", &f.studios) {
             return false;
         }
+        if !self.by(i) {
+            return false;
+        }
         if self.words.is_empty() && self.starts.is_empty() && self.from.is_empty() && self.before.is_empty() {
             return true;
         }
         // An app that jumps to a letter means the one it is in order by.
         let (all, w) = (x.words(n), x.sorted(n));
         self.words.split_whitespace().all(|t| all.contains(t)) && w.starts_with(&self.starts) && w >= self.from.as_str() && (self.before.is_empty() || w < self.before.as_str())
+    }
+}
+
+impl Filter {
+    /// Whether it is by those that were named.
+    fn by(&self, i: &Item) -> bool {
+        if [&self.artists, &self.whole, &self.along, &self.never, &self.albums, &self.named, &self.titled].iter().all(|l| l.is_empty()) {
+            return true;
+        }
+        let (all, album) = artists(i);
+        let has = |l: &[Named], ids: &[String]| l.iter().any(|a| ids.contains(&a.id));
+        let any = |ids: &[String]| has(all, ids) || has(album, ids);
+        let name = |l: &[Named]| l.iter().any(|a| self.named.contains(&fold(&a.name)));
+        (self.artists.is_empty() || any(&self.artists))
+            && (self.whole.is_empty() || has(album, &self.whole))
+            && (self.along.is_empty() || has(all, &self.along) && !has(album, &self.along))
+            && !any(&self.never)
+            && (self.albums.is_empty() || self.albums.contains(&i.parent))
+            && (self.named.is_empty() || name(all) || name(album))
+            && (self.titled.is_empty() || i.more.as_ref().is_some_and(|m| self.titled.contains(&fold(&m.album))))
     }
 }
 
@@ -178,16 +220,32 @@ pub fn folder_of(x: &Index, id: &str) -> Option<String> {
     x.shelf.folders.iter().find(|f| f.id == id || named("folder", &f.id) == id).map(|f| f.id.clone())
 }
 
+/// Folders of photos lie in each other, but not deeper than this.
+const DEEP: u8 = 16;
+
 /// What is in an item; `deep` also what is in that.
 pub fn inside(x: &Index, i: &Item, deep: bool) -> Vec<u32> {
+    inside_of(x, i, if deep { DEEP } else { 0 })
+}
+fn inside_of(x: &Index, i: &Item, deep: u8) -> Vec<u32> {
     if i.sort == Sort::Collection {
         return i.members.iter().filter_map(|m| x.place(m)).collect();
     }
     let mut l = vec![];
+    if i.sort == Sort::Artist {
+        // Their albums, and songs of theirs elsewhere.
+        for n in i.members.iter().filter_map(|m| x.place(m)).filter(|n| matches!(x.at(*n).sort, Sort::Album | Sort::Song)) {
+            l.push(n);
+            if deep > 0 {
+                l.extend(inside_of(x, x.at(n), deep - 1));
+            }
+        }
+        return l;
+    }
     for n in x.shelf.inside.get(&i.id).into_iter().flatten().map(|n| *n as u32).filter(|n| (*n as usize) < x.shelf.items.len()) {
         l.push(n);
-        if deep && is_folder(x.at(n)) && x.at(n).id != i.id && x.at(n).sort != i.sort {
-            l.extend(inside(x, x.at(n), true));
+        if deep > 0 && is_folder(x.at(n)) && x.at(n).id != i.id && (x.at(n).sort != i.sort || i.sort == Sort::PhotoAlbum) {
+            l.extend(inside_of(x, x.at(n), deep - 1));
         }
     }
     l
@@ -208,6 +266,8 @@ enum By {
     Season,
     Number,
     Folder,
+    Album,
+    Artist,
     Random,
     Played,
     Done,
@@ -233,6 +293,8 @@ fn by(q: &Q) -> Vec<(By, bool)> {
             "airedepisodeorder" => &[By::Season, By::Number],
             "parentindexnumber" => &[By::Season],
             "indexnumber" => &[By::Number],
+            "album" => &[By::Album],
+            "albumartist" | "artist" => &[By::Artist],
             "isfolder" => &[By::Folder],
             "random" => &[By::Random],
             "dateplayed" | "seriesdateplayed" => &[By::Played],
@@ -267,6 +329,11 @@ fn value(x: &Index, p: &Places, by: By, n: u32) -> f64 {
         // Specials come last.
         By::Season => f.season.map_or(0., |s| if s == 0 { 1e6 } else { s as f64 }),
         By::Number => f.number.or(f.season.filter(|_| i.sort == Sort::Season)).unwrap_or(0) as f64,
+        By::Album => x.place(&i.parent).filter(|_| i.sort == Sort::Song).unwrap_or(n) as f64,
+        By::Artist => {
+            let (all, album) = artists(i);
+            album.first().or(all.first()).and_then(|a| x.place(&a.id)).unwrap_or(n) as f64
+        }
         By::Folder => !is_folder(i) as u8 as f64,
         By::Played => p.last(x, i) as f64,
         By::Done => p.done(x, i) as u8 as f64,

@@ -11,6 +11,7 @@ How Home knows films, shows, music and the rest, and how apps ask for them. [hom
 | `apps/home/convert` | decides how something plays on a device, runs ffmpeg, makes the pieces of a stream |
 | `apps/home/src/media` | `/media`: the questions of apps |
 | `apps/home/src/admin` | `/v1/library`, `/v1/moving` and the other calls of the admin |
+| `apps/home/record` | recording TV ([home.md](home.md#recordings)) |
 
 None of it is in the small Home of a phone or a TV. A device that is the home without a library says so (`"library"` is missing in `hello`), and apps use `/v1/films` as before.
 
@@ -31,6 +32,8 @@ Four layers, the first that knows something wins: `hand` (what somebody typed), 
 `Facts.marks` are the marks of a title, season or episode, each with its place and scale (`{from,mark,of,votes}`), and `Facts.awards` what it won or was named for (`{name,year,won}`, 20 at most). A place that gave none is not there; the mean of a season's episodes says so in `from`.
 
 Nothing is sent outside but a name and a year, or the number a title has at IMDb and the like. A folder of the kind `home` never asks outside. The owner can switch it off for all.
+
+Without a key films come from Wikimedia, which answers about ten questions a minute as long as Home names no contact (`CONTACT` in `apps/home/know/src/ask.rs`; with one 200). So its hosts, pictures too, share one queue, one place in it stays free for people, and 429 with `Retry-After` stops all of it. It works in levels (`Know::level`): 1 name, year, a sentence and the poster, fifty titles with about four questions; 2 the story and the names of people; 3 faces, and searches for what is still missing. Each is shown and kept at once, the level stands in the index, and a new start goes on there. What a place leaves out another time stays (`merge::later`). A place that is busy never means that nobody knows a title. TMDB, TVmaze, NFO files and pictures from elsewhere have threads of their own and do not wait.
 
 - **How sure.** Below 0.75 nothing of what was found is used, and the title is in `unsure`. Nobody knows it: asked again after a week, everything else after a month.
 - **By hand.** What a person says is written down before it is shown: names, stories and pictures, editions, intros, which title it is, what is joined or parted, collections. It is found again by the files when an item gets another number.
@@ -86,6 +89,17 @@ What clients ask for these kinds, as with Jellyfin:
 
 An artist can have songs in several folders and has no folder of their own that counts for limits: whoever sees one of their songs sees them, as with collections.
 
+How Home answers them (`apps/home/src/media/music.rs`, `sound.rs`, `shots.rs`):
+
+- **Artists.** `/Artists` are all who play in a song; `/Artists/AlbumArtists` only those with an album that the person may see. `contributingArtistIds` finds what somebody only plays along in.
+- **Genres** of music are at `/MusicGenres`; `/Genres` has them only when `includeItemTypes` or `parentId` asks for that.
+- **Pictures.** A song without one has that of its album, whose tag is in `AlbumPrimaryImageTag`.
+- **Mixes** (`/Items/<id>/InstantMix`, the same under `Songs`, `Albums`, `Artists`, `Playlists`, and `/MusicGenres/<name>/InstantMix`): songs by the same artists or of the same genres, 200 when nobody says how many, in another order each hour. The mix of a song begins with it.
+- **Playing.** `/Audio/<id>/universal` gives the file when `container` (`flac`, `ts|mp3`) and `maxStreamingBitrate` allow it. Otherwise with `transcodingProtocol=hls` a list of pieces, and without it a whole AAC file (mp4), made once and kept up to 2 GB until the next start: a song takes a few seconds, `startTimeTicks` does not count there, and it is AAC whatever `audioCodec` says. `/Audio/<id>/stream` is the file as it is; with an ending or `audioCodec`, `audioBitRate` it is made the same way, unless `static=true`. In `PlaybackInfo` the lines for `Audio` of the `DeviceProfile` count.
+- **Places.** Songs, photos and books write no `seen|`, and none of the music can be on a list: they would push the films out of what somebody watches. Audiobooks write `seen|` like a film.
+- **An audiobook in several files** has `LectusParts`: `[{Id, Name, RunTimeTicks}]`, and each of them is a media source. `mediaSourceId=<Id>` plays that one, `Chapters`, `RunTimeTicks` and the place in `UserData` are those of the whole book. An app that tells a place in one file (`MediaSourceId` in `/Sessions/Playing...`) is understood.
+- **`Latitude`, `Longitude`** are only in the answer for one photo by itself (`/Items/<id>`), never in a list.
+
 ## On the disk
 
 `library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again), `hand.jsonl` (what people said, a line for each change; the only thing here that cannot be made again), `moved.json` (numbers of files that were moved), `know/` (answers from outside, so that nobody is asked twice), `pictures/` (`own/` brought by people, `from/` fetched, `small/` made smaller), `timeline/`, `work/` (pieces of streams, emptied at the start). Beside `library/` is `tools/`, where Home puts an ffmpeg it fetched itself; the library uses the ffprobe there when the system has none.
@@ -96,6 +110,8 @@ The questions and answers are those of Jellyfin 12, as far as they are needed, s
 
 - **Who.** The token of the device (home.md), as `Authorization: Bearer <token>`, `Authorization: MediaBrowser ..., Token="<token>"`, `X-Emby-Token`, or `?ApiKey=`, `?api_key=`, `?token=`. A user id is the `who` of a person; where an app wants 32 hex it is `1ec7a50000004000` and the `who` as 16 hex, and both are understood everywhere. Without a user id it is the person of the device, and for one that joined with a code nobody, so without limits. A device that signed in as somebody may only name that person; the admin's and those that joined with a code may name all. Home looks at the limits of who is named (ages, folders), whatever the app does itself.
 - **Added to an item:** `LectusId`, `LectusFolder` (the id of its folder), `LectusFolders` (all folders it lies in, a show also those of its episodes, `LectusFolder` first: a list for a device of the whole home has all of them, one for a person only those they may see), `LectusEdition`.
+- **Marks and awards** come when `fields` names them: `LectusMarks` (`[{From, Mark, Of, Votes}]`, each on the scale of its place; `Votes` 0 when not said) and `LectusAwards` (`[{Name, Year, Won}]`; `Year` 0 when not known), on every kind of item. Without any the field is left out.
+- **Whom to thank**, on an item asked for alone, a person too: `LectusFrom` (those who know the facts, as they want to be named: `["Wikidata", "TVmaze (CC BY-SA)"]`) and `LectusCredits` (a line for each picture whose maker must be named: `"Poster: maker, licence, Wikimedia Commons"`, `"Backdrop of <show or album>: ..."` for one that is shown from above it, `"<person>: ..."` for a face). Only pictures this person may see; without any the field is left out. The TV shows them in the quiet line at the end of a title's page, and leaves out what is missing.
 - **Added to a media source:** its `Id` is the number of the file; `LectusEdition`; `LectusFolder`, as a version may lie in another folder than the first one, also in a list with `fields=MediaSources`.
 - **Views** (`/UserViews`) are the folders. Their `Id` is 32 hex made of the folder's own id, which is in `LectusFolder`; `parentId` takes both.
 - **Pictures** (`/Items/<id>/Images/...`) need no token when their `tag` is right, as the `<img>` of a page and the pictures of an app are fetched without headers: only Home can make it, and it belongs to that one picture. Without a right tag the token counts as everywhere. They come in fixed sizes, the next larger than what was asked for.
@@ -115,7 +131,7 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 
 | Call | What |
 |---|---|
-| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,photos,books,audiobooks,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key) |
+| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,photos,books,audiobooks,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets}}` (`tmdb` only says whether there is a key). While titles are looked up, `scan.done` and `scan.of` count the films and shows of the library, and without a key `scan.words` is a whole line: "312 of 900 looked up, slow without a key" |
 | `GET /v1/library/places?path=` | `{path, up, folders:[{name,path}]}`: folders of the computer, to choose from |
 | `POST /v1/library/folders` `{name,path,kind}` | adds one. `kind`: `films`, `shows`, `mixed`, `home`, `music`, `photos`, `books`, `audiobooks` |
 | `PUT`, `DELETE /v1/library/folders/<id>` | changes or takes away; no file is ever touched |
@@ -159,17 +175,16 @@ While nothing is converted for anybody, `Later` (`apps/home/convert`) makes smal
 
 It is all in `library/later/<first two>/<number of the file>/` and can be made again: `kept.json`, `0.jpg`, `1.jpg`, ... (sheets), `c0.jpg`, ... (chapters), `heard` (the sound of the beginning and the end in few bits, so a new episode does not mean hearing the whole season again).
 
-To be wired in `apps/home/src` (not done yet):
+In `apps/home/src/media/later.rs`:
 
-1. **Open** it beside the `Converter`: `Later::open(converter, <data>/library/later, busy, told)`. `busy` is any further reason to wait, such as a first look through the folders. Call `stop()` when Home ends; it waits until its ffmpeg is gone.
-2. **The list**: `want(groups)` after the start and after a new shelf, at most once a minute. A group is one season with its episodes in order, or one film or video alone; the newest first. Every file with a picture is a `Film`: `key` is `File.id`, `size`, `changed` and `added` those of the `File`, `path` from the shelf, `marked` when its marks already have one `by` "found". No music, photos or extras. Always the whole list: what is missing in it is thrown away after a week.
-3. **`Told::Marks(file, l)`**: `Library::set_marks(file, l)` with `what` from `kind` and `by: "found"`. The list is never empty, so what a person set is never taken back.
-4. **`Told::Pictures(file)`**: nothing has to be done, but an item may be sent again.
-5. **What apps ask**, as with Jellyfin. All of it only for files the person may see:
-   - on an item with `fields=Trickplay`: `"Trickplay": {"<file>": {"320": {"Width", "Height", "TileWidth": columns, "TileHeight": rows, "ThumbnailCount": count, "Interval": every_ms, "Bandwidth"}}}` from `tiles(file)`;
-   - `GET /Videos/<id>/Trickplay/320/<n>.jpg?mediaSourceId=<file>`: `sheet(file, n)`. When `tiles` has none: 404 and `soon(file)`;
-   - `Chapters[n].ImageTag` when `chapter(file, n)` is there, and `GET /Items/<id>/Images/Chapter/<n>` gives that file.
-6. **For the admin**: `"later": doing()` in `GET /v1/converter`: `{key, what, left, waits, bytes}`. `what` is `marks` or `pictures`; `waits` says why nothing happens: `never`, `night`, `busy`, `ffmpeg`, `full`, or `""`.
+- **The list** goes to `Later` after the start and after a new shelf, at most once a minute: each season with its episodes in order, every film and video alone, the newest first. Another version of an episode is alone, too. No music, photos or extras. What is missing in the list is thrown away after a week.
+- **It waits**, too, while folders are looked through and while anybody plays something, also when nothing is converted for them.
+- **Marks** it found go into the library as `by: "found"`; what a person set or what the file says stays.
+- **What apps ask**, as with Jellyfin, only for files the person may see:
+  - an item with `fields=Trickplay` (and one asked for alone) has `"Trickplay": {"<file>": {"320": {"Width", "Height", "TileWidth", "TileHeight", "ThumbnailCount", "Interval", "Bandwidth"}}}`, or no such field while there is none. `TileWidth` and `TileHeight` count pictures on a sheet, `Interval` is in milliseconds;
+  - `GET /Videos/<id>/Trickplay/320/<n>.jpg?mediaSourceId=<file>` is a sheet. When there is none yet: 404, and that film comes next;
+  - `Chapters[n].ImageTag` when there is a picture, and `GET /Items/<id>/Images/Chapter/<n>?tag=` gives it, without a token when the tag is right.
+- **For the admin**: `later` in `GET /v1/converter`: `{key, what, left, waits, bytes}`. `what` is `marks` or `pictures`; `waits` says why nothing happens: `never`, `night`, `busy`, `ffmpeg`, `full`, or `""`.
 
 ## `/v1/downloads`: films to take along
 
@@ -177,7 +192,7 @@ Three sizes, asked once: `best` is the film as it is at home, `good` looks the s
 
 Home makes one after the other, each once however many devices want it. While something is converted for somebody who watches, it stands still and then goes on. When Home ends in the middle that file begins anew. It is thrown away three days after every device has it, two weeks when nobody fetched it, and earlier when `loads_gb` (50) is full, but never before those who wait have it. While its last step runs a file needs its room twice.
 
-These calls are a suggestion for `apps/home/src` (not wired yet). They are for every signed-in device, for itself only, and only for files the person may see; not in a browser.
+They are for every signed-in device, for itself only, and only for files the person may see; not in a browser and not for apps made for Jellyfin. A device of the whole home says who asks, with `?userId=` as in `/media`. When somebody may no longer see a film, it leaves the list and its file is not given any more. A device that leaves the household wants nothing any more.
 
 | Call | What |
 |---|---|
@@ -192,7 +207,7 @@ These calls are a suggestion for `apps/home/src` (not wired yet). They are for e
 - An empty `id` with `ready`: take the file of the library itself, `GET /Items/<item>/Download?mediaSourceId=<file>`.
 - 400 `{"why":"..."}` with the words of Home when there is no room for it at all or too many wait.
 
-For the wiring: `Loads::open(converter, <data>/library/loads, told)` beside `Later`, and `stop()` when Home ends. `offers(&order, &settings)`, `ask(device, order)`, `of(device)`, `file(device, id)`, `had(device, id)`, `stop_one(device, id)`, `everything()` for the admin. `Order.film` is the same `Film` as for `Later`. `told` gets each one that is ready or failed, and the devices that wanted it. A device that is removed: `stop_one` for each of `of(device)`. `Later` waits by itself while a file is made.
+The admin sees all of them in `loads` of `GET /v1/converter`. `sound` and `subtitle` are the numbers of the streams (`Index`), `item` and `file` those of `/media`. The calls are in `apps/home/src/media/loads.rs`, the work in `Loads` (`apps/home/convert`); `Later` waits by itself while a file is made.
 
 ## What `folder|` limits mean
 

@@ -1,8 +1,9 @@
 //! `/v1/moving`: a whole household comes over from Jellyfin, Emby or Plex. The work is in the crate apps/home/moving, this gives it our records and our library.
 //! Names, passwords and tokens go straight to it and stay in memory.
 
+use super::super::media::often::Often;
 use super::super::media::{home_service, icon};
-use super::super::{Home, No, own_address};
+use super::super::{Home, No};
 use super::to_base64;
 use crate::records;
 use lectusplay_library::know::Look;
@@ -11,33 +12,21 @@ use lectusplay_moving::core::{Json, Problem};
 use lectusplay_moving::{App, Collection, Hand, Moving, Plan, Record, SignIn};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
-use std::time::{Duration, Instant};
-
-/// So long between two looks for what was not here yet.
-const PAUSE: Duration = Duration::from_secs(60);
+use std::sync::{Arc, Weak};
+use std::time::Duration;
 
 pub struct Moves {
     all: Moving,
     home: Weak<Home>,
-    /// Where others find this Home, for the pictures in records.
-    at: Mutex<String>,
-    port: u16,
-    /// Somebody waits already to look again, and when that was done last.
-    waits: AtomicBool,
-    last: Mutex<Option<Instant>>,
+    often: Arc<Often>,
 }
 
-fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
 fn said(p: Problem) -> No {
     No::Problem(p.brief, p.words)
 }
 
 impl Moves {
-    pub fn new(home: &Arc<Home>, data: &Path, port: u16) -> Arc<Moves> {
+    pub fn new(home: &Arc<Home>, data: &Path) -> Arc<Moves> {
         let outside = std::env::var("HOME_OUTSIDE").unwrap_or_default();
         let app = App {
             id: crate::keep::hash(&format!("moving\n{}", home.keep.id))[..32].into(),
@@ -46,14 +35,13 @@ impl Moves {
             // Tests: whoever stands in for everything outside is plex.tv, too.
             plex: if outside.is_empty() { outside } else { format!("{outside}/plex") },
         };
-        Arc::new(Moves { all: Moving::new(data.join("moving"), app), home: Arc::downgrade(home), at: Mutex::default(), port, waits: AtomicBool::new(false), last: Mutex::default() })
+        Arc::new(Moves { all: Moving::new(data.join("moving"), app), home: Arc::downgrade(home), often: Arc::default() })
     }
 
-    /// `at` is how the admin's device reaches this Home.
-    pub(in crate::web) fn answer(self: &Arc<Self>, at: &str, method: &str, rest: &str, body: &Value) -> Result<Value, No> {
+    pub(in crate::web) fn answer(self: &Arc<Self>, method: &str, rest: &str, body: &Value) -> Result<Value, No> {
         let word = |k: &str| body[k].as_str().unwrap_or("");
         let gone = || No::Why(503, "over");
-        let home = || self.home.upgrade().map(|h| Here { home: h, at: at.into() }).ok_or_else(gone);
+        let home = || self.home.upgrade().map(|h| Here { home: h }).ok_or_else(gone);
         let p: Vec<&str> = rest.split('/').filter(|x| !x.is_empty()).collect();
         let tell = |v: serde_json::Result<Value>| v.map_err(|_| No::Why(500, "bad"));
         match (method, p.as_slice()) {
@@ -88,7 +76,6 @@ impl Moves {
             }
             ("POST", ["start"]) => {
                 let plan: Plan = serde_json::from_value(body.clone()).map_err(|_| (400, "bad"))?;
-                *held(&self.at) = at.into();
                 self.start(plan, home()?)
             }
             ("POST", ["stop"]) => {
@@ -119,32 +106,14 @@ impl Moves {
 
     /// There is a new shelf: what was missing may be here now. At most once a minute, however often the shelf changes.
     pub fn again(self: &Arc<Self>) {
-        if self.waits.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let me = self.clone();
+        let (me, home) = (self.clone(), self.home.clone());
         let run = move || {
-            let rest = held(&me.last).map_or(Duration::ZERO, |l| PAUSE.saturating_sub(l.elapsed()));
-            let end = Instant::now() + rest;
-            // A Home that is over is not held up by it.
-            while Instant::now() < end && me.home.strong_count() > 0 {
-                std::thread::sleep(Duration::from_millis(500));
-            }
-            *held(&me.last) = Some(Instant::now());
-            // From here on a change is another one.
-            me.waits.store(false, Ordering::SeqCst);
             let Some(home) = me.home.upgrade() else { return };
-            let at = match held(&me.at).clone() {
-                a if a.is_empty() => own_address(None, me.port).map_or_else(|| format!("127.0.0.1:{}", me.port), |a| a.to_string()),
-                a => a,
-            };
-            if let Err(p) = me.all.again(&Here { home, at }) {
+            if let Err(p) = me.all.again(&Here { home }) {
                 eprintln!("Moving over: {}", p.words);
             }
         };
-        if std::thread::Builder::new().name("moving again".into()).spawn(run).is_err() {
-            self.waits.store(false, Ordering::SeqCst);
-        }
+        self.often.soon("moving again", move || home.strong_count() > 0, run);
     }
     /// The program ends.
     pub fn end(&self) {
@@ -155,7 +124,6 @@ impl Moves {
 /// Home as the crate sees it.
 struct Here {
     home: Arc<Home>,
-    at: String,
 }
 impl Here {
     fn library(&self) -> Option<Arc<Library>> {
@@ -196,7 +164,7 @@ impl lectusplay_moving::Home for Here {
         })
     }
     fn icon(&self, i: &Item) -> String {
-        icon(&self.home, &self.at, i)
+        icon(&self.home, i)
     }
     fn collect(&self, c: &Collection) -> Result<String, String> {
         self.change(|l| {

@@ -3,13 +3,12 @@
 use super::ask::{self, field, safe, word};
 use super::source::{beside_from, end_of, source};
 use super::{Call, No, Reply, convert, item, profile};
-use crate::films::sort_of;
 use lectusplay_library::convert::{How, Want, decide};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
 
 /// The file that is meant: the source that was named, or the one whose number the item was asked with, or the best.
-fn which<'a>(i: &'a Item, id: &str, wanted: Option<&str>) -> Result<&'a File, No> {
+pub fn which<'a>(i: &'a Item, id: &str, wanted: Option<&str>) -> Result<&'a File, No> {
     let by = |w: &str| i.files.iter().find(|f| w.len() >= 16 && f.id.starts_with(w));
     let named = match wanted.map(ask::id) {
         // Many apps name the item itself.
@@ -47,14 +46,15 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
     let whole = |k: &str| ask::int(body, k).or_else(|| c.q.int(&k.to_lowercase()));
     let not = |k: &str| ask::yes(body, k).or_else(|| c.q.yes(&k.to_lowercase())) == Some(false);
     let index = |k: &str| whole(k).and_then(|n| u32::try_from(n).ok());
-    let mut can = profile::can(field(body, "DeviceProfile"));
+    let song = item::media(i) == "Audio";
+    let mut can = profile::can(field(body, "DeviceProfile"), song);
     if not("EnableDirectPlay") && not("EnableDirectStream") {
         can.files.clear();
     }
     let words = index("SubtitleStreamIndex");
     let want = Want {
         sound: index("AudioStreamIndex"),
-        subtitle: words.and_then(|n| convert::sub(c, i, f, n)),
+        subtitle: words.and_then(|n| convert::sub(&c.x, i, f, n)),
         most: whole("MaxStreamingBitrate").and_then(|m| u64::try_from(m).ok()).filter(|m| *m > 0),
         from: whole("StartTimeTicks").map_or(0, |t| t.max(0) as u64 / 10_000),
         ..Want::default()
@@ -85,6 +85,11 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
         s["DefaultAudioStreamIndex"] = n.into();
     }
     if !as_it_is && known && !not("EnableTranscoding") {
+        if song && profile::no_pieces(field(body, "DeviceProfile")) {
+            s["TranscodingContainer"] = "mp4".into();
+            s["TranscodingUrl"] = super::sound::address(i, f, &want, token).into();
+            return s;
+        }
         s["TranscodingSubProtocol"] = "hls".into();
         s["TranscodingContainer"] = if plan.kind == lectusplay_library::convert::Kind::Ts { "ts" } else { "mp4" }.into();
         // Apps read the reasons out of the address.
@@ -93,6 +98,28 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
         s["TranscodingUrl"] = format!("{url}&TranscodeReasons={why}&ApiKey={}", safe(token)).into();
     }
     s
+}
+
+/// What a file is for a browser.
+fn sort_of(end: &str) -> &'static str {
+    match end {
+        "mp3" => "audio/mpeg",
+        "flac" => "audio/flac",
+        "m4a" | "m4b" => "audio/mp4",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "aac" => "audio/aac",
+        "wav" => "audio/wav",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "heic" | "heif" => "image/heic",
+        "avif" => "image/avif",
+        "epub" => "application/epub+zip",
+        "pdf" => "application/pdf",
+        "cbz" => "application/vnd.comicbook+zip",
+        end => crate::films::sort_of(end),
+    }
 }
 
 pub fn stream(c: &Call, id: &str) -> Result<Reply, No> {

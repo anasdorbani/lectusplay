@@ -11,10 +11,13 @@ fn list<'a>(v: &'a Value, k: &str) -> impl Iterator<Item = &'a Value> {
     field(v, k).as_array().map_or(&[][..], |l| l.as_slice()).iter().take(MOST)
 }
 /// "h264,hevc" with the names of ffmpeg.
-fn names(v: &Value, k: &str, name: fn(&str) -> &str) -> Vec<String> {
-    word(v, k).split(',').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).take(MOST).map(|x| name(&x).to_string()).collect()
+fn names_in(v: &Value, k: &str, name: fn(&str) -> &str) -> Vec<String> {
+    names(word(v, k), ',', name)
 }
-fn container(c: &str) -> &str {
+pub fn names(l: &str, by: char, name: fn(&str) -> &str) -> Vec<String> {
+    l.split(by).map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).take(MOST).map(|x| name(&x).to_string()).collect()
+}
+pub fn container(c: &str) -> &str {
     match c {
         "mkv" => "matroska",
         "m4v" | "mov" | "m4a" | "m4b" | "3gp" => "mp4",
@@ -22,10 +25,11 @@ fn container(c: &str) -> &str {
         "wmv" | "wma" => "asf",
         "mpg" | "vob" => "mpeg",
         "oga" | "ogv" | "opus" => "ogg",
+        "webma" => "webm",
         c => c,
     }
 }
-fn codec(c: &str) -> &str {
+pub fn codec(c: &str) -> &str {
     match c {
         "h265" => "hevc",
         "avc" => "h264",
@@ -60,25 +64,32 @@ const RANGES: [(&str, Range, u8); 7] = [
     ("DOVIWithHDR10", Range::Dolby, 8),
 ];
 
-pub fn can(p: &Value) -> Can {
+/// Whether a player of music wants a whole file and no pieces.
+pub fn no_pieces(p: &Value) -> bool {
+    let mut l = list(p, "TranscodingProfiles").filter(|t| word(t, "Type").eq_ignore_ascii_case("Audio")).peekable();
+    l.peek().is_some() && !l.any(|t| word(t, "Protocol").eq_ignore_ascii_case("hls"))
+}
+
+/// `song`: something without a picture, for which other lines count.
+pub fn can(p: &Value, song: bool) -> Can {
     // Without a profile nobody knows what it plays: everything as it is, as before.
     if !p.is_object() {
         return Can::all();
     }
     let of = |v: &Value, kind: &str| word(v, "Type").eq_ignore_ascii_case(kind);
     let mut can = Can { most: number(field(p, "MaxStreamingBitrate")), picks: true, ..Can::default() };
-    for d in list(p, "DirectPlayProfiles").filter(|d| of(d, "Video") || of(d, "Audio")) {
-        can.files.push(File { container: names(d, "Container", container), video: names(d, "VideoCodec", codec), sound: names(d, "AudioCodec", codec) });
+    for d in list(p, "DirectPlayProfiles").filter(|d| of(d, "Audio") || !song && of(d, "Video")) {
+        can.files.push(File { container: names_in(d, "Container", container), video: names_in(d, "VideoCodec", codec), sound: names_in(d, "AudioCodec", codec) });
     }
-    for t in list(p, "TranscodingProfiles").filter(|t| of(t, "Video")) {
+    for t in list(p, "TranscodingProfiles").filter(|t| of(t, if song { "Audio" } else { "Video" })) {
         let kind = if word(t, "Container").eq_ignore_ascii_case("ts") { Kind::Ts } else { Kind::Fmp4 };
-        can.hls.push(Hls { kind, video: names(t, "VideoCodec", codec), sound: names(t, "AudioCodec", codec) });
+        can.hls.push(Hls { kind, video: names_in(t, "VideoCodec", codec), sound: names_in(t, "AudioCodec", codec) });
     }
     // A line that only counts for some files (`ApplyConditions`) is no limit for the others.
     for c in list(p, "CodecProfiles").filter(|c| list(c, "ApplyConditions").next().is_none()) {
-        let mut named = names(c, "Codec", codec);
+        let mut named = names_in(c, "Codec", codec);
         let video = of(c, "Video");
-        if !video && !of(c, "VideoAudio") {
+        if video && song || !video && !of(c, if song { "Audio" } else { "VideoAudio" }) {
             continue;
         }
         if named.is_empty() {
@@ -107,7 +118,7 @@ pub fn can(p: &Value) -> Can {
     for s in list(p, "SubtitleProfiles") {
         let how = word(s, "Method").to_lowercase();
         match how.as_str() {
-            "embed" | "external" => can.words.extend(names(s, "Format", words).into_iter().map(|codec| Words { codec, inside: how == "embed", beside: how == "external" })),
+            "embed" | "external" => can.words.extend(names_in(s, "Format", words).into_iter().map(|codec| Words { codec, inside: how == "embed", beside: how == "external" })),
             "hls" => can.words_in_hls = true,
             _ => {}
         }
@@ -210,7 +221,7 @@ mod tests {
 
     #[test]
     fn of_a_tv() {
-        let c = can(&tv());
+        let c = can(&tv(), false);
         assert_eq!((c.most, c.picks, c.words_in_hls, c.files.len()), (40_000_000, false, true, 1));
         assert_eq!((c.files[0].container.join(","), c.files[0].video.join(",")), ("matroska,mp4".into(), "h264,hevc".into()));
         assert_eq!((c.hls[0].kind, c.video.len()), (Kind::Ts, 1), "what counts only for some files is no limit");
@@ -232,7 +243,7 @@ mod tests {
             ],
             ..Inside::default()
         };
-        let how = |i: &Inside, p: &Value| decide(i, &can(p), &Want::default(), &Settings::default()).how;
+        let how = |i: &Inside, p: &Value| decide(i, &can(p, false), &Want::default(), &Settings::default()).how;
         assert_eq!(how(&film("h264", "aac", 2), &tv()), How::AsItIs);
         assert_eq!(how(&film("h264", "ac3", 6), &tv()), How::Packed);
         assert_eq!(how(&film("av1", "aac", 2), &tv()), How::Converted);

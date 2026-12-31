@@ -74,7 +74,7 @@ A subtitle file next to a film counts when it has the same name: `Nosferatu.mkv`
 
 - Everything is in one file, `home.jsonl`, in the folder for its data. The logins of your TV services are in it, so only this program may read it. Copy it to keep a copy.
 - It never gets your password, only something to check it with.
-- It only answers devices of your home network and Tailscale. Don't open its port to the internet: it speaks plain HTTP.
+- It only answers devices of your home network and Tailscale. Don't open its port to the internet: it speaks plain HTTP. With a domain and a reverse proxy of your own, [proxy](proxy/README.md) says how.
 - Not every device can play every film. Home then converts the picture or the sound of your own films while they play, and the sound of a TV service in a browser. The Docker image has all it takes for that. Elsewhere Home uses the `ffmpeg` on the computer, or fetches one when you tell it to. With a graphics chip it is many times faster: `compose.yaml` says how a container gets it. More in the [guide](../../docs/guide.md#what-a-browser-plays).
 - To build it yourself: `cargo build --release` in this folder, or `docker compose up -d --build`. Run `../pack/web.sh` first, or it has no web app.
 - How devices talk to it is in [docs/home.md](../../docs/home.md).

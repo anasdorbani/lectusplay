@@ -2,6 +2,7 @@
 //! A program of its own (main.rs), or inside the app of a computer: [`start`], and [`Running::stop`].
 #![forbid(unsafe_code)]
 
+mod away;
 mod films;
 mod keep;
 #[path = "../../core/src/login.rs"]
@@ -17,7 +18,7 @@ mod web;
 
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
@@ -55,6 +56,10 @@ impl fmt::Display for Fault {
 
 pub struct Running {
     port: u16,
+    /// Another one after a copy was put back.
+    now: Arc<Mutex<Arc<web::Home>>>,
+    /// The first one, for tests.
+    #[cfg(test)]
     home: Arc<web::Home>,
     over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -64,22 +69,75 @@ pub struct Running {
 pub fn start(o: Options) -> Result<Running, Fault> {
     let l = web::listen(o.port)?;
     let port = l.local_addr().map_or(o.port, |a| a.port());
-    let keep = keep::Keep::open(&o.data, &o.name).map_err(|e| Fault::Data(o.data.clone(), e.to_string()))?;
+    let first = open(&o, port).map_err(|e| Fault::Data(o.data.clone(), e.to_string()))?;
+    let home = Arc::new(Mutex::new(first.clone()));
+    let over = Arc::new(AtomicBool::new(false));
+    let (now, stop) = (home.clone(), over.clone());
+    let run = move || {
+        while !stop.load(Ordering::SeqCst) {
+            let h = held(&now).clone();
+            match l.try_clone() {
+                Ok(l) => web::serve(l, h.clone(), &stop),
+                Err(e) => return eprintln!("Port {port} cannot be used any more: {e}"),
+            }
+            // A copy was put back: everything ends and begins again with it. Whoever asks meanwhile waits for a moment.
+            if h.again() && !stop.load(Ordering::SeqCst) {
+                h.keep.end();
+                h.end();
+                drop(h);
+                while !stop.load(Ordering::SeqCst) {
+                    match open(&o, port) {
+                        Ok(new) => {
+                            *held(&now) = new;
+                            break;
+                        }
+                        Err(e) => eprintln!("The folder {} cannot be used: {e}", o.data.display()),
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+            }
+        }
+    };
+    let thread = std::thread::Builder::new().name("home".into()).spawn(run).map_err(|e| Fault::Port(port, e.to_string()))?;
+    #[cfg(not(test))]
+    drop(first);
+    Ok(Running {
+        port,
+        now: home,
+        #[cfg(test)]
+        home: first,
+        over,
+        thread: Some(thread),
+    })
+}
+
+fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// Everything of it but the port.
+fn open(o: &Options, port: u16) -> std::io::Result<Arc<web::Home>> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    web::care::before(&o.data, &o.name)?;
+    let keep = keep::Keep::open(&o.data, &o.name)?;
     let home = Arc::new(web::Home::new(keep, o.films.first().cloned().map(films::Films::new), &o.data));
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    web::open_library(&home, &o.data, o.films, port);
-    let over = Arc::new(AtomicBool::new(false));
-    let (h, stop) = (home.clone(), over.clone());
-    let thread = std::thread::Builder::new().name("home".into()).spawn(move || web::serve(l, h, &stop)).map_err(|e| Fault::Port(port, e.to_string()))?;
-    Ok(Running { port, home, over, thread: Some(thread) })
+    {
+        web::open_library(&home, &o.data, o.films.clone(), port);
+        web::care::begin(&home, port);
+    }
+    away::begin(&home, port);
+    Ok(home)
 }
 
 impl Running {
+    fn now(&self) -> Arc<web::Home> {
+        held(&self.now).clone()
+    }
     pub fn port(&self) -> u16 {
         self.port
     }
     pub fn devices(&self) -> usize {
-        self.home.keep.devices().len()
+        self.now().keep.devices().len()
     }
     /// Where other devices find it, such as "192.168.1.20:18333"; none without a network.
     pub fn address(&self) -> Option<String> {
@@ -87,7 +145,7 @@ impl Running {
     }
     /// Lets the next device join, for the app it runs in; none is needed while nobody has joined.
     pub fn key(&self) -> Option<String> {
-        (!self.home.keep.is_new()).then(|| self.home.keep.code().1)
+        (!self.now().keep.is_new()).then(|| self.now().keep.code().1)
     }
     /// For a program that does nothing else.
     pub fn wait(mut self) {
@@ -102,10 +160,16 @@ impl Drop for Running {
     fn drop(&mut self) {
         let Some(t) = self.thread.take() else { return };
         self.over.store(true, Ordering::SeqCst);
-        self.home.keep.end();
-        self.home.end();
+        let home = self.now();
+        home.keep.end();
+        home.end();
+        drop(home);
         web::knock(self.port);
         let _ = t.join();
+        // It may have been starting anew just then.
+        let last = self.now();
+        last.keep.end();
+        last.end();
     }
 }
 

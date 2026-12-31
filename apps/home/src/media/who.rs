@@ -3,12 +3,14 @@
 use super::ask::{self, Q};
 use super::query::inside;
 use super::shelf::Index;
+use super::taped;
 use super::{Ask, Home, No};
 use crate::records::Json;
 use crate::web::watch::{limit, sid};
 use lectusplay_library::Item;
 use lectusplay_library::know::Sort;
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// What stands before a person's number, to make 32 hex of it: nobody's number looks empty that way.
@@ -67,7 +69,7 @@ impl Me {
         if !d.app.is_empty() && !home.library.get().is_some_and(|l| l.others()) {
             return None;
         }
-        Some(Me { device, app: d.app, all: d.who.is_empty() || d.who == home.keep.admin(), who: d.who, itself: false })
+        Some(Me { device, app: d.app, all: d.who.is_empty() || home.keep.is_admin(&d.who), who: d.who, itself: false })
     }
 
     /// The person of this question. "" is nobody at all: only Home itself, which looks at the limits of each browser later, and a device that belongs to no one.
@@ -78,7 +80,7 @@ impl Me {
             return Err((403, "own").into());
         }
         // Without a record of its own only the first person is known.
-        let known = who == home.keep.admin() || home.keep.value(&format!("person|{who}")).is_some();
+        let known = home.keep.is_admin(&who) || home.keep.value(&format!("person|{who}")).is_some();
         if known || self.itself { Ok(who) } else { Err((404, "user").into()) }
     }
 }
@@ -141,6 +143,8 @@ pub struct May {
     folders: Option<Rule>,
     /// Also for shows.
     shows: Option<Rule>,
+    /// Recordings of channels and programmes that are not for them.
+    taped: HashMap<String, HashSet<String>>,
 }
 impl May {
     pub fn of(home: &Home, who: &str) -> May {
@@ -164,6 +168,7 @@ impl May {
             known_only: l.get("unrated") == Some(&Json::Bool(false)),
             folders: rule(1),
             shows: rule(2),
+            taped: taped::hidden(home, who),
         }
     }
     pub fn folder(&self, id: &str) -> bool {
@@ -178,11 +183,11 @@ impl May {
     }
     /// Whether every folder counts, so nothing has to be looked at one by one.
     fn everywhere(&self) -> bool {
-        self.folders.is_none() && self.shows.is_none()
+        self.folders.is_none() && self.shows.is_none() && self.taped.is_empty()
     }
     /// A show is where its episodes are, and an episode where one of its files is.
     fn there(&self, x: &Index, i: &Item) -> bool {
-        self.everywhere() || folders(x, i).iter().any(|f| self.place(is_show(i), f))
+        self.everywhere() || folders(x, i).iter().any(|f| self.place(is_show(i), f)) && (self.taped.is_empty() || taped::any(x, i, &self.taped))
     }
     /// Every folder it lies in that they may see, the one of the item first.
     pub fn places<'a>(&self, x: &'a Index, i: &'a Item) -> Vec<&'a str> {
@@ -193,10 +198,12 @@ impl May {
     /// The item as this person sees it: without the files and pictures of folders that are not for them.
     pub fn cut<'a>(&self, x: &Index, i: &'a Item) -> Cow<'a, Item> {
         let show = is_show(i);
-        if self.everywhere() || !self.nothing && x.shelf.folders.iter().all(|f| self.place(show, &f.id)) {
+        if self.everywhere() || !self.nothing && self.taped.is_empty() && x.shelf.folders.iter().all(|f| self.place(show, &f.id)) {
             return Cow::Borrowed(i);
         }
         let mut i = i.clone();
+        let own = i.folder.clone();
+        i.files.retain(|f| taped::shown(if f.folder.is_empty() { &own } else { &f.folder }, f, &self.taped));
         if !is_bunch(&i)
             && let Some(f) = folders(x, &i).into_iter().find(|f| self.place(show, f)).map(String::from)
         {

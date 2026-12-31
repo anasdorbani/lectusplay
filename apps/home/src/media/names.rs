@@ -4,7 +4,7 @@ use super::ask::Q;
 use super::item::{kind, media, ticks};
 use super::query::{found, page};
 use super::shelf::{fold, named};
-use super::{Call, No, Reply, server};
+use super::{Call, No, Reply, music, server};
 use lectusplay_library::Item;
 use lectusplay_library::know::{Look, Sort};
 use serde_json::{Value, json};
@@ -12,9 +12,15 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// What this person may see of what was asked about.
-fn seen(c: &Call) -> Result<Vec<Arc<Item>>, No> {
+fn seen(c: &Call, what: &str) -> Result<Vec<Arc<Item>>, No> {
+    // Genres of music are not those of films, unless somebody asks for that.
+    let q = match what {
+        "musicgenres" => c.q.with("includeitemtypes", music::KINDS),
+        "genres" if ["includeitemtypes", "parentid"].iter().all(|k| c.q.get(k).is_none()) => c.q.with("excludeitemtypes", music::KINDS),
+        _ => c.q.clone(),
+    };
     // Its own words are about the names, not about the items.
-    let l = found(&c.q.without(&["searchterm", "sortby", "sortorder", "namestartswith", "ids", "isfavorite", "filters", "persontypes"]).with("recursive", "true"), &c.x, &c.may, &c.places)?;
+    let l = found(&q.without(&["searchterm", "sortby", "sortorder", "namestartswith", "ids", "isfavorite", "filters", "persontypes"]).with("recursive", "true"), &c.x, &c.may, &c.places)?;
     Ok(l.into_iter().map(|n| c.x.at(n).clone()).collect())
 }
 
@@ -23,7 +29,7 @@ pub fn list(c: &Call, what: &str) -> Result<Reply, No> {
     let (sort, search) = (what_of(what), c.q.get("searchterm").map(fold));
     // The same name in big and small letters is one.
     let mut l: BTreeMap<String, String> = BTreeMap::new();
-    for i in seen(c)? {
+    for i in seen(c, what)? {
         let f = &i.facts;
         let mut add = |n: &str| {
             let k = fold(n.trim());
@@ -32,7 +38,7 @@ pub fn list(c: &Call, what: &str) -> Result<Reply, No> {
             }
         };
         match what {
-            "genres" => f.genres.iter().for_each(|g| add(g)),
+            "genres" | "musicgenres" => f.genres.iter().for_each(|g| add(g)),
             "studios" => f.studios.iter().for_each(|g| add(g)),
             "persons" => f.people.iter().for_each(|p| add(&p.name)),
             _ => f.year.iter().for_each(|y| add(&y.to_string())),
@@ -51,13 +57,14 @@ pub fn list(c: &Call, what: &str) -> Result<Reply, No> {
 fn what_of(what: &str) -> &'static str {
     match what {
         "genres" => "Genre",
+        "musicgenres" => "MusicGenre",
         "studios" => "Studio",
         "persons" => "Person",
         _ => "Year",
     }
 }
 fn one(c: &Call, sort: &str, name: &str) -> Value {
-    json!({"Name": name, "ServerId": server(c.home), "Id": named(&sort.to_lowercase(), name), "Type": sort, "MediaType": "Unknown", "IsFolder": true, "LocationType": "FileSystem", "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}})
+    json!({"Name": name, "ServerId": server(c.home), "Id": named(if sort == "MusicGenre" { "genre".into() } else { sort.to_lowercase() }.as_str(), name), "Type": sort, "MediaType": "Unknown", "IsFolder": true, "LocationType": "FileSystem", "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}})
 }
 /// `/Genres/<name>` and the like.
 pub fn by_name(c: &Call, what: &str, name: &str) -> Result<Reply, No> {
@@ -71,7 +78,7 @@ pub fn by_name(c: &Call, what: &str, name: &str) -> Result<Reply, No> {
 /// What there is to filter by.
 pub fn filters(c: &Call, new: bool) -> Result<Reply, No> {
     let (mut genres, mut tags, mut ages, mut years, mut heard, mut read) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new(), BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-    for i in seen(c)? {
+    for i in seen(c, "")? {
         let f = &i.facts;
         genres.extend(f.genres.iter().cloned());
         tags.extend(f.tags.iter().cloned());
@@ -110,6 +117,7 @@ pub fn similar(c: &Call, id: &str) -> Result<Reply, No> {
     let one = |i: &Item| if i.sort == Sort::Video { Sort::Movie } else { i.sort };
     let own: BTreeSet<String> = i.facts.genres.iter().map(|g| fold(g)).collect();
     let people: BTreeSet<&str> = i.facts.people.iter().take(12).map(|p| p.name.as_str()).collect();
+    let ours = music::artists(&i).0.first().map(|a| a.id.clone());
     let mut l: Vec<(i64, u32)> = vec![];
     for (n, o) in c.x.shelf.items.iter().enumerate() {
         if o.id == i.id || one(o) != one(&i) {
@@ -117,6 +125,8 @@ pub fn similar(c: &Call, id: &str) -> Result<Reply, No> {
         }
         let genres = o.facts.genres.iter().filter(|g| own.contains(&fold(g))).count() as i64;
         let known = o.facts.people.iter().take(12).filter(|p| people.contains(p.name.as_str())).count() as i64;
+        let whose = ours.as_ref().is_some_and(|a| music::artists(o).0.iter().any(|o| o.id == *a)) as i64;
+        let known = known + whose;
         if genres + known > 0 && c.may.sees(&c.x, o) {
             let near = i.facts.year.zip(o.facts.year).is_some_and(|(a, b)| a.abs_diff(b) <= 8) as i64;
             l.push((genres * 100 + known * 60 + near * 30 + (o.facts.rating.unwrap_or(0.) * 5.) as i64, n as u32));
@@ -171,7 +181,11 @@ pub fn hints(c: &Call) -> Result<Reply, No> {
             .put("Type", kind(i))
             .put("MediaType", media(i))
             .put("IsFolder", super::item::is_folder(i))
-            .put("Artists", json!([]));
+            .put("Artists", music::artists(i).0.iter().map(|a| a.name.as_str()).collect::<Vec<_>>());
+        if let Some(a) = music::above(&c.x, i) {
+            o.put("Album", a.name()).put("AlbumId", a.id.as_str());
+        }
+        o.some("AlbumArtist", music::artists(i).1.first().map(|a| a.name.as_str()));
         o.some("ProductionYear", i.facts.year).some("IndexNumber", i.facts.number).some("ParentIndexNumber", i.facts.season).some("RunTimeTicks", Some(ticks(i)).filter(|t| *t > 0));
         o.some("Series", c.x.show(i).map(|s| s.name().to_string())).some("PrimaryImageTag", super::tag_of(c.home, i, Look::Poster, 0));
         if let Some(t) = super::tag_of(c.home, i, Look::Backdrop, 0) {

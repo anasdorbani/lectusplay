@@ -10,7 +10,8 @@
 //! - Wikimedia Commons (<https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia>): each file has its own licence; `credit` of the picture has the maker and
 //!   the licence and has to be shown with it. Only public domain, CC0, CC BY and CC BY-SA are taken.
 //! - All of Wikimedia (<https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits>, <https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy>): the name of
-//!   the program (and an address to complain to, which is not sent: that is for its owner to decide), at most 200 questions a minute, and a pause when told so.
+//!   the program and an address to complain to. Without the address, which only its
+//!   owner can give (`CONTACT` in ask.rs), about 10 questions a minute are answered, with it 200; and a pause when told so.
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, HashMap};
@@ -23,6 +24,7 @@ mod data;
 mod facts;
 mod item;
 mod keep;
+mod many;
 mod maze;
 mod open;
 mod sure;
@@ -32,6 +34,7 @@ mod wiki;
 pub use facts::*;
 
 use ask::{Asker, Fail, Got, Place};
+pub use ask::{Lane, set_lane};
 use keep::{DAY, Keep, MONTH};
 use sure::{SURE, is_sure, is_tied};
 
@@ -49,13 +52,16 @@ pub struct Know {
     files: Mutex<HashMap<(u32, String), Option<Picture>>>,
 }
 
+/// What is asked for a title: its sort, name, year or 0, and the numbers an NFO has.
+pub type Title = (Sort, String, i32, BTreeMap<String, String>);
+
 fn said<T>(r: Got<T>) -> Result<T, String> {
     r.map_err(|e| e.to_string())
 }
 
 impl Know {
     /// `dir` is a folder only for this. `stand_in` is "", but for tests: a server that stands in for all places, each under a name of its own:
-    /// /tmdb, /tmdbimg, /tvmaze, /wikidata, /commons and /wiki/<language>.
+    /// /tmdb, /tmdbimg, /tvmaze, /wikidata, /query, /commons and /wiki/<language>.
     pub fn open(dir: PathBuf, stand_in: &str) -> Know {
         Know {
             keep: Keep::open(dir),
@@ -128,21 +134,107 @@ impl Know {
         }))?;
         Ok(serde_json::from_str(&s).ok())
     }
-    /// Asks for up to 50 films at once what `best` and `facts` will be asked for one by one: several times faster for a large library, and kinder to who is asked.
-    /// Nothing depends on it; what goes wrong is only asked again. Shows, and all with a key, are as quick without it.
-    pub fn ahead(&self, titles: &[(Sort, String, i32)]) {
-        let new = |t: &&(Sort, String, i32)| t.0 == Sort::Movie && self.keep.get(&self.best_key(t.0, &t.1, t.2), MONTH).is_none();
-        let titles: Vec<_> = titles.iter().filter(new).take(data::MANY).cloned().collect();
-        if titles.is_empty() || !self.key().is_empty() {
-            return;
+    /// Asks for up to 50 films at once what `best` and `first` will be asked for one by one. Says for each whether they answer now without asking anybody;
+    /// for the others the search is needed, one by one. With a key nothing is asked: TMDB is quick.
+    pub fn ahead(&self, titles: &[Title]) -> Result<Vec<bool>, String> {
+        said(self.ahead_all(titles))
+    }
+    fn ahead_all(&self, titles: &[Title]) -> Got<Vec<bool>> {
+        let titles = &titles[..titles.len().min(data::MANY)];
+        if !self.key().is_empty() {
+            return Ok(vec![false; titles.len()]);
         }
-        let Ok(l) = self.data_many(&titles) else { return };
-        for (t, f) in titles.iter().zip(&l) {
-            if let Some(f) = f {
-                self.keep.put(&self.best_key(t.0, &t.1, t.2), &serde_json::to_string(f).unwrap_or_default());
+        let property = |from: &str| match from {
+            "imdb" => Some("P345"),
+            "tmdb" => Some("P4947"),
+            "tvdb" => Some("P12196"),
+            _ => None,
+        };
+        // Numbers first: an NFO knows better than a name.
+        let numbers = |t: &Title| -> Vec<(&'static str, String)> { t.3.iter().filter_map(|(from, id)| Some((property(from)?, id.trim().to_string()))).filter(|x| !x.1.is_empty()).collect() };
+        let films = |t: &&Title| t.0 == Sort::Movie;
+        // The query service may be down alone: then they are searched for one by one.
+        let down = |r: Fail| if r == Fail::Down(Place::Query) { Ok(vec![false; titles.len()]) } else { Err(r) };
+        if let Err(e) = self.numbered(&titles.iter().filter(films).flat_map(numbers).collect::<Vec<_>>()) {
+            return down(e);
+        }
+        let known = |p: &str, v: &str| self.keep.get(&format!("open/id/{p}/{v}"), MONTH).filter(|q| !q.is_empty());
+        let given: Vec<Option<String>> = titles.iter().map(|t| t.3.get("wikidata").cloned().or_else(|| numbers(t).iter().find_map(|(p, v)| known(p, v)))).collect();
+        let had = |t: &Title| self.keep.get(&self.best_key(t.0, &t.1, t.2), MONTH);
+        let new: Vec<(String, i32)> = titles.iter().zip(&given).filter(|(t, g)| films(t) && g.is_none() && had(t).is_none()).map(|(t, _)| (t.1.clone(), t.2)).collect();
+        if !new.is_empty() {
+            match self.data_many(Sort::Movie, &new) {
+                Err(e) => return down(e),
+                Ok(l) => {
+                    for ((n, y), f) in new.iter().zip(&l).filter_map(|(t, f)| Some((t, f.as_ref()?))) {
+                        self.keep.put(&self.best_key(Sort::Movie, n, *y), &serde_json::to_string(f).unwrap_or_default());
+                    }
+                }
             }
         }
-        let _ = self.open_many(Sort::Movie, &l.into_iter().flatten().map(|f| f.key).collect::<Vec<_>>());
+        let keys: Vec<Option<String>> = titles
+            .iter()
+            .zip(given)
+            .map(|(t, g)| g.or_else(|| serde_json::from_str::<Found>(&had(t)?).ok().filter(|f| f.from == "wikidata" && f.sure >= SURE).map(|f| f.key)))
+            .zip(titles)
+            .map(|(k, t)| k.filter(|_| t.0 == Sort::Movie))
+            .collect();
+        let l: Vec<String> = keys.iter().flatten().cloned().collect();
+        self.items(&l)?;
+        let got = self.open_many(Sort::Movie, &l, 1)?;
+        Ok(keys.iter().map(|k| k.as_ref().is_some_and(|k| got.contains_key(k))).collect())
+    }
+
+    /// What is known of a title now, or the first of it: enough to show, with as few questions as can be. `raise` brings the rest.
+    pub fn first(&self, sort: Sort, from: &str, key: &str) -> Result<Facts, String> {
+        said(match (from, sort) {
+            (_, Sort::Collection) if key.starts_with('Q') => self.open_set(key, 1),
+            ("wikidata", Sort::Movie | Sort::Show) => self.open_facts(sort, key, 1),
+            ("tvmaze", Sort::Show) => self.maze_first(key),
+            _ => return self.facts(sort, from, key),
+        })
+    }
+    /// How much of a title is there: 1 the first of it, 2 also its story and the names of its people, 3 all.
+    pub fn level(&self, sort: Sort, from: &str, key: &str) -> u8 {
+        match (from, sort) {
+            ("tvmaze", Sort::Show) => self.maze_level(key),
+            ("wikidata", Sort::Movie | Sort::Show) => self.open_had(sort, key).map_or(1, |h| h.0),
+            (_, Sort::Collection) if key.starts_with('Q') => self.open_had(sort, key).map_or(1, |h| h.0),
+            _ => 3,
+        }
+    }
+    /// Brings up to 50 titles to this level: place, number. What was reached is kept, also when it fails.
+    pub fn raise(&self, titles: &[(Sort, String, String)], level: u8) -> Result<(), String> {
+        let of = |s: Sort, from: &str| -> Vec<String> { titles.iter().filter(|t| t.0 == s && (t.1 == from || s == Sort::Collection)).map(|t| t.2.clone()).collect() };
+        said((|| {
+            self.maze_join(&of(Sort::Show, "tvmaze"), level)?;
+            for s in [Sort::Movie, Sort::Show, Sort::Collection] {
+                self.open_many(s, &of(s, "wikidata"), level)?;
+            }
+            Ok(())
+        })())
+    }
+
+    /// Whether an error only says that Wikimedia does not answer now, or that this thread does not wait for it.
+    pub fn is_wiki_away(e: &str) -> bool {
+        e == Fail::Down(Place::Wiki).to_string()
+    }
+    /// Whether much has to be asked at places that answer only a few questions a minute.
+    pub fn is_slow(&self) -> bool {
+        ask::is_slow() && self.key().is_empty()
+    }
+    /// Questions to Wikimedia so far, and how often it said that it is too much.
+    pub fn asked(&self) -> (u32, u32) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.asker.asked.load(Relaxed), self.asker.refused.load(Relaxed))
+    }
+    /// Whether this picture comes from Wikimedia, where all questions count together.
+    pub fn is_shared(&self, at: &str) -> bool {
+        self.picture_place(at).is_some_and(Place::is_wiki)
+    }
+    /// Whether the place of this picture wants to be left alone now, which says nothing about the picture.
+    pub fn is_resting(&self, at: &str) -> bool {
+        self.picture_place(at).is_some_and(|p| self.asker.rests(p))
     }
 
     /// Everything about one, by the place and the number that `Found` has.
@@ -152,9 +244,9 @@ impl Know {
             (_, Sort::Season | Sort::Episode) => Err(Fail::Gone),
             ("tmdb", _) if !self.key().is_empty() => self.tmdb_facts(sort, key),
             // The key was taken away, or it came from somewhere else: the open places know TMDB's numbers, too.
-            ("tmdb", _) => self.by_id(sort, from, key).and_then(|f| if f.from == "tvmaze" { self.maze_facts(&f.key) } else { self.open_facts(sort, &f.key) }),
+            ("tmdb", _) => self.by_id(sort, from, key).and_then(|f| if f.from == "tvmaze" { self.maze_facts(&f.key) } else { self.open_facts(sort, &f.key, 3) }),
             ("tvmaze", _) => self.maze_facts(key),
-            ("wikidata", _) => self.open_facts(sort, key),
+            ("wikidata", _) => self.open_facts(sort, key, 3),
             _ => Err(Fail::Gone),
         })
     }
@@ -168,21 +260,23 @@ impl Know {
     }
     /// A set of films: its number at TMDB, or "Q..." at Wikidata.
     pub fn collection(&self, key: &str) -> Result<Facts, String> {
-        said(if key.starts_with('Q') { self.open_set(key) } else { self.tmdb_set(key) })
+        said(if key.starts_with('Q') { self.open_set(key, 3) } else { self.tmdb_set(key) })
     }
-    /// A picture, only from the places this asks. Fails when it is larger than `most`.
-    pub fn picture(&self, at: &str, most: u64) -> Result<Vec<u8>, String> {
+    fn picture_place(&self, at: &str) -> Option<Place> {
         const HOSTS: [(&str, Place); 4] = [
             ("https://image.tmdb.org/", Place::TmdbPictures),
             ("https://static.tvmaze.com/", Place::MazePictures),
             ("https://upload.wikimedia.org/", Place::WikiPictures),
             ("https://thumb.wikimedia.org/", Place::WikiPictures),
         ];
-        let place = match self.base.as_str() {
+        match self.base.as_str() {
             "" => HOSTS.iter().find(|h| at.starts_with(h.0)).map(|h| h.1),
-            b => at.strip_prefix(b).filter(|r| r.starts_with('/')).map(|_| Place::MazePictures),
-        };
-        let place = place.ok_or("Pictures do not come from there.")?;
+            b => at.strip_prefix(b).filter(|r| r.starts_with('/')).map(|r| if r.starts_with("/pictures/thumb/") { Place::WikiPictures } else { Place::MazePictures }),
+        }
+    }
+    /// A picture, only from the places this asks. Fails when it is larger than `most`.
+    pub fn picture(&self, at: &str, most: u64) -> Result<Vec<u8>, String> {
+        let place = self.picture_place(at).ok_or("Pictures do not come from there.")?;
         let b = said(self.asker.ask(place, at, &[], most))?;
         let good = b.starts_with(&[0xff, 0xd8]) || b.starts_with(b"\x89PNG") || b.starts_with(b"GIF8") || b.starts_with(b"RIFF") || b.trim_ascii_start().starts_with(b"<");
         if good { Ok(b) } else { Err("That is not a picture.".into()) }

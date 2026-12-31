@@ -1,22 +1,24 @@
 //! What a device cannot play as it is: what becomes of it is decided when it asks (`PlaybackInfo`), and then it fetches a list of pieces, which are made while they are watched.
 
 use super::ask::safe;
+use super::often::Often;
+use super::shelf::Index;
 use super::source::beside_from;
 use super::{Call, No, Reply};
 use crate::keep::now;
-use lectusplay_library::convert::{Converter, Kind, Plan, Session, Settings, Sub, SubDo, Tools, Want, fetch_tools, subtitle};
+use lectusplay_library::convert::{Converter, Kind, Later, Loads, Plan, Session, Settings, Sub, SubDo, Tools, Want, fetch_tools, subtitle};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 /// So many films that somebody asked for are remembered; a day long.
 const MOST: usize = 500;
 const DAY: i64 = 86_400_000;
-const LIST: &str = "application/vnd.apple.mpegurl";
+pub const LIST: &str = "application/vnd.apple.mpegurl";
 
-fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -35,6 +37,10 @@ pub struct Convert {
     file: PathBuf,
     /// Subtitles that were read out of films. It is emptied with the pieces.
     words: PathBuf,
+    /// Songs that were made into a file, those that are being made, and who waits for them.
+    pub sounds: PathBuf,
+    pub making: Mutex<Vec<String>>,
+    pub bell: Condvar,
     asked: Mutex<Vec<Asked>>,
     one: Mutex<()>,
     testing: AtomicBool,
@@ -42,6 +48,11 @@ pub struct Convert {
     /// Of a thousand.
     part: AtomicU32,
     failed: Mutex<String>,
+    /// What is made while nobody watches.
+    pub later: OnceLock<Arc<Later>>,
+    /// What devices take along.
+    pub loads: OnceLock<Arc<Loads>>,
+    pub often: Arc<Often>,
 }
 
 impl Convert {
@@ -56,19 +67,25 @@ impl Convert {
             all,
             file,
             words: work.join("words"),
+            sounds: work.join("sounds"),
+            making: Mutex::default(),
+            bell: Condvar::new(),
             asked: Mutex::default(),
             one: Mutex::default(),
             testing: AtomicBool::new(false),
             getting: AtomicBool::new(false),
             part: AtomicU32::new(0),
             failed: Mutex::default(),
+            later: OnceLock::new(),
+            loads: OnceLock::new(),
+            often: Arc::default(),
         }
     }
 
     /// Remembers what was decided; gives the address of the list, without who asks.
     pub fn remember(&self, device: &str, item: &str, file: &str, key: &str, plan: Plan, want: Want) -> String {
         let mut l = held(&self.asked);
-        l.retain(|a| a.when > now() - DAY);
+        l.retain(|a| a.when > now() - DAY && (a.key != key || a.device != device));
         if l.len() >= MOST {
             l.remove(0);
         }
@@ -78,14 +95,12 @@ impl Convert {
     /// Over: nobody watches it any more. Only the device that asked for it may say so.
     pub fn stop(&self, device: &str, key: &str) {
         let mut l = held(&self.asked);
-        let had = l.len();
-        l.retain(|a| a.key != key || a.device != device);
-        if l.len() < had {
-            drop(l);
-            self.all.stop(key);
-        }
+        // Each file of an item has a key of its own, which begins with that of the item.
+        let over = l.extract_if(.., |a| a.device == device && (a.key == key || key.len() >= 32 && a.key.starts_with(key))).map(|a| a.key).collect::<Vec<_>>();
+        drop(l);
+        over.iter().for_each(|k| self.all.stop(k));
     }
-    fn session(&self, c: &Call, i: &Item, key: &str) -> Result<Arc<Session>, No> {
+    pub(super) fn session(&self, c: &Call, i: &Item, key: &str) -> Result<Arc<Session>, No> {
         let (file, plan, want) = {
             let l = held(&self.asked);
             let a = l.iter().find(|a| a.key == key && a.device == c.me.device).ok_or((404, "session"))?;
@@ -107,6 +122,8 @@ impl Convert {
             "testing": self.testing.load(Ordering::SeqCst),
             "getting": {"on": self.getting.load(Ordering::SeqCst), "part": self.part.load(Ordering::SeqCst) as f64 / 1000., "words": *held(&self.failed)},
             "going": self.all.all(),
+            "later": self.later.get().map(|l| l.doing()),
+            "loads": self.loads.get().map(|l| l.everything()),
         })
     }
     /// What is not named stays as it is.
@@ -160,17 +177,19 @@ impl Convert {
     }
 }
 
+/// What stands behind the address of every piece: it is asked for by the same person.
+pub(super) fn after(c: &Call) -> String {
+    let who = if c.q.get("userid").is_some() { format!("&userId={}", safe(&c.who)) } else { String::new() };
+    format!("?ApiKey={}{who}", safe(&super::who::token(c.a, c.q)))
+}
+
 /// `/Videos/<id>/hls/<session>/...`: the lists and their pieces.
 pub fn pieces(c: &Call, id: &str, key: &str, rest: &[&str]) -> Result<Reply, No> {
     let i = c.find(id)?;
     let no = || No::Why(404, "path");
     let s = c.stock.convert()?.session(c, &i, key)?;
     s.touch();
-    let mut after = format!("?ApiKey={}", safe(&super::who::token(c.a, c.q)));
-    // Every piece is asked for by the same person.
-    if c.q.get("userid").is_some() {
-        after += &format!("&userId={}", safe(&c.who));
-    }
+    let after = after(c);
     let list = |text: String| Ok(Reply::Text { sort: LIST, text });
     let (s, name) = match rest {
         ["master.m3u8"] => return list(s.master_with(&after)),
@@ -200,12 +219,12 @@ fn piece(path: PathBuf, sort: &str) -> Reply {
 }
 
 /// The number of a subtitle, as the converter wants it: in the file, or a file beside it.
-pub fn sub(c: &Call, i: &Item, f: &File, n: u32) -> Option<Sub> {
+pub fn sub(x: &Index, i: &Item, f: &File, n: u32) -> Option<Sub> {
     match n.checked_sub(beside_from(f)) {
         None => Some(Sub::Inside(n)),
         Some(n) => {
             let b = f.beside.get(n as usize).filter(|b| !b.sound && !b.way.starts_with("data:"))?;
-            c.x.shelf.path(i, &File { way: b.way.clone(), ..File::default() }).map(Sub::Beside)
+            x.shelf.path(i, &File { way: b.way.clone(), ..File::default() }).map(Sub::Beside)
         }
     }
 }
@@ -230,7 +249,7 @@ pub fn words(c: &Call, i: &Item, f: &File, n: u32, end: &str) -> Result<PathBuf,
         _ => return Err((404, "subtitles").into()),
     };
     let v = c.stock.convert()?;
-    let (path, index) = match sub(c, i, f, n).ok_or((404, "subtitles"))? {
+    let (path, index) = match sub(&c.x, i, f, n).ok_or((404, "subtitles"))? {
         Sub::Inside(n) if f.inside.streams.iter().any(|s| s.index == n && s.what == lectusplay_library::convert::What::Subtitle) => (c.x.shelf.path(i, f).ok_or((404, "file"))?, n),
         Sub::Inside(_) => return Err((404, "subtitles").into()),
         Sub::Beside(p) => (p, 0),

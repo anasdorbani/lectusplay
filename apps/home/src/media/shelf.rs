@@ -71,6 +71,12 @@ impl Stock {
         }
     }
     pub fn stop(&self) {
+        if let Some(l) = self.convert.get().and_then(|v| v.later.get()) {
+            l.stop();
+        }
+        if let Some(l) = self.convert.get().and_then(|v| v.loads.get()) {
+            l.stop();
+        }
         match &self.from {
             From::Library(l) => l.stop(),
             #[cfg(test)]
@@ -121,6 +127,8 @@ impl Stock {
 pub struct Someone {
     pub name: String,
     pub picture: String,
+    /// Its maker and licence, when they must be named.
+    pub credit: String,
     /// Where they are, by the place on the shelf.
     pub items: Vec<u32>,
 }
@@ -131,6 +139,7 @@ pub struct Index {
     sorted: OnceLock<Vec<String>>,
     ages: OnceLock<HashMap<String, u8>>,
     people: OnceLock<HashMap<String, Someone>>,
+    albums: OnceLock<HashMap<String, Vec<u32>>>,
     orders: Mutex<HashMap<String, Arc<Vec<u32>>>>,
 }
 
@@ -149,7 +158,7 @@ pub fn fold(s: &str) -> String {
 
 impl Index {
     pub fn new(shelf: Arc<Shelf>) -> Index {
-        Index { shelf, words: OnceLock::new(), sorted: OnceLock::new(), ages: OnceLock::new(), people: OnceLock::new(), orders: Mutex::default() }
+        Index { shelf, words: OnceLock::new(), sorted: OnceLock::new(), ages: OnceLock::new(), people: OnceLock::new(), albums: OnceLock::new(), orders: Mutex::default() }
     }
     pub fn at(&self, i: u32) -> &Arc<Item> {
         &self.shelf.items[i as usize]
@@ -187,16 +196,27 @@ impl Index {
             // Most names come again and again, and a number takes longer to make than to find.
             let mut ids: HashMap<&str, String> = HashMap::new();
             for (n, i) in self.shelf.items.iter().enumerate() {
-                for Role { name, picture, .. } in &i.facts.people {
+                for Role { name, picture, credit, .. } in &i.facts.people {
                     let id = ids.entry(name).or_insert_with(|| named("person", name));
-                    let p = m.entry(id.clone()).or_insert_with(|| Someone { name: name.trim().into(), picture: String::new(), items: vec![] });
+                    let p = m.entry(id.clone()).or_insert_with(|| Someone { name: name.trim().into(), picture: String::new(), credit: String::new(), items: vec![] });
                     if p.picture.is_empty() {
                         p.picture.clone_from(picture);
+                        p.credit.clone_from(credit);
                     }
                     if p.items.last() != Some(&(n as u32)) {
                         p.items.push(n as u32);
                     }
                 }
+            }
+            m
+        })
+    }
+    /// The albums that are by an artist, by the number of the artist.
+    pub fn albums(&self) -> &HashMap<String, Vec<u32>> {
+        self.albums.get_or_init(|| {
+            let mut m: HashMap<String, Vec<u32>> = HashMap::new();
+            for (n, i) in self.shelf.items.iter().enumerate().filter(|x| x.1.sort == Sort::Album) {
+                i.more.iter().flat_map(|m| &m.album_artists).for_each(|a| m.entry(a.id.clone()).or_default().push(n as u32));
             }
             m
         })

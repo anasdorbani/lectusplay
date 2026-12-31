@@ -29,6 +29,10 @@ struct Plays {
 #[derive(Default)]
 pub struct Playing(Mutex<HashMap<String, Plays>>);
 impl Playing {
+    /// Whether somebody watches something now.
+    pub fn goes_on(&self) -> bool {
+        self.all().values().any(|p| !p.paused && p.said > now() - GONE)
+    }
     fn all(&self) -> std::sync::MutexGuard<'_, HashMap<String, Plays>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }

@@ -128,6 +128,8 @@ pub(crate) struct All {
     last: i64,
     /// When old things were last thrown away.
     day: i64,
+    /// The hashes of tokens that ended, and when: such a device still hears from this Home, and nobody else, that it was let go.
+    gone: BTreeMap<String, i64>,
 }
 
 pub struct Keep {
@@ -155,6 +157,8 @@ pub enum Why {
     Wait(u64),
     /// Only the admin may.
     Own,
+    /// The only admin stays one.
+    Last,
     /// Somebody else has this name.
     Name,
     Bad,
@@ -192,6 +196,10 @@ fn device_line(id: &str, d: &Device) -> String {
         m.insert("app".into(), text(&d.app));
     }
     j.text() + "\n"
+}
+
+fn gone_line(hash: &str, at: i64) -> String {
+    map([("gone", text(hash)), ("at", number(at))]).text() + "\n"
 }
 
 /// A name as people may see it.
@@ -271,6 +279,9 @@ impl All {
         for (id, d) in &self.devices {
             s.push_str(&device_line(id, d));
         }
+        for (hash, at) in &self.gone {
+            s.push_str(&gone_line(hash, *at));
+        }
         for (rev, k) in &self.order {
             s.push_str(&self.records[k].r.line(k, &format!(",\"r\":{rev}")));
             s.push('\n');
@@ -282,6 +293,7 @@ impl All {
     fn forget(&mut self, now: i64) {
         self.day = now / DAY;
         let old = now - REMOVED;
+        self.gone.retain(|_, at| *at > old);
         let gone: Vec<_> = self.records.iter().filter(|(k, x)| x.r.v.is_none() && x.r.t < old || is_over(k, now)).map(|(k, x)| (k.clone(), x.rev)).collect();
         for (k, rev) in gone {
             self.records.remove(&k);
@@ -296,6 +308,67 @@ impl All {
     }
 }
 
+/// Whose record it is, of the kinds that nobody needs without the person.
+fn own_of(k: &str) -> Option<&str> {
+    let mut p = k.split('|');
+    matches!(p.next()?, "hide" | "group" | "order" | "episodes").then(|| p.next()).flatten()
+}
+fn gone_from(won: &HashMap<String, Record>, a: &All, who: &str) -> bool {
+    let k = format!("person|{who}");
+    won.get(&k).or(a.records.get(&k).map(|x| &x.r)).is_some_and(|r| r.v.is_none())
+}
+
+/// What the file is once a copy was put back; `then` is what is in the copy. Whatever differs is newer than what devices have, so that they take it, and only what somebody changes later wins over it.
+/// In the same home nobody gets a way in back that was taken away since: devices, admins, PINs and passwords are those of now.
+#[allow(dead_code)]
+pub(crate) fn merged(now: &Keep, then: &Keep) -> String {
+    let (n, mut t) = (now.all(), then.all());
+    let same = now.id == then.id;
+    let admins = n.admins();
+    let keys: std::collections::BTreeSet<String> = n.records.keys().chain(t.records.keys()).cloned().collect();
+    let (mut rev, mut records, mut order) = (n.rev.max(t.rev), HashMap::new(), BTreeMap::new());
+    for k in keys {
+        let (a, b) = (n.records.get(&k), t.records.get(&k));
+        let person = k.strip_prefix("person|");
+        let stays = same && (k.starts_with("rule|") || k.starts_with("pin|") && a.is_some() || person.is_some_and(|w| admins.iter().any(|a| a == w)));
+        let mut v = if stays { a.and_then(|x| x.r.v.clone()) } else { b.and_then(|x| x.r.v.clone()) };
+        if let (true, false, Some(Json::Map(mut m))) = (same && person.is_some(), stays, v.as_deref().and_then(Json::read)) {
+            m.insert("admin".into(), Json::Bool(false));
+            v = Some(Json::Map(m).text());
+        }
+        // The one that is as it has to be stays as it is, with its number, so that nobody fetches it again.
+        let (first, second) = if same { (a, b) } else { (b, a) };
+        let (r, at) = match first {
+            Some(x) if x.r.v == v && second.is_none_or(|y| y.r <= x.r) => (x.r.clone(), x.rev),
+            _ => {
+                rev += 1;
+                let past = [a, b].into_iter().flatten().map(|x| (x.r.t, x.r.v == v)).max();
+                (Record { t: past.map_or(0, |(t, is)| t + !is as i64), v }, rev)
+            }
+        };
+        set(&mut records, &mut order, k, r, at);
+    }
+    let mut logins = t.logins.clone();
+    let mut devices = n.devices.clone();
+    if same {
+        logins.retain(|w, l| !n.logins.iter().any(|(x, m)| x == w || login::same_name(&m.name) == login::same_name(&l.name)));
+        logins.extend(n.logins.clone());
+    } else {
+        // The people have other numbers there. Whoever might do everything still may, all others sign in once more.
+        devices.retain(|_, d| d.who.is_empty() || admins.contains(&d.who));
+        devices.values_mut().for_each(|d| d.who = String::new());
+        devices.extend(t.devices.clone().into_iter().filter(|(id, _)| !n.devices.contains_key(id)).collect::<Vec<_>>());
+    }
+    (t.records, t.order, t.rev, t.devices) = (records, order, rev, devices);
+    logins.retain(|w, _| t.records.get(&format!("person|{w}")).is_some_and(|x| x.r.v.is_some()) || t.is_admin(w));
+    t.logins = logins;
+    if same {
+        t.made_up.clone_from(&n.made_up);
+        t.gone.clone_from(&n.gone);
+    }
+    t.whole(&then.id)
+}
+
 impl Keep {
     pub fn open(dir: &Path, name: &str) -> io::Result<Keep> {
         let mut b = std::fs::DirBuilder::new();
@@ -306,7 +379,7 @@ impl Keep {
         #[cfg(unix)]
         let _ = std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700));
         let (mut logins, mut devices, mut id, mut made_up) = (BTreeMap::new(), BTreeMap::new(), String::new(), String::new());
-        let (mut records, mut order, mut last) = (HashMap::new(), BTreeMap::new(), 0);
+        let (mut records, mut order, mut last, mut gone) = (HashMap::new(), BTreeMap::new(), 0, BTreeMap::new());
         // One line after the other: all of them as trees would take many times what stays.
         let log = Log::each(&dir.join("home.jsonl"), &mut |l| {
             if let Some((k, r)) = Record::of(&l) {
@@ -328,14 +401,33 @@ impl Keep {
                     Some(x) => logins.insert(l.str("login").into(), x),
                     None => logins.remove(l.str("login")),
                 };
+            } else if !l.str("gone").is_empty() {
+                gone.insert(l.str("gone").to_string(), l.int("at").unwrap_or(0));
             } else if !l.str("home").is_empty() {
                 made_up = l.str("made_up").into();
                 id = l.str("home").into();
                 last = last.max(l.int("rev").unwrap_or(0) as u64);
             }
         })?;
-        let mut a =
-            All { log, rev: last, records, order, logins, made_up, tries: vec![], wrong: vec![], over: false, devices, code: None, asks: vec![], asked: vec![], came: vec![], last: now(), day: 0 };
+        let mut a = All {
+            log,
+            rev: last,
+            records,
+            order,
+            logins,
+            made_up,
+            tries: vec![],
+            wrong: vec![],
+            over: false,
+            devices,
+            code: None,
+            asks: vec![],
+            asked: vec![],
+            came: vec![],
+            last: now(),
+            day: 0,
+            gone,
+        };
         if id.is_empty() {
             id = hex(&random::<8>());
         }
@@ -493,10 +585,23 @@ impl Keep {
         if !a.devices.contains_key(id) {
             return Ok(false);
         }
-        a.log.add(&(map([("device", text(id))]).text() + "\n"))?;
+        let (hash, at) = (a.devices[id].hash.clone(), now());
+        a.log.add(&(map([("device", text(id))]).text() + "\n" + &gone_line(&hash, at)))?;
         a.devices.remove(id);
+        a.gone.insert(hash, at);
         self.news.notify_all();
         Ok(true)
+    }
+
+    /// Of every token there is, and of those that ended, for the proof that this is Home (away/).
+    pub(crate) fn hashes(&self) -> Vec<String> {
+        let a = self.all();
+        a.devices.values().map(|d| &d.hash).chain(a.gone.keys()).cloned().collect()
+    }
+    /// Those who wait look again whether there is something for them.
+    pub(crate) fn tell(&self) {
+        let _a = self.all();
+        self.news.notify_all();
     }
 
     // ---- for the web app (watch/)
@@ -538,7 +643,7 @@ impl Keep {
     #[allow(dead_code)]
     pub(crate) fn rules(&self, device: &str) -> bool {
         let a = self.all();
-        a.devices.get(device).is_some_and(|d| d.app.is_empty() && (d.who.is_empty() || d.who == a.admin()))
+        a.devices.get(device).is_some_and(|d| d.app.is_empty() && (d.who.is_empty() || a.is_admin(&d.who)))
     }
     /// Home's own films as a service, so that every device gets them by itself. Written once and never again: whoever removed them or switched them off meant it, also when the removal is forgotten.
     #[allow(dead_code)]
@@ -570,6 +675,13 @@ impl Keep {
         self.all().admin()
     }
     #[allow(dead_code)]
+    pub(crate) fn is_admin(&self, who: &str) -> bool {
+        self.all().is_admin(who)
+    }
+    pub(crate) fn admins(&self) -> Vec<String> {
+        self.all().admins()
+    }
+    #[allow(dead_code)]
     pub(crate) fn value(&self, k: &str) -> Option<String> {
         self.all().records.get(k)?.r.v.clone()
     }
@@ -593,6 +705,13 @@ impl Keep {
         self.waits(since, &known, Some(came), library, most, &|a| a.devices.contains_key(id).then(|| id.into()), &|| over.load(Ordering::SeqCst))
     }
 
+    /// Comes back when something is newer, or after so long; false when Home ends.
+    #[allow(dead_code)]
+    pub(crate) fn waits_for(&self, since: u64, most: Duration) -> bool {
+        let a = self.all();
+        let a = self.news.wait_timeout_while(a, most, |a| a.rev == since && !a.over).unwrap_or_else(|e| e.into_inner()).0;
+        !a.over
+    }
     /// Records with a time of their own, from another server; the newer one wins, as with those of a device.
     #[allow(dead_code)]
     pub(crate) fn bring(&self, l: Vec<(String, Record)>) -> Result<(), Why> {
@@ -618,7 +737,14 @@ impl Keep {
         }
         let mut lines = String::new();
         let mut won: HashMap<String, Record> = HashMap::new();
-        let mut back = HashSet::new();
+        let mut back: HashSet<String> = HashSet::new();
+        // Who is an admin only Home writes (`set_admin`), and there is always one.
+        let mut new = new;
+        let no: Vec<String> = new.iter().filter(|(k, r)| k.starts_with("rule|") || a.is_last(k, r, &new)).map(|x| x.0.clone()).collect();
+        if !no.is_empty() {
+            new.retain(|x| !no.contains(&x.0));
+            back.extend(no.into_iter().filter(|k| a.records.contains_key(k)));
+        }
         for (k, r) in new {
             let low = Record { t: lowered(r.t, now), v: r.v.clone() };
             match won.get(&k).or(a.records.get(&k).map(|x| &x.r)) {
@@ -640,6 +766,20 @@ impl Keep {
         if a.records.len() + won.len() > RECORDS {
             return Err(Why::Full);
         }
+        // What a person made of the channels goes away with them, also what a device brings later.
+        let left: HashSet<String> = won.keys().chain(a.records.keys()).filter_map(|k| k.strip_prefix("person|")).filter(|w| gone_from(&won, a, w)).map(String::from).collect();
+        if !left.is_empty() {
+            let new = won.iter().map(|(k, r)| (k, r));
+            let l: Vec<(String, i64)> = new
+                .chain(a.records.iter().filter(|x| !won.contains_key(x.0)).map(|(k, x)| (k, &x.r)))
+                .filter(|(k, r)| r.v.is_some() && own_of(k).is_some_and(|w| left.contains(w)))
+                .map(|(k, r)| (k.clone(), r.t))
+                .collect();
+            for (k, t) in l {
+                back.insert(k.clone());
+                won.insert(k, Record { t: now.max(t + 1), v: None });
+            }
+        }
         let rev = a.rev;
         let won: Vec<_> = won.into_iter().zip(rev + 1..).collect();
         for ((k, r), rev) in &won {
@@ -648,15 +788,19 @@ impl Keep {
         }
         a.log.add(&lines)?;
         let mut mine = HashSet::new();
+        let mut gone = vec![];
         for ((k, r), rev) in won {
-            // Whoever is no longer among the people cannot sign in any more.
             if let (Some(who), None) = (k.strip_prefix("person|"), &r.v) {
-                a.forget_login(who)?;
+                gone.push(who.to_string());
             }
             if !back.contains(&k) {
                 mine.insert(k.clone());
             }
             a.set(k, r, rev);
+        }
+        // Whoever is no longer among the people cannot sign in any more.
+        for who in gone {
+            a.gone(&who)?;
         }
         if a.rev > rev {
             self.news.notify_all();
@@ -681,6 +825,10 @@ impl Keep {
             }
         }
         let mut a = self.all();
+        // It ends, maybe for a copy that is put back: the device brings it again.
+        if a.over && !new.is_empty() {
+            return Err(Why::Disk);
+        }
         let (rev, mine, mut back) = self.take(&mut a, new, now)?;
         let since = if since > rev { 0 } else { since };
         let (mut out, mut n, mut upto, mut more) = (String::new(), 0, a.rev, false);
@@ -714,9 +862,15 @@ impl Keep {
     }
 
     /// Comes back when something is newer, when the open questions are not those that are `known`, or when the time is over; with nothing when the device is let go meanwhile.
+    #[cfg(test)]
     pub fn wait(&self, since: u64, known: &[&str], came: Option<i64>, library: Option<u64>, token: &str, most: Duration) -> Option<News> {
+        self.wait_or(since, known, came, library, token, most, &|| false)
+    }
+    /// The same, and it comes back when there is something `more`; whoever changes that calls `tell`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn wait_or(&self, since: u64, known: &[&str], came: Option<i64>, library: Option<u64>, token: &str, most: Duration, more: &dyn Fn() -> bool) -> Option<News> {
         let h = hash(token);
-        self.waits(since, known, came, library, most, &|a| a.devices.iter().find(|(_, d)| d.hash == h).map(|(id, _)| id.clone()), &|| false)
+        self.waits(since, known, came, library, most, &|a| a.devices.iter().find(|(_, d)| d.hash == h).map(|(id, _)| id.clone()), more)
     }
     /// `me` gives the id of the device that waits, as long as it has joined.
     #[allow(clippy::too_many_arguments)]
@@ -1064,6 +1218,27 @@ mod tests {
             assert!(h.device_of(&tv).is_some() && h.device_of(&app).is_some_and(|x| x.1.app == "Kodi 21"));
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Live TV of somebody who is no longer there.
+    #[test]
+    fn channels_go_with_the_person() {
+        let d = dir("channels");
+        let h = Keep::open(&d, "Attic").unwrap();
+        let (t, own) = (now() - 9000, ["hide|7|ab|A", "group|7|cd", "order|7", "episodes|7|ab:2:x"]);
+        let mut l: Vec<_> = own.iter().map(|k| set(k, t, "{}")).collect();
+        l.extend([set("person|0", t, "{\"admin\":true}"), set("person|7", t, "{}"), set("order|0", t, "{}"), set("seen|7|ab:1:x", t, "{}")]);
+        sync(&h, 0, &l);
+        let rev = h.newer(u64::MAX, &mut |_, _, _| {});
+        // Whoever removes the person hears of it, too.
+        let a = h.sync(rev, &[set("person|7", t + 10, "null")]).unwrap();
+        assert!(own.iter().all(|k| h.kept(k).unwrap().1.is_none() && a.contains(&format!("\"{k}\""))), "{a}");
+        assert!(["order|0", "seen|7|ab:1:x"].iter().all(|k| h.kept(k).unwrap().1.is_some()));
+        // A device that was away brings one, and gets the removal.
+        let a = h.sync(h.newer(u64::MAX, &mut |_, _, _| {}), &[set("order|7", now(), "{\"of\":[]}")]).unwrap();
+        assert!(h.kept("order|7").unwrap().1.is_none() && a.contains("\"v\":null"), "{a}");
+        drop(h);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

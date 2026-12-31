@@ -29,6 +29,8 @@ struct Line {
     todo: Option<(u64, String)>,
     #[serde(skip_serializing_if = "is_zero_i")]
     asked: i64,
+    #[serde(skip_serializing_if = "is_none")]
+    level: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<(String, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -50,6 +52,9 @@ struct Line {
     whole: Option<u64>,
 }
 fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+fn is_none(n: &u8) -> bool {
     *n == 0
 }
 fn is_zero_i(n: &i64) -> bool {
@@ -103,6 +108,7 @@ impl Piece {
                     nfo: k.nfo,
                     todo: k.todo.clone(),
                     asked: k.asked,
+                    level: k.level,
                     place: k.place,
                     tags: k.tags.clone(),
                     source: Some(k.source.clone()).filter(|s| !s.0.is_empty()),
@@ -260,7 +266,10 @@ fn ready(mut l: Line) -> Line {
 }
 fn put(k: &mut Known, l: Line) {
     if let Some(item) = l.item {
-        k.items.insert(item.id.clone(), Kept { order: l.off.unwrap_or_default(), nfo: l.nfo, asked: l.asked, place: l.place, tags: l.tags, source: l.source.unwrap_or_default(), todo: l.todo, item });
+        k.items.insert(
+            item.id.clone(),
+            Kept { order: l.off.unwrap_or_default(), nfo: l.nfo, asked: l.asked, level: l.level, place: l.place, tags: l.tags, source: l.source.unwrap_or_default(), todo: l.todo, item },
+        );
     } else if let Some(id) = l.off {
         k.items.remove(&id);
     } else if let Some((folder, way)) = l.at {

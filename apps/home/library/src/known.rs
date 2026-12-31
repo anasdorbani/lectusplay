@@ -35,6 +35,8 @@ pub struct Kept {
     pub place: Option<(i32, i32, i32)>,
     /// When somebody outside was asked about it, in seconds; 0 for never.
     pub asked: i64,
+    /// How much of what they know is here, see `Know::level`.
+    pub level: u8,
     /// Who knows it, and under which number.
     pub source: (String, String),
     /// What a sound file says; None before it was read.
@@ -225,7 +227,7 @@ impl Known {
                 continue;
             }
             match items.get(&id) {
-                Some(n) if Arc::ptr_eq(&n.item, &k.item) && (n.asked, n.nfo, n.place, &n.todo) == (k.asked, k.nfo, k.place, &k.todo) => continue,
+                Some(n) if Arc::ptr_eq(&n.item, &k.item) && (n.asked, n.level, n.nfo, n.place, &n.todo) == (k.asked, k.level, k.nfo, k.place, &k.todo) => continue,
                 Some(_) => {}
                 None => {
                     self.attic.insert(id.clone(), (now, k));

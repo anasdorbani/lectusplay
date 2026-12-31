@@ -5,14 +5,14 @@ use super::allowed::Rights;
 use super::convert::{self, From};
 use super::inside::{self, Inside, Look};
 use super::{Ask, JSON, Watch, held, say, why};
-use crate::keep::{hash, hex, random};
+use crate::keep::{Keep, hash, hex, random};
 use crate::records::{map, number, text};
 use lectusplay_lists::api::library::PlayOut;
 use lectusplay_lists::core::jellyfin::HOME_PICTURE;
 use lectusplay_lists::core::{Cancel, Guard, Passed, joined, pass, place_of};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpStream};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,9 @@ pub struct Ticket {
     agent: String,
     headers: Vec<(String, String)>,
     live: bool,
+    /// The number of its service, and how many connections go through it now.
+    service: u16,
+    open: AtomicU32,
     used: Mutex<Instant>,
     /// What plays with it now: most services let somebody have one stream at a time, so the last one ends before the next begins.
     plays: Mutex<Cancel>,
@@ -40,7 +43,7 @@ pub struct Ticket {
 }
 
 /// The browser gets a ticket for the stream in place of its address, and no headers, as they may be a login too.
-pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool) -> PlayOut {
+pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool, service: u16) -> PlayOut {
     let mut headers = vec![];
     if !p.referer.is_empty() {
         headers.push(("Referer".to_string(), std::mem::take(&mut p.referer)));
@@ -61,6 +64,8 @@ pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool) -> PlayOut {
         agent: if agent.is_empty() { AGENT.into() } else { agent },
         headers,
         live,
+        service,
+        open: AtomicU32::new(0),
         used: Mutex::new(Instant::now()),
         said: AtomicU16::new(0),
         inside: Mutex::default(),
@@ -75,6 +80,21 @@ pub fn ticket(w: &Watch, device: &str, mut p: PlayOut, live: bool) -> PlayOut {
     all.insert(id.clone(), Arc::new(t));
     p.url = format!("/web/s/{id}/play.{end}");
     p
+}
+
+struct Less<'a>(&'a AtomicU32);
+impl Drop for Less<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+/// How many browsers play something of a service now. Between two pieces of a stream nothing is open for a moment.
+pub fn watching(w: &Watch, k: &Keep, sid: &str) -> u32 {
+    let all = super::services(k);
+    let Some(n) = all.iter().find(|s| s.sid == sid).map(|s| s.id) else { return 0 };
+    let l = held(&w.tickets);
+    let now = |t: &Ticket| t.open.load(Ordering::SeqCst) > 0 || held(&t.used).elapsed() < Duration::from_secs(15);
+    l.values().filter(|t| t.service == n && now(t)).map(|t| t.device.as_str()).collect::<std::collections::HashSet<_>>().len() as u32
 }
 
 /// An address that everybody in the world could ask as well.
@@ -215,6 +235,8 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
     if rest == "what" {
         return what(s, w, &t, with);
     }
+    t.open.fetch_add(1, Ordering::SeqCst);
+    let _less = Less(&t.open);
     let (rest, sound) = match rest.strip_prefix("as/").map(|r| r.split_once('/').unwrap_or((r, ""))) {
         Some((n, ms)) => {
             let (ms, turn) = ms.split_once('/').unwrap_or((ms, ""));

@@ -508,6 +508,10 @@ impl Recorder {
     pub fn busy(&self, sid: &str) -> u32 {
         self.all.lines(sid)
     }
+    /// Whether this person may have what was recorded there, by the category its channel has now.
+    pub fn may_see(&self, who: &str, a: &Airing) -> bool {
+        self.all.may_see(who, a)
+    }
     /// The file of a recording, also while it grows, for `/media` and for playing.
     pub fn file(&self, id: &str) -> Option<PathBuf> {
         held(&self.all.state).recordings.get(id).map(|r| r.file.clone()).filter(|f| !f.is_empty()).map(PathBuf::from)

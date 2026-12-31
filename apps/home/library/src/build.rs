@@ -540,7 +540,7 @@ impl<'a> Builder<'a> {
         let was = self.was(&i.id).filter(|k| k.item.sort == i.sort);
         let mut k = Kept::default();
         if let Some(w) = was {
-            (k.nfo, k.asked, k.source, k.place) = (w.nfo, w.asked, w.source.clone(), w.place);
+            (k.nfo, k.asked, k.level, k.source, k.place) = (w.nfo, w.asked, w.level, w.source.clone(), w.place);
             i.layers.nfo = w.item.layers.nfo.clone();
             // Another name is another question.
             let o = &w.item.layers.name;
@@ -550,7 +550,7 @@ impl<'a> Builder<'a> {
                 i.layers.outside = w.item.layers.outside.clone();
                 i.sure = w.item.sure;
             } else {
-                (k.asked, k.source) = Default::default();
+                (k.asked, k.level, k.source) = Default::default();
             }
             k.tags.clone_from(&w.tags);
             if i.sort != Sort::Artist {

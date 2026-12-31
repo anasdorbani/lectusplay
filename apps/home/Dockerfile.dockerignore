@@ -9,6 +9,7 @@
 !apps/home/know
 !apps/home/convert
 !apps/home/moving
+!apps/home/record
 !apps/core/Cargo.toml
 !apps/core/src
 !apps/lectusplay/rust/src/api
@@ -19,3 +20,4 @@ apps/home/library/target
 apps/home/know/target
 apps/home/convert/target
 apps/home/moving/target
+apps/home/record/target

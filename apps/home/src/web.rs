@@ -1,5 +1,6 @@
 //! The little of HTTP that is needed: one thread and one answer for each connection.
 
+use crate::away::{Away, door};
 use crate::films::{self, Films};
 use crate::keep::{Asked, BYTES, Came, Keep, MOST, Said, Why, now};
 use crate::records::{Json, map, number, text};
@@ -15,6 +16,8 @@ use std::time::{Duration, Instant};
 pub struct Home {
     pub keep: Keep,
     pub films: Option<Films>,
+    /// Where it can be reached, also from outside.
+    pub away: Away,
     /// The files of a release, for devices without a way out.
     pub apps: PathBuf,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -25,12 +28,21 @@ pub struct Home {
     /// Bringing a household from another server.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub moves: std::sync::OnceLock<Arc<admin::Moves>>,
+    /// Records from the TV services.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub taped: std::sync::OnceLock<lectusplay_record::Recorder>,
+    /// Copies of everything, and what else an admin looks after.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub care: care::Care,
 }
 impl Home {
     pub fn new(keep: Keep, films: Option<Films>, data: &std::path::Path) -> Home {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let care = care::Care::new(data, &keep.name);
         Home {
             keep,
             films,
+            away: Away::open(data),
             apps: data.join("apps"),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             watch: watch::Watch::new(data),
@@ -38,13 +50,30 @@ impl Home {
             library: std::sync::OnceLock::new(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             moves: std::sync::OnceLock::new(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            taped: std::sync::OnceLock::new(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            care,
         }
+    }
+    /// Whether it has to start anew, with a copy that was put back.
+    pub fn again(&self) -> bool {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        return self.care.again();
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        false
     }
     /// Ends the library, which has threads of its own.
     pub fn end(&self) {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        self.care.end();
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(m) = self.moves.get() {
             m.end();
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some(r) = self.taped.get() {
+            r.close();
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(l) = self.library.get() {
@@ -57,14 +86,16 @@ impl Home {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Vec<PathBuf>, port: u16) {
     use lectusplay_library::{Event, Library, Open};
-    let h = Arc::downgrade(home);
+    let (h, often) = (Arc::downgrade(home), Arc::default());
     let told = Box::new(move |e: Event| {
         if let (Event::Changed(rev), Some(h)) = (e, h.upgrade()) {
             h.keep.library_is(rev);
             own_films(&h);
+            media::later::want(&h);
             if let Some(m) = h.moves.get() {
                 m.again();
             }
+            media::taped::marks(&h, &often);
         }
     });
     match Library::open(Open { dir: data.join("library"), films, outside: std::env::var("HOME_OUTSIDE").unwrap_or_default(), told }) {
@@ -72,12 +103,14 @@ pub fn open_library(home: &Arc<Home>, data: &std::path::Path, films: Vec<PathBuf
             home.keep.library_is(l.shelf().rev);
             let _ = home.library.set(media::Stock::new(l.clone()).converts(&data.join("library")));
             own_films(home);
-            let _ = home.moves.set(admin::Moves::new(home, data, port));
+            let _ = home.moves.set(admin::Moves::new(home, data));
+            media::later::open(home, &data.join("library"));
             l.begin();
             media::found(home, port);
         }
         Err(e) => eprintln!("The library cannot be opened: {e}"),
     }
+    media::taped::open(home, data);
 }
 
 /// Its films are a service of the household as soon as there is a folder.
@@ -91,11 +124,14 @@ fn own_films(home: &Home) {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "admin/mod.rs"]
+mod admin;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "media/mod.rs"]
 mod media;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-#[path = "admin/mod.rs"]
-mod admin;
+#[path = "care/mod.rs"]
+pub(crate) mod care;
 /// Not inside the app of a phone or a TV: there it would only make the app larger.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "watch/mod.rs"]
@@ -146,7 +182,7 @@ pub fn answers(port: u16) -> bool {
 pub fn serve(l: TcpListener, home: Arc<Home>, over: &AtomicBool) {
     let busy = Arc::new(AtomicUsize::new(0));
     for s in l.incoming() {
-        if over.load(Ordering::SeqCst) {
+        if over.load(Ordering::SeqCst) || home.again() {
             break;
         }
         let Ok(s) = s else {
@@ -192,6 +228,10 @@ struct Ask {
     from: IpAddr,
     /// Where this connection arrived.
     to: SocketAddr,
+    /// What a proxy says, and what is made of it: `from`, `host` and these are only right after the door.
+    told: door::Told,
+    way: door::Way,
+    https: bool,
     /// The page that asks, when it is one.
     origin: Option<String>,
     cookie: String,
@@ -241,12 +281,16 @@ fn read(s: &mut TcpStream) -> io::Result<Result<Ask, u16>> {
             agent: head("user-agent").unwrap_or_default(),
             from,
             to,
+            told: door::Told::default(),
+            way: door::Way::Strange,
+            https: false,
             origin: head("origin"),
             cookie: head("cookie").unwrap_or_default(),
             key: head("sec-websocket-key").unwrap_or_default(),
             had: head("if-none-match").unwrap_or_default(),
             body: vec![],
         };
+        r.headers.iter().for_each(|h| a.told.hears(h.name, h.value));
         if head("transfer-encoding").is_some() {
             return Ok(Err(411));
         }
@@ -263,6 +307,35 @@ fn read(s: &mut TcpStream) -> io::Result<Result<Ask, u16>> {
         body.truncate(n);
         a.body = body;
         return Ok(Ok(a));
+    }
+}
+
+impl Ask {
+    /// Finds out where this call comes from, and takes away what the address has in front of the paths of Home.
+    fn enter(&mut self, home: &Home) -> Result<(), &'static str> {
+        let s = home.away.door(self.from, &self.host, &self.told)?;
+        (self.from, self.host, self.way, self.https) = (s.from, s.host, s.way, s.https);
+        if let Some(rest) = self.path.strip_prefix(self.under()).filter(|r| r.is_empty() || r.starts_with('/')) {
+            self.path = if rest.is_empty() { "/".into() } else { rest.into() };
+        }
+        Ok(())
+    }
+    /// The path of the address, such as "/lectusplay"; mostly "".
+    fn under(&self) -> &str {
+        if let door::Way::Named(p) = &self.way { &p.path } else { "" }
+    }
+    /// It comes from the home. Whoever does not may sign in, and has to know somebody here.
+    fn at_home(&self) -> bool {
+        self.way == door::Way::Home
+    }
+    /// Whether the page that asks is the one of Home.
+    fn by_ours(&self) -> bool {
+        self.origin.as_deref().is_none_or(|o| if let door::Way::Named(p) = &self.way { o.eq_ignore_ascii_case(&p.origin()) } else { ours(o, &self.host) })
+    }
+    /// How this Home is called by the one who asks.
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+    fn base(&self) -> String {
+        if let door::Way::Named(p) = &self.way { p.base() } else { format!("http://{}", reachable(self)) }
     }
 }
 
@@ -308,7 +381,7 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
     s.set_write_timeout(Some(Duration::from_secs(60)))?;
     s.set_nodelay(true)?;
     let json = "application/json; charset=utf-8";
-    let a = match read(&mut s)? {
+    let mut a = match read(&mut s)? {
         Ok(a) => a,
         Err(code) => {
             say(&mut s, code, json, "", &why("bad"), true)?;
@@ -319,6 +392,9 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         }
     };
     let with = a.method != "HEAD";
+    if let Err(w) = a.enter(home) {
+        return say(&mut s, 403, json, "", &why(w), with);
+    }
     let get = matches!(a.method.as_str(), "GET" | "HEAD");
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(r) = watch::talk(&mut s, home, &a) {
@@ -326,7 +402,7 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
     }
     // Where people, services and devices were managed before the app itself opened here.
     if a.path == "/manage" && get {
-        return say(&mut s, 302, json, "Location: /\r\n", "{}", with);
+        return say(&mut s, 302, json, &format!("Location: {}/\r\n", a.under()), "{}", with);
     }
     if (a.path == "/" || a.path == "/get") && get {
         let policy = "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:\r\nReferrer-Policy: no-referrer\r\n";
@@ -347,8 +423,12 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         return say(&mut s, 200, "text/html; charset=utf-8", &policy, &link(a.path == "/j", &nonce), with);
     }
     // A page of the web that is open in a browser at home has no business here; only the page of Home itself has.
-    if a.origin.as_deref().is_some_and(|o| !ours(o, &a.host)) {
+    if !a.by_ours() {
         return say(&mut s, 403, json, "", &why("page"), with);
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Some(r) = care::talk(&mut s, home, &a) {
+        return r;
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(r) = media::talk(&mut s, home, &a, with) {
@@ -392,6 +472,7 @@ impl From<Why> for No {
             Why::Code => (403, "code"),
             Why::Login => (403, "login"),
             Why::Own => (403, "own"),
+            Why::Last => (409, "last"),
             Why::New => (409, "new"),
             Why::Name => (409, "name"),
             Why::Many => (429, "many"),
@@ -416,7 +497,15 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     let body = || std::str::from_utf8(&a.body).ok().and_then(Json::read).ok_or(No::Why(400, "bad"));
     let (post, put, delete) = (a.method == "POST", a.method == "PUT", a.method == "DELETE");
     if a.path == "/v1/hello" && get {
-        let mut l = vec![("app", text("lectusplay-home")), ("v", number(1)), ("id", text(&k.id)), ("name", text(&k.name)), ("new", Json::Bool(k.is_new())), ("now", number(now()))];
+        let mut l = vec![
+            ("app", text("lectusplay-home")),
+            ("v", number(1)),
+            ("id", text(&k.id)),
+            ("name", text(&k.name)),
+            ("new", Json::Bool(a.at_home() && k.is_new())),
+            ("now", number(now())),
+            ("proof", number(1)),
+        ];
         if k.has_logins() {
             l.push(("logins", Json::Bool(true)));
         }
@@ -427,7 +516,25 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         if home.library.get().is_some() {
             l.push(("library", Json::Bool(true)));
         }
+        if !a.token.is_empty() && k.who(&a.token).is_some() {
+            let (list, mark) = home.away.told();
+            l.extend([("addresses", list), ("at", text(&mark))]);
+        }
         return Ok(Some(Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).text()));
+    }
+    if a.path == "/v1/prove" && post {
+        let b = body()?;
+        let p = home.away.proof(k, &a.way, &a.host, b.str("nonce"), b.str("at"), b.str("who")).ok_or((403, "who"))?;
+        return Ok(Some(map([("proof", text(&p)), ("name", text(&k.name)), ("now", number(now()))]).text()));
+    }
+    // From outside nobody gets to know that Home is new, and nobody joins without a code or a password.
+    if post && !a.at_home() {
+        match a.path.as_str() {
+            "/v1/setup" => return Err((403, "own").into()),
+            "/v1/ask" => return Err((403, "away").into()),
+            "/v1/join" if k.is_new() => return Err((403, "code").into()),
+            _ => {}
+        }
     }
     if a.path == "/v1/join" && post {
         let b = body()?;
@@ -476,10 +583,15 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     let itself = false;
     let device = if itself { String::new() } else { k.who(&a.token).ok_or((401, "token"))? };
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    if ["/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
+    if ["/v1/away", "/v1/care", "/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
         let all = !itself && k.rules(&device);
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
-        return admin::answer(home, all, &reachable(a), if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
+        return admin::answer(home, all, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if media::taped::is_it(&a.path) {
+        let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
+        return media::taped::answer(home, a, &b).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if a.path == "/v1/quick" && a.method == "POST" && !itself {
@@ -495,6 +607,11 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         } else if !k.remove_login(&device, who)? {
             return Err((404, "login").into());
         }
+        return Ok(Some("{}".into()));
+    }
+    if let (Some(who), true) = (a.path.strip_prefix("/v1/admins/"), put) {
+        let Some(Json::Bool(yes)) = body()?.get("admin").cloned() else { return Err((400, "bad").into()) };
+        k.set_admin(&device, who, yes)?;
         return Ok(Some("{}".into()));
     }
     if let Some(ask) = question {
@@ -514,6 +631,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             map([("code", text(&code)), ("key", text(&key)), ("at", text(&reachable(a)))]).text()
         }
         "/v1/logins" if get => Json::List(k.logins().iter().map(|(who, name)| map([("who", text(who)), ("name", text(name))])).collect()).text(),
+        "/v1/admins" if get => Json::List(k.admins().iter().map(|w| text(w)).collect()).text(),
         "/v1/devices" if get => {
             Json::List(k.devices().into_iter().map(|(id, d)| map([("id", text(&id)), ("name", text(&d.name)), ("kind", text(&d.kind)), ("seen", number(d.seen))])).collect()).text()
         }
@@ -529,13 +647,21 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
             let known: Vec<&str> = part_of(&a.query, "known").unwrap_or("").split(',').filter(|s| !s.is_empty()).collect();
             let came = part_of(&a.query, "came").map(|n| n.parse().unwrap_or(0));
             let library = part_of(&a.query, "library").map(|n| n.parse().unwrap_or(0));
-            let n = k.wait(since, &known, came, library, &a.token, WAIT).ok_or((401, "token"))?;
+            // The list of addresses a device has, by its mark; without it the device is one that keeps none.
+            let at = part_of(&a.query, "at");
+            home.away.came(&device, a.from, &a.way, part_of(&a.query, "tailscale"), at.is_some());
+            let n = k.wait_or(since, &known, came, library, &a.token, WAIT, &|| at.is_some_and(|m| m != home.away.told().1)).ok_or((401, "token"))?;
             let mut l = vec![("rev", number(n.rev)), ("asks", Json::List(n.asks.iter().map(one).collect()))];
             if came.is_some() {
                 l.extend([("came", Json::List(n.came.iter().map(joined).collect())), ("last", number(n.last))]);
             }
             if library.is_some() {
                 l.push(("library", number(n.library)));
+            }
+            if let (Some(at), (list, mark)) = (at, home.away.told())
+                && at != mark
+            {
+                l.extend([("addresses", list), ("at", text(&mark))]);
             }
             Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).text()
         }
@@ -546,6 +672,8 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
                 if !k.let_go(id)? {
                     return Err(No::Why(404, "device"));
                 }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                media::loads::gone(home, id);
                 "{}".into()
             }
             _ => return Err(No::Why(404, "path")),
@@ -556,11 +684,14 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
 /// The page of Home, by an address or a name that only a home network has. Any other name could be somebody's trick to make a page of theirs count as ours.
 fn ours(origin: &str, host: &str) -> bool {
     let Some(o) = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")) else { return false };
+    !host.is_empty() && at_home(host) && o.eq_ignore_ascii_case(host)
+}
+/// Whether only a home network has such a name or address. Nothing at all is what programs say that do not care.
+pub fn at_home(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
     let ip = host.parse::<SocketAddr>().map(|a| a.ip()).or_else(|_| host.trim_matches(['[', ']']).parse::<IpAddr>());
     let name = host.split(':').next().unwrap_or("");
-    let at_home = ip.map_or_else(|_| !name.is_empty() && (!name.contains('.') || [".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"].iter().any(|e| name.ends_with(e))), near);
-    at_home && o.eq_ignore_ascii_case(&host)
+    ip.map_or_else(|_| !name.contains('.') || [".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"].iter().any(|e| name.ends_with(e)), near)
 }
 
 fn one(x: &Asked) -> Json {

@@ -169,7 +169,7 @@ impl Library {
         let facts = match from {
             "" | "none" => None,
             _ if !self.settings().outside => return Err("Asking outside is switched off.".into()),
-            _ => Some(work::small(self.know.facts(i.sort, from, key)?)),
+            _ => Some(work::small(self.know.first(i.sort, from, key)?)),
         };
         let of = self.of(&i);
         let mut k = lock(&self.known);
@@ -182,6 +182,8 @@ impl Library {
                 _ => 1.0,
             };
             k.asked = if from.is_empty() { 0 } else { now() };
+            // The rest of it follows in the background.
+            k.level = if facts.is_some() { self.know.level(i.sort, &from, &key) } else { 0 };
             k.source = if facts.is_some() { (from.clone(), key.clone()) } else { Default::default() };
             // An NFO of another title does not count any more; with a new look it is read again.
             if from.is_empty() {
@@ -238,7 +240,7 @@ impl Library {
         let source = |id: &str| lock(&self.known).items.get(id).map(|k| k.source.clone()).filter(|s| !s.0.is_empty());
         let n = i.layers.name.season.unwrap_or(0);
         let f = match i.sort {
-            Sort::Movie | Sort::Show => source(&i.id).and_then(|(from, key)| self.know.facts(i.sort, &from, &key).ok()),
+            Sort::Movie | Sort::Show => source(&i.id).and_then(|(from, key)| self.know.facts(i.sort, &from, &key).or_else(|_| self.know.first(i.sort, &from, &key)).ok()),
             Sort::Season => source(&i.parent).and_then(|(from, key)| self.know.season(&from, &key, n).ok()).map(|s| s.0),
             Sort::Episode => source(&i.show).and_then(|(from, key)| self.know.season(&from, &key, n).ok()).and_then(|s| s.1.into_iter().find(|e| e.number == i.layers.name.number)),
             Sort::Collection => source(&i.id).and_then(|(_, key)| self.know.collection(&key).ok()),

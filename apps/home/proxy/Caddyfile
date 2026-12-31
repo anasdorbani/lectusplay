@@ -1,0 +1,10 @@
+# LectusPlay Home behind Caddy, which gets the certificate by itself. Change the name, and the address when Home is on another computer.
+films.example.org {
+	reverse_proxy 127.0.0.1:18333
+}
+
+# Or under a path of a name that has other things on it: https://home.example.org/lectusplay
+#home.example.org {
+#	redir /lectusplay /lectusplay/
+#	reverse_proxy /lectusplay/* 127.0.0.1:18333
+#}

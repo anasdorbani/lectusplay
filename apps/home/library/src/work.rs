@@ -1,9 +1,9 @@
-//! What is done after the names, in the background: NFO files and what is in a file in one thread, what is known outside in another.
+//! What is done after the names, in the background: NFO files and what is in a file in one thread. What is asked of others about a title; who asks and when is in lanes.rs.
 
 use crate::known::{Kept, Known};
-use crate::{FolderKind, Item, Layer, Library, Mark, State, lock, names, nfo, now, write};
+use crate::{FolderKind, Item, Layer, Library, Mark, lock, merge, names, nfo, now, write};
 use lectusplay_convert::Inside;
-use lectusplay_know::{Facts, Look, Sort};
+use lectusplay_know::{Facts, Know, Look, Sort};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ pub const SURE: f32 = 0.75;
 type Place = (i32, i32, i32);
 
 impl Library {
-    fn rest(&self, d: Duration) {
+    pub(crate) fn rest(&self, d: Duration) {
         let l = lock(&self.work_lock);
         if !self.over.load(SeqCst) {
             let _ = self.work.wait_timeout(l, d);
@@ -99,58 +99,14 @@ impl Library {
 
     // ---- outside
 
-    pub(crate) fn asker(self: Arc<Self>) {
-        let mut wait = 60;
-        while !self.over.load(SeqCst) {
-            let l = if self.settings().outside { self.to_ask() } else { vec![] };
-            if l.is_empty() {
-                self.rest(Duration::from_secs(5));
-                continue;
-            }
-            let (since, of) = (now(), l.len() as u64);
-            let mut fault = false;
-            for (n, id) in l.iter().enumerate() {
-                if self.over.load(SeqCst) || !self.settings().outside {
-                    break;
-                }
-                self.doing(1, Some(State { on: true, done: n as u64, of, since, words: "Looking up titles".into(), ..State::default() }));
-                if n % 50 == 0 {
-                    let many: Vec<_> = l[n..].iter().take(50).filter_map(|id| self.question(id)).filter(|q| q.3.is_empty()).map(|q| (q.0, q.1, q.2)).collect();
-                    self.know.ahead(&many);
-                }
-                if self.ask(id).is_err() {
-                    fault = true;
-                    break;
-                }
-                // Something newer goes first.
-                if n % 50 == 49 {
-                    break;
-                }
-            }
-            self.doing(1, None);
-            if fault && !self.over.load(SeqCst) {
-                // Nobody answers: less and less often.
-                for _ in 0..wait {
-                    if self.over.load(SeqCst) {
-                        return;
-                    }
-                    std::thread::sleep(if self.quick { Duration::from_millis(5) } else { Duration::from_secs(1) });
-                }
-                wait = (wait * 2).min(1800);
-            } else {
-                wait = 60;
-            }
-        }
-    }
-
     /// Titles nobody was asked about, the newest first; then those nobody knew a week ago, and the others after a month.
-    fn to_ask(&self) -> Vec<String> {
+    pub(crate) fn to_ask(&self) -> Vec<(String, Sort)> {
         let k = lock(&self.known);
         let t = now();
         let home: Vec<&str> = k.folders.iter().filter(|f| f.kind == FolderKind::Home).map(|f| f.id.as_str()).collect();
         // Shows with an episode that is new.
         let new: std::collections::HashSet<&str> = k.items.values().filter(|x| x.asked == 0 && x.item.sort == Sort::Episode).map(|x| x.item.show.as_str()).collect();
-        let mut l: Vec<(bool, i64, &str)> = k
+        let mut l: Vec<(bool, i64, &str, Sort)> = k
             .items
             .values()
             .filter(|x| {
@@ -160,14 +116,14 @@ impl Library {
                     && !home.contains(&x.item.folder.as_str())
             })
             .filter(|x| t - x.asked > if x.source.0.is_empty() { WEEK } else { MONTH } || x.item.sort == Sort::Show && !x.source.0.is_empty() && new.contains(x.item.id.as_str()))
-            .map(|x| (x.asked > 0, -x.item.added, x.item.id.as_str()))
+            .map(|x| (x.asked > 0, -x.item.added, x.item.id.as_str(), x.item.sort))
             .collect();
-        l.sort();
-        l.into_iter().map(|x| x.2.to_string()).collect()
+        l.sort_by_key(|x| (x.0, x.1, x.2));
+        l.into_iter().map(|x| (x.2.to_string(), x.3)).collect()
     }
 
     /// Name, year and numbers of a title: all that is ever sent.
-    fn question(&self, id: &str) -> Option<(Sort, String, i32, BTreeMap<String, String>)> {
+    pub(crate) fn question(&self, id: &str) -> Option<lectusplay_know::Title> {
         let k = lock(&self.known);
         let i = &k.items.get(id)?.item;
         let l = &i.layers;
@@ -183,10 +139,16 @@ impl Library {
         let Some((sort, name, year, ids)) = self.question(id) else { return Ok(()) };
         if sort == Sort::Collection {
             let Some(key) = lock(&self.known).items.get(id).map(|k| k.source.1.clone()) else { return Ok(()) };
-            let got = self.know.collection(&key);
+            let got = self.know.first(sort, "set", &key);
+            if let Err(e) = &got
+                && Know::is_wiki_away(e)
+            {
+                return got.map(drop);
+            }
+            let level = self.know.level(sort, "set", &key);
             lock(&self.known).change(id, |k, i| match got {
                 Ok(f) => {
-                    (k.asked, i.sure) = (now(), 1.0);
+                    (k.asked, k.level, i.sure) = (now(), level, 1.0);
                     i.layers.outside = small(f).into();
                 }
                 // Not worth holding up the films: once more tomorrow.
@@ -197,12 +159,13 @@ impl Library {
         let said = |k: &Known| k.hand.matches.get(id).map(|m| (m.1.clone(), m.2.clone()));
         let before = said(&lock(&self.known));
         // Unless a person said something else in the meantime.
-        let keep = |source: (String, String), sure: f32, f: Facts| {
+        let keep = |source: (String, String), sure: f32, level: u8, f: Facts| {
             let mut k = lock(&self.known);
             let same = said(&k) == before;
             if same {
                 k.change(id, |k, i| {
-                    (k.asked, k.source, i.sure) = (now(), source, sure);
+                    let f = if k.level > 0 && k.source == source { small(merge::later(&i.layers.outside, f, (k.level, level))) } else { f };
+                    (k.asked, k.level, k.source, i.sure) = (now(), level, source, sure);
                     i.layers.outside = f.into();
                 });
             }
@@ -215,15 +178,16 @@ impl Library {
             None => self.know.best(sort, &name, year, &ids)?.map(|f| (f.from, f.key, f.sure.clamp(0.0, 1.0))),
         };
         let Some((from, key, sure)) = found else {
-            keep(Default::default(), 0.0, Facts::default());
+            keep(Default::default(), 0.0, 0, Facts::default());
             return Ok(());
         };
         if sure < SURE {
-            keep(Default::default(), sure, Facts::default());
+            keep(Default::default(), sure, 0, Facts::default());
             return Ok(());
         }
-        let f = small(self.know.facts(sort, &from, &key)?);
-        let kept = keep((from.clone(), key.clone()), sure, f);
+        // The rest of it follows, see lanes.rs.
+        let f = small(self.know.first(sort, &from, &key)?);
+        let kept = keep((from.clone(), key.clone()), sure, self.know.level(sort, &from, &key), f);
         if kept && sort == Sort::Show { self.ask_seasons(id, &from, &key) } else { Ok(()) }
     }
 

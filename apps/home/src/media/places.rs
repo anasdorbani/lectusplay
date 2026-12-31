@@ -9,6 +9,7 @@ use crate::records::{Json, number, text};
 use crate::web::watch::sid;
 use lectusplay_library::Item;
 use lectusplay_library::know::{Look, Sort};
+use lectusplay_lists::core::jellyfin::HOME_PICTURE;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -70,9 +71,9 @@ impl Known {
 pub fn part(e: &Item) -> String {
     format!("{}x{}", e.facts.season.unwrap_or(1), e.facts.number.unwrap_or(0))
 }
-/// Its poster as records have it. `at` is where Home is.
-pub fn icon(home: &Home, at: &str, i: &Item) -> String {
-    tag_of(home, i, Look::Poster, 0).map_or(String::new(), |t| format!("http://{at}/media/Items/{}/Images/Primary?tag={t}&maxHeight=720&quality=90", i.id))
+/// Its poster as records have it, without where Home is (docs/home.md).
+pub fn icon(home: &Home, i: &Item) -> String {
+    tag_of(home, i, Look::Poster, 0).map_or(String::new(), |t| format!("{HOME_PICTURE}/Items/{}/Images/Primary?tag={t}&maxHeight=720&quality=90", i.id))
 }
 /// Home's own films as a service.
 pub fn sid_of(home: &Home) -> String {
@@ -188,12 +189,10 @@ pub struct Pen<'a> {
     pub x: &'a Index,
     pub places: &'a Places,
     pub who: &'a str,
-    /// Where Home is, for the picture.
-    pub at: String,
 }
 impl Pen<'_> {
     fn card(&self, i: &Item) -> Vec<(&'static str, Json)> {
-        let icon = icon(self.home, &self.at, &self.places.may.cut(self.x, i));
+        let icon = icon(self.home, &self.places.may.cut(self.x, i));
         vec![("icon", text(&icon)), ("name", text(i.name())), ("year", number(i.facts.year.unwrap_or(0).max(0)))]
     }
     fn seen(&self, i: &Item, file: &str, pos: i64, len: i64, done: bool) -> Option<(String, Json)> {
@@ -221,7 +220,11 @@ impl Pen<'_> {
     pub fn at(&self, i: &Item, file: &str, at: i64) -> Result<(), No> {
         let long = i.files.iter().find(|f| f.id == file).map_or(0, |f| f.inside.ms as i64 / 1000);
         let (pos, len) = (at.max(0) / TICKS, if long > 0 { long } else { ticks(i) / TICKS });
-        if is_folder(i) || pos < FIRST && !self.places.seen.contains_key(&i.id) {
+        // Of a book in several files it is the place in the whole.
+        let parts = i.more.as_ref().map_or(&[][..], |m| &m.parts);
+        let before: u64 = parts.iter().take_while(|p| p.id != file).map(|p| p.ms).sum();
+        let (file, pos, len) = if parts.len() > 1 && parts.iter().any(|p| p.id == file) { ("", pos + before as i64 / 1000, ticks(i) / TICKS) } else { (file, pos, len) };
+        if is_folder(i) || !keeps(i) || pos < FIRST && !self.places.seen.contains_key(&i.id) {
             return Ok(());
         }
         let done = len > 0 && pos as f64 / len as f64 > SEEN;
@@ -230,6 +233,7 @@ impl Pen<'_> {
     /// Seen, or not: a film, an episode, or all of a season or a show.
     pub fn mark(&self, i: &Item, done: bool) -> Result<(), No> {
         let all: Vec<&Item> = if is_folder(i) { self.places.episodes(self.x, i).into_iter().map(|e| &**e).collect() } else { vec![i] };
+        let all: Vec<&Item> = all.into_iter().filter(|i| keeps(i)).collect();
         let l = all.into_iter().filter(|e| self.places.seen.get(&e.id).is_some_and(|p| p.done) != done || !done && self.places.seen.contains_key(&e.id));
         self.write(
             l.filter_map(|e| match done {
@@ -248,6 +252,10 @@ impl Pen<'_> {
             _ => Ok(()),
         }
     }
+}
+/// Nobody goes on with a song or a photo, and they would push the films out of what somebody watches.
+fn keeps(i: &Item) -> bool {
+    !matches!(i.sort, Sort::Song | Sort::Photo | Sort::Book)
 }
 fn map2(l: Vec<(&'static str, Json)>) -> Json {
     Json::Map(l.into_iter().map(|(k, v)| (k.to_string(), v)).collect())

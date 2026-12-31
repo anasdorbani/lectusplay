@@ -1,0 +1,15 @@
+# LectusPlay Home behind Traefik: a file for its file provider. Change the name, "letsencrypt" to the resolver you have, and the address when Home is on another computer.
+http:
+  routers:
+    lectusplay:
+      # For a path: "Host(`films.example.org`) && PathPrefix(`/lectusplay`)"
+      rule: "Host(`films.example.org`)"
+      entryPoints: [websecure]
+      service: lectusplay
+      tls:
+        certResolver: letsencrypt
+  services:
+    lectusplay:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:18333"

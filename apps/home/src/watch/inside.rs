@@ -121,10 +121,32 @@ fn track(b: &[u8], o: &mut Inside) {
     let is = |l: &[(&str, &str)]| l.iter().find(|x| codec.starts_with(x.0)).map_or(codec.to_ascii_lowercase(), |x| x.1.to_string());
     match kind {
         1 if o.picture.is_empty() => {
-            o.picture = is(&[("V_MPEG4/ISO/AVC", "h264"), ("V_MPEGH/ISO/HEVC", "hevc"), ("V_AV1", "av1"), ("V_VP9", "vp9"), ("V_VP8", "vp8"), ("V_MPEG2", "mpeg2"), ("V_MPEG1", "mpeg1"), ("V_MPEG4", "mpeg4"), ("V_MS", "vfw")]);
+            o.picture = is(&[
+                ("V_MPEG4/ISO/AVC", "h264"),
+                ("V_MPEGH/ISO/HEVC", "hevc"),
+                ("V_AV1", "av1"),
+                ("V_VP9", "vp9"),
+                ("V_VP8", "vp8"),
+                ("V_MPEG2", "mpeg2"),
+                ("V_MPEG1", "mpeg1"),
+                ("V_MPEG4", "mpeg4"),
+                ("V_MS", "vfw"),
+            ]);
         }
         2 => {
-            s.codec = is(&[("A_AAC", "aac"), ("A_AC3", "ac3"), ("A_EAC3", "eac3"), ("A_DTS", "dts"), ("A_TRUEHD", "truehd"), ("A_MPEG/L3", "mp3"), ("A_MPEG/", "mp2"), ("A_OPUS", "opus"), ("A_VORBIS", "vorbis"), ("A_FLAC", "flac"), ("A_PCM", "pcm")]);
+            s.codec = is(&[
+                ("A_AAC", "aac"),
+                ("A_AC3", "ac3"),
+                ("A_EAC3", "eac3"),
+                ("A_DTS", "dts"),
+                ("A_TRUEHD", "truehd"),
+                ("A_MPEG/L3", "mp3"),
+                ("A_MPEG/", "mp2"),
+                ("A_OPUS", "opus"),
+                ("A_VORBIS", "vorbis"),
+                ("A_FLAC", "flac"),
+                ("A_PCM", "pcm"),
+            ]);
             o.sounds.push(s);
         }
         _ => {}
@@ -171,7 +193,13 @@ fn mp4(b: &[u8]) -> Look {
 /// Of a box that was asked for by itself.
 pub fn moov_at(b: &[u8]) -> Look {
     match boxes(b).next() {
-        Some((n, inside, _, long)) if &n == b"moov" => if (b.len() as u64) < long { Look::At(0, long) } else { Look::Done(moov(inside)) },
+        Some((n, inside, _, long)) if &n == b"moov" => {
+            if (b.len() as u64) < long {
+                Look::At(0, long)
+            } else {
+                Look::Done(moov(inside))
+            }
+        }
         Some((_, _, _, long)) => Look::At(long, 0),
         None => Look::No,
     }
@@ -443,7 +471,16 @@ mod tests {
     fn a_matroska() {
         let info = el(&[0x15, 0x49, 0xa9, 0x66], &[el(&[0x2a, 0xd7, 0xb1], &1_000_000u32.to_be_bytes()), el(&[0x44, 0x89], &8000f64.to_be_bytes())].concat());
         let t = |kind: u8, codec: &str, more: Vec<u8>| el(&[0xae], &[el(&[0x83], &[kind]), el(&[0x86], codec.as_bytes()), more].concat());
-        let tracks = el(&[0x16, 0x54, 0xae, 0x6b], &[t(1, "V_MPEGH/ISO/HEVC", vec![]), t(2, "A_EAC3", [el(&[0x22, 0xb5, 0x9c], b"fre"), el(&[0x53, 0x6e], b"VF 5.1"), el(&[0xe1], &el(&[0x9f], &[6]))].concat()), t(2, "A_AAC", vec![]), t(17, "S_TEXT/UTF8", vec![])].concat());
+        let tracks = el(
+            &[0x16, 0x54, 0xae, 0x6b],
+            &[
+                t(1, "V_MPEGH/ISO/HEVC", vec![]),
+                t(2, "A_EAC3", [el(&[0x22, 0xb5, 0x9c], b"fre"), el(&[0x53, 0x6e], b"VF 5.1"), el(&[0xe1], &el(&[0x9f], &[6]))].concat()),
+                t(2, "A_AAC", vec![]),
+                t(17, "S_TEXT/UTF8", vec![]),
+            ]
+            .concat(),
+        );
         // Its length is not known, as in one that is still being written.
         let film = [&[0x1a, 0x45, 0xdf, 0xa3, 0x80, 0x18, 0x53, 0x80, 0x67, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff][..], &info, &tracks, &el(&[0x1f, 0x43, 0xb6, 0x75], &[0; 90])].concat();
         let Look::Done(o) = look(&film) else { panic!() };
@@ -494,7 +531,13 @@ mod tests {
         };
         let section = |id: u8, b: &[u8]| [&[id, 0xb0, b.len() as u8 + 4][..], b, &[0; 4]].concat();
         let pat = packet(0, &section(0, &[0, 1, 0xc1, 0, 0, 0, 0, 0xe0, 0x10, 0, 1, 0xf0, 0x00]));
-        let pmt = packet(0x1000, &section(2, &[0, 1, 0xc1, 0, 0, 0xe1, 0, 0xf0, 0, 0x1b, 0xe1, 0, 0xf0, 0, 6, 0xe1, 1, 0xf0, 9, 0x0a, 4, b'd', b'e', b'u', 0, 0x6a, 1, 0, 0x0f, 0xe1, 2, 0xf0, 0, 6, 0xe1, 3, 0xf0, 2, 0x59, 0]));
+        let pmt = packet(
+            0x1000,
+            &section(
+                2,
+                &[0, 1, 0xc1, 0, 0, 0xe1, 0, 0xf0, 0, 0x1b, 0xe1, 0, 0xf0, 0, 6, 0xe1, 1, 0xf0, 9, 0x0a, 4, b'd', b'e', b'u', 0, 0x6a, 1, 0, 0x0f, 0xe1, 2, 0xf0, 0, 6, 0xe1, 3, 0xf0, 2, 0x59, 0],
+            ),
+        );
         let film = [packet(0x100, &[0; 9]), pat, pmt].concat();
         assert!(matches!(look(&film), Look::Done(o) if o == Inside { kind: "ts", picture: "h264".into(), sounds: vec![sound("ac3", "deu", "", 0), sound("aac", "", "", 0)], length: 0 }));
         assert!(matches!(look(&film[..376]), Look::More));

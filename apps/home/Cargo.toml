@@ -14,10 +14,19 @@ unicode-normalization = "0.1"
 
 # The web app. Not for the server inside the app of a phone or a TV.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+if-addrs = "0.16"
 lectusplay-lists = { path = "lists" }
 lectusplay-library = { path = "library" }
 lectusplay-moving = { path = "moving" }
+lectusplay-record = { path = "record" }
 serde_json = "1"
+# Copies of everything (src/care): packed, and locked with a password when somebody fetches one.
+serde = { version = "1", features = ["derive"] }
+flate2 = "1"
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+# The night to Sunday where the computer stands.
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always", "tz-system"] }
 
 [profile.release]
 lto = true
@@ -25,4 +34,10 @@ strip = true
 panic = "unwind"
 
 [workspace]
-exclude = ["lists", "library", "know", "convert", "moving"]
+exclude = ["lists", "library", "know", "convert", "moving", "record"]
+
+# One password would take many seconds in tests.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

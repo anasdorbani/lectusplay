@@ -14,7 +14,7 @@ pub fn merge(l: &Layers) -> Facts {
             ($($x:ident)*) => { $(if f.$x.is_empty() { f.$x.clone_from(&o.$x); })* };
         }
         first!(name original sort tagline about year date ended minutes age collection season number last);
-        full!(genres studios countries tags trailers);
+        full!(genres studios countries tags trailers marks awards);
         // How many voted belongs to the rating.
         if f.rating.is_none() {
             (f.rating, f.votes) = (o.rating, o.votes);
@@ -42,6 +42,19 @@ pub fn merge(l: &Layers) -> Facts {
                 f.from.push(x.clone());
             }
         }
+    }
+    f
+}
+
+/// What the same place says about the same title another time. What it leaves out now stays as it was. `levels`: how much of it was there and is now, see `Know::level`.
+pub fn later(old: &Facts, new: Facts, levels: (u8, u8)) -> Facts {
+    let (was, is) = levels;
+    let pictures = new.pictures.clone();
+    let (a, b) = if is < was { (old.clone(), new) } else { (new, old.clone()) };
+    let mut f = merge(&Layers { hand: a.into(), nfo: b.into(), ..Layers::default() });
+    // Those that are gone there go here too, but only when all were looked for.
+    if is >= 3 && !pictures.is_empty() {
+        f.pictures = pictures;
     }
     f
 }
@@ -92,5 +105,23 @@ mod tests {
         assert_eq!((f.name.as_deref(), f.about.as_deref(), f.year, f.rating, f.votes), (Some("My lamps"), Some("From the NFO."), Some(2010), Some(3.0), None));
         assert_eq!((f.people[0].picture.as_str(), f.ids["tmdb"].as_str(), f.ids.len()), ("x", "2", 2));
         assert_eq!(f.pictures.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    #[test]
+    fn marks_and_awards() {
+        let marks = vec![lectusplay_know::Mark { from: "A place".into(), mark: 8.0, of: 10.0, votes: 3 }];
+        let awards = vec![lectusplay_know::Award { name: "A prize".into(), ..Default::default() }];
+        let of = |f: Facts| Layers { outside: f.into(), nfo: Facts { about: Some("x".into()), ..Facts::default() }.into(), ..Layers::default() };
+        let f = merge(&of(Facts { marks: marks.clone(), awards: awards.clone(), ..Facts::default() }));
+        assert_eq!((&f.marks, &f.awards), (&marks, &awards));
+        assert!(merge(&of(Facts::default())).marks.is_empty());
+        // A later run that knows less takes nothing away, and one that knows more adds.
+        let s = |x: &str| Some(x.to_string());
+        let old = Facts { about: s("The whole story."), marks: marks.clone(), awards: awards.clone(), ..Facts::default() };
+        let new = || Facts { about: s("A film."), minutes: Some(90), ..Facts::default() };
+        let f = later(&old, new(), (3, 1));
+        assert_eq!((&f.marks, &f.awards, f.about.as_deref(), f.minutes), (&marks, &awards, Some("The whole story."), Some(90)));
+        let f = later(&old, new(), (3, 3));
+        assert_eq!((&f.marks, &f.awards, f.about.as_deref()), (&marks, &awards, Some("A film.")));
     }
 }

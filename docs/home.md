@@ -126,7 +126,7 @@ A title is `<sid>:<kind>:<xid>`, kind 0 channel, 1 film, 2 show, exactly as `ser
 
 ### Admin
 The first person is the admin, and may make others admins, too. They may do everything the first one may, and no limits count for them. Home keeps who it is:
-- `GET /v1/admins` gives their numbers, the marked one first. `PUT /v1/admins/<who> {"admin": true|false}` makes somebody one or takes it away, for a device that may do everything, otherwise 403 `{"why":"own"}`. The last one stays: 409 `{"why":"last"}`. In the browser app these are the calls `admins` and `set_admin` of the line.
+- `GET /v1/admins` gives their numbers, the marked one first. `PUT /v1/admins/<who> {"admin": true|false}` makes somebody one or takes it away, for a device that may do everything, otherwise 403 `{"why":"own"}`. The last one stays: 409 `{"why":"last"}`. In the browser app these are the calls `home_admins` and `home_set_admin` of the line.
 - One person stays marked with `admin` in `person|<who>`, all others have a record `rule|<who>`. Apps up to 0.3.0 know only one admin, and would take the mark from a second one with their next change of a person. They do not know `rule` and leave it alone; for them the marked person is the admin and all others are not.
 - When the marked one gives it up or is removed, another admin gets the mark. A removal of the only admin is not taken, unless somebody marked comes in the same call.
 - There may be any number of people. Apps up to 0.3.0 add no more than six themselves, and show all that come.
@@ -192,10 +192,39 @@ An entry that leads nowhere stays in its record and does nothing: the channel ma
 - Hiding a category takes its channels out of `show`. A channel that was hidden by itself stays hidden when the category comes back.
 - A group keeps what is in it but not shown. The order is written anew with as few moved channels as possible, and keeps the runs of channels that are not there now.
 - No value is longer than 60,000 bytes (about 3,400 channels in a group or moved by hand); an app says so when it is too many.
-- These kinds belong to "my list" on a device that switches kinds off, `chan` to "services". A person who is removed takes `hide`, `group`, `order` and `episodes` with them.
+- These kinds belong to "my list" on a device that switches kinds off, `chan` to "services". A person who is removed takes `hide`, `group`, `order` and `episodes` with them: Home writes the removals itself, also of one that a device brings later. In the browser app everybody has and writes their own, and `chan` comes to those who may have the service and is only taken from an admin.
 - Apps up to 0.3.0 know none of these kinds. Home, phones and computers keep them as they are and pass them on; TVs leave them out and have them again after an update that asks from the start (`since` 0).
 
 **Choosing a guide.** The likeliest come first. A name is made small and without accents, `+` becomes the word `plus`, and words about the picture (`hd fhd uhd qhd sd hq lq 4k 8k hevc h264 h265 50fps`) are left out, unless nothing else is there; the rest is written together. Equal is 100. Otherwise it is 198 times the pairs of neighbouring letters they share, divided by all pairs of both; 30 less when their numbers are not the same. The best of the names and of the id without its last part (`.uk`, up to three letters) counts, and what is under 30 is left out.
+
+## Recordings
+Home records from the services of the type `xtream` and `m3u`: one programme, a whole series, or a time on a channel. `apps/home/record` does it, `apps/home/src/media/taped.rs` tells it who may what. Everybody who is signed in asks for themselves, at `/v1/recordings`; a device of the whole home says who asks with `?userId=`, as in `/media`, and without it is the admin. In a browser the same goes over the line as `home_ask`, for whoever watches there, with addresses of pictures that only Home understands. Not for apps made for Jellyfin, and not in a Home inside the app of a phone or a TV (404). All bodies and answers are JSON, times are milliseconds since 1970.
+
+| Call | What |
+|---|---|
+| `GET /v1/recordings` | `{recordings:[...], planned:[...], series:[...], space:{used, limit, free, spare}}`: only what this person may see. `mine` says whether they may change it |
+| `POST /v1/recordings` `{kind, sid, channel, start, stop, title, sub?, about?}` | `kind`: `once` (one programme, followed when it moves), `series`, `time` (whatever is on; `week` for each week, see below). `channel` is its `xid`. Any field of a rule may be added. Gives `{id, planned:[...]}`: what comes of it, also when there are too many at once |
+| `PUT /v1/recordings/rule/<id>` | `{only_new, any_channel, same_time, keep, days, before, after, week}`: any of them. `keep`: how many, 0 for all. `days`: how long, 0 for as long as there is room. `before`, `after`: minutes, null for what the settings say. `week`: 1 Monday, 2 Tuesday, 4 Wednesday, ... added up |
+| `DELETE /v1/recordings/rule/<id>` | not recorded any more; what is there stays |
+| `POST /v1/recordings/order` `{ids:[]}` | rules, the most important first |
+| `POST /v1/recordings/skip/<planned id>` `{skip}` | leaves out one of a series, or takes it back |
+| `POST /v1/recordings/take/<planned id>` `{sid, channel, start}` | this other time of it, one of `clash.again` |
+| `POST /v1/recordings/stop/<id>` | ends one that runs; what is there stays |
+| `PUT /v1/recordings/<id>` `{keep?, days?}` | never deleted to make room; or deleted in so many days, 0 for never |
+| `DELETE /v1/recordings/<id>` | the file too. It is not recorded again |
+| `GET`, `PUT /v1/recordings/settings` | only the admin: `{folder, limit, free, before, after, adverts, pack, screens:{<sid>:n}, zone}`; `limit` and `free` in GB |
+| `POST /v1/recordings/tuners` `{address?}` | only the admin: looks for HDHomeRun boxes for two seconds: `{found:[{id, name, model, url, screens, channels}]}`. One becomes a service `{type:"m3u", name, url}`; how many screens it has is found out from the box |
+| `POST /v1/recordings/look` | only the admin: fetches channels and guides now |
+
+A recording: `{id, rule, state, mine, title, sub, about, season, number, sid, channel, name, picture, start, stop, from, to, seconds, bytes, missing, late, holes:[{at, seconds}], parts, words, keep, until, past, marks:[{kind:"advert", from, to, sure}]}`; `state` is `now`, `packing`, `done` or `failed`. 
+Something planned: `{id, rule, mine, will, title, sub, ..., from, to, moved, past, gone, head, words, clash}`; `will` is `record`, `lost` or `skip`. When too many are wanted, `head` is "Three at once on Friday, 21:00", `words` the sentence below it, and `clash` `{at, wanted, most, others:[ids], again:[{sid, channel, name, start, stop}]}`.
+No: 400 `bad`, 403 `record` (may not record), `own` (not theirs), 404 `path`, `channel`, 409 `over` (that programme is over and the service does not keep it), each as `{"why":...}`.
+
+- **Limits.** `record: false` takes recording away (403 `record`), and a child without a `limit` record has none either. A channel is there for somebody by `services`, by the category `<sid>:0` in `groups`, and by `age`: nothing marked adult below 18, and no programme whose guide says a higher age. What they may not have is in no list, and its recording is in no list of `/media` for them either.
+- **In the library.** With the first recording the folder of recordings becomes a folder of the library, "Recordings", if it does not lie in one already. An admin who takes it out there keeps it out until recordings go to another place. Adverts that were found become marks of the file (`by: "found"`).
+- **Not twice.** What the library has already is not recorded: a film with the same name and year, an episode with the same show and numbers. Recordings themselves do not count there, so a bad one is made again.
+- **Screens.** The browsers that play something of a service through Home count as screens in use. Devices ask a service themselves, and Home does not know of them.
+- To make room Home deletes the oldest recordings that were seen to the end by whoever wanted them, never one with `keep`.
 
 ## Looking after it
 Everything below is for an admin (403 `{"why":"own"}` for anybody else), over HTTP with the token of a device and in the browser app through `home_ask`. A Home inside the app of a phone or a TV does not have it (404). What goes wrong comes as 400 `{"why","words"}`; the words can be shown as they are.
@@ -213,6 +242,26 @@ One file has all that cannot be made again: records, logins, devices, settings o
 A copy in the folder is not locked and has the logins of services in it, as the data folder does: choose a folder only you can read. The file: `LectusPlay copy 1`, then with gzip one line of JSON about it, each file as `{"file","size"}` and its bytes, and at the end `{"end": "<SHA-256 of all before>"}`. A locked one: `LectusPlay locked copy 1`, 16 bytes of salt, memory (KiB), rounds and lanes of Argon2id as three numbers of 32 bits (little endian), then pieces of 64 KiB with ChaCha20-Poly1305 (nonce: 7 zeros, the number of the piece in 4 bytes, 1 for the last one; all before the pieces is authenticated with each).
 
 **What wins when one is put back.** On the same home the records become those of the copy, newer than what any device has, so that devices take them and do not send the old ones again; what somebody changes afterwards counts as always. Nobody gets a way in back that was taken away since: devices, admins, PINs and passwords stay as they are now, and so do the ways from outside. Pictures that came since stay. On another computer the copy brings everything, its devices, too; who had joined there with full rights still has them, all others sign in once more.
+
+## Other screens
+A Chromecast, a DLNA TV or an AirPlay screen fetches what it plays by itself, without a token and for anybody in the network to see. So it gets a ticket. `apps/cast` finds the screens and is their remote, for apps and for Home; its top comment says how it is used. (The calls below are what it needs of Home.)
+
+`POST /v1/tickets`, with the token of the device:
+- `{who, items, profile, mimes, words, stream, sound?, subtitle?}`. `items`: up to 50 of `{item, file?}` (a title of the library) or `{sid, kind, id}` (a channel or a film of a service), one after the other. `profile`, `mimes`, `words` and `stream` are those of `Player::plays()`: the `DeviceProfile` of `PlaybackInfo`; the kinds of files the screen names itself; `vtt`, `srt` or empty, which subtitles it draws; and whether it knows no lists of pieces. `sound` and `subtitle` are the `Index` of the streams, for the first item. A subtitle that the screen does not draw goes into the picture.
+- It answers `{until, items: [{id, url, mime, form, sort, title, line, picture, ms, words: [{url, form, name, language}], again}]}` in the same order. `form` is `file`, `ts` or `mp4` (a list of pieces of that kind) or `stream`; `sort` is `film`, `song`, `photo` or `live`; `ms` how long it is, 0 when nobody knows. `Item::read` of `apps/cast` takes each of them. What this person may not see is 403 `{"why":"limit"}`, as everywhere.
+- `DELETE /v1/tickets/<ticket>` ends one.
+
+**A ticket** is 32 hex by chance, `/s/<ticket>/...`, and is all that a screen needs. It works for one title, for what was made ready for that screen, its picture and its subtitles, and for nothing else: no list, no other title, no record. It ends 12 hours after its last use, with `DELETE`, when its device or its person is removed, and when a new limit forbids the title. It is never written into a log. The login of a service is never in an address: Home fetches it, as for a browser.
+
+**The addresses** are for simple machines:
+- `http://`, the number of Home in the home network, not a name (a Chromecast asks Google for names) and not `127.0.0.1` or a Tailscale address. No redirects, nothing behind a `?` (some TVs cut it off), and a true ending: `/s/<ticket>/play.mp4`, `/list.m3u8`, `/2.vtt`, `/picture.jpg`.
+- `GET`, `HEAD` and `OPTIONS`; `Range` for files, with `Accept-Ranges: bytes`.
+- On everything: `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Headers: Content-Type, Accept-Encoding, Range`, `Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges`. Without them a Chromecast plays no pieces and shows no subtitles.
+- `Content-Type` is `mime`. For a file Home takes the word out of `mimes` that means the same: `video/x-mkv` where the screen says so, else `video/x-matroska`. Lists are `application/x-mpegurl`, subtitles `text/vtt` or `text/srt`, always in UTF-8.
+- For DLNA: `transferMode.dlna.org: Streaming` (`Interactive` for a photo), and `contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000`, with `OP=00;DLNA.ORG_CI=1` for a stream. When a Samsung asks with `getCaptionInfo.sec: 1`: `CaptionInfo.sec: <address of the subtitles>`.
+- **A stream** (`stream` was true and the file does not fit) is one long MPEG-TS: the pieces that the converter makes, one behind the other, without `Content-Length` and not in chunks, with `Connection: close`. It begins at `/s/<ticket>/from/0/play.ts`; `again` is the same with `{ms}` in the place of the 0, for moving in it. When the screen hangs up, the converter stops after a while.
+
+**Who holds the remote.** The screen goes on when the phone sleeps. A Chromecast has the whole queue; a DLNA screen knows only the next item, and nobody writes down where somebody is as long as no `Player` is open. So Home is the best place for it: it is always there, it writes `seen|`, and any device can be the remote. An iPhone may not search by itself without a permission from Apple; then Home does.
 
 ## Films on the server
 Started with a folder, Home also gives its films: `GET /v1/films` lists them, `GET /v1/film/<id>` streams one (ranges, bearer token or `?token=`), `GET /v1/film/<id>/subs/<n>` gives a subtitle file beside it.

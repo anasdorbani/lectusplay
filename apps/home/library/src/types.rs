@@ -37,7 +37,7 @@ pub struct State {
     /// When it began, and when the last one ended. Seconds since 1970, 0 for never.
     pub since: i64,
     pub last: i64,
-    /// What it does, for people: "Looking for files", "Reading what is in the files", "Looking up titles".
+    /// What it does, for people: "Looking for files", "Reading what is in the files", "Looking up titles", "312 of 900 looked up, slow without a key".
     pub words: String,
 }
 

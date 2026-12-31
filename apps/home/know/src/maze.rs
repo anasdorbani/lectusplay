@@ -192,28 +192,66 @@ impl Know {
         Ok(Found { sure: 1.0, ..Self::maze_found(&self.maze_show(key, MONTH)?).found })
     }
 
-    /// A show at TVmaze, with what Wikidata and Wikipedia have in the owner's language.
-    pub(crate) fn maze_facts(&self, key: &str) -> Got<Facts> {
+    /// The numbers its item at Wikidata may have, the surest first.
+    fn maze_ids(key: &str, f: &Facts) -> [(&'static str, String); 3] {
+        let id = |k: &str| f.ids.get(k).cloned().unwrap_or_default();
+        [("P8600", key.to_string()), ("P345", id("imdb")), ("P4835", id("tvdb"))]
+    }
+    fn maze_alone(&self, key: &str) -> Got<Facts> {
         let mut j = self.maze_show(key, MONTH)?;
         if text(&j, "status") != "Ended" {
             j = self.maze_show(key, WEEK)?;
         }
-        let mut f = facts(&j);
-        let item = self.kept(&format!("open/show/{key}"), MONTH, || {
-            let ids = [("P8600", Some(key)), ("P345", f.ids.get("imdb").map(|s| s.as_str())), ("P4835", f.ids.get("tvdb").map(|s| s.as_str()))];
-            for (property, id) in ids {
-                let item = self.with_id(property, id.unwrap_or(""))?;
-                // Some numbers there are those of a single film with the same hero.
-                if self.items(std::slice::from_ref(&item))?.get(&item).is_some_and(|i| i.is(Sort::Show)) {
-                    return Ok(item);
-                }
-            }
-            Ok(String::new())
-        })?;
-        if !item.is_empty() {
-            join(&mut f, self.open_facts(Sort::Show, &item)?, self.place().0 == "en");
+        Ok(facts(&j))
+    }
+    /// A show at TVmaze, and what is kept of it from Wikidata and Wikipedia: nobody there is asked.
+    pub(crate) fn maze_first(&self, key: &str) -> Got<Facts> {
+        let mut f = self.maze_alone(key)?;
+        if let Some((_, o)) = self.keep.get(&format!("open/show/{key}"), MONTH).and_then(|item| self.open_had(Sort::Show, &item)) {
+            join(&mut f, o, self.place().0 == "en");
         }
         Ok(f)
+    }
+    pub(crate) fn maze_level(&self, key: &str) -> u8 {
+        match self.keep.get(&format!("open/show/{key}"), MONTH) {
+            None => 1,
+            Some(i) if i.is_empty() => 3,
+            Some(i) => self.open_had(Sort::Show, &i).map_or(1, |h| h.0),
+        }
+    }
+    /// Asks Wikidata and Wikipedia about these shows, for `maze_first`.
+    pub(crate) fn maze_join(&self, keys: &[String], level: u8) -> Got<()> {
+        let mut new = vec![];
+        for k in keys.iter().filter(|k| self.keep.get(&format!("open/show/{k}"), MONTH).is_none()) {
+            match self.maze_alone(k) {
+                Ok(f) => new.push((k, Self::maze_ids(k, &f))),
+                Err(Fail::Gone) => self.keep.put(&format!("open/show/{k}"), ""),
+                Err(e) => return Err(e),
+            }
+        }
+        let numbers = new.iter().flat_map(|n| n.1.clone()).collect::<Vec<_>>();
+        // When that is down each is searched for.
+        if let Err(Fail::Stopped) = self.numbered(&numbers) {
+            return Err(Fail::Stopped);
+        }
+        let mut of: Vec<(&String, Vec<String>)> = vec![];
+        for (k, ids) in new {
+            of.push((k, ids.iter().map(|(p, v)| self.with_id(p, v)).collect::<Got<_>>()?));
+        }
+        let items = self.items(&of.iter().flat_map(|x| x.1.clone()).collect::<Vec<_>>())?;
+        for (k, l) in of {
+            // Some numbers there are those of a single film with the same hero.
+            let q = l.into_iter().find(|q| items.get(q).is_some_and(|i| i.is(Sort::Show))).unwrap_or_default();
+            self.keep.put(&format!("open/show/{k}"), &q);
+        }
+        let known: Vec<String> = keys.iter().filter_map(|k| self.keep.get(&format!("open/show/{k}"), MONTH)).filter(|q| !q.is_empty()).collect();
+        self.open_many(Sort::Show, &known, level).map(drop)
+    }
+    /// A show at TVmaze, with what Wikidata and Wikipedia have in the owner's language.
+    pub(crate) fn maze_facts(&self, key: &str) -> Got<Facts> {
+        self.maze_alone(key)?;
+        self.maze_join(&[key.to_string()], 3)?;
+        self.maze_first(key)
     }
 
     /// A season and its episodes. The newest one of a show that goes on is looked at every day.

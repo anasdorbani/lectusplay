@@ -194,18 +194,30 @@ fn facts(sort: Sort, i: &Item, a: &Around, pictures: Vec<Picture>, story: String
 impl Know {
     fn open_key(&self, sort: Sort, key: &str) -> String {
         let (l, c) = self.place();
-        format!("open/facts2/{sort:?}/{key}/{l}/{c}")
+        format!("open/facts3/{sort:?}/{key}/{l}/{c}")
+    }
+    /// What is kept of an item, and at which level.
+    pub(crate) fn open_had(&self, sort: Sort, key: &str) -> Option<(u8, Facts)> {
+        let s = self.keep.get(&self.open_key(sort, key), MONTH)?;
+        let level = s.bytes().next()?.checked_sub(b'0')?;
+        Some((level, serde_json::from_str(s.get(1..)?).ok()?))
     }
 
-    /// Everything about these items, with as few questions as can be. What is kept is not asked again.
-    pub(crate) fn open_many(&self, sort: Sort, keys: &[String]) -> Got<HashMap<String, Facts>> {
+    /// These items with few questions, at this level at least: 1 what the items say by themselves, with a sentence and their own pictures, about three questions for fifty;
+    /// 2 also names of people and genres, how the article begins, and posters from the categories; 3 also faces, and longer searches for what is still missing.
+    /// Each level is kept at once, so nothing is asked again when the next one fails.
+    pub(crate) fn open_many(&self, sort: Sort, keys: &[String], level: u8) -> Got<HashMap<String, Facts>> {
         let (language, country) = self.place();
         let mut o = HashMap::new();
-        let mut ask = vec![];
+        let (mut ask, mut least) = (vec![], level);
         for k in keys {
-            match self.keep.get(&self.open_key(sort, k), MONTH).and_then(|s| serde_json::from_str(&s).ok()) {
-                Some(f) => drop(o.insert(k.clone(), f)),
-                None => ask.push(k.clone()),
+            let had = self.open_had(sort, k);
+            match had {
+                Some((l, f)) if l >= level => drop(o.insert(k.clone(), f)),
+                _ => {
+                    least = least.min(had.map_or(1, |h| h.0 + 1));
+                    ask.push(k.clone());
+                }
             }
         }
         if ask.is_empty() {
@@ -213,41 +225,74 @@ impl Know {
         }
         let had = self.items(&ask)?;
         let items: Vec<(&String, &Arc<Item>)> = ask.iter().filter_map(|k| Some((k, had.get(k)?))).collect();
-        let ages = age_property(&country);
-        let things = self.things(&language, &items.iter().flat_map(|(_, i)| parts(i)).collect::<Vec<_>>())?;
-        let rated: Vec<String> = items.iter().flat_map(|(_, i)| marks(i, ages)).map(String::from).collect();
-        let marks = self.things("en", &rated)?;
-        let people = items.iter().flat_map(|(_, i)| {
-            let l = ["P57", "P170", "P58", "P162", "P1431", "P86"].into_iter().flat_map(|p| i.all(p).into_iter().take(5));
-            l.chain(cast(i)).filter_map(|c| things.get(&c.value)).map(|t| t.file.clone()).filter(|f| !f.is_empty()).collect::<Vec<_>>()
-        });
-        let faces = self.portraits(&people.collect::<Vec<_>>())?;
-        let posters = self.posters(&items.iter().map(|(_, i)| (&***i, i.year(sort))).collect::<Vec<_>>(), true)?;
-        let around = Around { things: &things, faces: &faces, marks: &marks, language: &language, ages };
-        for ((k, i), pictures) in items.into_iter().zip(posters) {
-            let f = facts(sort, i, &around, pictures, self.story_of(i, &language)?);
-            self.keep.put(&self.open_key(sort, k), &serde_json::to_string(&f).unwrap_or_default());
-            o.insert(k.clone(), f);
+        for level in least..=level {
+            for (k, f) in self.open_level(sort, &items, level, &language, &country)? {
+                self.keep.put(&self.open_key(sort, &k), &format!("{level}{}", serde_json::to_string(&f).unwrap_or_default()));
+                o.insert(k, f);
+            }
         }
         Ok(o)
     }
-    /// The story in the owner's language, otherwise in English.
-    fn story_of(&self, i: &Item, language: &str) -> Got<String> {
-        for l in [if language == "nb" { "no" } else { language }, "en"] {
-            let s = i.pages.get(l).map_or(Ok(String::new()), |p| self.story(l, p))?;
-            if !s.is_empty() {
-                return Ok(s);
+    fn open_level(&self, sort: Sort, items: &[(&String, &Arc<Item>)], level: u8, language: &str, country: &str) -> Got<Vec<(String, Facts)>> {
+        let ages = age_property(country);
+        let (mut things, mut rated, mut faces) = (HashMap::new(), HashMap::new(), HashMap::new());
+        if level >= 2 {
+            let mut keys: Vec<String> = items.iter().flat_map(|(_, i)| parts(i)).collect();
+            let ages: Vec<String> = items.iter().flat_map(|(_, i)| marks(i, ages)).map(String::from).collect();
+            if language == "en" {
+                keys.extend(ages.iter().cloned());
             }
+            things = self.things(language, &keys)?;
+            rated = self.things("en", &ages)?;
         }
-        Ok(String::new())
+        if level >= 3 {
+            let people = items.iter().flat_map(|(_, i)| {
+                let l = ["P57", "P170", "P58", "P162", "P1431", "P86"].into_iter().flat_map(|p| i.all(p).into_iter().take(5));
+                l.chain(cast(i)).filter_map(|c| things.get(&c.value)).map(|t| t.file.clone()).filter(|f| !f.is_empty()).collect::<Vec<_>>()
+            });
+            faces = self.portraits(&people.collect::<Vec<_>>())?;
+        }
+        let stories = if level >= 2 { self.stories(items, language, level)? } else { items.iter().map(|_| String::new()).collect() };
+        let posters = self.posters(&items.iter().map(|(_, i)| (&***i, i.year(sort))).collect::<Vec<_>>(), level)?;
+        let around = Around { things: &things, faces: &faces, marks: &rated, language, ages };
+        let mut o = vec![];
+        for (((k, i), pictures), story) in items.iter().zip(posters).zip(stories) {
+            let mut f = facts(sort, i, &around, pictures, story);
+            // Better a sentence than nothing.
+            if f.about.is_none() {
+                f.about = Some(large(&i.described(language))).filter(|s| !s.is_empty());
+            }
+            o.push((k.to_string(), f));
+        }
+        Ok(o)
     }
-    pub(crate) fn open_facts(&self, sort: Sort, key: &str) -> Got<Facts> {
-        self.open_many(sort, &[key.to_string()])?.remove(key).ok_or(Fail::Gone)
+    /// The stories in the owner's language, otherwise in English: how the article begins, and at level 3 the whole one where that is short.
+    fn stories(&self, items: &[(&String, &Arc<Item>)], language: &str, level: u8) -> Got<Vec<String>> {
+        let own = if language == "nb" { "no" } else { language };
+        let page = |i: &Item| [own, "en"].into_iter().find_map(|l| Some((l.to_string(), i.pages.get(l)?.clone())));
+        let pages: Vec<Option<(String, String)>> = items.iter().map(|(_, i)| page(i)).collect();
+        let mut begin = HashMap::new();
+        for l in if own == "en" { vec!["en"] } else { vec![own, "en"] } {
+            let of: Vec<String> = pages.iter().flatten().filter(|p| p.0 == l).map(|p| p.1.clone()).collect();
+            begin.insert(l.to_string(), self.beginnings(l, &of)?);
+        }
+        pages
+            .iter()
+            .map(|p| {
+                let Some((l, p)) = p else { return Ok(String::new()) };
+                let s = begin[l].get(p).cloned().unwrap_or_default();
+                let whole = if level >= 3 && s.chars().count() < crate::wiki::SHORT { self.story(l, p)? } else { String::new() };
+                Ok(if whole.is_empty() { s } else { whole })
+            })
+            .collect()
+    }
+    pub(crate) fn open_facts(&self, sort: Sort, key: &str, level: u8) -> Got<Facts> {
+        self.open_many(sort, &[key.to_string()], level)?.remove(key).ok_or(Fail::Gone)
     }
 
     /// A series of films, by its number at Wikidata.
-    pub(crate) fn open_set(&self, key: &str) -> Got<Facts> {
-        let mut f = self.open_facts(Sort::Collection, key)?;
+    pub(crate) fn open_set(&self, key: &str, level: u8) -> Got<Facts> {
+        let mut f = self.open_facts(Sort::Collection, key, level)?;
         f.people.clear();
         Ok(f)
     }

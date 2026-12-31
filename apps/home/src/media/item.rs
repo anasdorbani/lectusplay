@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 /// Pictures without words behind a title: more are not shown anywhere.
-const BACKDROPS: usize = 10;
+pub const BACKDROPS: usize = 10;
 pub const LOOKS: [(Look, &str); 6] = [(Look::Poster, "Primary"), (Look::Backdrop, "Backdrop"), (Look::Logo, "Logo"), (Look::Thumb, "Thumb"), (Look::Banner, "Banner"), (Look::Disc, "Disc")];
 
 pub fn kind(i: &Item) -> &'static str {
@@ -47,7 +47,7 @@ pub fn is_folder(i: &Item) -> bool {
 }
 /// How long it is, in ticks.
 pub fn ticks(i: &Item) -> i64 {
-    match i.files.first().map_or(0, |f| f.inside.ms) {
+    match i.ms() {
         0 => i.facts.minutes.unwrap_or(0) as i64 * 60 * TICKS,
         ms => ms.min(1 << 40) as i64 * (TICKS / 1000),
     }
@@ -83,6 +83,8 @@ impl<'a> Teller<'a> {
 
     pub fn tell(&self, i: &Item) -> Value {
         let i = &*self.may.cut(self.x, i);
+        let parts = super::shots::spread(i);
+        let i = parts.as_ref().unwrap_or(i);
         let (f, file) = (&i.facts, i.files.first());
         let mut o = Made::default();
         o.put("Name", i.name()).put("ServerId", self.server.as_str()).put("Id", i.id.as_str()).put("Type", kind(i)).put("MediaType", media(i));
@@ -93,7 +95,10 @@ impl<'a> Teller<'a> {
         o.some("OfficialRating", f.age.as_deref()).some("EndDate", f.ended.as_deref().and_then(moment));
         o.some("RunTimeTicks", Some(ticks(i)).filter(|t| *t > 0));
         if let Some(x) = file {
-            o.put("Container", end_of(&x.way)).put("VideoType", "VideoFile");
+            o.put("Container", end_of(&x.way));
+            if media(i) == "Video" {
+                o.put("VideoType", "VideoFile");
+            }
             o.put("HasSubtitles", x.beside.iter().any(|b| !b.sound) || x.inside.of(lectusplay_library::convert::What::Subtitle).next().is_some());
             o.put("MediaSourceCount", i.files.len()).some("PartCount", Some(x.parts.len() + 1).filter(|n| *n > 1));
             if let Some(p) = x.inside.picture() {
@@ -103,6 +108,8 @@ impl<'a> Teller<'a> {
         o.some("UserData", self.places.map(|p| p.tell(self.x, i)));
         self.pictures(&mut o, i);
         self.place(&mut o, i);
+        super::music::tell(self.home, self.x, self.may, &mut o, i);
+        super::shots::tell(self.home, self.x, &mut o, i);
         if self.wants("overview") {
             o.some("Overview", f.about.as_deref());
         }
@@ -142,7 +149,15 @@ impl<'a> Teller<'a> {
         if self.wants("remotetrailers") {
             o.put("RemoteTrailers", f.trailers.iter().map(|u| json!({"Url": u, "Name": "Trailer"})).collect::<Vec<_>>());
         }
-        if self.wants("mediasources") && file.is_some() {
+        // Every mark on the scale of its place, and the awards: only LectusPlay asks for these.
+        if self.fields.contains("lectusmarks") && !f.marks.is_empty() {
+            o.put("LectusMarks", f.marks.iter().map(|m| json!({"From": m.from, "Mark": round(m.mark), "Of": round(m.of), "Votes": m.votes})).collect::<Vec<_>>());
+        }
+        if self.fields.contains("lectusawards") && !f.awards.is_empty() {
+            o.put("LectusAwards", f.awards.iter().map(|a| json!({"Name": a.name, "Year": a.year, "Won": a.won})).collect::<Vec<_>>());
+        }
+        let plays = matches!(media(i), "Video" | "Audio");
+        if self.wants("mediasources") && file.is_some() && plays {
             o.put("MediaSources", i.files.iter().map(|f| source(i, f)).collect::<Vec<_>>());
         }
         if self.wants("mediastreams")
@@ -155,17 +170,26 @@ impl<'a> Teller<'a> {
         {
             o.put(
                 "Chapters",
-                x.inside
-                    .chapters
+                i.chapters()
                     .iter()
-                    .map(|c| json!({"StartPositionTicks": c.ms.min(1 << 40) * 10_000, "Name": c.name, "ImageDateModified": iso(x.changed.saturating_mul(1000))}))
+                    .enumerate()
+                    .map(|(n, c)| {
+                        let mut o = Made::default();
+                        o.put("StartPositionTicks", c.ms.min(1 << 40) * 10_000).put("Name", c.name.as_str()).put("ImageDateModified", iso(x.changed.saturating_mul(1000)));
+                        o.some("ImageTag", super::later::tag(self.home, x, n));
+                        o.done()
+                    })
                     .collect::<Vec<_>>(),
             );
+        }
+        if self.wants("trickplay") && file.is_some() {
+            o.some("Trickplay", super::later::told(self.home, i));
         }
         if self.wants("childcount") || self.wants("recursiveitemcount") {
             self.counts(&mut o, i);
         }
         if self.full {
+            super::thanks::tell(self.x, self.may, &mut o, i);
             let extras = |t: bool| self.x.shelf.within(&i.id).filter(|e| self.may.sees(self.x, e) && e.sort == Sort::Extra && (e.extra == "trailer") == t).count();
             o.put("LocalTrailerCount", extras(true)).put("SpecialFeatureCount", extras(false)).put("PlayAccess", "Full").put("LockData", false).put("EnableMediaSourceDisplay", true);
         }
@@ -191,7 +215,9 @@ impl<'a> Teller<'a> {
             let wide = matches!(i.sort, Sort::Episode | Sort::Video | Sort::Extra);
             o.put(
                 "PrimaryImageAspectRatio",
-                if p.wide > 0 && p.high > 0 {
+                if matches!(i.sort, Sort::Artist | Sort::Album | Sort::Song | Sort::AudioBook) {
+                    1.
+                } else if p.wide > 0 && p.high > 0 {
                     p.wide as f64 / p.high as f64
                 } else if wide {
                     16. / 9.
@@ -250,7 +276,12 @@ impl<'a> Teller<'a> {
                 let n = i.members.iter().filter_map(|m| self.x.shelf.find(m)).filter(|m| self.may.sees(self.x, m)).count();
                 o.put("ChildCount", n).put("RecursiveItemCount", n);
             }
-            Sort::Artist | Sort::Album | Sort::PhotoAlbum => drop(o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count())),
+            Sort::Artist => {
+                let l = super::query::inside(self.x, i, true);
+                let of = |s: Sort| l.iter().map(|n| self.x.at(*n)).filter(|c| c.sort == s && self.may.sees(self.x, c)).count();
+                o.put("ChildCount", within(&i.id, Sort::Album)).put("AlbumCount", of(Sort::Album)).put("SongCount", of(Sort::Song));
+            }
+            Sort::Album | Sort::PhotoAlbum => drop(o.put("ChildCount", self.x.shelf.within(&i.id).filter(|c| self.may.sees(self.x, c)).count())),
             _ => {}
         }
     }
@@ -261,6 +292,7 @@ impl<'a> Teller<'a> {
             let id = named("person", &r.name);
             let mut o = Made::default();
             let job = match r.job {
+                _ if r.part == "Author" => "Author",
                 Job::Actor => "Actor",
                 Job::Guest => "GuestStar",
                 Job::Director => "Director",
@@ -282,9 +314,12 @@ impl<'a> Teller<'a> {
     pub fn person(&self, id: &str) -> Option<Value> {
         let p = self.x.people().get(id)?;
         let tags = if p.picture.is_empty() || !self.may.picture(self.x, false, &p.picture) { json!({}) } else { json!({"Primary": tag(self.home, id, Look::Poster, 0, &p.picture)}) };
-        Some(
-            json!({"Name": p.name, "ServerId": self.server, "Id": id, "Type": "Person", "MediaType": "Unknown", "IsFolder": false, "LocationType": "FileSystem", "ImageTags": tags, "BackdropImageTags": [], "ImageBlurHashes": {}}),
-        )
+        let mut o =
+            json!({"Name": p.name, "ServerId": self.server, "Id": id, "Type": "Person", "MediaType": "Unknown", "IsFolder": false, "LocationType": "FileSystem", "ImageTags": tags, "BackdropImageTags": [], "ImageBlurHashes": {}});
+        if self.full && !p.credit.is_empty() && o["ImageTags"]["Primary"].is_string() {
+            o["LectusCredits"] = json!([format!("{}: {}", p.name, p.credit)]);
+        }
+        Some(o)
     }
 }
 

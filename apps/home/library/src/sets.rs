@@ -74,7 +74,7 @@ pub fn gather(k: &mut Known) {
         let mut new = Kept { source, ..Kept::default() };
         if let Some(w) = was.filter(|w| w.source == new.source) {
             i.layers.outside = w.item.layers.outside.clone();
-            (new.asked, i.sure) = (w.asked, w.item.sure);
+            (new.asked, new.level, i.sure) = (w.asked, w.level, w.item.sure);
         }
         new.order = merge::finish(&mut i);
         if was.is_some_and(|w| *w.item == i) {

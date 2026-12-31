@@ -146,7 +146,13 @@ fn from_outside_without_a_key() {
     let l = begun(&d, &s.at);
     until("all titles", || l.shelf().items.iter().filter(|i| matches!(i.sort, Sort::Movie | Sort::Show)).filter(|i| i.sure >= 0.75).count() == 3 && l.counts().unsure == 2);
     until("the episodes", || l.shelf().items.iter().any(|i| i.sort == Sort::Episode && i.sure > 0.0));
+    // First what is known at once, and then the rest.
+    until("the whole story and the faces", || {
+        let m = named(&l, Sort::Movie, "Metropolis");
+        m.facts.about.as_deref().is_some_and(|a| a.contains("A city has two halves")) && m.facts.people.iter().any(|p| p.name == "Brigitte Helm" && !p.picture.is_empty())
+    });
     let m = named(&l, Sort::Movie, "Metropolis");
+    assert!(!m.facts.marks.is_empty() || !m.facts.awards.is_empty(), "both stay in the library");
     assert!(m.facts.about.as_deref().unwrap().contains("A city has two halves"), "{:?}", m.facts.about);
     assert!(m.facts.genres.iter().any(|g| g.to_lowercase().contains("drama")) && m.facts.people.iter().any(|p| p.name == "Fritz Lang" && p.job == Job::Director));
     // Whom to thank comes with it, for the apps to show.
@@ -181,6 +187,7 @@ fn from_outside_without_a_key() {
             .flatten()
             .collect()
     };
+    until("all of it", || !l.state().on && l.shelf().items.iter().all(|i| i.name() != "Nosferatu" || i.facts.about.as_deref().is_some_and(|a| a.contains("count"))));
     until("all pictures ahead", || first(&l).iter().all(|at| s.count(at.strip_prefix(&s.at).unwrap()) > 0));
     std::thread::sleep(Duration::from_millis(100));
     drop(l);

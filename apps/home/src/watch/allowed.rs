@@ -76,9 +76,12 @@ pub fn out(r: &Rights, k: &str, v: Option<&str>, limit: Option<&str>, numbers: &
             Some(Some(Json::Map(m).text()))
         }
         "person" | "limit" | "used" | "more" | "last" | "bell" | "play" if mine => Some(v.map(String::from)),
-        "pin" if r.admin => Some(v.map(String::from)),
+        "pin" | "rule" if r.admin => Some(v.map(String::from)),
         "seen" | "list" if mine => Some(v.map(|v| icon(v, &|u| if u.starts_with("http") || u.starts_with("home:/") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None }))),
+        "hide" | "group" | "order" | "episodes" if mine => Some(v.map(String::from)),
         "set" => Some(v.map(String::from)),
+        // Names and guides of the channels of a service.
+        "chan" if r.admin || services(limit).is_none_or(|l| l.iter().any(|s| s == of)) => Some(v.map(String::from)),
         _ => None,
     }
 }
@@ -105,7 +108,7 @@ pub fn brought(r: &Rights, k: &str, v: Option<&str>, had: Option<&str>, seal: &S
     let had = had.and_then(Json::read);
     match kind {
         "seen" | "list" if mine => Some(v.map(|v| icon(v, &|u| seal.open("p", u.strip_prefix(PICTURE)?)))),
-        "last" | "bell" | "play" if mine => Some(v.map(String::from)),
+        "last" | "bell" | "play" | "hide" | "group" | "order" | "episodes" if mine => Some(v.map(String::from)),
         // What this browser counts itself, and never less than it said before: nobody gets back time that way.
         "used" if mine && p.get(3) == Some(&r.id.as_str()) => {
             let min = |j: Option<&Json>| j.and_then(|j| j.int("min")).unwrap_or(0);
@@ -124,7 +127,7 @@ pub fn brought(r: &Rights, k: &str, v: Option<&str>, had: Option<&str>, seal: &S
             }
             Some(Some(Json::Map(m).text()))
         }
-        "person" | "limit" | "pin" | "more" if r.admin => Some(v.map(String::from)),
+        "person" | "limit" | "pin" | "more" | "chan" if r.admin => Some(v.map(String::from)),
         "service" if r.admin => {
             let Some(v) = v else { return Some(None) };
             let Json::Map(mut m) = Json::read(v)? else { return None };
@@ -195,13 +198,19 @@ mod tests {
         let (s, n) = (Seal::new(&[3; 32]), HashMap::new());
         let (child, admin) = (who("5", false), who("0", true));
         let v = Some(r#"{"min":10}"#);
-        for k in ["person|0", "play|6|a", "limit|6", "pin|5", "pin|0", "seen|0|t", "list|6|t", "last|0", "used|0|2027-01-01|ab", "more|6|x", "bell|0|1", "device|1", "login|0", "", "x"] {
+        for k in ["person|0", "play|6|a", "limit|6", "pin|5", "pin|0", "seen|0|t", "list|6|t", "last|0", "used|0|2027-01-01|ab", "more|6|x", "bell|0|1", "hide|0|a|b", "group|6|a", "order|0", "episodes|6|t", "device|1", "login|0", "", "x"] {
             assert!(out(&child, k, v, None, &n, &s).is_none(), "{k}");
             assert!(brought(&child, k, v, None, &s).is_none(), "{k}");
         }
-        for k in ["person|5", "limit|5", "seen|5|t", "list|5|t", "last|5", "used|5|2027-01-01|ab", "more|5|x", "bell|5|1", "play|5|a", "set|language"] {
+        for k in ["person|5", "limit|5", "seen|5|t", "list|5|t", "last|5", "used|5|2027-01-01|ab", "more|5|x", "bell|5|1", "play|5|a", "hide|5|a|b", "group|5|a", "order|5", "episodes|5|t", "chan|ab|x", "chan|ab", "set|language"] {
             assert!(out(&child, k, v, None, &n, &s).is_some(), "{k}");
         }
+        for k in ["hide|5|a|b", "group|5|a", "order|5", "episodes|5|t"] {
+            assert!(brought(&child, k, v, None, &s).is_some() && brought(&child, k, None, v, &s).is_some(), "{k}");
+        }
+        // What the home calls a channel says the admin, and only of a service one may have anybody hears.
+        assert!(brought(&child, "chan|ab|x", v, None, &s).is_none() && brought(&admin, "chan|ab|x", v, None, &s).is_some());
+        assert!(out(&child, "chan|ab|x", v, Some(r#"{"services":["cd"]}"#), &n, &s).is_none());
         assert!(brought(&child, "play|5|a", v, None, &s).is_some() && brought(&child, "play|5|a", None, v, &s).is_some());
         // No limits taken off, no minutes given, no time counted for another device or taken back.
         let mine = format!("used|5|2027-01-01|{}", child.id);

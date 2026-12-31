@@ -5,8 +5,8 @@ use lectusplay_know::*;
 use stand::{Stand, ok, stand};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 fn folder(name: &str) -> PathBuf {
@@ -223,19 +223,50 @@ fn a_show() {
 #[test]
 fn many_at_once() {
     let (s, dir, k) = know("many");
-    let l: Vec<(Sort, String, i32)> = [("Metropolis", 1927), ("Nosferatu", 1922), ("Dracula", 1931), ("The Lodger", 1944), ("Tide and Lamp", 1949), ("Night Harbour", 1955), ("Nobody Made This", 0)]
-        .map(|(n, y)| (Sort::Movie, n.to_string(), y))
+    let l: Vec<Title> = [("Metropolis", 1927), ("Nosferatu", 1922), ("Dracula", 1931), ("The Lodger", 1944), ("Tide and Lamp", 1949), ("Night Harbour", 1955), ("Nobody Made This", 0)]
+        .map(|(n, y)| (Sort::Movie, n.to_string(), y, BTreeMap::new()))
         .into();
-    k.ahead(&l);
-    assert_eq!((s.count("list=search"), s.count("wbgetentities")), (7, 3), "a search for each, and one question for all items, all names, all marks of age");
-    let n = s.len();
+    // The names, the items and the files: three questions, and there is something to show.
+    assert_eq!(k.ahead(&l).unwrap(), [true, true, true, true, true, false, false]);
+    assert_eq!((s.len(), s.count("/query/"), s.count("wbgetentities"), s.count("titles=File:")), (3, 1, 1, 1));
     assert_eq!(best(&k, Sort::Movie, "Metropolis", 1927), yes("Q151599"));
-    assert_eq!(k.facts(Sort::Movie, "wikidata", "Q151599").unwrap().people.len(), 4);
-    k.facts(Sort::Movie, "wikidata", "Q8").unwrap();
-    assert_eq!(s.len(), n, "all of it is there");
-    k.ahead(&l[..5]);
-    assert_eq!(s.len(), n);
+    let f = k.first(Sort::Movie, "wikidata", "Q151599").unwrap();
+    assert_eq!((f.about.as_deref(), f.year, f.minutes, f.people.len()), (Some("1927-01-10 film"), Some(1927), Some(153), 0));
+    assert!(f.pictures[0].look == Look::Poster && !f.pictures[0].credit.is_empty());
+    assert_eq!((k.level(Sort::Movie, "wikidata", "Q151599"), s.len()), (1, 3), "all of it was there");
+
+    // Names, stories and posters from the categories: one question each. A new start in between changes nothing but that the items are asked for again.
+    let all: Vec<(Sort, String, String)> = ["Q151599", "Q151895", "Q4", "Q8", "Q23"].map(|q| (Sort::Movie, "wikidata".into(), q.into())).into();
+    let k = Know::open(dir.clone(), &s.at);
+    assert_eq!(k.ahead(&l[..5]).unwrap(), [true; 5]);
+    k.raise(&all, 2).unwrap();
+    let asked = |from: usize| s.log.lock().unwrap()[from..].iter().map(|q| q.0.split(['?', '&']).next().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(asked(3), ["/wikidata/w/api.php", "/query/sparql", "/wiki/en/w/api.php", "/commons/w/api.php", "/commons/w/api.php"]);
+    let f = k.first(Sort::Movie, "wikidata", "Q151599").unwrap();
+    assert_eq!((f.about.as_deref(), f.people.len(), f.people[2].picture.as_str()), (Some("Metropolis is a 1927 silent film directed by Fritz Lang."), 4, ""));
+    assert_eq!(k.first(Sort::Movie, "wikidata", "Q151895").unwrap().pictures.len(), 1);
+    // And the rest.
+    k.raise(&all, 3).unwrap();
+    let f = k.first(Sort::Movie, "wikidata", "Q151599").unwrap();
+    assert!(f.about.as_ref().unwrap().contains("A city has two halves") && !f.people[2].picture.is_empty());
+    assert_eq!((k.level(Sort::Movie, "wikidata", "Q151599"), k.facts(Sort::Movie, "wikidata", "Q151599").unwrap()), (3, f));
+    let n = s.len();
+    k.raise(&all, 3).unwrap();
+    k.ahead(&l[..5]).unwrap();
+    assert_eq!(s.len(), n, "nothing is asked twice");
+    // By the numbers of an NFO, whatever the name.
+    let id = |k: &str, v: &str| (Sort::Movie, "Something Else".to_string(), 0, BTreeMap::from([(k.to_string(), v.to_string())]));
+    assert_eq!(k.ahead(&[id("imdb", "tt0017136"), id("tmdb", "19"), id("tmdb", "4711")]).unwrap(), [true, true, false]);
+    assert_eq!(k.best(Sort::Movie, "Something Else", 0, &BTreeMap::from([("imdb".into(), "tt0017136".into())])).unwrap().unwrap().key, "Q151599");
     assert!(!best(&k, Sort::Movie, "Night Harbour", 1955).unwrap().1);
+
+    // Shows are there from TVmaze alone, and later with the rest.
+    let n = s.count("/wikidata/") + s.count("/query/");
+    let f = k.first(Sort::Show, "tvmaze", "900").unwrap();
+    assert_eq!((f.from.len(), k.level(Sort::Show, "tvmaze", "900"), s.count("/wikidata/") + s.count("/query/")), (1, 1, n));
+    k.raise(&[(Sort::Show, "tvmaze".into(), "900".into()), (Sort::Show, "tvmaze".into(), "901".into())], 3).unwrap();
+    assert_eq!(k.first(Sort::Show, "tvmaze", "900").unwrap(), k.facts(Sort::Show, "tvmaze", "900").unwrap());
+    assert_eq!((k.level(Sort::Show, "tvmaze", "900"), k.level(Sort::Show, "tvmaze", "901")), (3, 3));
 
     // From several sides at once: still one question at a time for one place.
     s.most.store(0, Ordering::SeqCst);
@@ -276,11 +307,40 @@ fn a_place_that_is_busy_or_down() {
     }));
     let dir = folder("toobusy");
     let k = Know::open(dir.clone(), &s.at);
-    k.ahead(&[(Sort::Movie, "Metropolis".into(), 1927), (Sort::Movie, "Nosferatu".into(), 1922), (Sort::Movie, "Dracula".into(), 1931)]);
-    let n = s.len();
     assert_eq!((best(&k, Sort::Movie, "Metropolis", 1927), best(&k, Sort::Movie, "Dracula", 1931)), (yes("Q151599"), yes("Q4")));
-    assert_eq!(s.len(), n);
     assert!(k.best(Sort::Movie, "Nosferatu", 1922, &BTreeMap::new()).is_err(), "not the same as nobody knows it");
+    let _ = std::fs::remove_dir_all(dir);
+
+    // The query service is down alone: everything goes the other way.
+    let s = stand(Box::new(|p| if p.starts_with("/query") { Some((500, "", vec![])) } else { None }));
+    let dir = folder("noquery");
+    let k = Know::open(dir.clone(), &s.at);
+    assert_eq!(k.ahead(&[(Sort::Movie, "Metropolis".into(), 1927, BTreeMap::new())]).unwrap(), [false]);
+    assert_eq!(best(&k, Sort::Movie, "Metropolis", 1927), yes("Q151599"));
+    assert_eq!(k.facts(Sort::Movie, "wikidata", "Q151599").unwrap().people.len(), 4);
+    let _ = std::fs::remove_dir_all(dir);
+
+    // Ten questions a minute, one of them left for people; a hundredth of the time here. Who works behind waits as long as it is told, who is quick does not wait at all.
+    let began = Instant::now();
+    let c = Arc::new(AtomicU32::new(0));
+    let n = c.clone();
+    let s = stand(Box::new(move |p| if p.contains("srsearch") && n.fetch_add(1, Ordering::SeqCst) == 3 { Some((429, "Retry-After: 50\r\n", vec![])) } else { None }));
+    let dir = folder("pace");
+    let k = Know::open(dir.clone(), &s.at);
+    set_lane(Lane::Quick);
+    assert!(k.best(Sort::Movie, "Metropolis", 1927, &BTreeMap::new()).unwrap_err().contains("Wikipedia") && s.len() == 0);
+    assert!(k.search(Sort::Show, "Fog Signal", 1931).unwrap()[0].sure > 0.9);
+    set_lane(Lane::Behind);
+    let at = Mutex::new(vec![]);
+    for i in 0..20 {
+        k.best(Sort::Movie, &format!("Nobody Made This {i}"), 1950, &BTreeMap::new()).unwrap();
+        at.lock().unwrap().push(began.elapsed());
+    }
+    set_lane(Lane::Waiting);
+    let at = at.into_inner().unwrap();
+    // Nine, then a minute (0.61 s here), and so on; the half minute it was told to wait falls into the first.
+    let gap = at.windows(2).map(|w| w[1] - w[0]).take(5).max().unwrap();
+    assert!(at[19] >= Duration::from_millis(1200) && gap >= Duration::from_millis(480), "{at:?}");
     let _ = std::fs::remove_dir_all(dir);
 
     // A long wait is not waited for, and nobody is asked meanwhile.

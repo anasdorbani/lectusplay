@@ -101,7 +101,7 @@ fn marks() {
     // On the list and off again, as the app writes it.
     assert_eq!(act("POST", "UserFavoriteItems", &gate).1["IsFavorite"], true);
     let r = h.record(&format!("list|0|{sid}:1:{}", &gate[..16]));
-    assert_eq!((r["name"].as_str(), r["year"].as_i64(), r["icon"].as_str().unwrap().contains("/Images/Primary?tag=")), (Some("The Copper Gate"), Some(1994), true));
+    assert_eq!((r["name"].as_str(), r["year"].as_i64(), r["icon"].as_str().unwrap().starts_with(&format!("home:/Items/{gate}/Images/Primary?tag="))), (Some("The Copper Gate"), Some(1994), true));
     assert_eq!(h.names("/Items?recursive=true&isFavorite=true&userId=0", &tv), "The Copper Gate");
     assert_eq!(act("DELETE", "UserFavoriteItems", &gate).1["IsFavorite"], false);
     assert_eq!(h.record(&format!("list|0|{sid}:1:{}", &gate[..16])), Value::Null);

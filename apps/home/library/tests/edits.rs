@@ -196,7 +196,9 @@ fn which_one_it_is() {
     // Somebody knows better.
     l.matched(&n.id, &f.from, &f.key).unwrap();
     let is = |l: &Lib, id: &str| l.shelf().find(id).unwrap().clone();
-    assert!(is(&l, &n.id).facts.about.as_deref().unwrap().contains("A clerk travels") && l.counts().unsure == 0);
+    // Its name and a sentence at once, the story a little later.
+    assert!(is(&l, &n.id).facts.about.is_some() && l.counts().unsure == 0);
+    until("the story", || is(&l, &n.id).facts.about.as_deref().unwrap().contains("A clerk travels"));
     l.matched(&m.id, "none", "").unwrap();
     assert!(is(&l, &m.id).facts.about.is_none() && l.counts().unsure == 0);
     assert!(l.pictures(&n.id, Look::Poster).is_ok());

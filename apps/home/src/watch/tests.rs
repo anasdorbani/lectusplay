@@ -183,6 +183,7 @@ fn browsers() {
             "ffffffffffffffff",
             PlayOut { url: format!("http://127.0.0.1:{port}/movie/user-One/s3cret-One/1.mp4"), agent: String::new(), referer: String::new(), more: None },
             false,
+            0,
         )
         .url
     };
@@ -207,7 +208,7 @@ fn browsers() {
     let own = |path: &str| {
         let headers = vec![("Authorization".into(), format!("Bearer {}", home.watch.own))];
         let more = MoreOut { headers, subtitles: vec![], times: String::new(), chapters: vec![], session: None };
-        stream::ticket(&home.watch, "ffffffffffffffff", PlayOut { url: format!("http://127.0.0.1:{port}{path}"), agent: String::new(), referer: String::new(), more: Some(more) }, false).url
+        stream::ticket(&home.watch, "ffffffffffffffff", PlayOut { url: format!("http://127.0.0.1:{port}{path}"), agent: String::new(), referer: String::new(), more: Some(more) }, false, 0).url
     };
     let part = say("GET", &own(&format!("/media/Videos/{gate}/stream?static=true")), &format!("Cookie: {leo}\r\nRange: bytes=2-4\r\n"));
     assert!(part.0 == 206 && part.1.ends_with("\r\n\r\n234") && !part.1.contains(&home.watch.own), "{}", part.1);

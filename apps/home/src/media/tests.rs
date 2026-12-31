@@ -152,6 +152,8 @@ pub fn items() -> Vec<Item> {
         pictures: vec![picture(Look::Poster, "file:a"), picture(Look::Backdrop, "file:b"), picture(Look::Backdrop, "file:c")],
         ids: [("tmdb".to_string(), "12".to_string())].into(),
         from: vec!["TMDB".into()],
+        marks: vec![lectusplay_library::know::Mark { from: "TMDB".into(), mark: 8.2, of: 10., votes: 2900 }, lectusplay_library::know::Mark { from: "Rotten Tomatoes".into(), mark: 97., of: 100., votes: 0 }],
+        awards: vec![lectusplay_library::know::Award { name: "Golden Lantern".into(), year: 1995, won: true }],
         ..gate.facts
     };
     let mut river = item(Sort::Movie, "Élan of a River", "films");
@@ -360,6 +362,11 @@ fn one_item() {
             assert!(j.get(k).is_some_and(|v| !v.is_null()), "{what} without {k}");
         }
     }
+    // Marks and awards only come to who asks for them by name: other apps don't know them.
+    assert!(g.get("LectusMarks").is_none() && g.get("LectusAwards").is_none());
+    let deep = h.get(&format!("/Items/{}?fields=LectusMarks,LectusAwards", id("gate.mkv")), &t);
+    assert_eq!(deep["LectusMarks"], json!([{"From": "TMDB", "Mark": 8.2, "Of": 10.0, "Votes": 2900}, {"From": "Rotten Tomatoes", "Mark": 97.0, "Of": 100.0, "Votes": 0}]));
+    assert_eq!(deep["LectusAwards"], json!([{"Name": "Golden Lantern", "Year": 1995, "Won": true}]));
     let p = h.get(&format!("/Items/{}", named("person", "Ann Ode")), &t);
     assert_eq!((p["Type"].as_str(), p["Name"].as_str(), p["ImageTags"]["Primary"].is_string()), (Some("Person"), Some("Ann Ode"), true));
     let l = h.get(&format!("/Items/{}/LocalTrailers", id("gate.mkv")), &t);

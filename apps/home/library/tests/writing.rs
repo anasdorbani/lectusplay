@@ -30,7 +30,8 @@ fn nfo_files() {
     l.set_settings(json!({"nfo": true})).unwrap();
     let ours = ["Metropolis (1927).nfo", "Fog Signal (1931)/tvshow.nfo", "Fog Signal (1931)/Season 1/season.nfo", "Fog Signal (1931)/Season 1/Fog Signal S01E01.nfo"];
     until("the files", || ours.iter().all(|w| !read(&d, w).is_empty()));
-    assert!(read(&d, ours[0]).contains("A city has two halves") && read(&d, ours[3]).contains("<episode>1</episode>"));
+    // They are written again when more is known.
+    until("the story", || read(&d, ours[0]).contains("A city has two halves") && read(&d, ours[3]).contains("<episode>1</episode>"));
     let pier = is(&l, Sort::Movie, "Own/");
     l.hand(&pier.id, json!({"about": "A pier."})).unwrap();
     let m = is(&l, Sort::Movie, "Metropolis");

@@ -10,6 +10,7 @@ mod hand;
 mod index;
 mod item;
 mod known;
+mod lanes;
 mod look;
 mod merge;
 mod music;
@@ -52,7 +53,7 @@ use settings::Set;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -91,8 +92,13 @@ pub struct Library {
     bell: Condvar,
     work_lock: Mutex<()>,
     work: Condvar,
-    /// What the three threads do now, the most important first.
+    /// What the threads do now, the most important first.
     does: Mutex<[Option<State>; 3]>,
+    /// Titles that only Wikimedia knows, and which of the two threads that ask do so now; see lanes.rs.
+    slow: Mutex<HashSet<String>>,
+    lanes: AtomicU8,
+    /// The quick one has something new for the other.
+    handed: AtomicBool,
     /// When a state was told last, and when a look ended.
     last: Mutex<(Option<Instant>, i64)>,
     faces: Mutex<(u64, HashMap<String, String>)>,
@@ -180,6 +186,9 @@ impl Library {
             work_lock: Mutex::default(),
             work: Condvar::new(),
             does: Mutex::default(),
+            slow: Mutex::default(),
+            lanes: AtomicU8::new(0),
+            handed: AtomicBool::new(false),
             last: Mutex::default(),
             faces: Mutex::default(),
             fresh: Mutex::default(),
@@ -202,11 +211,13 @@ impl Library {
             ("looker", Library::looker as fn(Arc<Library>)),
             ("reader", Library::reader),
             ("asker", Library::asker),
+            ("slow asker", Library::slow_asker),
             ("keeper", Library::keeper),
             ("watcher", Library::watcher),
-            ("pictures", Library::fetcher),
-            ("pictures", Library::fetcher),
-            ("ahead", Library::ahead),
+            ("pictures", |l| l.fetcher(false)),
+            ("slow pictures", |l| l.fetcher(true)),
+            ("ahead", |l| l.ahead(false)),
+            ("slow ahead", |l| l.ahead(true)),
         ] {
             let me = self.clone();
             match std::thread::Builder::new().name(format!("library {name}")).spawn(move || run(me)) {
@@ -458,10 +469,12 @@ impl Library {
         if again {
             let s = self.settings();
             self.know.set_language(&s.language, &s.country);
+            // With a key others are asked.
+            lock(&self.slow).clear();
             let mut k = lock(&self.known);
             let ids: Vec<String> = k.items.values().filter(|k| k.asked > 0).map(|k| k.item.id.clone()).collect();
             for i in ids {
-                k.change(&i, |k, _| k.asked = 0);
+                k.change(&i, |k, _| (k.asked, k.level) = (0, 0));
             }
         }
         {

@@ -2,12 +2,15 @@
 
 use crate::keep::{All, Keep, LEFT, Why, good, hex, random, tidy_name};
 use crate::login::{Mac, ROUNDS, equal, key, same_name, stored, turned, unhex};
-use crate::records::{Json, map, number, text};
+use crate::records::{Json, Record, map, number, text};
+use crate::web::near;
 use std::io::{self, Write};
 use std::net::IpAddr;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+/// What stands in the record of an admin beside the first.
+const RULES: &str = r#"{"admin":true}"#;
 const NONCE: Duration = Duration::from_secs(60);
 const WRONG: Duration = Duration::from_secs(300);
 const WRONG_NAME: usize = 5;
@@ -66,14 +69,62 @@ impl All {
     fn wait(&mut self, name: &str, from: IpAddr) -> Result<(), Why> {
         self.wrong.retain(|x| x.0.elapsed() < WRONG);
         let over = |l: Vec<Instant>, most: usize| l.len().checked_sub(most).map(|n| (WRONG - l[n].elapsed().min(WRONG)).as_secs() + 1);
-        let named = over(self.wrong.iter().filter(|x| x.1 == name).map(|x| x.0).collect(), WRONG_NAME);
+        // Counted by itself for those outside: nobody there can lock somebody out at home.
+        let named = over(self.wrong.iter().filter(|x| x.1 == name && near(x.2) == near(from)).map(|x| x.0).collect(), WRONG_NAME);
         let from = over(self.wrong.iter().filter(|x| x.2 == from).map(|x| x.0).collect(), WRONG_FROM);
         named.max(from).map_or(Ok(()), |s| Err(Why::Wait(s)))
     }
 
+    /// The one that is marked in the records of people, as every version knows it. There is always one.
     pub fn admin(&self) -> String {
         let people: Vec<_> = self.records.iter().filter_map(|(k, x)| Some((k.strip_prefix("person|")?, x.r.v.as_deref().and_then(Json::read)?.yes("admin")))).collect();
+        if !people.iter().any(|p| p.1)
+            && let Some(w) = self.others().into_iter().next()
+        {
+            return w;
+        }
         admin(people.into_iter(), self.records.get("person|0").is_some_and(|x| x.r.v.is_none()))
+    }
+    /// The admins beside that one, the smallest number first. They have a record of their own, `rule|<who>`: 0.3.0 takes the mark away from the second of two.
+    fn others(&self) -> Vec<String> {
+        let mut l: Vec<_> = self.records.iter().filter(|x| x.1.r.v.as_deref() == Some(RULES)).filter_map(|x| x.0.strip_prefix("rule|")).filter(|w| self.is_here(w)).map(String::from).collect();
+        l.sort_by_key(|w| (w.len(), w.clone()));
+        l
+    }
+    fn is_here(&self, who: &str) -> bool {
+        self.records.get(&format!("person|{who}")).is_some_and(|x| x.r.v.is_some())
+    }
+    pub fn admins(&self) -> Vec<String> {
+        let mut l = vec![self.admin()];
+        l.extend(self.others().into_iter().filter(|w| *w != l[0]).collect::<Vec<_>>());
+        l
+    }
+    pub fn is_admin(&self, who: &str) -> bool {
+        self.records.get(&format!("rule|{who}")).is_some_and(|x| x.r.v.as_deref() == Some(RULES)) && self.is_here(who) || who == self.admin()
+    }
+    /// Whether this would take away the only admin, who stays. `new` is what comes together with it.
+    pub fn is_last(&self, k: &str, r: &Record, new: &[(String, Record)]) -> bool {
+        let Some(who) = k.strip_prefix("person|").filter(|_| r.v.is_none()) else { return false };
+        let marked = |(k, r): &(String, Record)| k.starts_with("person|") && r.v.as_deref().and_then(Json::read).is_some_and(|v| v.yes("admin"));
+        who == self.admin() && self.is_here(who) && self.admins().len() < 2 && !new.iter().any(marked)
+    }
+    /// Somebody is no longer among the people: what they might goes too, and one of the other admins gets the mark when it was theirs.
+    pub fn gone(&mut self, who: &str) -> io::Result<()> {
+        self.forget_login(who)?;
+        let mut l = vec![];
+        if self.records.get(&format!("rule|{who}")).is_some_and(|x| x.r.v.is_some()) {
+            l.push((format!("rule|{who}"), Json::Null));
+        }
+        let first = self.admin();
+        if self.others().contains(&first) {
+            l.extend(self.mark(&first, true));
+        }
+        self.put_all(&l)
+    }
+    fn mark(&self, who: &str, yes: bool) -> Option<(String, Json)> {
+        let k = format!("person|{who}");
+        let Some(Json::Map(mut m)) = self.records.get(&k).and_then(|x| Json::read(x.r.v.as_deref()?)) else { return None };
+        (m.insert("admin".into(), Json::Bool(yes)) != Some(Json::Bool(yes))).then_some((k, Json::Map(m)))
     }
 
     pub fn forget_login(&mut self, who: &str) -> io::Result<bool> {
@@ -210,7 +261,7 @@ impl Keep {
             a.wrong.push((Instant::now(), t.name, from));
             return Err(Why::Login);
         };
-        a.wrong.retain(|x| x.1 != t.name);
+        a.wrong.retain(|x| x.1 != t.name || near(x.2) != near(from));
         let token = a.let_in(id, device, kind, &who)?;
         self.news.notify_all(); // the token it had before is over
         Ok((token, who))
@@ -234,7 +285,7 @@ impl Keep {
         let (salt, rounds, kept) = login.as_ref().map_or((made_up, ROUNDS, [0; 32]), |(_, l)| (l.salt.clone(), l.rounds, l.stored));
         let right = equal(&stored(&key(password, &unhex(&salt).unwrap_or_default(), rounds)), &kept);
         let (who, _) = login.filter(|_| right).ok_or(Why::Login)?;
-        self.all().wrong.retain(|x| x.1 != name);
+        self.all().wrong.retain(|x| x.1 != name || near(x.2) != near(from));
         Ok(who)
     }
 
@@ -245,7 +296,7 @@ impl Keep {
     /// A device that joined without a login may change all, the app has asked for the PIN; one of the admin too, and any other only that person's own.
     fn may(a: &All, device: &str, who: &str) -> Result<(), Why> {
         let of = a.devices.get(device).map_or("", |d| &d.who);
-        if of.is_empty() || of == who || of == a.admin() { Ok(()) } else { Err(Why::Own) }
+        if of.is_empty() || of == who || a.is_admin(of) { Ok(()) } else { Err(Why::Own) }
     }
 
     pub fn set_login(&self, device: &str, who: &str, j: &Json) -> Result<(), Why> {
@@ -263,6 +314,39 @@ impl Keep {
         }
         a.log.add(&l.line(who))?;
         a.logins.insert(who.into(), l);
+        Ok(())
+    }
+
+    /// Makes somebody an admin, or takes that away. The last one stays.
+    pub fn set_admin(&self, device: &str, who: &str, yes: bool) -> Result<(), Why> {
+        let mut a = self.all();
+        if !a.devices.get(device).is_some_and(|d| d.app.is_empty() && (d.who.is_empty() || a.is_admin(&d.who))) {
+            return Err(Why::Own);
+        }
+        if !number_of(who) || !(a.is_here(who) || who == a.admin()) {
+            return Err(Why::Bad);
+        }
+        if a.is_admin(who) == yes {
+            return Ok(());
+        }
+        let rule = |w: &str, yes: bool| (format!("rule|{w}"), if yes { Json::read(RULES).unwrap_or(Json::Null) } else { Json::Null });
+        let mut l = vec![];
+        if yes {
+            l.push(rule(who, true));
+            // Older versions would keep to them.
+            if a.records.get(&format!("limit|{who}")).is_some_and(|x| x.r.v.is_some()) {
+                l.push((format!("limit|{who}"), Json::Null));
+            }
+        } else {
+            if a.admin() == who {
+                let next = a.others().into_iter().find(|w| w != who).ok_or(Why::Last)?;
+                l.extend(a.mark(&next, true));
+                l.extend(a.mark(who, false));
+            }
+            l.push(rule(who, false));
+        }
+        a.put_all(&l)?;
+        self.news.notify_all();
         Ok(())
     }
 
@@ -302,6 +386,49 @@ pub mod tests {
     }
     fn set(k: &Keep, l: &str) {
         k.sync(0, &[Json::read(l).unwrap()]).unwrap();
+    }
+
+    #[test]
+    fn several_admins() {
+        let (k, d) = keep("several");
+        let now = crate::keep::now();
+        let later = |n: i64| crate::keep::now() + n;
+        let person = |who: &str, admin: bool| set(&k, &format!(r#"{{"k":"person|{who}","t":{now},"v":{{"admin":{admin},"kids":false,"name":"P{who}"}}}}"#));
+        k.join("", "", ID, "TV", "tv").unwrap();
+        // More than 0.3.0 can make itself; it takes them all when they come.
+        person("0", true);
+        (1..40).for_each(|n| person(&n.to_string(), false));
+        set(&k, r#"{"k":"limit|7","t":1,"v":{"age":12}}"#);
+        let [sam, mia] = [("a", "0"), ("b", "7")].map(|(id, who)| {
+            let t = k.all().let_in(&id.repeat(16), "Mac", "computer", who).unwrap();
+            k.who(&t).unwrap()
+        });
+        assert_eq!((k.admins(), k.rules(&mia)), (vec!["0".to_string()], false));
+        assert_eq!((k.set_admin(&mia, "7", true), k.set_admin(&sam, "0", false), k.set_admin(&sam, "99", true)), (Err(Why::Own), Err(Why::Last), Err(Why::Bad)));
+        // A device cannot write it either, and hears what is right.
+        set(&k, r#"{"k":"rule|7","t":5,"v":{"admin":true}}"#);
+        assert!(!k.is_admin("7"));
+        k.set_admin(&sam, "7", true).unwrap();
+        assert_eq!((k.admins(), k.admin(), k.rules(&mia), k.value("limit|7")), (vec!["0".to_string(), "7".into()], "0".into(), true, None));
+        let gone = Json::read(&format!(r#"{{"k":"rule|7","t":{},"v":null}}"#, later(9))).unwrap();
+        assert!(k.sync(1000, &[gone]).unwrap().contains(r#""v":{"admin":true}"#) && k.is_admin("7"));
+        // What 0.3.0 knows stays: exactly one is marked.
+        let marked = |k: &Keep| (0..40).filter(|n| k.value(&format!("person|{n}")).is_some_and(|v| v.contains(r#""admin":true"#))).collect::<Vec<_>>();
+        assert_eq!(marked(&k), [0]);
+        // The first one gives it up, or is taken out: another has the mark then.
+        k.set_admin(&mia, "0", false).unwrap();
+        assert_eq!((marked(&k), k.admins(), k.rules(&sam)), (vec![7], vec!["7".to_string()], false));
+        k.set_admin(&mia, "3", true).unwrap();
+        set(&k, &format!(r#"{{"k":"person|7","t":{},"v":null}}"#, later(20)));
+        assert_eq!((marked(&k), k.admins()), (vec![3], vec!["3".to_string()]));
+        // The last one cannot be removed, unless another comes in the same breath.
+        let out = Json::read(&format!(r#"{{"k":"person|3","t":{},"v":null}}"#, later(30))).unwrap();
+        assert!(k.sync(u64::MAX, std::slice::from_ref(&out)).unwrap().contains(r#""k":"person|3""#) && k.is_admin("3"));
+        k.sync(0, &[out, Json::read(&format!(r#"{{"k":"person|5","t":{},"v":{{"admin":true,"kids":false,"name":"P5"}}}}"#, later(30))).unwrap()]).unwrap();
+        assert_eq!(k.admins(), ["5"]);
+        drop(k);
+        assert_eq!(Keep::open(&d, "x").unwrap().admins(), ["5"]);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

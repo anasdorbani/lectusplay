@@ -10,13 +10,33 @@ pub(super) use moving::Moves;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// `path` may have a "?" with more behind it; `at` is where the one who asks reaches this Home.
-pub(super) fn answer(home: &Home, admin: bool, at: &str, method: &str, path: &str, body: &Value) -> Result<Value, No> {
+/// Working away from home (docs/home.md). It is there without a library, too.
+fn away(home: &Home, method: &str, query: &str, body: &Value) -> Result<Value, No> {
+    match method {
+        "GET" => {}
+        "PUT" => {
+            let own = crate::records::Json::read(&body["own"].to_string()).ok_or((400, "bad"))?;
+            home.away.set(&home.keep, &own).map_err(|w| No::Why(if w == "disk" { 500 } else { 400 }, w))?;
+        }
+        _ => return Err((404, "path").into()),
+    }
+    let said = home.away.stands(&home.keep, super::media::Q::of(query).get("tailscale").unwrap_or(""));
+    serde_json::from_str(&said.text()).map_err(|_| (500, "bad").into())
+}
+
+/// `path` may have a "?" with more behind it.
+pub(super) fn answer(home: &Home, admin: bool, method: &str, path: &str, body: &Value) -> Result<Value, No> {
     if !admin {
         return Err((403, "own").into());
     }
-    let stock = home.library.get().ok_or((404, "path"))?;
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    if path == "/v1/away" {
+        return away(home, method, query, body);
+    }
+    if let Some(rest) = path.strip_prefix("/v1/care/") {
+        return super::care::answer(home, admin, method, rest, body);
+    }
+    let stock = home.library.get().ok_or((404, "path"))?;
     if let Some(rest) = path.strip_prefix("/v1/converter") {
         let v = stock.convert()?;
         match (method, rest) {
@@ -29,7 +49,7 @@ pub(super) fn answer(home: &Home, admin: bool, at: &str, method: &str, path: &st
         return Ok(v.state());
     }
     if let Some(rest) = path.strip_prefix("/v1/moving").filter(|r| r.is_empty() || r.starts_with('/')) {
-        return home.moves.get().ok_or((404, "path"))?.answer(at, method, rest, body);
+        return home.moves.get().ok_or((404, "path"))?.answer(method, rest, body);
     }
     let l = stock.library().ok_or((404, "path"))?;
     let q = super::media::Q::of(query);

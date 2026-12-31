@@ -22,7 +22,7 @@ pub fn source(i: &Item, f: &File) -> Value {
     let name = f.way.rsplit('/').next().unwrap_or("");
     let sounds: Vec<&Stream> = f.inside.of(What::Audio).collect();
     let mut o = Made::default();
-    o.put("Protocol", "File").put("Id", f.id.as_str()).put("Type", "Default").put("Path", name).put("Container", end_of(&f.way)).put("Size", f.size);
+    o.put("Protocol", "File").put("Id", f.id.as_str()).put("Type", "Default").put("Path", name).put("Container", end_of(&f.way)).some("Size", Some(f.size).filter(|s| *s > 0));
     o.put("Name", name.rsplit_once('.').map_or(name, |x| x.0)).word("LectusEdition", &f.edition).word("LectusFolder", i.folder_of(f)).put("ETag", format!("{:x}{:x}", f.changed, f.size));
     let long = if f.inside.ms == 0 { super::item::ticks(i) } else { f.inside.ms.min(1 << 40) as i64 * 10_000 };
     o.some("RunTimeTicks", Some(long).filter(|t| *t > 0));
@@ -42,7 +42,10 @@ pub fn source(i: &Item, f: &File) -> Value {
         o.put(k, false);
     }
     o.put("SupportsDirectPlay", true).put("SupportsDirectStream", true).put("SupportsTranscoding", false).put("SupportsProbing", true).put("TranscodingSubProtocol", "http");
-    o.put("VideoType", "VideoFile").put("HasSegments", !f.marks.is_empty()).put("Formats", json!([])).put("RequiredHttpHeaders", json!({}));
+    if super::item::media(i) == "Video" {
+        o.put("VideoType", "VideoFile");
+    }
+    o.put("HasSegments", !f.marks.is_empty()).put("Formats", json!([])).put("RequiredHttpHeaders", json!({}));
     o.put("MediaStreams", streams(i, f));
     let fonts = f.inside.of(What::Attachment).map(|s| json!({"Codec": s.codec, "Index": s.index, "FileName": s.title}));
     o.put("MediaAttachments", fonts.collect::<Vec<_>>());

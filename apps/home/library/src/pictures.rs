@@ -209,6 +209,10 @@ impl Pictures {
         if let Some(b) = got.filter(|b| write_whole(&self.from(at), b, false).is_ok()) {
             return Some(b.len() as u64);
         }
+        // The place is busy: soon again.
+        if know.is_resting(at) {
+            return None;
+        }
         let mut f = lock(&self.failed);
         f.retain(|_, t| t.elapsed() < AGAIN);
         f.insert(at.into(), Instant::now());
@@ -242,15 +246,16 @@ impl Pictures {
             }
         }
     }
-    /// The next one somebody waits for is fetched. False when there was none for a while.
-    pub fn next(&self, know: &Know) -> bool {
+    /// The next one somebody waits for is fetched, of those from Wikimedia or of the others. False when there was none for a while.
+    pub fn next(&self, know: &Know, shared: bool) -> bool {
         let at = {
             let mut l = lock(&self.wanted);
-            if l.is_empty() {
+            let last = |l: &VecDeque<String>| l.iter().rposition(|at| know.is_shared(at) == shared);
+            if last(&l).is_none() {
                 l = self.come.wait_timeout(l, Duration::from_millis(500)).unwrap_or_else(|e| e.into_inner()).0;
             }
             // The last that was asked for is what is on the screen now.
-            let Some(at) = l.pop_back() else { return false };
+            let Some(at) = last(&l).and_then(|i| l.remove(i)) else { return false };
             at
         };
         self.fetch(&at, know);
@@ -259,8 +264,11 @@ impl Pictures {
         self.come.notify_all();
         true
     }
-    pub fn is_wanted(&self) -> bool {
-        !lock(&self.wanted).is_empty()
+    pub fn is_here(&self, at: &str) -> bool {
+        self.here(at).is_some()
+    }
+    pub fn is_wanted(&self, know: &Know, shared: bool) -> bool {
+        lock(&self.wanted).iter().any(|at| know.is_shared(at) == shared)
     }
     /// Fetches one nobody waits for yet.
     pub fn ahead(&self, at: &str, know: &Know) -> Option<u64> {

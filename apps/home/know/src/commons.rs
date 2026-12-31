@@ -82,16 +82,18 @@ fn used(file: &str, p: Picture, property: &str, old: bool) -> Option<Picture> {
 
 impl Know {
     fn commons(&self, question: &str, wide: u32) -> Got<Vec<(String, Picture)>> {
+        Ok(self.commons_pages(question, "imageinfo", wide)?.into_iter().filter_map(|(page, p)| Some((page["title"].as_str()?.strip_prefix("File:")?.to_string(), p))).collect())
+    }
+    fn commons_pages(&self, question: &str, prop: &str, wide: u32) -> Got<Vec<(Value, Picture)>> {
         let q = format!(
-            "{}/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicense&iiurlwidth={wide}&{question}",
+            "{}/w/api.php?action=query&format=json&formatversion=2&prop={prop}&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicense&iiurlwidth={wide}&{question}",
             self.at("commons", "https://commons.wikimedia.org")
         );
         let j = match self.wiki_json(&q) {
             Err(Fail::Gone) => return Ok(vec![]),
             j => j?,
         };
-        let one = |p: &Value| Some((p["title"].as_str()?.strip_prefix("File:")?.to_string(), picture(&p["imageinfo"][0])?));
-        Ok(j["query"]["pages"].as_array().into_iter().flatten().filter_map(one).collect())
+        Ok(j["query"]["pages"].as_array().into_iter().flatten().filter_map(|p| Some((p.clone(), picture(&p["imageinfo"][0])?))).collect())
     }
 
     /// These files by their names, as many at once as fit in an address.
@@ -129,31 +131,62 @@ impl Know {
         self.files(l, PEOPLE)
     }
 
-    /// Posters, stills and logos of these titles, in their order. With `all` also what lies in the category of one that has no poster, which is a question for each.
-    pub(crate) fn posters(&self, l: &[(&Item, i32)], all: bool) -> Got<Vec<Vec<Picture>>> {
+    /// Posters, stills and logos of these titles, in their order: the files their items name. From level 2 on also what lies in their categories, and at 3 below those,
+    /// for those without a poster; the last is a question for each.
+    pub(crate) fn posters(&self, l: &[(&Item, i32)], level: u8) -> Got<Vec<Vec<Picture>>> {
         let named = |i: &Item| -> Vec<(String, &str)> {
             [("P3383", 3), ("P18", 2), ("P154", 1)].into_iter().flat_map(|(p, most)| i.all(p).into_iter().take(most).map(move |c| (c.value.replace('_', " "), p))).collect()
         };
         let files = self.files(&l.iter().flat_map(|(i, _)| named(i)).map(|f| f.0).collect::<Vec<_>>(), WIDE)?;
-        l.iter()
-            .map(|(i, year)| {
-                let old = (1..OLD).contains(year);
-                let mut o: Vec<Picture> = named(i).into_iter().filter_map(|(f, p)| used(&f, files.get(&f)?.clone(), p, old)).collect();
-                if all
-                    && !o.iter().any(|p| p.look == Look::Poster)
-                    && let Some(c) = i.one("P373")
-                {
-                    let more =
-                        self.commons(&format!("generator=search&gsrnamespace=6&gsrlimit=30&gsrsearch={}", enc(&format!("deepcategory:\"{}\" poster OR plakat OR affiche", c.replace('"', "")))), WIDE)?;
-                    let more = more.into_iter().filter(|(f, _)| is_poster(f)).filter_map(|(f, p)| used(&f, p, "P373", old)).filter(|p| !o.iter().any(|h| h.at == p.at));
-                    let more: Vec<Picture> = more.collect();
-                    o.extend(more);
+        let old = |year: i32| (1..OLD).contains(&year);
+        let mut all: Vec<Vec<Picture>> = l.iter().map(|(i, year)| named(i).into_iter().filter_map(|(f, p)| used(&f, files.get(&f)?.clone(), p, old(*year))).collect()).collect();
+        let without = |o: &[Picture]| !o.iter().any(|p| p.look == Look::Poster);
+        let add = |o: &mut Vec<Picture>, more: &[(String, Picture)], year: i32| {
+            for p in more.iter().filter(|(f, _)| is_poster(f)).filter_map(|(f, p)| used(f, p.clone(), "P373", old(year))) {
+                if !o.iter().any(|h| h.at == p.at) {
+                    o.push(p);
                 }
-                o.sort_by(|a, b| b.votes.total_cmp(&a.votes));
-                o.truncate(12);
-                Ok(o)
-            })
-            .collect()
+            }
+        };
+        if level >= 2 {
+            let ask: Vec<String> = l.iter().zip(&all).filter(|(_, o)| without(o)).filter_map(|((i, _), _)| i.one("P373").map(String::from)).collect();
+            let had = self.in_categories(&ask)?;
+            for ((i, year), o) in l.iter().zip(&mut all).filter(|(_, o)| without(o)) {
+                add(o, i.one("P373").and_then(|c| had.get(c)).map_or(&[], |v| v), *year);
+            }
+        }
+        if level >= 3 {
+            for ((i, year), o) in l.iter().zip(&mut all).filter(|(_, o)| without(o)) {
+                let Some(c) = i.one("P373") else { continue };
+                let q = format!("deepcategory:\"{}\" poster OR plakat OR affiche", c.replace('"', ""));
+                add(o, &self.commons(&format!("generator=search&gsrnamespace=6&gsrlimit=30&gsrsearch={}", enc(&q)), WIDE)?, *year);
+            }
+        }
+        for o in &mut all {
+            o.sort_by(|a, b| b.votes.total_cmp(&a.votes));
+            o.truncate(12);
+        }
+        Ok(all)
+    }
+
+    /// Posters that lie in these categories themselves, a dozen of categories with one question.
+    fn in_categories(&self, l: &[String]) -> Got<HashMap<String, Vec<(String, Picture)>>> {
+        let mut o: HashMap<String, Vec<(String, Picture)>> = HashMap::new();
+        let l: Vec<&String> = l.iter().filter(|c| !c.contains(['"', '|'])).collect();
+        for l in l.chunks(12) {
+            let (names, ask) = (l.iter().map(|c| c.replace('_', " ")).collect::<Vec<_>>(), l.iter().map(|c| format!("Category%3A{}", enc(c))).collect::<Vec<_>>().join("%7C"));
+            let q = format!("incategory:\"{}\" poster OR plakat OR affiche", names.join("|"));
+            let q = format!("generator=search&gsrnamespace=6&gsrlimit=50&gsrsearch={}&cllimit=500&clcategories={ask}", enc(&q));
+            for (page, p) in self.commons_pages(&q, "imageinfo%7Ccategories", WIDE)? {
+                let Some(file) = page["title"].as_str().and_then(|t| t.strip_prefix("File:")) else { continue };
+                for c in page["categories"].as_array().into_iter().flatten().filter_map(|c| c["title"].as_str()?.split_once(':')) {
+                    if let Some(i) = names.iter().position(|n| n == c.1) {
+                        o.entry(l[i].clone()).or_default().push((file.to_string(), p.clone()));
+                    }
+                }
+            }
+        }
+        Ok(o)
     }
 }
 

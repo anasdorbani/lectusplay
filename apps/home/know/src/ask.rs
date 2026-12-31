@@ -1,21 +1,45 @@
 //! Asking a place outside without being a burden to it: one question at a time, not too many in a while, and a rest when it is busy or down.
 
 use lectusplay_core::{Cancel, ProblemKind, fetch_all};
+use std::cell::Cell;
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// Says which program asks, and nothing about the owner. Wikimedia would like an address to complain to as well.
+/// Where to complain, as Wikimedia would like it: a page or an address, never one of the owner without their word. While it is empty Wikimedia answers
+/// about 10 questions a minute, otherwise 200 (<https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits>).
+const CONTACT: &str = "";
 const AGENT: &str = concat!("LectusPlay/", env!("CARGO_PKG_VERSION"), " (home server)");
 /// Longer than this nobody waits; the place is left alone meanwhile.
 const PATIENCE: u32 = 30;
+/// What works in the background can wait longer.
+const LONG: u32 = 180;
+
+/// Who asks. It goes with the thread.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lane {
+    /// Somebody waits for the answer: before all others.
+    #[default]
+    Waiting,
+    /// Never waits for a slow place: that is an error at once.
+    Quick,
+    /// In the background.
+    Behind,
+}
+thread_local!(static LANE: Cell<Lane> = const { Cell::new(Lane::Waiting) });
+pub fn set_lane(l: Lane) {
+    LANE.set(l);
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Tmdb,
     Maze,
-    /// Wikidata, Commons and every Wikipedia: they count together.
+    /// Wikidata, Commons and every Wikipedia: they count together, and with their pictures.
     Wiki,
+    /// Wikidata's query service. It counts with the others, but may be down alone.
+    Query,
     TmdbPictures,
     MazePictures,
     WikiPictures,
@@ -26,20 +50,35 @@ impl Place {
         match self {
             Place::Tmdb | Place::TmdbPictures => "TMDB",
             Place::Maze | Place::MazePictures => "TVmaze",
-            Place::Wiki | Place::WikiPictures => "Wikipedia",
+            Place::Wiki | Place::WikiPictures | Place::Query => "Wikipedia",
         }
+    }
+    pub fn is_wiki(self) -> bool {
+        matches!(self, Place::Wiki | Place::Query | Place::WikiPictures)
+    }
+    fn gate(self) -> usize {
+        if self.is_wiki() { Place::Wiki as usize } else { self as usize }
     }
     /// So many questions in so many tenths of a second.
     fn pace(self) -> (usize, u32) {
         match self {
             // Its rule: 20 in 10 seconds.
             Place::Maze => (18, 100),
-            // Its rule: 200 in a minute.
-            Place::Wiki | Place::WikiPictures => (10, 36),
+            Place::Wiki | Place::Query | Place::WikiPictures => {
+                if is_slow() {
+                    (10, 610)
+                } else {
+                    (10, 36)
+                }
+            }
             Place::Tmdb | Place::TmdbPictures => (30, 10),
             Place::MazePictures => (10, 10),
         }
     }
+}
+/// Whether Wikimedia answers only a few questions a minute.
+pub fn is_slow() -> bool {
+    CONTACT.is_empty()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,22 +111,48 @@ impl std::fmt::Display for Fail {
 #[derive(Default)]
 struct Gate {
     asked: VecDeque<Instant>,
-    /// Nobody asks before this.
-    rest: Option<Instant>,
+    /// Somebody asks just now.
+    busy: bool,
+    /// How many people wait, and how many of them went before the background since its last turn.
+    waiting: usize,
+    before: u32,
+    /// Nobody asks before this: anybody, or only the query service.
+    rest: [Option<Instant>; 2],
     /// Questions without an answer, one after the other.
-    fails: u32,
+    fails: [u32; 2],
 }
 
 pub struct Asker {
     stop: Cancel,
-    gates: [Mutex<Gate>; 6],
+    gates: [(Mutex<Gate>, Condvar); 7],
     second: Duration,
+    /// Questions to Wikimedia, and how often it said that it is too much.
+    pub asked: AtomicU32,
+    pub refused: AtomicU32,
+}
+
+/// Leaves when it goes, whatever happened.
+struct Turn<'a>(&'a (Mutex<Gate>, Condvar));
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.0).busy = false;
+        self.0.1.notify_all();
+    }
+}
+struct Waits<'a>(&'a (Mutex<Gate>, Condvar));
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.0).waiting -= 1;
+    }
+}
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Asker {
     /// Against a stand-in time goes a hundred times faster.
     pub fn new(test: bool) -> Asker {
-        Asker { stop: Cancel::new(), gates: Default::default(), second: Duration::from_millis(if test { 10 } else { 1000 }) }
+        Asker { stop: Cancel::new(), gates: Default::default(), second: Duration::from_millis(if test { 10 } else { 1000 }), asked: AtomicU32::new(0), refused: AtomicU32::new(0) }
     }
     pub fn stop(&self) {
         self.stop.cancel();
@@ -95,10 +160,7 @@ impl Asker {
 
     /// Waits for so many seconds, for a place that says in its own way that it is busy.
     pub fn pause(&self, seconds: u32) -> Got<()> {
-        self.sleep(self.second * seconds)
-    }
-    fn sleep(&self, d: Duration) -> Got<()> {
-        let end = Instant::now() + d;
+        let end = Instant::now() + self.second * seconds;
         while !self.stop.is_cancelled() {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -119,56 +181,100 @@ impl Asker {
     pub fn leads(&self, place: Place, url: &str) -> Got<String> {
         self.go(place, url, &[], 1 << 16)?.1.into_iter().find(|h| h.0 == "location").map(|h| h.1).ok_or(Fail::Gone)
     }
+    /// Whether nobody may ask this place now.
+    pub fn rests(&self, place: Place) -> bool {
+        lock(&self.gates[place.gate()].0).rest[(place == Place::Query) as usize].is_some_and(|t| t > Instant::now())
+    }
 
-    fn go(&self, place: Place, url: &str, headers: &[(&str, &str)], most: u64) -> Got<Answer> {
-        // Held until the answer is there: that is what makes it one at a time.
-        let mut g = self.gates[place as usize].lock().unwrap_or_else(|e| e.into_inner());
-        for again in 0..3 {
+    /// Waits until this one may ask.
+    fn turn(&self, place: Place) -> Got<Turn<'_>> {
+        let (gate, lane) = (&self.gates[place.gate()], LANE.get());
+        if lane == Lane::Quick && place.is_wiki() {
+            return Err(Fail::Down(place));
+        }
+        let behind = lane == Lane::Behind;
+        let _waits = (!behind).then(|| {
+            lock(&gate.0).waiting += 1;
+            Waits(gate)
+        });
+        let (many, tenths) = place.pace();
+        // One is left for people.
+        let many = if behind && place.is_wiki() { many - 1 } else { many };
+        let patience = self.second * if behind { LONG } else { PATIENCE };
+        let mut g = lock(&gate.0);
+        loop {
             if self.stop.is_cancelled() {
                 return Err(Fail::Stopped);
             }
-            if g.rest.is_some_and(|t| t > Instant::now()) {
+            let now = Instant::now();
+            let rest = [g.rest[0], g.rest[1].filter(|_| place == Place::Query)].into_iter().flatten().max().map_or(Duration::ZERO, |t| t.saturating_duration_since(now));
+            if rest > patience {
                 return Err(Fail::Down(place));
             }
-            let (many, tenths) = place.pace();
-            if g.asked.len() >= many
-                && let Some(first) = g.asked.pop_front()
-            {
-                self.sleep((self.second * tenths / 10).saturating_sub(first.elapsed()))?;
+            let window = self.second * tenths / 10;
+            while g.asked.front().is_some_and(|t| now.duration_since(*t) >= window) {
+                g.asked.pop_front();
             }
-            g.asked.push_back(Instant::now());
+            let full = if g.asked.len() < many { Duration::ZERO } else { g.asked.get(g.asked.len() - many).map_or(Duration::ZERO, |t| (*t + window).saturating_duration_since(now)) };
+            // People first, but not only people: a wall of posters would hold up all titles.
+            let yields = behind && g.waiting > 0 && g.before < 2;
+            let wait = rest.max(full);
+            if wait.is_zero() && !g.busy && !yields {
+                g.before = if behind { 0 } else { g.before + 1 };
+                g.busy = true;
+                g.asked.push_back(now);
+                return Ok(Turn(gate));
+            }
+            let wait = if wait.is_zero() { Duration::from_millis(50) } else { wait.min(Duration::from_millis(100)) };
+            g = gate.1.wait_timeout(g, wait).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+
+    fn go(&self, place: Place, url: &str, headers: &[(&str, &str)], most: u64) -> Got<Answer> {
+        let gate = &self.gates[place.gate()].0;
+        let own = (place == Place::Query) as usize;
+        let agent = if CONTACT.is_empty() { AGENT.to_string() } else { AGENT.replace("home server", CONTACT) };
+        for again in 0..3 {
+            let turn = self.turn(place)?;
             // One more byte than allowed, to see that there is more.
-            let wait = match fetch_all(url, AGENT, "GET", headers, "", 30, most.saturating_add(1), &self.stop) {
+            let got = fetch_all(url, &agent, "GET", headers, "", 30, most.saturating_add(1), &self.stop);
+            if place.is_wiki() {
+                self.asked.fetch_add(1, Relaxed);
+                self.refused.fetch_add(matches!(got, Ok((429, ..))) as u32, Relaxed);
+            }
+            let mut g = lock(gate);
+            let (wait, all) = match got {
                 Ok(a @ (200..=399, ..)) => {
-                    g.fails = 0;
+                    g.fails[own] = 0;
+                    drop((g, turn));
                     return if a.2.len() as u64 > most { Err(Fail::Large) } else { Ok(a) };
                 }
                 Ok((code @ (429 | 500..), heads, _)) => {
                     let said = heads.iter().find(|h| h.0 == "retry-after").and_then(|h| h.1.trim().parse::<u32>().ok());
-                    // At least five seconds when it does not say how long.
-                    if matches!(code, 429 | 503) { said.unwrap_or(5 << again).clamp(1, 3600) } else { 1 }
+                    // At least five seconds when it does not say how long. Too many questions are too many for all.
+                    if matches!(code, 429 | 503) { (said.unwrap_or(5 << again).clamp(1, 3600), code == 429) } else { (1, false) }
                 }
                 Ok((code @ (400 | 401 | 404 | 410 | 414 | 422), ..)) => {
-                    g.fails = 0;
+                    g.fails[own] = 0;
+                    drop((g, turn));
                     return Err(if code == 401 { Fail::Key } else { Fail::Gone });
                 }
                 // It does not want us, which says nothing about what was asked.
-                Ok(_) => PATIENCE + 30,
-                Err(p) if p.kind == ProblemKind::Cancelled => return Err(Fail::Stopped),
-                Err(_) => 1,
+                Ok(_) => (LONG + 30, true),
+                Err(p) if p.kind == ProblemKind::Cancelled => {
+                    drop((g, turn));
+                    return Err(Fail::Stopped);
+                }
+                Err(_) => (1, false),
             };
-            if wait > PATIENCE {
-                g.rest = Some(Instant::now() + self.second * wait);
-                return Err(Fail::Down(place));
-            }
-            if again < 2 {
-                self.sleep(self.second * wait)?;
-            }
+            g.rest[if all { 0 } else { own }] = Some(Instant::now() + self.second * wait);
+            drop((g, turn));
         }
         // One strange question does not close a place, three do: for a minute, then two, up to an hour.
-        g.fails += 1;
-        if g.fails >= 3 {
-            g.rest = Some(Instant::now() + self.second * (60 << (g.fails - 3).min(6)).min(3600));
+        let mut g = lock(gate);
+        g.fails[own] += 1;
+        if g.fails[own] >= 3 {
+            g.rest[own] = Some(Instant::now() + self.second * (60 << (g.fails[own] - 3).min(6)).min(3600));
         }
         Err(Fail::Down(place))
     }

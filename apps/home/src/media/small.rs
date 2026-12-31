@@ -34,8 +34,10 @@ pub fn answer(c: &Call, p: &[&str]) -> Option<Result<Reply, No>> {
     let none = || json!({"Items": [], "TotalRecordCount": 0, "StartIndex": 0});
     let theme = |id: &str| json!({"Items": [], "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": id});
     let j = match (p, get) {
-        (["branding", "configuration"], true) => json!({"SplashscreenEnabled": false, "LoginDisclaimer": "", "CustomCss": ""}),
-        (["branding", "css" | "css.css"], true) => return Some(Ok(Reply::Text { sort: "text/css", text: String::new() })),
+        (["items", "root"], true) => {
+            let id = super::named("folder", "");
+            json!({"Name": "Media Folders", "ServerId": super::server(c.home), "Id": id, "Type": "UserRootFolder", "MediaType": "Unknown", "IsFolder": true, "LocationType": "FileSystem", "PlayAccess": "Full", "CanDelete": false, "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}})
+        }
         (["system", "info"], true) => {
             let mut j = super::public(c.home, c.stock, c.a);
             for k in ["HasPendingRestart", "IsShuttingDown", "SupportsLibraryMonitor", "CanSelfRestart", "CanLaunchWebBrowser", "HasUpdateAvailable"] {
@@ -63,7 +65,7 @@ pub fn answer(c: &Call, p: &[&str]) -> Option<Result<Reply, No>> {
         (["items", id, "themesongs" | "themevideos"], true) => theme(id),
         (["items", id, "thememedia"], true) => json!({"ThemeVideosResult": theme(id), "ThemeSongsResult": theme(id), "SoundtrackSongsResult": theme(id)}),
         (["items", _, "intros"] | ["videos", _, "additionalparts"] | ["shows", "upcoming"] | ["trailers"], true) => none(),
-        (["items", _, "criticreviews"] | ["musicgenres"] | ["artists", ..], true) => none(),
+        (["items", _, "criticreviews"], true) => none(),
         (["items", _, "images"] | ["movies", "recommendations"] | ["userviews", "groupingoptions"], true) => json!([]),
         (["plugins"] | ["packages"] | ["scheduledtasks"] | ["syncplay", "list"] | ["web", "configurationpages"], true) => json!([]),
         (["devices", "options"], true) => json!({"Id": 0, "DeviceId": c.q.get("id").unwrap_or(""), "CustomName": null}),

@@ -88,6 +88,15 @@ pub fn inside(c: &Call, id: &str) -> Result<Reply, No> {
     });
     Ok(Reply::Json(json!({"Items": l.collect::<Vec<_>>(), "TotalRecordCount": all, "StartIndex": from})))
 }
+/// What is in one, by its places on the shelf.
+pub fn places(c: &Call, id: &str) -> Result<Vec<u32>, No> {
+    Ok(one(c, id)?.items.iter().filter_map(|t| place(c, t)).collect())
+}
+/// `/Playlists/<id>`: only the numbers.
+pub fn whole(c: &Call, id: &str) -> Result<Reply, No> {
+    let l: Vec<&str> = places(c, id)?.into_iter().map(|n| &**c.x.at(n)).filter(|i| c.may.sees(&c.x, i)).map(|i| i.id.as_str()).collect();
+    Ok(Reply::Json(json!({"OpenAccess": false, "Shares": [], "ItemIds": l})))
+}
 fn entry(name: &str) -> String {
     super::named("entry", name)
 }

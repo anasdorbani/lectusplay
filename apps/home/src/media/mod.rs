@@ -3,8 +3,12 @@
 mod ask;
 mod convert;
 mod item;
+pub(super) mod later;
+pub(super) mod loads;
+mod music;
 mod names;
 mod near;
+pub(super) mod often;
 mod pictures;
 mod places;
 mod play;
@@ -14,8 +18,12 @@ mod query;
 mod sessions;
 mod shelf;
 mod shows;
+mod shots;
 mod small;
+mod sound;
 mod source;
+pub(super) mod taped;
+mod thanks;
 mod users;
 mod who;
 
@@ -67,15 +75,16 @@ fn server(home: &Home) -> String {
 
 /// Nothing when it is about something else.
 pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask, with: bool) -> Option<io::Result<()>> {
-    let path = a.path.get(..7).filter(|p| p.eq_ignore_ascii_case("/media/")).map(|_| &a.path[7..])?;
-    if path.trim_matches('/').eq_ignore_ascii_case("socket") && !a.key.is_empty() {
+    let load = a.path.strip_prefix("/v1/downloads").filter(|r| r.is_empty() || r.starts_with('/'));
+    let path = load.or_else(|| a.path.get(..7).filter(|p| p.eq_ignore_ascii_case("/media/")).map(|_| &a.path[7..]))?;
+    if load.is_none() && path.trim_matches('/').eq_ignore_ascii_case("socket") && !a.key.is_empty() {
         let q = Q::of(&a.query);
         if Me::of(home, a, &q).is_none() {
             return Some(say(s, 401, JSON, "", &why("token"), with));
         }
         return Some(near::socket(s, home, a, &|| Me::of(home, a, &q).is_some()));
     }
-    let r = match answer(home, a, path) {
+    let r = match if load.is_some() { loads::answer(home, a, path) } else { answer(home, a, path) } {
         Ok(Reply::Done) => say(s, 204, JSON, "", "", with),
         Ok(Reply::Text { sort, text }) => say(s, 200, sort, "Cache-Control: no-store\r\n", &text, with),
         Ok(Reply::Json(j)) => say(s, 200, JSON, "", &j.to_string(), with),
@@ -142,19 +151,31 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["users", id], "GET" | "HEAD") => users::people(&c, Some(id)),
         (["quickconnect", "authorize"], "POST") => users::quick(home, &c.me.who, &json!({"code": c.q.get("code").unwrap_or(""), "who": c.q.get("userid")})).map(|()| Reply::Json(true.into())),
         (["userviews"], "GET" | "HEAD") => Ok(c.views()),
+        (["artists"], "GET" | "HEAD") => music::list(&c, false),
+        (["artists", "albumartists"], "GET" | "HEAD") => music::list(&c, true),
+        (["musicgenres"], "GET" | "HEAD") => music::genres(&c),
+        (["musicgenres" | "artists", "instantmix"], "GET" | "HEAD") => music::mix(&c, c.q.get("id").unwrap_or("")),
+        (["musicgenres", _, "instantmix"], "GET" | "HEAD") => music::genre(&c, own.get(1).copied().unwrap_or("")),
+        (["items" | "songs" | "albums" | "artists" | "playlists", id, "instantmix"], "GET" | "HEAD") => music::mix(&c, id),
+        (["artists", _], "GET" | "HEAD") => music::by_name(&c, own.get(1).copied().unwrap_or("")),
+        (["audio", id, "lyrics"], "GET" | "HEAD") => music::words(&c, id),
+        (["audio", id, "universal"], "GET" | "HEAD") => sound::universal(&c, id),
+        (["audio", id, "master.m3u8" | "main.m3u8"], "GET" | "HEAD") => sound::list(&c, id),
+        (["audio", id, x], "GET" | "HEAD") if *x == "stream" || x.starts_with("stream.") => sound::stream(&c, id, x.strip_prefix("stream.").unwrap_or("")),
         ([w @ ("genres" | "studios" | "persons" | "years")], "GET" | "HEAD") => names::list(&c, w),
-        ([w @ ("genres" | "studios" | "persons" | "years"), _], "GET" | "HEAD") => names::by_name(&c, w, own.get(1).copied().unwrap_or("")),
+        ([w @ ("genres" | "musicgenres" | "studios" | "persons" | "years"), _], "GET" | "HEAD") => names::by_name(&c, w, own.get(1).copied().unwrap_or("")),
         (["items", "filters"], "GET" | "HEAD") => names::filters(&c, false),
         (["items", "filters2"], "GET" | "HEAD") => names::filters(&c, true),
         (["items", "counts"], "GET" | "HEAD") => Ok(names::counts(&c)),
         (["items", "suggestions"], "GET" | "HEAD") => names::suggestions(&c),
-        (["items", id, "similar"] | ["movies" | "shows", id, "similar"], "GET" | "HEAD") => names::similar(&c, id),
+        (["items", id, "similar"] | ["movies" | "shows" | "albums" | "artists" | "trailers", id, "similar"], "GET" | "HEAD") => names::similar(&c, id),
         (["items", id, "ancestors"], "GET" | "HEAD") => names::above(&c, id),
         (["search", "hints"], "GET" | "HEAD") => names::hints(&c),
         (["collections"], "POST") => names::collection(&c, None),
         (["collections", id, "items"], "POST" | "DELETE") => names::collection(&c, Some(id)),
         (["playlists"], "POST") => playlists::make(&c),
         (["playlists", id], "POST") => playlists::change(&c, id),
+        (["playlists", id], "GET" | "HEAD") => playlists::whole(&c, id),
         (["playlists", id, "items"], "GET" | "HEAD") => playlists::inside(&c, id),
         (["playlists", id, "items"], "POST") => playlists::add(&c, id),
         (["playlists", id, "items"], "DELETE") => playlists::take(&c, id),
@@ -162,15 +183,18 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["items", id], "DELETE") => playlists::remove(&c, id),
         (["items"], "GET" | "HEAD") => c.items(),
         (["items", "latest"], "GET" | "HEAD") => shows::latest(&c),
-        (["items", id], "GET" | "HEAD") => c.one(id),
+        (["items", id], "GET" | "HEAD") if *id != "root" => c.one(id),
         (["items", id, "localtrailers"], "GET" | "HEAD") => c.extras(id, true),
         (["items", id, "specialfeatures"], "GET" | "HEAD") => c.extras(id, false),
         (["items", id, "playbackinfo"], "GET" | "HEAD" | "POST") => play::info(&c, id, &who::token(a, &q)),
+        (["videos", id, "trickplay", wide, x], "GET" | "HEAD") => later::sheet(&c, id, wide, x),
+        (["library", "mediafolders"], "GET" | "HEAD") => Ok(c.views()),
         (["items", id, "download" | "file"], "GET" | "HEAD") => play::stream(&c, id),
         (["shows", id, "seasons"], "GET" | "HEAD") => shows::seasons(&c, id),
         (["shows", id, "episodes"], "GET" | "HEAD") => shows::episodes(&c, own.get(1).copied().unwrap_or(id)),
-        (["videos" | "audio", id, x], "GET" | "HEAD") if *x == "stream" || x.starts_with("stream.") => play::stream(&c, id),
-        (["videos", id, source, "subtitles", n, _, x], "GET" | "HEAD") if x.starts_with("stream.") => play::words(&c, id, source, n, &x[7..]),
+        (["videos", id, x], "GET" | "HEAD") if *x == "stream" || x.starts_with("stream.") => play::stream(&c, id),
+        // With where it begins, or without.
+        (["videos", id, source, "subtitles", n, x] | ["videos", id, source, "subtitles", n, _, x], "GET" | "HEAD") if x.starts_with("stream.") => play::words(&c, id, source, n, &x[7..]),
         (["videos", id, "hls", key, rest @ ..], "GET" | "HEAD") => convert::pieces(&c, id, key, rest),
         (["videos", "activeencodings"], "DELETE") => c.over(),
         (["mediasegments", id], "GET" | "HEAD") => play::parts(&c, id),
@@ -212,7 +236,7 @@ pub(super) fn picture_at(home: &Home, at: &str) -> Option<Shown> {
 fn public(home: &Home, stock: &Stock, a: &Ask) -> Value {
     // Apps made for Jellyfin only speak to a server of this name.
     let name = if stock.others() { "Jellyfin Server" } else { "LectusPlay Home" };
-    json!({"LocalAddress": format!("http://{}/media", super::reachable(a)), "ServerName": home.keep.name, "Version": VERSION, "ProductName": name, "OperatingSystem": "", "Id": server(home), "StartupWizardCompleted": true, "LectusPlay": env!("CARGO_PKG_VERSION")})
+    json!({"LocalAddress": format!("{}/media", a.base()), "ServerName": home.keep.name, "Version": VERSION, "ProductName": name, "OperatingSystem": "", "Id": server(home), "StartupWizardCompleted": true, "LectusPlay": env!("CARGO_PKG_VERSION")})
 }
 
 /// One question of somebody who may ask.
@@ -248,6 +272,7 @@ impl Call<'_> {
                 Cow::Borrowed(_) => self.x.shelf.find(&ask::id(id)).cloned().unwrap_or_default(),
                 Cow::Owned(i) => Arc::new(i),
             })
+            .map(|i| shots::spread(&i).map_or(i, Arc::new))
             .ok_or(No::Why(404, "item"))
     }
 
@@ -283,7 +308,7 @@ impl Call<'_> {
             return Ok(p);
         }
         // The top of everything is the folders.
-        let bare = ["parentid", "ids", "includeitemtypes", "searchterm", "personids", "person", "genres", "genreids", "studios", "studioids", "filters", "mediatypes", "years"]
+        let bare = ["parentid", "ids", "includeitemtypes", "searchterm", "personids", "person", "genres", "genreids", "studios", "studioids", "filters", "mediatypes", "years", "artistids", "albumartistids", "contributingartistids", "albumids", "artists", "albums"]
             .iter()
             .all(|k| q.get(k).is_none());
         if bare && !q.yes("recursive").unwrap_or(false) {
@@ -295,7 +320,9 @@ impl Call<'_> {
     fn one(&self, id: &str) -> Result<Reply, No> {
         let t = self.teller(true);
         if let Ok(i) = self.find(id) {
-            return Ok(Reply::Json(t.tell(&i)));
+            let mut j = t.tell(&i);
+            shots::place(self, &i, &mut j);
+            return Ok(Reply::Json(j));
         }
         let id = ask::id(id);
         if let Some(f) = query::folder_of(&self.x, &id) {
@@ -313,7 +340,7 @@ impl Call<'_> {
 
     /// Writes something for the person that is named; for a device of the whole home it is the admin.
     fn pen(&self) -> Pen<'_> {
-        Pen { home: self.home, x: &self.x, places: &self.places, who: &self.who, at: super::reachable(self.a) }
+        Pen { home: self.home, x: &self.x, places: &self.places, who: &self.who }
     }
     fn told(&self, id: &str) -> Result<Reply, No> {
         let i = self.find(id)?;
@@ -365,6 +392,12 @@ pub(super) mod tests;
 
 #[cfg(test)]
 mod convert_tests;
+#[cfg(test)]
+mod later_tests;
+#[cfg(test)]
+mod loads_tests;
+#[cfg(test)]
+mod music_tests;
 #[cfg(test)]
 mod places_tests;
 #[cfg(test)]

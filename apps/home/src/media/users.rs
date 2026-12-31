@@ -85,6 +85,9 @@ pub fn open(home: &Home, stock: &Stock, a: &Ask, p: &[&str], q: &super::Q) -> Op
     let r = match (p, get) {
         // Whoever is not signed in does not get to know who lives here.
         (["users", "public"], true) => Ok(Reply::Json(json!([]))),
+        // Shown before somebody signs in.
+        (["branding", "configuration"], true) => Ok(Reply::Json(json!({"SplashscreenEnabled": false, "LoginDisclaimer": "", "CustomCss": ""}))),
+        (["branding", "css" | "css.css"], true) => Ok(Reply::Text { sort: "text/css", text: String::new() }),
         (["quickconnect", "enabled"], true) => Ok(Reply::Json(stock.others().into())),
         (["users", "authenticatebyname"], false) => body().and_then(|b| by_name(home, stock, a, &b)),
         (["quickconnect", "initiate"], _) => begin(stock, a),
@@ -190,7 +193,7 @@ pub fn people(c: &super::Call, id: Option<&str>) -> Result<Reply, No> {
 fn user(home: &Home, who: &str) -> Value {
     let name = Some(name_of(home, who)).filter(|n| !n.is_empty()).unwrap_or_else(|| "LectusPlay".into());
     let mut policy = json!({
-        "IsAdministrator": who == home.keep.admin(), "EnableAllFolders": true, "EnableAllChannels": true, "EnableAllDevices": true, "EnableRemoteAccess": true, "EnableMediaPlayback": true, "EnableContentDownloading": true,
+        "IsAdministrator": home.keep.is_admin(who), "EnableAllFolders": true, "EnableAllChannels": true, "EnableAllDevices": true, "EnableRemoteAccess": true, "EnableMediaPlayback": true, "EnableContentDownloading": true,
         "EnableAudioPlaybackTranscoding": true, "EnableVideoPlaybackTranscoding": true, "EnablePlaybackRemuxing": true, "EnableUserPreferenceAccess": true,
         "InvalidLoginAttemptCount": 0, "LoginAttemptsBeforeLockout": -1, "MaxActiveSessions": 0, "RemoteClientBitrateLimit": 0, "SyncPlayAccess": "None",
         "AuthenticationProviderId": "LectusPlay", "PasswordResetProviderId": "LectusPlay",
@@ -229,7 +232,7 @@ pub fn quick(home: &Home, of: &str, b: &Value) -> Result<(), No> {
     let stock = home.library.get().filter(|s| s.others()).ok_or((403, "others"))?;
     let admin = home.keep.admin();
     let who = match field(b, "who").as_str().filter(|w| !w.is_empty()) {
-        Some(w) if of.is_empty() || of == admin || w == of => person_of(w).ok_or((400, "bad"))?,
+        Some(w) if of.is_empty() || home.keep.is_admin(of) || w == of => person_of(w).ok_or((400, "bad"))?,
         Some(_) => return Err((403, "own").into()),
         None if of.is_empty() => admin.clone(),
         None => of.into(),

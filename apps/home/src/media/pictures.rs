@@ -3,7 +3,7 @@
 use super::ask::{self, Q};
 use super::item::{LOOKS, tag};
 use super::who::{May, Me};
-use super::{Home, No, Reply};
+use super::{Home, No, Reply, later};
 use lectusplay_library::Shown;
 use lectusplay_library::know::Look;
 
@@ -24,9 +24,17 @@ pub fn shown(home: &Home, me: Option<&Me>, id: &str, rest: &[&str], q: &Q) -> Re
     let none = || No::from((404, "picture"));
     let stock = home.library.get().ok_or_else(none)?;
     let [_, look, rest @ ..] = rest else { return Err(none()) };
-    let look = LOOKS.iter().find(|l| l.1.eq_ignore_ascii_case(look)).ok_or_else(none)?.0;
     let n: usize = rest.first().copied().or(q.get("imageindex")).unwrap_or("0").parse().map_err(|_| none())?;
     let given = q.get("tag").unwrap_or("");
+    if look.eq_ignore_ascii_case("chapter") {
+        let x = stock.now();
+        let i = x.shelf.find(&ask::id(id)).ok_or_else(none)?;
+        return later::chapter(home, i, n, given, || {
+            let may = May::of(home, &me.ok_or((401, "token"))?.named(home, q)?);
+            if may.sees(&x, i) { Ok(may.cut(&x, i).into_owned()) } else { Err(none()) }
+        });
+    }
+    let look = LOOKS.iter().find(|l| l.1.eq_ignore_ascii_case(look)).ok_or_else(none)?.0;
     let most = |k: [&str; 3]| size(k.iter().find_map(|k| q.int(k)));
     let (wide, high) = (most(["maxwidth", "fillwidth", "width"]), most(["maxheight", "fillheight", "height"]));
     let (x, id) = (stock.now(), ask::id(id));
@@ -41,6 +49,11 @@ pub fn shown(home: &Home, me: Option<&Me>, id: &str, rest: &[&str], q: &Q) -> Re
             }
         }
         return stock.person_picture(&p.name, wide.max(high)).ok_or_else(none);
+    };
+    // A song without a picture has that of its album.
+    let i = match super::music::above(&x, i) {
+        Some(a) if !i.facts.pictures.iter().any(|p| p.look == look) => x.shelf.find(&a.id).unwrap_or(i),
+        _ => i,
     };
     // For whoever may not see all folders others are the first: the tag says which one was meant.
     let all: Vec<&str> = i.facts.pictures.iter().filter(|p| p.look == look).map(|p| p.at.as_str()).collect();

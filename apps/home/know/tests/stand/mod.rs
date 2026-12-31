@@ -89,11 +89,19 @@ fn usual(path: &str, at: &str) -> Option<Answer> {
     if path.starts_with("/wikidata/") {
         return wikidata(path);
     }
+    if path.starts_with("/query/") {
+        return query(path);
+    }
     if path.starts_with("/commons/w/api.php") {
         return commons(path, at);
     }
     if let Some(p) = path.strip_prefix("/wiki/") {
         let (language, title) = (&p[..2], param(path, "titles"));
+        if path.contains("exintro=1") {
+            let one = |t: &str| ARTICLES.iter().find(|a| a.0 == language && a.1 == t).map_or(json!({"title": t, "missing": true}), |a| json!({"title": t, "extract": a.2.split("\n\n==").next()}));
+            assert!(title.split('|').count() <= 20, "too many at once");
+            return ok(json!({"query": {"pages": title.split('|').map(one).collect::<Vec<_>>()}}));
+        }
         let text = ARTICLES.iter().find(|a| a.0 == language && a.1 == title)?.2;
         return ok(json!({"query": {"pages": [{"title": title, "extract": text}]}}));
     }
@@ -304,6 +312,45 @@ fn wikidata(path: &str) -> Option<Answer> {
     ok(json!({"query": {"search": ENTRIES.iter().filter(fits).map(|e| json!({"ns": 0, "title": e.q})).collect::<Vec<_>>()}}))
 }
 
+/// Wikidata's query service, for the three questions there are: by names, by numbers, and what things are called.
+fn query(path: &str) -> Option<Answer> {
+    let q = path.split_once("query=")?.1;
+    let uri = |q: &str| json!({"value": format!("http://www.wikidata.org/entity/{q}")});
+    let quoted = |s: &str| -> Vec<String> { s.split('"').skip(1).step_by(2).map(String::from).collect() };
+    let mut rows = vec![];
+    if q.contains("rdfs:label ?l") {
+        let names = quoted(q.split_once("VALUES ?l{")?.1.split('}').next()?);
+        for e in ENTRIES.iter().filter(|e| !e.is.is_empty() && q.contains(&format!("wd:{}", e.is))) {
+            for n in e.names.iter().filter(|n| names.iter().any(|x| x == n.1)) {
+                let mut row = json!({"l": {"value": n.1}, "i": uri(e.q), "n": {"value": e.pages.to_string()}});
+                if !e.date.is_empty() {
+                    row["d"] = json!({"value": e.date});
+                }
+                rows.push(row);
+            }
+        }
+    } else if q.contains("?iLabel") {
+        let language = q.split_once("wikibase:language \"")?.1.split(',').next()?;
+        for k in q.split_once("VALUES ?i{")?.1.split('}').next()?.split_whitespace().filter_map(|k| k.strip_prefix("wd:")) {
+            let e = ENTRIES.iter().find(|e| e.q == k);
+            let name = e.map_or(k, |e| e.names.iter().find(|n| n.0 == language).or(e.names.first()).unwrap().1);
+            let mut row = json!({"i": uri(k), "iLabel": {"value": name}});
+            if let Some((_, f)) = e.and_then(|e| e.more.iter().find(|m| m.0 == "P18")) {
+                row["p"] = json!({"value": format!("http://commons.wikimedia.org/wiki/Special:FilePath/{}", f.replace(' ', "%20"))});
+            }
+            rows.push(row);
+        }
+    } else {
+        for part in q.split("VALUES ?v{").skip(1) {
+            let p = part.split_once("wdt:")?.1.split(' ').next()?;
+            for v in quoted(part.split('}').next()?) {
+                rows.extend(ENTRIES.iter().filter(|e| e.more.contains(&(p, v.as_str()))).map(|e| json!({"p": {"value": p}, "v": {"value": v}, "i": uri(e.q)})));
+            }
+        }
+    }
+    ok(json!({"results": {"bindings": rows}}))
+}
+
 fn commons(path: &str, at: &str) -> Option<Answer> {
     let file = |t: &str| {
         let name = t.trim_start_matches("File:");
@@ -322,12 +369,20 @@ fn commons(path: &str, at: &str) -> Option<Answer> {
             "extmetadata": {"Artist": {"value": "<a href=\"x\">A. Maker</a>"}, "License": {"value": licence}, "LicenseShortName": {"value": short}}}]})
     };
     let files: Vec<&str> = if param(path, "generator") == "search" {
-        if path.contains("\"Nosferatu\"") { vec!["File:Nosferatu poster by a fan.jpg", "File:Nosferatu house.jpg", "File:Nosferatu poster 1922.jpg"] } else { vec![] }
+        if path.contains("Nosferatu\"") || path.contains("Nosferatu|") { vec!["File:Nosferatu poster by a fan.jpg", "File:Nosferatu house.jpg", "File:Nosferatu poster 1922.jpg"] } else { vec![] }
     } else {
         param(path, "titles").split('|').collect()
     };
     assert!(files.len() <= 50);
-    ok(json!({"query": {"pages": files.into_iter().map(file).collect::<Vec<_>>()}}))
+    let within = path.contains("incategory:");
+    let page = |t: &str| {
+        let mut p = file(t);
+        if within {
+            p["categories"] = json!([{"title": "Category:Nosferatu"}]);
+        }
+        p
+    };
+    ok(json!({"query": {"pages": files.into_iter().map(page).collect::<Vec<_>>()}}))
 }
 
 fn tvmaze(path: &str, at: &str) -> Option<Answer> {
