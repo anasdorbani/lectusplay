@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import 'depth.dart';
 import 'discover.dart';
 import 'source.dart';
+export 'depth.dart';
 export 'discover.dart';
 export 'source.dart';
 
@@ -41,8 +43,11 @@ class Version {
 }
 
 class Episode {
-  const Episode({required this.id, required this.season, required this.number, required this.name, required this.picture, this.date, this.minutes, this.part = 0, this.plot = '', this.rating, this.times = ''});
+  const Episode({required this.id, required this.season, required this.number, required this.name, required this.picture, this.date, this.minutes, this.part = 0, this.plot = '', this.rating, this.times = '', this.marks = const []});
   final String id, name, picture, plot;
+
+  /// Those the service knows itself.
+  final List<Mark> marks;
   final double? rating;
 
   /// Where the service says the intro and the credits are, for lib/skip.dart.
@@ -273,6 +278,18 @@ abstract class Library extends ChangeNotifier {
   /// Marks, reviews, trailer, cast and a wide picture. Asks the first time, then for two weeks from a file. On a title's page: `Marks(item)` for the logos,
   /// which lead to the reviews when they are pressed, and `reviews(item).then((t) => t.wide)` for the big picture when the service has none.
   Future<Told> reviews(Item item) async => const Told();
+
+  // ---- in depth (lib/depth.dart). What a stream says first is what the service knows, the rest comes when others have answered.
+
+  Stream<TitleFacts> facts(Item item) => const Stream.empty();
+
+  /// All seasons, with the mark each episode has at one place.
+  Stream<List<SeasonFacts>> seasons(Item show) => const Stream.empty();
+  Stream<SeasonFacts> season(Item show, int number) => const Stream.empty();
+  Stream<EpisodeFacts> episodeFacts(Item show, Episode e) => const Stream.empty();
+
+  /// Somebody in [item].
+  Stream<Somebody> somebody(Role r, Item item) => const Stream.empty();
 
   // ---- Home (settings agent). All of it is there at once: made once a day after an update, kept in a file. Empty when nothing is known, so the row is left out.
 

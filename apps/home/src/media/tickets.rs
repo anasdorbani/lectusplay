@@ -107,11 +107,23 @@ impl Ticket {
 }
 /// Takes back all of which this is true, and ends what runs with them.
 fn end(home: &Home, which: impl Fn(&str, &Ticket) -> bool) {
-    let over: Vec<_> = held(&home.tickets.0).extract_if(|k, t| which(k, t)).map(|x| x.1).collect();
-    for t in over {
-        if let What::Service { ticket, .. } = &t.what {
-            stream::over(&home.watch, ticket);
+    let over: Vec<_> = held(&home.tickets.0).extract_if(|k, t| which(k, t)).collect();
+    for (id, t) in over {
+        match &t.what {
+            What::Service { ticket, .. } => stream::over(&home.watch, ticket),
+            What::Pieces(..) | What::Whole(..) => stop(home, &id),
+            _ => {}
         }
+    }
+}
+
+fn session_of(id: &str) -> String {
+    format!("screen-{id}")
+}
+/// Nothing more is made for it.
+fn stop(home: &Home, id: &str) {
+    if let Some(v) = home.library.get().and_then(|s| s.convert().ok()) {
+        v.all.stop(&session_of(id));
     }
 }
 
@@ -383,7 +395,7 @@ fn short(s: &mut TcpStream, code: u16, sort: &str, body: &str, more: &str, with:
 
 /// Whether the device, the person and the title are still what they were.
 fn alive(home: &Home, t: &Ticket) -> Result<(), No> {
-    if !home.keep.all().devices.contains_key(&t.device) || !known(home, &t.who) {
+    if !home.is_in(&t.device) || !known(home, &t.who) {
         return Err((404, "ticket").into());
     }
     let What::Service { sid, key, limit: had, .. } = &t.what else {
@@ -442,7 +454,7 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
             file(s, &p.path, p.kind, &dlna(true, false))
         }
         What::Pieces(plan, want) => {
-            let session = stock.convert()?.all.session(&format!("screen-{id}"), &path()?, &f.inside, plan, want).map_err(|w| No::Said(503, w))?;
+            let session = stock.convert()?.all.session(&session_of(id), &path()?, &f.inside, plan, want).map_err(|w| No::Said(503, w))?;
             session.touch();
             let rest = if rest == "list.m3u8" { "master.m3u8" } else { rest };
             match pieces::part(&session, &rest.split('/').collect::<Vec<_>>(), "")? {
@@ -456,15 +468,21 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
             let ms = rest.strip_prefix("from/").and_then(|r| r.strip_suffix("/play.ts")).and_then(|n| n.parse::<u64>().ok()).filter(|n| *n < 1 << 40).ok_or_else(no)?;
             let (v, path, want) = (stock.convert()?, path()?, Want { from: ms, ..want.clone() });
             // It is asked for again before each piece: whoever pauses for long finds that it was put away meanwhile.
-            let session = || v.all.session(&format!("screen-{id}"), &path, &f.inside, plan, &want).map_err(|w| No::Said(503, w));
-            whole(s, &t.mime, &words, ms, with, &session, &mut goes)
+            let session = || v.all.session(&session_of(id), &path, &f.inside, plan, &want).map_err(|w| No::Said(503, w));
+            let mut all = false;
+            let r = whole(s, &t.mime, &words, ms, with, &session, &mut goes, &mut all);
+            if all {
+                stop(home, id);
+            }
+            r
         }
         _ => Err(no()),
     }
 }
 
-/// One piece behind the other, until the end or until one of them leaves.
-fn whole(s: &mut TcpStream, mime: &str, more: &str, ms: u64, with: bool, session: &dyn Fn() -> Result<Arc<Session>, No>, goes: &mut dyn FnMut() -> bool) -> Result<io::Result<()>, No> {
+/// One piece behind the other, until the end or until one of them leaves. `all` says that it came to the end.
+#[allow(clippy::too_many_arguments)]
+fn whole(s: &mut TcpStream, mime: &str, more: &str, ms: u64, with: bool, session: &dyn Fn() -> Result<Arc<Session>, No>, goes: &mut dyn FnMut() -> bool, all: &mut bool) -> Result<io::Result<()>, No> {
     let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nCache-Control: no-store\r\n{CORS}{}{more}Connection: close\r\n\r\n", dlna(false, true));
     if !with {
         return Ok(s.write_all(head.as_bytes()));
@@ -494,6 +512,7 @@ fn whole(s: &mut TcpStream, mime: &str, more: &str, ms: u64, with: bool, session
                 s.write_all(part)?;
             }
         }
+        *all = true;
         Ok(())
     };
     Ok(send())

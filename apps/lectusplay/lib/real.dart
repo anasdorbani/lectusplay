@@ -19,6 +19,7 @@ import 'pick.dart' show Folders;
 import 'people.dart';
 import 'releases.dart';
 import 'rust/api/browse.dart' as pages;
+import 'rust/api/depth.dart' as deep;
 import 'rust/api/discover.dart' as out;
 import 'rust/api/library.dart';
 import 'rust/api/limits.dart';
@@ -32,6 +33,7 @@ import 'setup.dart';
 import 'served.dart';
 import 'version.dart' show version;
 
+part 'real_depth.dart';
 part 'real_home.dart';
 part 'real_limits.dart';
 part 'real_live.dart';
@@ -39,7 +41,7 @@ part 'real_setup.dart';
 part 'real_sources.dart';
 
 /// The library over the Rust core. The core knows the service's lists; what belongs to the person (logins, places, list, choices) is in one file here.
-class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, _Limits implements Replays, Browse {
+class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _Sources, _Limits implements Replays, Browse {
   Real._(this._core, this._file, this._releases, this._standIn);
 
   /// Only for tests: a server in place of all places outside.
@@ -264,7 +266,7 @@ class Real extends Library with People, Limits, _Setup, _Live, _Home, _Sources, 
   Future<List<Item>> similar(Item item) async => [for (final t in await (await _ready).similar(key: item.id, most: 20)) _item(t)];
 
   Future<List<EpisodeOut>> _all(String show) async => (await _ready).episodes(key: show);
-  Episode _episode(String show, EpisodeOut e) => Episode(id: e.id, season: e.season, number: e.number, name: e.name.isEmpty ? 'Episode ${e.number}' : e.name, picture: e.picture, date: DateTime.tryParse(e.day), minutes: e.seconds > 0 ? e.seconds ~/ 60 : null, plot: e.plot, rating: e.rating > 0 ? (e.rating * 10).round() / 10 : null, times: e.times,
+  Episode _episode(String show, EpisodeOut e) => Episode(id: e.id, season: e.season, number: e.number, name: e.name.isEmpty ? 'Episode ${e.number}' : e.name, picture: e.picture, date: DateTime.tryParse(e.day), minutes: e.seconds > 0 ? e.seconds ~/ 60 : null, plot: e.plot, rating: e.rating > 0 ? (e.rating * 10).round() / 10 : null, times: e.times, marks: _Setup._marked(e.marks),
     part: (((_history[show] as Map?)?['parts'] as Map?)?['${e.season}x${e.number}'] as num?)?.toDouble() ?? 0);
   @override
   Future<List<Episode>> episodes(Item show, int season) async => [for (final e in await _all(show.id)) if (e.season == season) _episode(show.id, e)];

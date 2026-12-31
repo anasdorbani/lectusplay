@@ -15,7 +15,7 @@ impl Host for Page {
         l.push(url.into());
         format!("/web/p/{}", l.len())
     }
-    fn play(&self, mut p: PlayOut, _: bool) -> PlayOut {
+    fn play(&self, mut p: PlayOut, _: bool, _: u16) -> PlayOut {
         self.0.lock().unwrap().push(std::mem::take(&mut p.url));
         if let Some(m) = &mut p.more {
             m.headers.clear();
@@ -68,6 +68,14 @@ fn a_browser_sees_posters_and_stories() {
     let show = list(&shows).iter().find(|t| text(&list(t)[2]).contains("Log")).map(|t| text(&list(t)[0]).to_string()).unwrap();
     assert_eq!(list(&ask(&v, &page, "episodes", &format!("[\"{show}\"]")).unwrap()).len(), 9);
     assert!(text(&list(&ask(&v, &page, "details", &format!("[\"{show}\"]")).unwrap())[3]).starts_with("/web/p/"));
+
+    // The pages in depth: one episode, somebody in a film, and what else is here of them.
+    let e = ask(&v, &page, "episodes", &format!("[\"{show}\"]")).unwrap();
+    let Some(Json::List(e)) = Json::read(&list(&e)[0].text()) else { panic!("{}", e.text()) };
+    let one = ask(&v, &page, "inside", &format!("[\"{show}\",\"{}\"]", text(&e[0]))).unwrap();
+    assert!(text(&list(&one)[0]).len() > 10, "{}", one.text());
+    // Media servers keep names for the page of a title: here it is only answered, and `someone` asks them.
+    list(&ask(&v, &page, "with_person", "[\"Brigitte Helm\",20]").unwrap());
 
     page.0.lock().unwrap().clear();
     ask(&v, &page, "play", &format!("[\"{key}\"]")).unwrap();

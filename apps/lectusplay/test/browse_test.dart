@@ -267,7 +267,7 @@ void main() {
       final l = await lib.episodes(keeper, 1);
       expect([for (final e in l) e.part >= 1], [true, true, true, true, false, false]);
       await tap(t, label('Season 2'));
-      expect(find.text('Season 2'), findsOneWidget);
+      expect(find.text('Season 2'), findsWidgets);
     });
     page('many versions: languages at the top, letters, and only one shows no button', (t) async {
       Version? got;

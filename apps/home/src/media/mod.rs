@@ -38,6 +38,7 @@ use lectusplay_library::{FolderKind, Shown};
 pub(super) use near::found;
 use places::{Pen, Places};
 pub(super) use places::{icon, sid_of as home_service};
+pub(super) use small::from_old;
 use serde_json::{Value, json};
 pub use shelf::Stock;
 use shelf::{Index, named};
@@ -74,6 +75,11 @@ pub enum Reply {
 /// The number of this Home as a server.
 fn server(home: &Home) -> String {
     named("server", &home.keep.id)
+}
+
+/// The token of a question, in any of the ways that programs send it.
+pub(super) fn token(a: &Ask) -> String {
+    who::token(a, &Q::of(&a.query))
 }
 
 /// Nothing when it is about something else.

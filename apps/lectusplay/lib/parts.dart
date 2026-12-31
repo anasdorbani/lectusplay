@@ -8,6 +8,7 @@ import 'data.dart';
 import 'icons.dart';
 import 'light.dart';
 import 'look.dart';
+import 'screens/player_line.dart' show Waiting;
 
 export 'light.dart' show Lit, Pulse, tone;
 
@@ -224,8 +225,11 @@ class Round extends StatelessWidget {
 
 /// The one important button of a screen.
 class MainButton extends StatelessWidget {
-  const MainButton(this.text, this.onTap, {super.key, this.icon = 'play', this.height = 52, this.width, this.size = 17, this.node});
+  const MainButton(this.text, this.onTap, {super.key, this.icon = 'play', this.height = 52, this.width, this.size = 17, this.node, this.busy = false});
   final FocusNode? node;
+
+  /// It was pressed, and what it needs is still on its way.
+  final bool busy;
   final String text;
   final String? icon;
   final VoidCallback? onTap;
@@ -233,11 +237,11 @@ class MainButton extends StatelessWidget {
   final double? width;
   @override
   Widget build(BuildContext context) => Press(
-    label: text, onTap: onTap, radius: height / 2, node: node,
+    label: busy ? '$text, one moment' : text, onTap: onTap, radius: height / 2, node: node,
     child: Container(
       height: height, width: width, padding: const EdgeInsets.symmetric(horizontal: 22), decoration: BoxDecoration(color: Hue.purple, borderRadius: BorderRadius.circular(height / 2)),
       child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (icon != null) ...[Ic(icon!, size: 20, color: Hue.on), const SizedBox(width: 10)],
+        if (busy) ...[const Waiting(true, size: 20), const SizedBox(width: 10)] else if (icon != null) ...[Ic(icon!, size: 20, color: Hue.on), const SizedBox(width: 10)],
         Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, style: type(size, 600, Hue.on)))),
       ])));
 }

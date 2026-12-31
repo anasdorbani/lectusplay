@@ -6,3 +6,5 @@ pub mod wants;
 pub mod home;
 pub mod sources;
 pub mod limits;
+pub mod depth;
+pub mod pool;

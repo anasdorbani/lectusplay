@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'browse.dart';
 import 'data.dart';
+import 'demo_depth.dart';
 import 'demo_setup.dart';
 import 'demo_sources.dart';
 import 'people.dart';
@@ -14,7 +15,7 @@ Item _film(String id, String name, int year, String genre, double rating, int mi
   Item(id: id, kind: Kind.movie, name: name, poster: _p(id), wide: id == 'film-1' ? _p('still-film') : '', year: year, genre: genre, rating: rating, minutes: minutes, plot: plot, cast: cast, versions: v, quality: v.first.name.split(', ').last, languages: v.length > 2 ? 'EN  FR' : 'EN');
 
 /// Sample titles that are free of copyright, for the design pictures and the tests. No service behind it.
-class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources implements Browse {
+class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources, DemoDepth implements Browse {
   Demo({this.at, this.empty = false});
   final DateTime? at;
   final bool empty;
@@ -153,7 +154,7 @@ class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources
   Episode _episode(int n) => Episode(id: 'e$n', season: 1, number: n, name: _names[(n - 1) % 6], picture: _p('show-500${const [0, 1, 3, 4][(n - 1) % 4]}'), date: DateTime(2026, 10, 3 + (n - 1) * 7), minutes: const [45, 47, 49, 51, 44, 52][(n - 1) % 6], part: switch (_seen['e$n']) { true => 1, false => 0, null => n < 3 ? 1 : n == 3 ? .62 : 0 }, rating: const [7.9, 8.0, 8.1, 7.7, 8.4, 8.6][(n - 1) % 6],
     plot: 'A light burns on the reef where no ship should be. The keeper rows out before dawn and finds a boat without a crew, and a logbook in his own handwriting.');
   @override
-  Future<List<Episode>> episodes(Item show, int season) async => [for (var n = 1; n <= 6; n++) _episode(n)];
+  Future<List<Episode>> episodes(Item show, int season) async => season == 2 ? secondSeason((id) => _seen[id] ?? false) : [for (var n = 1; n <= 6; n++) _episode(n)];
   @override
   Future<List<Channel>> channels({String? group}) async => [..._of(group)]..sort((a, b) => byName ? _name(a.name).compareTo(_name(b.name)) : a.number.compareTo(b.number));
   static String _name(String s) => s.toLowerCase().replaceAllMapped(RegExp(r'\d+'), (m) => m[0]!.padLeft(6, '0'));

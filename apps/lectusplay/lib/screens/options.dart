@@ -16,7 +16,7 @@ Future<void> playItem(BuildContext context, Item item, {Version? version, bool f
   final lib = LibraryOf.read(context), r = resumeOf(lib, item.id);
   var e = r?.episode;
   if (item.kind == Kind.show && (e == null || fromStart)) {
-    try { e = (await lib.episodes(item, e?.season ?? 1)).firstOrNull; } catch (_) {}
+    try { e = (await Go.during(context, lib.episodes(item, e?.season ?? 1))).firstOrNull; } catch (_) {}
     if (!context.mounted) return;
     if (e == null) return say(context, 'No episodes yet.');
     if (fromStart && r?.episode != null) e = r!.episode;

@@ -182,7 +182,7 @@ impl One {
     fn why_not(&self, home: &Home) -> &'static str {
         let g = held(&self.given);
         let Some(g) = g.as_ref().filter(|g| !g.over) else { return "" };
-        let here = home.keep.all().devices.contains_key(&g.device);
+        let here = home.is_in(&g.device);
         // What a service has was looked at when it began; its ticket ends when a new limit forbids it.
         if !here || g.items.iter().any(|(_, t, _)| !t.item.is_empty() && !t.is_for(home, &g.who)) {
             return "limit";

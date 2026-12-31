@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
@@ -26,10 +27,91 @@ class Source extends StatelessWidget {
   }
 }
 
+/// Marks in one line, each as the logo of its place and what it says. What does not fit is behind the arrow, never on a second line.
+class OneLine extends StatelessWidget {
+  const OneLine(this.marks, {super.key, this.height = 20, this.more = false});
+  final List<Mark> marks;
+  final double height;
+  final bool more;
+  @override
+  Widget build(BuildContext context) => _OneLine(gap: height * .9, more: more, children: [
+    for (final m in marks) MarkSign(m, height: height),
+    Ic('right', size: height * .9, color: Hue.soft),
+  ]);
+}
+
+class MarkSign extends StatelessWidget {
+  const MarkSign(this.mark, {super.key, this.height = 20});
+  final Mark mark;
+  final double height;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, spacing: height * .4, children: [
+    Source(mark.from, value: mark.value, height: height), Text(mark.value, maxLines: 1, style: type((height * .82).roundToDouble(), 700)),
+  ]);
+}
+
+class _OneLine extends MultiChildRenderObjectWidget {
+  const _OneLine({required this.gap, required this.more, required super.children});
+  final double gap;
+  final bool more;
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderOneLine(gap, more);
+  @override
+  void updateRenderObject(BuildContext context, _RenderOneLine r) => r..gap = gap..more = more..markNeedsLayout();
+}
+
+class _Place extends ContainerBoxParentData<RenderBox> { bool shown = false; }
+
+/// The last child is the arrow.
+class _RenderOneLine extends RenderBox with ContainerRenderObjectMixin<RenderBox, _Place>, RenderBoxContainerDefaultsMixin<RenderBox, _Place> {
+  _RenderOneLine(this.gap, this.more);
+  double gap;
+  bool more;
+  @override
+  void setupParentData(RenderBox child) { if (child.parentData is! _Place) child.parentData = _Place(); }
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final l = [for (final c in getChildrenAsList()) c.getDryLayout(const BoxConstraints())];
+    return constraints.constrain(_fit([for (final s in l) s.width], constraints.maxWidth).$2 == 0 ? Size.zero : Size(_fit([for (final s in l) s.width], constraints.maxWidth).$2, l.map((s) => s.height).reduce(max)));
+  }
+
+  /// How many marks fit, and how wide that is.
+  (int, double) _fit(List<double> w, double room) {
+    final n = w.length - 1, arrow = w.last;
+    for (var k = n; k >= 0; k--) {
+      final x = w.take(k).fold(0.0, (a, b) => a + b) + gap * max(0, k - 1) + (more || k < n ? arrow + (k > 0 ? gap : 0) : 0);
+      if (x <= room + .01 || k == 0) return (k, min(x, room));
+    }
+    return (0, 0);
+  }
+
+  @override
+  void performLayout() {
+    final l = getChildrenAsList();
+    for (final c in l) { c.layout(const BoxConstraints(), parentUsesSize: true); }
+    final (k, wide) = _fit([for (final c in l) c.size.width], constraints.maxWidth);
+    final n = l.length - 1, high = l.map((c) => c.size.height).reduce(max);
+    var x = 0.0;
+    for (final (i, c) in l.indexed) {
+      final p = c.parentData! as _Place;
+      p.shown = i < k || i == n && (more || k < n);
+      if (!p.shown) continue;
+      p.offset = Offset(x, (high - c.size.height) / 2);
+      x += c.size.width + gap;
+    }
+    size = constraints.constrain(Size(wide, high));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) { for (final c in getChildrenAsList()) { final p = c.parentData! as _Place; if (p.shown) context.paintChild(c, offset + p.offset); } }
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) { for (final c in getChildrenAsList()) { if ((c.parentData! as _Place).shown) visitor(c); } }
+}
+
 /// The marks of a title in one line, for its page: what is known is there at once, the rest comes a moment later. A press opens what critics and viewers said.
 /// It is nothing while there are none; [below] is the space it then takes under itself.
 class Marks extends StatefulWidget {
-  const Marks(this.item, {super.key, this.height = 20, this.below = 0, this.most = 6});
+  const Marks(this.item, {super.key, this.height = 20, this.below = 0, this.most = 8});
   final Item item;
   final double height, below;
   final int most;
@@ -47,25 +129,26 @@ class _MarksState extends State<Marks> {
 
   @override
   Widget build(BuildContext context) {
-    final l = LibraryOf.of(context).marks(widget.item).take(widget.most).toList(), any = told.reviews.isNotEmpty || told.critics.isNotEmpty, h = widget.height;
-    final row = Wrap(spacing: h * .9, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      for (final m in l) Row(mainAxisSize: MainAxisSize.min, spacing: h * .4, children: [Source(m.from, value: m.value, height: h), Text(m.value, style: type((h * .82).roundToDouble(), 700))]),
-      if (any) Ic('right', size: h * .9, color: Hue.soft),
-    ]);
+    final l = LibraryOf.of(context).marks(widget.item).take(widget.most).toList(), any = told.reviews.isNotEmpty || told.critics.isNotEmpty || l.length > 1, h = widget.height;
+    final row = OneLine(l, height: h, more: any);
     return AnimatedSize(duration: const Duration(milliseconds: 200), curve: Curves.easeOut, alignment: Alignment.topLeft, child: l.isEmpty && !any ? const SizedBox.shrink() : Padding(
       padding: EdgeInsets.only(bottom: widget.below),
       child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: Press(
-        label: [for (final m in l) '${m.from} ${m.value}', if (any) 'Reviews'].join(', '), radius: 10, onTap: any ? () => reviews(context, widget.item, told) : null,
+        label: [for (final m in l) '${m.from} ${m.value}', if (any) 'Reviews'].join(', '), radius: 10, onTap: any ? () => reviews(context, widget.item, Told(marks: l, reviews: told.reviews, critics: told.critics, from: told.from)) : null,
         child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: row))))));
   }
 }
 
-void reviews(BuildContext context, Item item, Told told) => Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
-  pageBuilder: (_, _, _) => ReviewsScreen(item, told), transitionDuration: const Duration(milliseconds: 220), transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child)));
+void reviews(BuildContext context, Item item, Told told) => _open(context, ReviewsScreen(item, told));
+void _open(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
+  pageBuilder: (_, _, _) => page, transitionDuration: const Duration(milliseconds: 220), transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child)));
 
 /// Marks large at the left, what critics and viewers wrote at the right; one below the other on a phone. A press opens the whole of a text.
 class ReviewsScreen extends StatelessWidget {
-  const ReviewsScreen(this.item, this.told, {super.key});
+  const ReviewsScreen(this.item, this.told, {super.key, this.name = ''});
+
+  /// Of an episode; without it the one of the title.
+  final String name;
   final Item item;
   final Told told;
 
@@ -73,7 +156,7 @@ class ReviewsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final room = Room.of(context), size = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), z = Sizes.of(context), aside = room.aside(size) && room != Room.phone, two = size.width > 740;
     final all = [if (told.critics.isNotEmpty) Review('What critics said', 'Wikipedia', told.critics.join('\n\n')), ...told.reviews];
-    final name = item.name, big = two ? z.name * (name.length > 26 ? .6 : name.length > 14 ? .8 : 1) : name.length > 20 ? 28.0 : 34.0, mark = two ? 45 * z.k : 30.0;
+    final name = this.name.isEmpty ? item.name : this.name, big = two ? z.name * (name.length > 26 ? .6 : name.length > 14 ? .8 : 1) : name.length > 20 ? 28.0 : 34.0, mark = two ? 45 * z.k : 30.0;
     final head = <Widget>[
       Semantics(header: true, child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: type(big.roundToDouble(), 700, const Color(0xFFFFFFFF), null, -.5))),
       SizedBox(height: two ? 24 : 18),
@@ -100,6 +183,10 @@ class ReviewsScreen extends StatelessWidget {
   }
 }
 
+/// What is known of one episode, on a page of its own.
+void allReviews(BuildContext context, {required String name, required Item item, required List<Mark> marks, required List<Review> reviews, List<String> from = const []}) =>
+  _open(context, ReviewsScreen(item, Told(marks: marks, reviews: reviews, from: from), name: name));
+
 class _Said extends StatelessWidget {
   const _Said(this.r);
   final Review r;
@@ -110,14 +197,17 @@ class _Said extends StatelessWidget {
   ]);
 
   @override
-  Widget build(BuildContext context) => Press(label: '${r.who}, ${r.from}${r.mark > 0 ? ', ${r.mark} of 10' : ''}. ${r.text}', radius: 20, onTap: () => panel<void>(context, r.who, (_) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(spacing: 14, children: [Source(r.from), if (r.mark > 0) Text('${r.mark}/10', style: type(16, 700)), if (DateTime.tryParse(r.day) case final d?) Text(day(d), style: type(15, 500, Hue.dim))]), const SizedBox(height: 16),
-      SelectableText(r.text, style: type(17, 500, Hue.bright, 26)),
-    ])),
+  Widget build(BuildContext context) => Press(label: '${r.who}, ${r.from}${r.mark > 0 ? ', ${r.mark} of 10' : ''}. ${r.text}', radius: 20, onTap: () => oneReview(context, r),
     child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _head(), const SizedBox(height: 8), Text(r.text, maxLines: 4, overflow: TextOverflow.ellipsis, style: type(16, 500, Hue.soft, 23)),
     ])));
 }
+
+/// The whole of what somebody wrote.
+void oneReview(BuildContext context, Review r) => panel<void>(context, r.who, (_) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Row(spacing: 14, children: [Source(r.from), if (r.mark > 0) Text('${r.mark}/10', style: type(16, 700)), if (DateTime.tryParse(r.day) case final d?) Text(day(d), style: type(15, 500, Hue.dim))]), const SizedBox(height: 16),
+  SelectableText(r.text, style: type(17, 500, Hue.bright, 26)),
+]));
 
 /// Opens the trailer in the browser; without one it is looked for at YouTube.
 void trailer(BuildContext context, Item item) => Outside.trailer(context, item: item);

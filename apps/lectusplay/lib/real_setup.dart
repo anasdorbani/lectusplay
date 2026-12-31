@@ -116,7 +116,7 @@ mixin _Setup on Library, People implements Setup {
     if (name == 'tmdb.key' && to.isNotEmpty) { if (await _outside?.checkTmdb(key: to) case final why?) return why; }
     choose(name, to);
     _tellKeys();
-    if (const {'tmdb.key', 'omdb.key', 'trakt.id'}.contains(name)) { _told.clear(); _marks.clear(); unawaited(_prepare(again: true)); }
+    if (const {'tmdb.key', 'omdb.key', 'trakt.id'}.contains(name)) { _told.clear(); _deep.clear(); _marks.clear(); unawaited(_prepare(again: true)); }
     return null;
   }
 
@@ -269,26 +269,40 @@ mixin _Setup on Library, People implements Setup {
 
   // ---- one title
 
+  /// Those who are asked outside at once: a few, so that Home and the services always find a free line. The last question comes first, it is about what somebody looks at now.
+  final _lines = <Completer<void>>[];
+  int _busy = 0;
+  Future<T> _few<T>(Future<T> Function() ask) async {
+    if (_busy >= 4) { final mine = Completer<void>(); _lines.add(mine); await mine.future; } else { _busy++; }
+    try { return await ask(); } finally { if (_lines.isEmpty) { _busy--; } else { _lines.removeLast().complete(); } }
+  }
+
   final _marks = <String, List<Mark>>{};
+
+  /// Those that Home knows, by title.
+  final _homes = <String, List<Mark>>{};
   final _told = <String, Future<Told>>{};
-  static List<Mark> _marked(List<out.MarkOut> l) => [for (final m in l) Mark(m.from, m.value)];
+  final _deep = <String, Future<DetailsOut?>>{}; // for real_depth.dart
+  static List<Mark> _marked(List<out.MarkOut> l) => [for (final m in l) Mark(m.from, m.value, m.ten)];
   static int _kind(Item i) => i.kind == Kind.movie ? 1 : 2;
   @override
   List<Mark> marks(Item item) {
-    if (!_asks) return const [];
-    if (_marks[item.id] case final l?) return l;
+    final own = _homes[item.id] ?? const <Mark>[];
+    if (!_asks) return own;
+    if (_marks[item.id] case final l?) return own.isEmpty ? l : sorted([...l, ...own]);
     _marks[item.id] = const [];
     unawaited(_outside!.marks(kindOf: _kind(item), name: item.name, year: item.year ?? 0).then((l) { if (l.isNotEmpty) { _marks[item.id] = _marked(l); notifyListeners(); } }).catchError((_) {}));
-    return const [];
+    return own;
   }
 
   @override
   Future<Told> reviews(Item item) => !_asks ? Future.value(const Told()) : _told[item.id] ??= () async {
     if (_told.length > 60) _told.remove(_told.keys.first);
     try {
-      final t = await _outside!.told(kindOf: _kind(item), name: item.name, year: item.year ?? 0), m = _marked(t.marks), news = m.isNotEmpty && (_marks[item.id] ?? const []).length != m.length;
-      _marks[item.id] = m;
+      final t = await _few(() => _outside!.told(kindOf: _kind(item), name: item.name, year: item.year ?? 0)), m = _marked(t.marks), news = m.isNotEmpty && (_marks[item.id] ?? const []).length != m.length;
+      if (m.isNotEmpty) _marks[item.id] = m;
       if (news) notifyListeners();
+      if (t.from.isEmpty) unawaited(Future(() => _told.remove(item.id))); // maybe there was no internet
       return Told(marks: m, reviews: [for (final r in t.reviews) Review(r.who, r.from, r.text, day: r.day, mark: r.mark)], critics: t.critics, plot: t.plot, wide: t.wide, trailer: t.trailer, cast: t.cast, director: t.director, from: t.from);
     } catch (_) {
       unawaited(Future(() => _told.remove(item.id)));
@@ -344,7 +358,7 @@ mixin _Setup on Library, People implements Setup {
     final was = _me._mine;
     _me._mine = {..._me._mine, ...Real._nothing(), for (final k in backed) if (!Real._nothing().containsKey(k)) k: null, ...readBackup(text)}..removeWhere((_, v) => v == null);
     try { _me._proof(); } catch (_) { _me._mine = was; throw const FormatException('This backup is damaged.'); }
-    lock(); _hidden = null; _marks.clear(); _told.clear();
+    lock(); _hidden = null; _marks.clear(); _told.clear(); _deep.clear();
     _tellKeys();
     keep();
     await _me._tell();

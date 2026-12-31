@@ -120,7 +120,16 @@ impl MediaServer {
         let id = item(id);
         let (j, extras) = std::thread::scope(|s| {
             let extras = s.spawn(|| self.extras(id, cancel));
-            (self.get(&self.mine(&format!("/Items/{id}"), &format!("fields=Chapters,People,Studios,Taglines,ProviderIds,ExternalUrls,RemoteTrailers{}", if self.home { ",LectusMarks,LectusAwards" } else { "" })), cancel), extras.join().unwrap_or_default())
+            (
+                self.get(
+                    &self.mine(
+                        &format!("/Items/{id}"),
+                        &format!("fields=Chapters,People,Studios,Taglines,ProviderIds,ExternalUrls,RemoteTrailers{}", if self.home { ",LectusMarks,LectusAwards" } else { "" }),
+                    ),
+                    cancel,
+                ),
+                extras.join().unwrap_or_default(),
+            )
         });
         let j = j?;
         let wides: Vec<String> =

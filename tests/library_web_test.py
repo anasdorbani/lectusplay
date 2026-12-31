@@ -114,6 +114,23 @@ async def main(home, token):
         await m.snap('show')
         step('a show with its episodes')
 
+        # Pages in depth: the season, an episode that nobody has seen, and who is in a film. Without internet they have what Home knows.
+        await m.tap('Season 1, all about it')
+        await m.sees(re.compile('^Order of the episodes'))
+        await m.tap(re.compile('^About 1. First light'))
+        await m.says('It begins with a lamp.')
+        await shows(m, STILL, shade=.6)
+        await m.snap('episode')
+        step('a season and an episode in depth')
+        await m.open()
+        await m.tap('Mia', exact=True)
+        await m.tap('Movies', exact=True)
+        await m.tap('The Copper Gate')
+        await m.tap(re.compile('^Ann Ode'))
+        await m.sees(re.compile('The Copper Gate'))
+        await m.snap('person')
+        step('a person, and what is here with them')
+
         k = await page(390, 844)
         await k.snap('phone-home')
         await k.tap('Movies', exact=True)

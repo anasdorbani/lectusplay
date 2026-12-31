@@ -1,5 +1,7 @@
 //! What the screens can ask for. All services together are one catalog; it is put together again when one is switched on or off, or updated.
 use crate::frb_generated::StreamSink;
+use crate::api::depth::{AwardOut, RoleOut};
+use crate::api::discover::{MarkOut, mark};
 use crate::api::limits::LimitsIn;
 use crate::api::sources::{self, MoreOut, Other, OtherIn};
 use crate::api::wants::Wants;
@@ -103,6 +105,8 @@ pub struct EpisodeOut {
     pub seconds: i32,
     pub rating: f32,
     pub times: String,
+    /// Those that Home knows.
+    pub marks: Vec<MarkOut>,
 }
 
 /// How many screens a service counts now, and how many it allows; 0 when it does not say.
@@ -121,6 +125,21 @@ pub struct DetailsOut {
     pub seconds: i32,
     pub rating: f32,
     pub times: String,
+    pub director: String,
+    pub tagline: String,
+    /// Its name where it was made, when that is another one.
+    pub original: String,
+    pub studios: Vec<String>,
+    /// "PG-13", as it is written there.
+    pub age: String,
+    pub countries: Vec<String>,
+    pub roles: Vec<RoleOut>,
+    pub logo: String,
+    pub wides: Vec<String>,
+    pub marks: Vec<MarkOut>,
+    pub awards: Vec<AwardOut>,
+    /// Where the facts are from: a name and a page.
+    pub from: Vec<(String, String)>,
 }
 
 pub struct ProgrammeOut {
@@ -157,7 +176,7 @@ pub struct PlayOut {
     pub more: Option<MoreOut>,
 }
 
-struct Service {
+pub(crate) struct Service {
     info: ServiceIn,
     client: Option<Arc<Client>>,
     other: Option<Arc<Other>>,
@@ -239,12 +258,13 @@ pub(crate) fn episode_out(e: &core::Episode) -> EpisodeOut {
         seconds: e.seconds,
         rating: e.rating,
         times: e.times.clone(),
+        marks: e.marks.iter().cloned().map(mark).collect(),
     }
 }
 fn programme(p: core::Programme) -> ProgrammeOut {
     ProgrammeOut { name: p.title, plot: p.text.unwrap_or_default(), start: p.start, stop: p.stop }
 }
-fn words(p: Problem) -> String {
+pub(crate) fn words(p: Problem) -> String {
     p.words
 }
 
@@ -253,7 +273,7 @@ impl Service {
         dir.join(format!("{}-{what}", self.info.id))
     }
     /// Whom to ask about this title: a media server, or Home when it has a library. A list from before that names its files itself.
-    fn server(&self, t: &core::Title, who: &str) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
+    pub(crate) fn server(&self, t: &core::Title, who: &str) -> Option<Result<Arc<core::jellyfin::MediaServer>, Problem>> {
         let old = || t.url.is_some() || self.lists().iter().any(|l| !l.episodes(&t.id).is_empty());
         self.other.as_ref().filter(|o| !matches!(***o, Other::Home(_)) || !old())?.server(self.info.id, who)
     }
@@ -720,7 +740,7 @@ impl Core {
             _ => return Err("Nothing more is known about it.".into()),
         }
         .map_err(words)?;
-        Ok(DetailsOut { plot: d.plot, people: d.cast, genre: d.genre, wide: sources::picture(&d.wide), released: d.released, seconds: d.seconds, rating: d.rating, times: d.times })
+        Ok(super::depth::details(d))
     }
 
     pub fn episodes(&self, key: String) -> Result<Vec<EpisodeOut>, String> {
@@ -756,7 +776,7 @@ impl Core {
         Ok(l)
     }
 
-    fn place(&self, key: &str) -> Result<(Arc<Service>, core::Title), String> {
+    pub(crate) fn place(&self, key: &str) -> Result<(Arc<Service>, core::Title), String> {
         let t = self.all().find_key(sources::low(key).0).ok_or("This title is no longer there.")?;
         Ok((self.service(t.service).ok_or("This service is gone.")?, t))
     }

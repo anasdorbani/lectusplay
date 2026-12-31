@@ -27,7 +27,7 @@ class Home:
         if made: self.make(*service)
 
     def start(self):
-        self.run = subprocess.Popen([self.program, '--data', str(self.data), '--port', str(self.port), '--films', str(self.data / 'films')], stdout=subprocess.DEVNULL, env={**os.environ, **self.env})
+        self.run = subprocess.Popen([self.program, '--data', str(self.data), '--port', str(self.port), '--films', str(self.data / 'films')], stdout=subprocess.DEVNULL, env={**os.environ, 'HOME_FOUND_PORT': '0', **self.env})
         for _ in range(400):
             if self.run.poll() is not None: return None
             try: return self.ask('/v1/hello')

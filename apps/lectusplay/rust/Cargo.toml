@@ -11,6 +11,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
+threadpool = "1.8" # the one it uses
 qrcodegen = "1.8"
 lectusplay_core = { path = "../../core" }
 # "Use this device as the home"

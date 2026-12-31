@@ -303,6 +303,7 @@ class _Door implements MediaDoor {
 
   @override
   Stream<MediaPlaceOf> find() async* {
+    if (alone) return;
     var own = <String>[];
     if (!kIsWeb) try { own = [for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4)) for (final a in n.addresses) a.address]; } catch (_) { /* then only by its shout */ }
     // An iPhone needs a permission of Apple for asking everybody at once.

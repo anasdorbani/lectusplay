@@ -56,6 +56,8 @@ pub struct Me {
     pub who: String,
     /// It may name everybody.
     pub all: bool,
+    /// A program with a key (care/keys.rs). What it may was looked at before.
+    pub key: bool,
     itself: bool,
 }
 /// Without a record of its own only the first person is known.
@@ -65,7 +67,7 @@ pub fn known(home: &Home, who: &str) -> bool {
 impl Me {
     /// Whoever has a ticket of this device is this one person.
     pub fn holds(device: &str, who: &str) -> Me {
-        Me { device: device.into(), app: String::new(), who: who.into(), all: false, itself: false }
+        Me { device: device.into(), app: String::new(), who: who.into(), all: false, key: false, itself: false }
     }
     /// A browser that is signed in, by its line.
     pub fn browser(device: &str, who: &str, all: bool) -> Me {
@@ -74,14 +76,17 @@ impl Me {
     pub fn of(home: &Home, a: &Ask, q: &Q) -> Option<Me> {
         let t = token(a, q);
         if home.watch.is_own(a, &t) {
-            return Some(Me { device: String::new(), app: String::new(), who: String::new(), all: true, itself: true });
+            return Some(Me { device: String::new(), app: String::new(), who: String::new(), all: true, key: false, itself: true });
+        }
+        if let Some(k) = home.care.keys.of(&t) {
+            return Some(Me { all: true, key: true, ..Me::holds(&k.device, "") });
         }
         let (device, d) = home.keep.device_of(&t)?;
         // Apps made for Jellyfin: only as long as the admin wants them.
         if !d.app.is_empty() && !home.library.get().is_some_and(|l| l.others()) {
             return None;
         }
-        Some(Me { device, app: d.app, all: d.who.is_empty() || home.keep.is_admin(&d.who), who: d.who, itself: false })
+        Some(Me { device, app: d.app, all: d.who.is_empty() || home.keep.is_admin(&d.who), who: d.who, key: false, itself: false })
     }
 
     /// The person of this question. "" is nobody at all: only Home itself, which looks at the limits of each browser later, and a device that belongs to no one.

@@ -18,8 +18,11 @@ class Suggested {
 
 /// One mark as its place writes it: "Rotten Tomatoes" and "93%".
 class Mark {
-  const Mark(this.from, this.value);
+  const Mark(this.from, this.value, [this.ten = 0]);
   final String from, value;
+
+  /// The same from 0 to 10, to compare; 0 for letters, or when nobody needs it.
+  final double ten;
 }
 
 class Review {

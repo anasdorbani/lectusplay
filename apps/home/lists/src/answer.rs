@@ -10,6 +10,21 @@ impl Way<'_> {
     }
 }
 
+/// An address of a picture, or several.
+pub trait Pictured {
+    fn seen(&self, way: &Way) -> Self;
+}
+impl Pictured for String {
+    fn seen(&self, way: &Way) -> String {
+        way.picture(self)
+    }
+}
+impl Pictured for Vec<String> {
+    fn seen(&self, way: &Way) -> Vec<String> {
+        self.iter().map(|u| way.picture(u)).filter(|u| !u.is_empty()).collect()
+    }
+}
+
 pub trait Put {
     fn put(&self, to: &mut String, way: &Way);
 }

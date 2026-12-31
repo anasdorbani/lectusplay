@@ -76,7 +76,7 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
         };
         (had, new)
     };
-    let app = !c.me.app.is_empty();
+    let app = !c.me.app.is_empty() || c.me.key;
     let write = app && !what.is_empty() && new.at > 0 && (end || now() - had.wrote >= EVERY || new.paused != had.paused);
     if write {
         c.pen().at(&i, &new.file, new.at)?;

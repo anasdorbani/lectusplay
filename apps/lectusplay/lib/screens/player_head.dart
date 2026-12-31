@@ -34,7 +34,7 @@ class About {
     final d = e.date, rest = [if (d != null) '${d.day} ${_months[d.month - 1]} ${d.year}', if (e.minutes case final m?) spell(m)];
     return About(
       title: e.name, facts: ['Season ${e.season}, episode ${e.number}', ...rest].join(', '), shortly: ['S${e.season} E${e.number}', ...rest].join(', '),
-      rating: e.rating, story: e.plot, picture: e.picture.isEmpty ? i.poster : e.picture, wide: e.picture.isNotEmpty, asking: asking);
+      rating: e.rating, story: clear(e), picture: e.picture.isEmpty ? i.poster : e.picture, wide: e.picture.isNotEmpty, asking: asking);
   }
 }
 

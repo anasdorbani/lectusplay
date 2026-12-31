@@ -68,7 +68,7 @@ pub fn answer(home: &Home, a: &Ask, body: &Value) -> Result<Value, No> {
     let q = Q::of(&a.query);
     let me = Me::of(home, a, &q).filter(|m| !m.device.is_empty() && m.app.is_empty()).ok_or((401, "token"))?;
     let who = me.named(home, &q)?;
-    ask(home, &who, home.keep.rules(&me.device), &a.method, &a.path, body)
+    ask(home, &who, me.key || home.keep.rules(&me.device), &a.method, &a.path, body)
 }
 /// `who` is "" when nobody was named, `rules` whether this device may do everything.
 pub fn ask(home: &Home, who: &str, rules: bool, method: &str, path: &str, body: &Value) -> Result<Value, No> {

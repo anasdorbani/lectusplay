@@ -6,6 +6,7 @@ mod diary;
 mod disks;
 mod help;
 mod hooks;
+pub mod keys;
 mod lock;
 mod pack;
 mod tend;
@@ -65,6 +66,7 @@ pub struct Care {
     diary: Diary,
     hooks: Hooks,
     disks: Mutex<disks::Said>,
+    pub keys: keys::Keys,
     /// New titles that nobody was told of yet, and when the first and the last of them came.
     fresh: Mutex<(Vec<String>, Instant, Instant)>,
     /// Who is who, for messages.
@@ -143,6 +145,7 @@ impl Care {
             diary: Diary::open(data),
             hooks: Hooks::open(data),
             disks: Mutex::default(),
+            keys: keys::Keys::open(data),
             fresh: Mutex::new((vec![], Instant::now(), Instant::now())),
             names: Mutex::default(),
             began: Instant::now(),
@@ -182,7 +185,7 @@ impl Care {
     }
     /// A player says what it does, or with nothing that it ended.
     pub fn plays(&self, home: &Home, device: &str, p: Option<Play>) {
-        let name = || home.keep.devices().into_iter().find(|d| d.0 == device).map(|d| d.1.name).unwrap_or_default();
+        let name = || home.name_of(device);
         match p {
             Some(mut p) => {
                 if p.who.is_empty() {
@@ -319,6 +322,13 @@ pub(super) fn answer(home: &Home, admin: bool, method: &str, rest: &str, query: 
         }
         ("GET", ["help"]) => Ok(c.help(home)),
         ("GET", ["disks"]) => Ok(disks::answer(home)),
+        (_, ["keys", rest @ ..]) => {
+            let (told, gone) = keys::answer(c, method, rest, body)?;
+            if let Some(device) = gone {
+                super::media::gone(home, &device);
+            }
+            Ok(told)
+        }
         (_, ["hooks", rest @ ..]) => c.hooks.answer(method, rest, body, &c.name),
         ("GET", ["copies"]) => Ok(c.state()),
         ("POST", ["copies"]) => {
@@ -391,10 +401,24 @@ pub(super) fn told(home: &Home, device: &str, signed: &str, b: &Value) -> Result
     Ok(())
 }
 
+/// Whoever comes with a key is asked here once, before anything else, whether it may do that. Nothing when it is no key, or one that may.
+fn refused(home: &Home, a: &Ask) -> Option<No> {
+    let k = home.care.keys.of(&super::media::token(a))?;
+    (!k.may(&a.method, &a.path)).then_some(no(403, "right"))
+}
+/// The description of all calls (docs/api.yaml).
+const API: &str = include_str!("../../../../docs/api.yaml");
+
 /// The file itself, there and back: the address is the key, as a browser that saves a file sends nothing else.
 pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result<()>> {
     let json = "application/json; charset=utf-8";
     let c = &home.care;
+    if let Some(No::Why(code, w)) = refused(home, a) {
+        return Some(say(s, code, json, "", &why(w), a.method != "HEAD"));
+    }
+    if a.path == "/v1/openapi" && matches!(a.method.as_str(), "GET" | "HEAD") {
+        return Some(say(s, 200, "application/yaml; charset=utf-8", "", API, a.method != "HEAD"));
+    }
     if let (Some(key), "GET") = (a.path.strip_prefix("/v1/care/file/"), a.method.as_str()) {
         let mut l = held(&c.tickets);
         let good = matches!(l.get(&hash(key)), Some((t, Ticket::Give(..))) if t.elapsed() < TICKET);
@@ -429,6 +453,18 @@ pub(super) fn talk(s: &mut TcpStream, home: &Home, a: &Ask) -> Option<io::Result
     let got = *got;
     drop(l);
     told(s, 200, got)
+}
+
+impl Home {
+    /// Whether this device is in the household, or a key that stands in the place of one.
+    pub(super) fn is_in(&self, device: &str) -> bool {
+        let there = self.keep.all().devices.contains_key(device);
+        there || self.care.keys.name(device).is_some()
+    }
+    pub(super) fn name_of(&self, device: &str) -> String {
+        let l = self.keep.devices();
+        l.into_iter().find(|d| d.0 == device).map(|d| d.1.name).or_else(|| self.care.keys.name(device)).unwrap_or_default()
+    }
 }
 
 impl Care {

@@ -476,6 +476,17 @@ fn strange_and_silent_places() {
         assert_eq!(d.season("Fog Signal", 1931, 1).episodes.len(), 3, "the others are still asked");
         let _ = std::fs::remove_dir_all(dir);
     }
+    // Without internet: who cannot be reached or says nothing is left alone for a while, and nobody waits for it again and again.
+    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let dir = folder("away");
+    let d = Discover::open(&dir, &format!("http://{gone}"));
+    let one = std::time::Instant::now();
+    for _ in 0..20 {
+        assert!(d.person("Brigitte Helm", Kind::Movie, "Metropolis", 1927).is_none());
+        assert!(d.told(Kind::Movie, "Metropolis", 1927).marks.is_empty());
+    }
+    assert!(one.elapsed().as_secs() < 5, "{:?}", one.elapsed());
+    let _ = std::fs::remove_dir_all(dir);
     // Too busy is not "nobody knows it": it is not kept, and asked again.
     let dir = folder("busy");
     let (at, _) = serve(with(vec![("generator=search", r#"{"error":{"code":"cirrussearch-too-busy-error"}}"#.into())]));

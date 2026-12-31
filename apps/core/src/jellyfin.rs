@@ -746,11 +746,18 @@ impl MediaServer {
     /// In order; specials (season 0) come last.
     pub fn episodes(&self, show: &str, cancel: &Cancel) -> Result<Vec<Episode>, Problem> {
         let mut l = vec![];
-        self.pages(&self.asked(&format!("/Shows/{}/Episodes", enc(show)), &format!("fields=Overview,DateCreated{}&isMissing=false&imageTypeLimit=1&enableImageTypes=Primary", if self.home { ",LectusMarks" } else { "" })), cancel, |j| {
-            if j.text("LocationType") != "Virtual" && !j.text("Id").is_empty() {
-                l.push(self.episode(j));
-            }
-        })?;
+        self.pages(
+            &self.asked(
+                &format!("/Shows/{}/Episodes", enc(show)),
+                &format!("fields=Overview,DateCreated{}&isMissing=false&imageTypeLimit=1&enableImageTypes=Primary", if self.home { ",LectusMarks" } else { "" }),
+            ),
+            cancel,
+            |j| {
+                if j.text("LocationType") != "Virtual" && !j.text("Id").is_empty() {
+                    l.push(self.episode(j));
+                }
+            },
+        )?;
         l.sort_by_key(|e| (e.season == 0, e.season, e.number));
         Ok(l)
     }

@@ -628,10 +628,16 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     let itself = home.watch.itself(a);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let itself = false;
-    let device = if itself { String::new() } else { k.who(&a.token).ok_or((401, "token"))? };
+    // A program with a key stands in the place of a device; what it may was looked at in `care::talk`.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let key = home.care.keys.of(&media::token(a)).map(|k| k.device).filter(|_| !itself);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let key = None;
+    let keyed = key.is_some();
+    let device = if itself { String::new() } else { key.or_else(|| k.who(&a.token)).ok_or((401, "token"))? };
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if ["/v1/away", "/v1/care", "/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
-        let all = !itself && k.rules(&device);
+        let all = !itself && (keyed || k.rules(&device));
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
         return admin::answer(home, all, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
     }

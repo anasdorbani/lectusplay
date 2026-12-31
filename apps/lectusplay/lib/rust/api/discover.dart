@@ -4,11 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'depth.dart';
 import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `kind`, `marks`, `pass`
+// These functions are ignored because they are not marked as `pub`: `kind`, `mark`, `marks`, `pass`, `review`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Outside>>
 abstract class Outside implements RustOpaqueInterface {
@@ -17,6 +18,21 @@ abstract class Outside implements RustOpaqueInterface {
 
   /// None when the key works, otherwise what to say.
   Future<String?> checkTmdb({required String key});
+
+  /// Awards, money, places, and when the next episode comes.
+  Future<DeepOut> deep({
+    required int kindOf,
+    required String name,
+    required int year,
+  });
+
+  /// With what is only on its own page: pictures, guests, reviews.
+  Future<EpisodeDeep?> episode({
+    required String name,
+    required int year,
+    required int season,
+    required int number,
+  });
 
   /// Asks the places outside for what has become old. It can take a minute; true when anything is there.
   Future<bool> fetch({required Core core});
@@ -64,6 +80,25 @@ abstract class Outside implements RustOpaqueInterface {
         dir: dir,
         standIn: standIn,
       );
+
+  /// Who somebody is, found by a title they are in. With limits of age only what is in the lists: nobody knows the ages of the rest.
+  Future<PersonOut?> person({
+    required Core core,
+    required String name,
+    required int kindOf,
+    required String work,
+    required int year,
+  });
+
+  /// One season with its episodes.
+  Future<SeasonDeep> season({
+    required String name,
+    required int year,
+    required int number,
+  });
+
+  /// All seasons of a show. Their episodes are as one place knows them, with its marks.
+  Future<List<SeasonDeep>> seasons({required String name, required int year});
 
   void setKeys({
     required String tmdb,
@@ -223,12 +258,26 @@ class HeroOut {
 
 class MarkOut {
   final String from;
+
+  /// As the place writes it: "8.3", "82%", "A-".
   final String value;
 
-  const MarkOut({required this.from, required this.value});
+  /// The same from 0 to 10, to compare; 0 for letters.
+  final double ten;
+
+  /// How many people gave it, or 0 when that is not said.
+  final int votes;
+
+  const MarkOut({
+    required this.from,
+    required this.value,
+    required this.ten,
+    required this.votes,
+  });
 
   @override
-  int get hashCode => from.hashCode ^ value.hashCode;
+  int get hashCode =>
+      from.hashCode ^ value.hashCode ^ ten.hashCode ^ votes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -236,7 +285,9 @@ class MarkOut {
       other is MarkOut &&
           runtimeType == other.runtimeType &&
           from == other.from &&
-          value == other.value;
+          value == other.value &&
+          ten == other.ten &&
+          votes == other.votes;
 }
 
 /// Which episodes came last: "S2 E9", and when, in milliseconds or 0.

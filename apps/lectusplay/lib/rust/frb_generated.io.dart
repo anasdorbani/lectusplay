@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/browse.dart';
+import 'api/depth.dart';
 import 'api/discover.dart';
 import 'api/home.dart';
 import 'api/library.dart';
@@ -151,6 +152,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AskedOut dco_decode_asked_out(dynamic raw);
 
   @protected
+  AwardOut dco_decode_award_out(dynamic raw);
+
+  @protected
   BesideOut dco_decode_beside_out(dynamic raw);
 
   @protected
@@ -164,6 +168,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceIn dco_decode_box_autoadd_device_in(dynamic raw);
+
+  @protected
+  EpisodeDeep dco_decode_box_autoadd_episode_deep(dynamic raw);
 
   @protected
   EpisodeOut dco_decode_box_autoadd_episode_out(dynamic raw);
@@ -190,10 +197,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MoreOut dco_decode_box_autoadd_more_out(dynamic raw);
 
   @protected
+  NextOut dco_decode_box_autoadd_next_out(dynamic raw);
+
+  @protected
   OtherIn dco_decode_box_autoadd_other_in(dynamic raw);
 
   @protected
   PassOut dco_decode_box_autoadd_pass_out(dynamic raw);
+
+  @protected
+  PersonOut dco_decode_box_autoadd_person_out(dynamic raw);
 
   @protected
   PlaceOut dco_decode_box_autoadd_place_out(dynamic raw);
@@ -235,10 +248,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Counts dco_decode_counts(dynamic raw);
 
   @protected
+  DeepOut dco_decode_deep_out(dynamic raw);
+
+  @protected
   DetailsOut dco_decode_details_out(dynamic raw);
 
   @protected
   DeviceIn dco_decode_device_in(dynamic raw);
+
+  @protected
+  EpisodeDeep dco_decode_episode_deep(dynamic raw);
 
   @protected
   EpisodeOut dco_decode_episode_out(dynamic raw);
@@ -313,6 +332,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AppOut> dco_decode_list_app_out(dynamic raw);
 
   @protected
+  List<AwardOut> dco_decode_list_award_out(dynamic raw);
+
+  @protected
   List<BesideOut> dco_decode_list_beside_out(dynamic raw);
 
   @protected
@@ -332,6 +354,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterOut> dco_decode_list_chapter_out(dynamic raw);
+
+  @protected
+  List<EpisodeDeep> dco_decode_list_episode_deep(dynamic raw);
 
   @protected
   List<EpisodeOut> dco_decode_list_episode_out(dynamic raw);
@@ -367,6 +392,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MediaPerson> dco_decode_list_media_person(dynamic raw);
 
   @protected
+  List<MoneyOut> dco_decode_list_money_out(dynamic raw);
+
+  @protected
   List<NewsOut> dco_decode_list_news_out(dynamic raw);
 
   @protected
@@ -400,7 +428,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReviewOut> dco_decode_list_review_out(dynamic raw);
 
   @protected
+  List<RoleOut> dco_decode_list_role_out(dynamic raw);
+
+  @protected
   List<RowOut> dco_decode_list_row_out(dynamic raw);
+
+  @protected
+  List<SeasonDeep> dco_decode_list_season_deep(dynamic raw);
 
   @protected
   List<SeenOut> dco_decode_list_seen_out(dynamic raw);
@@ -422,6 +456,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WantedOut> dco_decode_list_wanted_out(dynamic raw);
+
+  @protected
+  List<WorkOut> dco_decode_list_work_out(dynamic raw);
 
   @protected
   LiveOut dco_decode_live_out(dynamic raw);
@@ -448,16 +485,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MediaPlace dco_decode_media_place(dynamic raw);
 
   @protected
+  MoneyOut dco_decode_money_out(dynamic raw);
+
+  @protected
   MoreOut dco_decode_more_out(dynamic raw);
 
   @protected
   NewsOut dco_decode_news_out(dynamic raw);
 
   @protected
+  NextOut dco_decode_next_out(dynamic raw);
+
+  @protected
   NoHome dco_decode_no_home(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  EpisodeDeep? dco_decode_opt_box_autoadd_episode_deep(dynamic raw);
 
   @protected
   EpisodeOut? dco_decode_opt_box_autoadd_episode_out(dynamic raw);
@@ -478,10 +524,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MoreOut? dco_decode_opt_box_autoadd_more_out(dynamic raw);
 
   @protected
+  NextOut? dco_decode_opt_box_autoadd_next_out(dynamic raw);
+
+  @protected
   OtherIn? dco_decode_opt_box_autoadd_other_in(dynamic raw);
 
   @protected
   PassOut? dco_decode_opt_box_autoadd_pass_out(dynamic raw);
+
+  @protected
+  PersonOut? dco_decode_opt_box_autoadd_person_out(dynamic raw);
 
   @protected
   PlaceOut? dco_decode_opt_box_autoadd_place_out(dynamic raw);
@@ -508,6 +560,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassOut dco_decode_pass_out(dynamic raw);
 
   @protected
+  PersonOut dco_decode_person_out(dynamic raw);
+
+  @protected
   PlaceIn dco_decode_place_in(dynamic raw);
 
   @protected
@@ -532,10 +587,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReviewOut dco_decode_review_out(dynamic raw);
 
   @protected
+  RoleOut dco_decode_role_out(dynamic raw);
+
+  @protected
   RowOut dco_decode_row_out(dynamic raw);
 
   @protected
   ScreensOut dco_decode_screens_out(dynamic raw);
+
+  @protected
+  SeasonDeep dco_decode_season_deep(dynamic raw);
 
   @protected
   SeenOut dco_decode_seen_out(dynamic raw);
@@ -548,6 +609,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfOut dco_decode_shelf_out(dynamic raw);
+
+  @protected
+  SomeoneOut dco_decode_someone_out(dynamic raw);
 
   @protected
   SoonOut dco_decode_soon_out(dynamic raw);
@@ -587,6 +651,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Wants dco_decode_wants(dynamic raw);
+
+  @protected
+  WorkOut dco_decode_work_out(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -705,6 +772,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AskedOut sse_decode_asked_out(SseDeserializer deserializer);
 
   @protected
+  AwardOut sse_decode_award_out(SseDeserializer deserializer);
+
+  @protected
   BesideOut sse_decode_beside_out(SseDeserializer deserializer);
 
   @protected
@@ -718,6 +788,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceIn sse_decode_box_autoadd_device_in(SseDeserializer deserializer);
+
+  @protected
+  EpisodeDeep sse_decode_box_autoadd_episode_deep(SseDeserializer deserializer);
 
   @protected
   EpisodeOut sse_decode_box_autoadd_episode_out(SseDeserializer deserializer);
@@ -744,10 +817,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MoreOut sse_decode_box_autoadd_more_out(SseDeserializer deserializer);
 
   @protected
+  NextOut sse_decode_box_autoadd_next_out(SseDeserializer deserializer);
+
+  @protected
   OtherIn sse_decode_box_autoadd_other_in(SseDeserializer deserializer);
 
   @protected
   PassOut sse_decode_box_autoadd_pass_out(SseDeserializer deserializer);
+
+  @protected
+  PersonOut sse_decode_box_autoadd_person_out(SseDeserializer deserializer);
 
   @protected
   PlaceOut sse_decode_box_autoadd_place_out(SseDeserializer deserializer);
@@ -789,10 +868,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Counts sse_decode_counts(SseDeserializer deserializer);
 
   @protected
+  DeepOut sse_decode_deep_out(SseDeserializer deserializer);
+
+  @protected
   DetailsOut sse_decode_details_out(SseDeserializer deserializer);
 
   @protected
   DeviceIn sse_decode_device_in(SseDeserializer deserializer);
+
+  @protected
+  EpisodeDeep sse_decode_episode_deep(SseDeserializer deserializer);
 
   @protected
   EpisodeOut sse_decode_episode_out(SseDeserializer deserializer);
@@ -867,6 +952,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AppOut> sse_decode_list_app_out(SseDeserializer deserializer);
 
   @protected
+  List<AwardOut> sse_decode_list_award_out(SseDeserializer deserializer);
+
+  @protected
   List<BesideOut> sse_decode_list_beside_out(SseDeserializer deserializer);
 
   @protected
@@ -886,6 +974,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterOut> sse_decode_list_chapter_out(SseDeserializer deserializer);
+
+  @protected
+  List<EpisodeDeep> sse_decode_list_episode_deep(SseDeserializer deserializer);
 
   @protected
   List<EpisodeOut> sse_decode_list_episode_out(SseDeserializer deserializer);
@@ -923,6 +1014,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MediaPerson> sse_decode_list_media_person(SseDeserializer deserializer);
+
+  @protected
+  List<MoneyOut> sse_decode_list_money_out(SseDeserializer deserializer);
 
   @protected
   List<NewsOut> sse_decode_list_news_out(SseDeserializer deserializer);
@@ -966,7 +1060,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReviewOut> sse_decode_list_review_out(SseDeserializer deserializer);
 
   @protected
+  List<RoleOut> sse_decode_list_role_out(SseDeserializer deserializer);
+
+  @protected
   List<RowOut> sse_decode_list_row_out(SseDeserializer deserializer);
+
+  @protected
+  List<SeasonDeep> sse_decode_list_season_deep(SseDeserializer deserializer);
 
   @protected
   List<SeenOut> sse_decode_list_seen_out(SseDeserializer deserializer);
@@ -988,6 +1088,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WantedOut> sse_decode_list_wanted_out(SseDeserializer deserializer);
+
+  @protected
+  List<WorkOut> sse_decode_list_work_out(SseDeserializer deserializer);
 
   @protected
   LiveOut sse_decode_live_out(SseDeserializer deserializer);
@@ -1014,16 +1117,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MediaPlace sse_decode_media_place(SseDeserializer deserializer);
 
   @protected
+  MoneyOut sse_decode_money_out(SseDeserializer deserializer);
+
+  @protected
   MoreOut sse_decode_more_out(SseDeserializer deserializer);
 
   @protected
   NewsOut sse_decode_news_out(SseDeserializer deserializer);
 
   @protected
+  NextOut sse_decode_next_out(SseDeserializer deserializer);
+
+  @protected
   NoHome sse_decode_no_home(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  EpisodeDeep? sse_decode_opt_box_autoadd_episode_deep(
+    SseDeserializer deserializer,
+  );
 
   @protected
   EpisodeOut? sse_decode_opt_box_autoadd_episode_out(
@@ -1050,10 +1164,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MoreOut? sse_decode_opt_box_autoadd_more_out(SseDeserializer deserializer);
 
   @protected
+  NextOut? sse_decode_opt_box_autoadd_next_out(SseDeserializer deserializer);
+
+  @protected
   OtherIn? sse_decode_opt_box_autoadd_other_in(SseDeserializer deserializer);
 
   @protected
   PassOut? sse_decode_opt_box_autoadd_pass_out(SseDeserializer deserializer);
+
+  @protected
+  PersonOut? sse_decode_opt_box_autoadd_person_out(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PlaceOut? sse_decode_opt_box_autoadd_place_out(SseDeserializer deserializer);
@@ -1084,6 +1206,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassOut sse_decode_pass_out(SseDeserializer deserializer);
 
   @protected
+  PersonOut sse_decode_person_out(SseDeserializer deserializer);
+
+  @protected
   PlaceIn sse_decode_place_in(SseDeserializer deserializer);
 
   @protected
@@ -1110,10 +1235,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReviewOut sse_decode_review_out(SseDeserializer deserializer);
 
   @protected
+  RoleOut sse_decode_role_out(SseDeserializer deserializer);
+
+  @protected
   RowOut sse_decode_row_out(SseDeserializer deserializer);
 
   @protected
   ScreensOut sse_decode_screens_out(SseDeserializer deserializer);
+
+  @protected
+  SeasonDeep sse_decode_season_deep(SseDeserializer deserializer);
 
   @protected
   SeenOut sse_decode_seen_out(SseDeserializer deserializer);
@@ -1126,6 +1257,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfOut sse_decode_shelf_out(SseDeserializer deserializer);
+
+  @protected
+  SomeoneOut sse_decode_someone_out(SseDeserializer deserializer);
 
   @protected
   SoonOut sse_decode_soon_out(SseDeserializer deserializer);
@@ -1165,6 +1299,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Wants sse_decode_wants(SseDeserializer deserializer);
+
+  @protected
+  WorkOut sse_decode_work_out(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -1302,6 +1439,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_asked_out(AskedOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_award_out(AwardOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_beside_out(BesideOut self, SseSerializer serializer);
 
   @protected
@@ -1319,6 +1459,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_device_in(
     DeviceIn self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_episode_deep(
+    EpisodeDeep self,
     SseSerializer serializer,
   );
 
@@ -1365,10 +1511,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_more_out(MoreOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_next_out(NextOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_other_in(OtherIn self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_pass_out(PassOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_person_out(
+    PersonOut self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_place_out(
@@ -1419,10 +1574,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_counts(Counts self, SseSerializer serializer);
 
   @protected
+  void sse_encode_deep_out(DeepOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_details_out(DetailsOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_device_in(DeviceIn self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_episode_deep(EpisodeDeep self, SseSerializer serializer);
 
   @protected
   void sse_encode_episode_out(EpisodeOut self, SseSerializer serializer);
@@ -1503,6 +1664,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_app_out(List<AppOut> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_award_out(List<AwardOut> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_beside_out(
     List<BesideOut> self,
     SseSerializer serializer,
@@ -1529,6 +1693,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_chapter_out(
     List<ChapterOut> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_episode_deep(
+    List<EpisodeDeep> self,
     SseSerializer serializer,
   );
 
@@ -1576,6 +1746,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<MediaPerson> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_money_out(List<MoneyOut> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_news_out(List<NewsOut> self, SseSerializer serializer);
@@ -1635,7 +1808,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_role_out(List<RoleOut> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_row_out(List<RowOut> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_season_deep(
+    List<SeasonDeep> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_seen_out(List<SeenOut> self, SseSerializer serializer);
@@ -1668,6 +1850,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_work_out(List<WorkOut> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_live_out(LiveOut self, SseSerializer serializer);
 
   @protected
@@ -1692,16 +1877,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_media_place(MediaPlace self, SseSerializer serializer);
 
   @protected
+  void sse_encode_money_out(MoneyOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_more_out(MoreOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_news_out(NewsOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_next_out(NextOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_no_home(NoHome self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_episode_deep(
+    EpisodeDeep? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_episode_out(
@@ -1737,6 +1934,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_next_out(
+    NextOut? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_other_in(
     OtherIn? self,
     SseSerializer serializer,
@@ -1745,6 +1948,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_pass_out(
     PassOut? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_person_out(
+    PersonOut? self,
     SseSerializer serializer,
   );
 
@@ -1785,6 +1994,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_pass_out(PassOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_person_out(PersonOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_place_in(PlaceIn self, SseSerializer serializer);
 
   @protected
@@ -1812,10 +2024,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_review_out(ReviewOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_role_out(RoleOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_row_out(RowOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_screens_out(ScreensOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_season_deep(SeasonDeep self, SseSerializer serializer);
 
   @protected
   void sse_encode_seen_out(SeenOut self, SseSerializer serializer);
@@ -1828,6 +2046,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_shelf_out(ShelfOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_someone_out(SomeoneOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_soon_out(SoonOut self, SseSerializer serializer);
@@ -1867,6 +2088,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_wants(Wants self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_work_out(WorkOut self, SseSerializer serializer);
 }
 
 // Section: wire_class

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../look.dart';
+import 'held.dart';
 import '../parts.dart';
 
 /// What a cell of a row needs so that the highlight can come to it.
@@ -17,7 +18,28 @@ class Cell {
 
 /// One row of a page: its name, and so many cells of one size.
 class Strand {
-  const Strand(this.title, {String? id, this.note = '', required this.count, this.soon = 0, required this.width, required this.height, required this.cell, this.seen, this.open, this.chips = const [], this.chip = 0, this.onChip, this.under = false, this.start = 0, this.hold, this.play, this.lit}) : id = id ?? title;
+  const Strand(this.title, {String? id, this.note = '', required this.count, this.soon = 0, required this.width, required this.height, required this.cell, this.seen, this.open, this.chips = const [], this.chip = 0, this.onChip, this.under = false, this.start = 0, this.hold, this.play, this.lit, this.tabs = false, this.tail, this.turn, this.between, this.shift = 0}) : id = id ?? title, block = null;
+
+  /// Something of its own height that is not a row of pictures: [count] nodes are in it, side by side for the arrows, or none.
+  const Strand.block(this.title, {String? id, this.note = '', this.count = 1, required Widget Function(Cell Function(int i) c) this.block, this.open, this.between, this.seen}) : id = id ?? title, soon = 0, width = 0, height = 0, cell = _none, chips = const [], chip = 0, onChip = null, under = false, start = 0, hold = null, play = null, lit = null, tabs = false, tail = null, turn = null, shift = 0;
+  static Widget _none(int i, Cell c) => const SizedBox.shrink();
+  final Widget Function(Cell Function(int i) c)? block;
+
+  /// The choices as large words, such as the seasons; the chosen one has an arrow when a press on it leads somewhere.
+  final bool tabs;
+
+  /// Stands after the choices at the right edge.
+  final Widget Function(FocusNode node)? tail;
+
+  /// When this changes, the row begins at [start] again.
+  final Object? turn;
+
+  /// Space under it, when it is not that of the page; and how far the cells stand more to the left.
+  final double? between;
+  final double shift;
+
+  /// The highlight can come here.
+  bool get stop => count > 0 || soon > 0 || chips.isNotEmpty;
   final String id, title, note;
 
   /// How many there are, and how many shapes stand after them for those on their way.
@@ -77,7 +99,7 @@ class _Mine {
 }
 
 class StrandsState extends State<Strands> {
-  final down = ScrollController(), mine = <String, _Mine>{};
+  final down = Held(), mine = <String, _Mine>{};
   String? here; // the row with the highlight
   String? _wanted; // it goes there as soon as something is in it
   bool taken = false;
@@ -87,6 +109,18 @@ class StrandsState extends State<Strands> {
     super.didUpdateWidget(oldWidget);
     final old = oldWidget;
     final names = {for (final r in widget.rows) r.id};
+    final n = widget.above == null ? 0 : 1;
+    down.hold((was) {
+      if (was < n) return was;
+      final i = was - n < old.rows.length ? widget.rows.indexWhere((r) => r.id == old.rows[was - n].id) : -1;
+      return i < 0 ? null : i + n;
+    });
+    for (final r in widget.rows) {
+      final m = mine[r.id], was = old.rows.where((o) => o.id == r.id).firstOrNull;
+      if (m == null || was == null || was.turn == r.turn) continue;
+      m.at = r.start;
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && m.scroll.positions.length == 1) m.scroll.jumpTo((r.start * (r.width + widget.gap)).clamp(0, m.scroll.position.maxScrollExtent).toDouble()); });
+    }
     // The highlight is never lost: a row that got shorter keeps it on its last cell, one that went gives it to the next.
     for (final r in widget.rows) {
       final m = mine[r.id];
@@ -117,8 +151,11 @@ class StrandsState extends State<Strands> {
   });
 
   static const _chip = 40.0;
-  double _top(Strand r) => r.chips.isEmpty ? _head : r.under ? _head + 12 + _chip : max(_head, _chip);
-  double _high(Strand r) => _top(r) + 14 + r.height + widget.between;
+  double _top(Strand r) => r.tabs ? max((_head * 1.2).ceilToDouble(), r.tail == null ? 40 : 46) : r.chips.isEmpty ? _head : r.under ? _head + 12 + _chip : max(_head, _chip);
+  double _high(Strand r) => _top(r) + 14 + r.height + (r.between ?? widget.between);
+
+  /// The next row up or down that the highlight can come to, or -1.
+  int _next(int row, int way) { for (var i = row + way; i >= 0 && i < widget.rows.length; i += way) { if (widget.rows[i].stop) return i; } return -1; }
 
   /// The highlight is on one of the cells.
   bool get hasFocus => mine.values.any((m) => m.nodes.values.any((n) => n.hasFocus) || m.chips.values.any((n) => n.hasFocus));
@@ -126,6 +163,7 @@ class StrandsState extends State<Strands> {
 
   void _go(int row, {int? at}) {
     final r = widget.rows[row], m = _of(r);
+    if (r.count == 0 && r.soon == 0 && r.chips.isNotEmpty) { _toChip(r, r.chip); return; }
     m.at = (at ?? m.at).clamp(0, max(0, r.count - 1));
     if (r.count > 0) here = r.id;
     if (down.hasClients && widget.above == null) {
@@ -157,18 +195,27 @@ class StrandsState extends State<Strands> {
   /// Puts the highlight where it was last, or on the first cell.
   bool focus() {
     if (widget.rows.isEmpty) return false;
-    final i = widget.rows.indexWhere((r) => r.id == here);
-    _go(max(0, i));
+    final i = widget.rows.indexWhere((r) => r.id == here && r.stop), to = i < 0 ? _next(-1, 1) : i;
+    if (to < 0) return false;
+    _go(to);
     return true;
   }
 
-  void _toChip(Strand r, int i) { final n = _of(r).chip(i.clamp(0, r.chips.length - 1)); if (n.context != null) { n.requestFocus(); Scrollable.ensureVisible(n.context!, alignment: .5, duration: const Duration(milliseconds: 160)); } }
+  void _toChip(Strand r, int i) { final n = _of(r).chip(i.clamp(0, r.chips.length - (r.tail == null ? 1 : 0))); if (n.context != null) { n.requestFocus(); Scrollable.ensureVisible(n.context!, alignment: .5, duration: const Duration(milliseconds: 160)); } }
+
+  /// What stands above the rows has the highlight now, and all of it is seen.
+  bool _above() {
+    if (!(widget.up?.call() ?? false)) return false;
+    if (widget.above != null && down.hasClients) down.animateTo(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic);
+    return true;
+  }
+  void _end() { if (down.hasClients) down.animateTo(down.position.maxScrollExtent, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic); }
 
   KeyEventResult _onChip(Strand r, int row, int at, LogicalKeyboardKey key) {
     if (key == LogicalKeyboardKey.arrowRight) { _toChip(r, at + 1); return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.arrowLeft && at > 0) { _toChip(r, at - 1); return KeyEventResult.handled; }
-    if (key == LogicalKeyboardKey.arrowDown) { _go(r.count > 0 ? row : min(row + 1, widget.rows.length - 1)); return KeyEventResult.handled; }
-    if (key == LogicalKeyboardKey.arrowUp) { if (row > 0) { _go(row - 1); } else { widget.up?.call(); } return KeyEventResult.handled; }
+    if (key == LogicalKeyboardKey.arrowDown) { if (r.count > 0) { _go(row); } else if (_next(row, 1) case final n when n > 0) { _go(n); } return KeyEventResult.handled; }
+    if (key == LogicalKeyboardKey.arrowUp) { if (_next(row, -1) case final n when n >= 0) { _go(n); } else { _above(); } return KeyEventResult.handled; }
     return KeyEventResult.ignored;
   }
 
@@ -186,11 +233,11 @@ class StrandsState extends State<Strands> {
     if (key == LogicalKeyboardKey.arrowLeft && m.at > 0) { _go(row, at: m.at - 1); return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.home && m.at > 0) { _go(row, at: 0); return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.end) { _go(row, at: r.count - 1); return KeyEventResult.handled; }
-    if (key == LogicalKeyboardKey.arrowDown) { if (row + 1 < widget.rows.length) _go(row + 1); return KeyEventResult.handled; }
+    if (key == LogicalKeyboardKey.arrowDown) { if (_next(row, 1) case final n when n > 0) { _go(n); } else if (r.block != null || row + 1 < widget.rows.length) { _end(); } return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.arrowUp) {
       if (r.chips.isNotEmpty) { _toChip(r, r.chip); return KeyEventResult.handled; }
-      if (row > 0) { _go(row - 1); return KeyEventResult.handled; }
-      if (k is KeyDownEvent && (widget.up?.call() ?? false)) { if (widget.above != null && down.hasClients) down.animateTo(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic); return KeyEventResult.handled; }
+      if (_next(row, -1) case final n when n >= 0) { _go(n); return KeyEventResult.handled; }
+      if (k is KeyDownEvent && _above()) return KeyEventResult.handled;
       return widget.above == null ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (k is! KeyDownEvent) return KeyEventResult.ignored;
@@ -226,14 +273,20 @@ class StrandsState extends State<Strands> {
   Widget _row(Strand r) {
     final m = _of(r);
     if (r.seen != null) scheduleMicrotask(r.seen!);
+    if (r.block case final block?) {
+      return Padding(key: ValueKey(r.id), padding: EdgeInsets.fromLTRB(widget.left, 0, widget.right, r.between ?? widget.between), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (r.title.isNotEmpty) ...[Align(alignment: Alignment.centerLeft, child: _name(r)), const SizedBox(height: 14)],
+        block((i) => Cell(m.node(i), (on) { if (on) { m.at = i; here = r.id; _wanted = null; } })),
+      ]));
+    }
     return SizedBox(key: ValueKey(r.id), height: _high(r), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(height: _top(r), child: r.chips.isEmpty ? Padding(padding: EdgeInsets.only(left: widget.left, right: widget.right), child: Align(alignment: Alignment.centerLeft, child: _name(r)))
+      SizedBox(height: _top(r), child: r.tabs ? _tabs(r, m) : r.chips.isEmpty ? Padding(padding: EdgeInsets.only(left: widget.left, right: widget.right), child: Align(alignment: Alignment.centerLeft, child: _name(r)))
         : r.under ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(height: _head, child: Padding(padding: EdgeInsets.only(left: widget.left, right: widget.right), child: _name(r))), const SizedBox(height: 12), Expanded(child: _chips(r, m, widget.left))])
         : Row(children: [Padding(padding: EdgeInsets.only(left: widget.left, right: 20), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: _name(r))), Expanded(child: _chips(r, m, 0))])),
       const SizedBox(height: 14),
-      SizedBox(height: r.height, child: _edge(Sideways(controller: m.scroll, step: r.width + widget.gap, left: widget.left, right: widget.right, child: ListView.builder(
+      if (r.height > 0) SizedBox(height: r.height, child: _edge(Sideways(controller: m.scroll, step: r.width + widget.gap, left: widget.left, right: widget.right, child: ListView.builder(
         key: PageStorageKey(r.id), controller: m.scroll, scrollDirection: Axis.horizontal, clipBehavior: Clip.none, scrollCacheExtent: ScrollCacheExtent.pixels(r.width * 1.5),
-        padding: EdgeInsets.only(left: widget.left, right: max(widget.right - widget.gap, 0)), itemCount: r.count + r.soon, itemExtent: r.width + widget.gap,
+        padding: EdgeInsets.only(left: max(0, widget.left - r.shift), right: max(widget.right - widget.gap, 0)), itemCount: r.count + r.soon, itemExtent: r.width + widget.gap,
         itemBuilder: (_, i) => Align(alignment: Alignment.centerLeft, child: i >= r.count ? Pulse(width: r.width, height: r.height, radius: 12) : r.cell(i, Cell(m.node(i), (on) { if (on) { m.at = i; here = r.id; _wanted = null; r.lit?.call(i); } }))))))),
     ]));
   }
@@ -244,6 +297,21 @@ class StrandsState extends State<Strands> {
     shaderCallback: (r) => LinearGradient(colors: const [Color(0x00000000), Color(0x00000000), Color(0xFF000000)], stops: [0, (widget.left - 34) / r.width, (widget.left - 7) / r.width]).createShader(r),
     child: row);
 
+  /// What goes on behind the button at the right melts away before it.
+  Widget _melt(bool on, Widget row) => !on ? row : ShaderMask(
+    blendMode: BlendMode.dstIn, shaderCallback: (r) => LinearGradient(colors: const [Color(0xFF000000), Color(0x00000000)], stops: [1 - 28 / max(56, r.width), 1]).createShader(r), child: ClipRect(clipper: const _Sides(), child: row));
+
+  /// Large words, the chosen one white.
+  Widget _tabs(Strand r, _Mine m) {
+    final size = (widget.head * 1.2).roundToDouble();
+    return Row(children: [
+      Expanded(child: _melt(r.tail != null, _edge(SingleChildScrollView(
+        scrollDirection: Axis.horizontal, clipBehavior: Clip.none, padding: EdgeInsets.only(left: widget.left, right: 24),
+        child: Row(spacing: size, children: [for (var i = 0; i < r.chips.length; i++) _Tab(r.chips[i], on: i == r.chip, arrow: i == r.chip && r.open != null, size: size, node: m.chip(i), onTap: i == r.chip ? r.open ?? () {} : () => r.onChip?.call(i))]))))),
+      if (r.tail != null) Padding(padding: EdgeInsets.only(left: 12, right: widget.right), child: r.tail!(m.chip(r.chips.length))),
+    ]);
+  }
+
   Widget _name(Strand r) => Heading(r.title, note: r.note, size: widget.head, onTap: r.open);
 
   Widget _chips(Strand r, _Mine m, double left) => ListView.separated(
@@ -251,6 +319,30 @@ class StrandsState extends State<Strands> {
     itemBuilder: (_, i) => Press(label: r.chips[i], chosen: i == r.chip, node: m.chip(i), radius: _chip / 2, onTap: () => r.onChip?.call(i), child: AnimatedContainer(
       duration: const Duration(milliseconds: 140), alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 18), decoration: BoxDecoration(color: i == r.chip ? const Color(0xFFFFFFFF) : Hue.glass, borderRadius: BorderRadius.circular(_chip / 2)),
       child: Text(r.chips[i], style: type(15, 600, i == r.chip ? Hue.ink : const Color(0xFFFFFFFF))))));
+}
+
+class _Tab extends StatefulWidget {
+  const _Tab(this.text, {required this.on, required this.arrow, required this.size, required this.node, required this.onTap});
+  final String text;
+  final bool on, arrow;
+  final double size;
+  final FocusNode node;
+  final VoidCallback onTap;
+  @override
+  State<_Tab> createState() => _TabState();
+}
+
+class _TabState extends State<_Tab> {
+  @override
+  void initState() { super.initState(); if (widget.on) _see(); }
+  @override
+  void didUpdateWidget(_Tab old) { super.didUpdateWidget(old); if (widget.on && !old.on) _see(); }
+  void _see() => WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) Scrollable.maybeOf(context)?.position.ensureVisible(context.findRenderObject()!, alignment: .3); });
+  @override
+  Widget build(BuildContext context) => Press(label: widget.arrow ? '${widget.text}, all about it' : widget.text, chosen: widget.on, node: widget.node, radius: 10, onTap: widget.onTap, child: Row(mainAxisSize: MainAxisSize.min, children: [
+    Text(widget.text, style: type(widget.size, 700, widget.on ? const Color(0xFFFFFFFF) : const Color(0x80C9C3D6))),
+    if (widget.arrow) Padding(padding: const EdgeInsets.only(left: 6), child: Ic('right', size: widget.size * .86, color: Hue.soft)),
+  ]));
 }
 
 /// A row that goes on beyond the edge shows an arrow there while the pointer is over it.
@@ -347,4 +439,13 @@ class WallState extends State<Wall> {
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, childAspectRatio: 2 / 3, mainAxisSpacing: widget.gap, crossAxisSpacing: widget.gap),
       itemBuilder: (_, i) => widget.cell(i, cell, Cell(_node(i), (on) { if (on) { at = i; widget.lit?.call(i); } }))));
   }));
+}
+
+/// Cuts at the sides only: the ring around a word may stand out above and below.
+class _Sides extends CustomClipper<Rect> {
+  const _Sides();
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -20, size.width, size.height + 20);
+  @override
+  bool shouldReclip(_Sides old) => false;
 }

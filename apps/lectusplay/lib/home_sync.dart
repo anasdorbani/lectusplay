@@ -15,6 +15,9 @@ import 'rust/api/library.dart' show Core;
 
 export 'rust/api/home.dart' show AskedOut, CameOut, FoundHome, GuestOut, HomeCodeOut, HomeDeviceOut, Looking, NoHome;
 
+/// In a test: nobody is looked for on the network, as the real Home of whoever runs it may be there.
+final bool alone = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
 /// LectusPlay Home as the screens see it (lib/screens/devices.dart). [HomeSync] is the real one.
 abstract class Homes extends ChangeNotifier implements Logins {
   static const usualPort = 18333;
@@ -200,7 +203,7 @@ class HomeSync extends Homes {
 
   @override
   Stream<Looking> find() async* {
-    if (kIsWeb) return; // its home is the one it came from
+    if (kIsWeb || alone) return; // its home is the one it came from
     final own = <String>[];
     try {
       for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4)) { own.addAll(n.addresses.map((a) => a.address)); }
@@ -559,7 +562,7 @@ class HomeSync extends Homes {
       final r = _records['person|$id'];
       if (r?.value case final had? when _file['people'] != null) { for (final k in const ['color', 'face']) { if ('${p[k] ?? ''}'.isEmpty && '${had[k] ?? ''}'.isNotEmpty) p[k] = '${had[k]}'; } if (p['admin'] == null && had['admin'] is bool) p['admin'] = had['admin']; }
       final v = _whoOf(p), sign = jsonEncode(v);
-      if (r?.sign != sign && !(r?.value == null && _nobody(p))) say('person|$id', id, sign, v);
+      if (r?.sign != sign && !(r?.value == null && _nobody(p) && p['admin'] != true)) say('person|$id', id, sign, v);
     }
     for (final who in people.keys) {
       void one(String key, String place, Object? v) { if (v is Map && v.isNotEmpty) { final s = _sorted(v), sign = jsonEncode(s); if (_records[key]?.sign != sign) say(key, place, sign, s); } }

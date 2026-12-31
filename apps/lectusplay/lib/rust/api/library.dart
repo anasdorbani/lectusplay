@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'depth.dart';
 import 'discover.dart';
 import 'limits.dart';
 
@@ -81,6 +82,9 @@ abstract class Core implements RustOpaqueInterface {
   /// Which of these titles who watches may not see, or that are gone. Nothing without limits.
   Future<List<String>> hiddenAmong({required List<String> keys});
 
+  /// What the service of this show says of one episode by itself.
+  Future<DetailsOut> inside({required String key, required String episode});
+
   /// `dir` is a folder only for the lists.
   static Future<Core> open({required String dir}) =>
       RustLib.instance.api.crateApiLibraryCoreOpen(dir: dir);
@@ -122,6 +126,9 @@ abstract class Core implements RustOpaqueInterface {
   /// Of the same kind, and of about the same time when there are enough.
   Future<List<TitleOut>> similar({required String key, required int most});
 
+  /// Asks the service of this title about somebody in it.
+  Future<SomeoneOut> someone({required String key, required String id});
+
   void stop({required int service});
 
   Future<TitleOut?> title({required String key});
@@ -142,6 +149,9 @@ abstract class Core implements RustOpaqueInterface {
     required String key,
     required String language,
   });
+
+  /// Films or shows the lists have of somebody, by their name; the best known first. For services that only have names.
+  Future<List<TitleOut>> withPerson({required String name, required int most});
 }
 
 class AddressOut {
@@ -226,6 +236,24 @@ class DetailsOut {
   final int seconds;
   final double rating;
   final String times;
+  final String director;
+  final String tagline;
+
+  /// Its name where it was made, when that is another one.
+  final String original;
+  final List<String> studios;
+
+  /// "PG-13", as it is written there.
+  final String age;
+  final List<String> countries;
+  final List<RoleOut> roles;
+  final String logo;
+  final List<String> wides;
+  final List<MarkOut> marks;
+  final List<AwardOut> awards;
+
+  /// Where the facts are from: a name and a page.
+  final List<(String, String)> from;
 
   const DetailsOut({
     required this.plot,
@@ -236,6 +264,18 @@ class DetailsOut {
     required this.seconds,
     required this.rating,
     required this.times,
+    required this.director,
+    required this.tagline,
+    required this.original,
+    required this.studios,
+    required this.age,
+    required this.countries,
+    required this.roles,
+    required this.logo,
+    required this.wides,
+    required this.marks,
+    required this.awards,
+    required this.from,
   });
 
   @override
@@ -247,7 +287,19 @@ class DetailsOut {
       released.hashCode ^
       seconds.hashCode ^
       rating.hashCode ^
-      times.hashCode;
+      times.hashCode ^
+      director.hashCode ^
+      tagline.hashCode ^
+      original.hashCode ^
+      studios.hashCode ^
+      age.hashCode ^
+      countries.hashCode ^
+      roles.hashCode ^
+      logo.hashCode ^
+      wides.hashCode ^
+      marks.hashCode ^
+      awards.hashCode ^
+      from.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -261,7 +313,19 @@ class DetailsOut {
           released == other.released &&
           seconds == other.seconds &&
           rating == other.rating &&
-          times == other.times;
+          times == other.times &&
+          director == other.director &&
+          tagline == other.tagline &&
+          original == other.original &&
+          studios == other.studios &&
+          age == other.age &&
+          countries == other.countries &&
+          roles == other.roles &&
+          logo == other.logo &&
+          wides == other.wides &&
+          marks == other.marks &&
+          awards == other.awards &&
+          from == other.from;
 }
 
 class EpisodeOut {
@@ -276,6 +340,9 @@ class EpisodeOut {
   final double rating;
   final String times;
 
+  /// Those that Home knows.
+  final List<MarkOut> marks;
+
   const EpisodeOut({
     required this.id,
     required this.season,
@@ -287,6 +354,7 @@ class EpisodeOut {
     required this.seconds,
     required this.rating,
     required this.times,
+    required this.marks,
   });
 
   @override
@@ -300,7 +368,8 @@ class EpisodeOut {
       day.hashCode ^
       seconds.hashCode ^
       rating.hashCode ^
-      times.hashCode;
+      times.hashCode ^
+      marks.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -316,7 +385,8 @@ class EpisodeOut {
           day == other.day &&
           seconds == other.seconds &&
           rating == other.rating &&
-          times == other.times;
+          times == other.times &&
+          marks == other.marks;
 }
 
 /// What to remember about a service after signing in.

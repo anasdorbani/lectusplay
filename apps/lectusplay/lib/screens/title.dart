@@ -1,9 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../browse.dart';
 import '../data.dart';
 import '../go.dart';
 import '../look.dart';
@@ -11,11 +11,14 @@ import '../outside.dart';
 import '../parts.dart';
 import '../strip.dart';
 import '../version_pick.dart';
+import 'depth_head.dart' show BigName;
+import 'depth_parts.dart';
 import 'front.dart' show Cinema;
-import 'library.dart' show Choice, Heart, choose;
-import 'marks.dart' show Marks;
+import 'library.dart' show Heart;
+import 'marks.dart' show Marks, reviews;
 import 'options.dart';
 import 'rows.dart';
+import 'season.dart' show OrderButton, episodeMenu, newestFirst, turnOrder;
 
 /// A film or a show.
 class TitleScreen extends StatefulWidget {
@@ -34,14 +37,21 @@ class _TitleScreenState extends State<TitleScreen> {
   List<Episode>? episodes;
   Episode? first, over; // of the season shown at first, and the one under the highlight
   Version? version;
-  String wide = '', trailer = '';
+  TitleFacts facts = const TitleFacts();
+  Told told = const Told();
+  List<SeasonFacts> all = const []; // what is known of every season, for the dots
+  EpisodeFacts? dot; // the one under the highlight
+  final heard = <StreamSubscription<Object>>[];
   bool failed = false;
+
+  /// Play was pressed before the episodes were there: it begins as soon as they are.
+  bool begin = false;
   final strands = GlobalKey<StrandsState>(), play = FocusNode();
 
   Resume? get resume => resumeOf(LibraryOf.read(context), widget.item.id);
   Version? get chosen => version ?? item.versions.firstOrNull;
   bool get show => item.kind == Kind.show;
-  String get picture => item.wide.isNotEmpty ? item.wide : wide;
+  String get picture => item.wide.isNotEmpty ? item.wide : told.wide;
 
   @override
   void initState() {
@@ -49,18 +59,27 @@ class _TitleScreenState extends State<TitleScreen> {
     final lib = LibraryOf.read(context);
     lib.item(item.id).then((i) { if (mounted) setState(() => item = i); }, onError: (_) {});
     lib.similar(item).then((l) { if (mounted) setState(() => alike = l); }, onError: (_) {});
-    lib.reviews(item).then((t) { if (mounted) setState(() { wide = t.wide; trailer = t.trailer; }); }, onError: (_) {});
-    if (show) _load(season);
+    lib.reviews(item).then((t) { if (mounted) setState(() => told = t); }, onError: (_) {});
+    heard.add(lib.facts(item).listen((f) { if (mounted) setState(() => facts = f); }, onError: (_) {}));
+    if (!show) return;
+    _load(season);
+    heard.add(lib.seasons(item).listen((l) { if (mounted) setState(() => all = l); }, onError: (_) {}));
   }
 
   @override
-  void dispose() { play.dispose(); super.dispose(); }
+  void dispose() { for (final h in heard) { h.cancel(); } play.dispose(); super.dispose(); }
 
   Future<void> _load(int n) async {
     setState(() { if (n != season) episodes = null; season = n; failed = false; over = null; });
     List<Episode>? l;
     try { l = await LibraryOf.read(context).episodes(item, n); } catch (_) {}
     if (mounted && n == season) setState(() { failed = l == null; episodes = l ?? episodes; first ??= l?.firstOrNull; });
+    if (!mounted || !begin || n != season) return;
+    setState(() => begin = false);
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (l == null) return say(context, 'The episodes could not be loaded.');
+    if (first == null) return say(context, 'No episodes yet.');
+    await _play(resume?.episode ?? first);
   }
 
   Future<void> _play([Episode? e]) async {
@@ -73,22 +92,17 @@ class _TitleScreenState extends State<TitleScreen> {
   void _use(Version v) => setState(() => version = v);
   void _more() => options(context, item, page: false, version: chosen, onVersion: _use);
 
-  Future<void> _episode(Episode e) async {
-    final lib = LibraryOf.read(context), seen = e.part >= 1;
-    final l = [
-      (const Choice('Play from the start', icon: 'restart'), () async { await Go.play(context, item: item, episode: e, version: chosen, fromStart: true); }),
-      (Choice(seen ? 'Mark as not watched' : 'Mark as watched', icon: seen ? 'eye_off' : 'eye'), () async => lib.pages.mark(item, !seen, episodes: [e])),
-      (const Choice('Mark everything up to here', icon: 'check_list'), () async {
-        final all = <Episode>[];
-        for (var s = 1; s < season; s++) { try { all.addAll(await lib.episodes(item, s)); } catch (_) {} }
-        lib.pages.mark(item, true, episodes: [...all, for (final x in episodes!) if (x.number <= e.number) x]);
-      }),
-    ];
-    final i = await choose(context, title: '${e.number}. ${e.name}', text: e.plot, choices: [for (final (c, _) in l) c]);
-    if (i == null || !mounted) return;
-    await l[i].$2();
+  Future<void> _episode(Episode e) async { await episodeMenu(context, item, e, version: chosen); if (mounted) _load(season); }
+
+  /// A dot was pressed. An episode that is not in the lists has a page as well, only nothing to play.
+  Future<void> _dot(EpisodeFacts f) async {
+    Episode? e;
+    try { e = (await LibraryOf.read(context).episodes(item, f.season)).where((x) => x.number == f.number).firstOrNull; } catch (_) {}
+    if (!mounted) return;
+    await Go.episode(context, item, e ?? Episode(id: '', season: f.season, number: f.number, name: f.name.isEmpty ? 'Episode ${f.number}' : f.name, picture: f.still, date: f.date, minutes: f.minutes > 0 ? f.minutes : null, marks: f.marks), version: chosen);
     if (mounted) _load(season);
   }
+  Future<void> _seasonPage(int n) async { await Go.season(context, item, n, version: chosen); if (mounted) _load(season); }
 
   // ---- keyboard
 
@@ -101,10 +115,19 @@ class _TitleScreenState extends State<TitleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    LibraryOf.of(context);
     final room = Room.of(context), size = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), z = Sizes.of(context), phone = room == Room.phone, tall = size.width < 600 && size.height > size.width;
     final side = room.aside(size) && !phone, left = side ? z.left + pad.left : room.side + pad.left, right = side ? z.right + pad.right : room.side + pad.right;
-    final page = Strands([if (show) _season(phone, z), if (alike.isNotEmpty) _alike(phone, z)], key: strands, left: left, right: right, gap: phone ? 10 : z.gap, between: phone ? 26 : z.between, head: phone ? 20 : z.head, bottom: pad.bottom + 28,
+    final gap = phone ? 10.0 : z.gap, k = phone ? 1.0 : z.k, inner = size.width - left - right, lib = LibraryOf.of(context);
+    final who = facts.roles.isNotEmpty ? cast(facts.roles) : [for (final n in item.cast) Role(n)], said = [if (told.critics.isNotEmpty) Review('What critics said', 'Wikipedia', told.critics.join('\n\n')), ...told.reviews];
+    final page = Strands([
+      if (show) _season(phone, z),
+      if (show) ?_good(lib, phone, k, inner),
+      if (who.isNotEmpty) people(context, who.any((r) => !r.plays) && show ? 'Cast and makers' : who.every((r) => !r.plays) ? 'Makers' : 'Cast', who, item: item, phone: phone, k: k, gap: gap, id: 'cast'),
+      if (said.isNotEmpty) wrote(context, said, phone: phone, k: k, room: inner, gap: gap, all: () => reviews(context, item, Told(marks: lib.marks(item), reviews: told.reviews, critics: told.critics, from: told.from))),
+      if (facts.awards.isNotEmpty) awards(context, facts.awards, phone: phone, k: k),
+      ?about(context, item, facts, now: lib.now, ended: all.lastOrNull?.ended, phone: phone, k: k),
+      if (alike.isNotEmpty) _alike(phone, z),
+    ], key: strands, left: left, right: right, gap: gap, between: phone ? 28 : z.between * 1.25, head: phone ? 20 : z.head, bottom: pad.bottom + 28,
       up: () { play.requestFocus(); return true; }, above: tall ? _phone(size, pad) : _wide(size, pad, z, left, right, side, phone));
     final body = Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: Lit(item.poster, name: item.name, strength: picture.isEmpty ? .8 : .35, child: page));
     return Scaffold(backgroundColor: _black, body: Beside(here: show ? 'shows' : 'film', child: body));
@@ -120,25 +143,32 @@ class _TitleScreenState extends State<TitleScreen> {
         colors: wide ? const [_dark, Color(0x00000000), _black] : const [Color(0x8C000000), Color(0x00000000), Color(0x00000000), _black], stops: wide ? const [0, .3, 1] : const [0, .26, .45, 1]))),
       Positioned(left: 20, right: 20, top: max(pad.top, 12), child: Row(spacing: 10, children: [
         Round('left', 'Back', () => Go.back(context), inner: 22, color: _dark), const Spacer(),
-        Round('trailer', 'Trailer', _trailer, inner: 22, color: _dark), Heart(item, size: 44, inner: 22, color: _dark), Round('more', 'More', _more, inner: 22, color: _dark),
+        Heart(item, size: 44, inner: 22, color: _dark), Round('more', 'More', _more, inner: 22, color: _dark),
       ])),
       Padding(padding: EdgeInsets.fromLTRB(20, top, 20, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _name(34),
-        const SizedBox(height: 10),
-        Text(item.facts(), style: type(15, 500, Hue.soft)),
-        const SizedBox(height: 14),
+        BigName(item.name, size: 34, logo: facts.logo),
+        const SizedBox(height: 8),
+        _line(type(15, 600)),
+        _marks(0),
+        const SizedBox(height: 8),
         Row(children: [
           Expanded(child: _button(52)),
+          if (item.versions.length < 2) ...[const SizedBox(width: 10), Round('trailer', 'Trailer', _trailer, size: 52, inner: 22)],
           if (item.versions.length > 1) ...[const SizedBox(width: 10), ConstrainedBox(constraints: BoxConstraints(maxWidth: size.width * .46), child: VersionPick(versions: item.versions, chosen: chosen, onPick: _use, height: 52))],
         ]),
+        if (item.versions.length > 1) Padding(padding: const EdgeInsets.only(top: 10), child: Press(label: 'Trailer', radius: 23, onTap: _trailer, child: Container(height: 46, decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(23)), child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 10, children: [const Ic('trailer', size: 20), Text('Trailer', style: type(15, 600))])))),
         if (item.plot.isNotEmpty) ...[const SizedBox(height: 14), Text(item.plot, maxLines: show ? 4 : null, overflow: show ? TextOverflow.ellipsis : null, style: type(16, 500, Hue.bright, 23))],
-        if (item.cast.isNotEmpty) ...[const SizedBox(height: 10), _with(14)],
-        _marks(14),
       ])),
     ]));
   }
 
-  /// The marks of the critics, under the story on every screen; a press opens the reviews.
+  /// One line of facts, from which age, and when the next episode comes. The service's own number only stands there while no mark is known.
+  Widget _line(TextStyle style) {
+    final lib = LibraryOf.of(context), s = item.facts(rated: lib.marks(item).isEmpty), age = ageBox(facts.age);
+    return Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [if (s.isNotEmpty) Text(s, style: style), if (age.isNotEmpty) AgeBox(age), if (facts.next case final n? when !n.date.isBefore(DateTime(lib.now.year, lib.now.month, lib.now.day))) NextLine(n, now: lib.now, size: style.fontSize!)]);
+  }
+
+  /// What places say about it, in one line on every screen; a press opens the reviews.
   Widget _marks(double gap) => Padding(padding: EdgeInsets.only(top: gap * .4), child: Marks(item));
 
   // Words at the left, the poster at the right, or a wide picture behind both.
@@ -153,12 +183,11 @@ class _TitleScreenState extends State<TitleScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (!side) Padding(padding: EdgeInsets.only(bottom: flat ? 8 : 26), child: Round('left', 'Back', () => Go.back(context), inner: 22, color: _dark)),
           SizedBox(width: room.toDouble(), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _name(flat ? 32 : z.name),
+            BigName(item.name, size: flat ? 32 : z.name, logo: facts.logo),
             SizedBox(height: flat ? 6 : 8),
-            Text(e == null ? item.facts() : ['Season ${e.season}, episode ${e.number}, ${e.name}', if (e.rating != null) 'rated ${e.rating}'].join(', '), maxLines: 2, overflow: TextOverflow.ellipsis, style: type(words, 600)),
-            if ((e == null || e.plot.isEmpty ? item.plot : e.plot) case final plot when plot.isNotEmpty) ...[SizedBox(height: flat ? 6 : 10), Text(plot, maxLines: show ? 2 : 4, overflow: TextOverflow.ellipsis, style: type(words, 500, Hue.soft, (words * 1.45).roundToDouble()))],
-            if (item.cast.isNotEmpty) ...[SizedBox(height: flat ? 6 : 8), _with(flat ? 13 : words * .86)],
-            _marks(flat ? 8 : 12),
+            if (e == null) _line(type(words, 600)) else Text('Season ${e.season}, episode ${e.number}, ${e.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(words, 600)),
+            _marks(flat ? 0 : 8),
+            if ((e == null || e.plot.isEmpty ? item.plot : clear(e)) case final plot when plot.isNotEmpty) ...[SizedBox(height: flat ? 6 : 10), Text(plot, maxLines: show ? 2 : 4, overflow: TextOverflow.ellipsis, style: type(words, 500, Hue.soft, (words * 1.45).roundToDouble()))],
             SizedBox(height: flat ? 12 : 22 * z.k),
             Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
               _button(button),
@@ -170,20 +199,13 @@ class _TitleScreenState extends State<TitleScreen> {
     ]);
   }
 
-  void _trailer() => Outside.trailer(context, item: item, url: trailer);
-
-  Widget _name(double size) => LayoutBuilder(builder: (context, b) {
-    final big = type(size, 700, _white, (size * 1.1).roundToDouble(), -size * .02);
-    final one = (TextPainter(text: TextSpan(text: item.name, style: big), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout()).width <= b.maxWidth;
-    return Semantics(header: true, child: Text(item.name, maxLines: 3, overflow: TextOverflow.ellipsis, style: one || size < 40 ? big : type(size * .72, 700, _white, (size * .8).roundToDouble(), -size * .012)));
-  });
-
-  Widget _with(double size) => Text('With ${item.cast.length == 1 ? item.cast.first : '${item.cast.take(item.cast.length - 1).join(', ')} and ${item.cast.last}'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: type(size, 500, Hue.dim));
+  void _trailer() => Outside.trailer(context, item: item, url: told.trailer);
 
   Widget _button(double height) {
     final r = resume, e = r?.episode ?? first;
     final text = r == null ? !show || e == null ? 'Play' : 'Play S${e.season} E${e.number}' : e == null ? 'Continue' : 'Continue S${e.season} E${e.number}';
-    return MainButton(text, show && e == null ? null : () => _play(e), height: height, node: play);
+    void soon() { if (episodes != null && !failed) return say(context, 'No episodes yet.'); setState(() => begin = true); if (failed) _load(season); }
+    return MainButton(text, show && e == null ? soon : () => _play(e), height: height, node: play, busy: begin);
   }
 
   Strand _alike(bool phone, Sizes z) {
@@ -193,21 +215,39 @@ class _TitleScreenState extends State<TitleScreen> {
   }
 
   Strand _season(bool phone, Sizes z) {
-    final l = episodes, w = phone ? 220.0 : (268 * z.k).roundToDouble(), picture = (w * 9 / 16).roundToDouble(), many = item.seasons > 1, going = resume?.episode, scale = MediaQuery.textScalerOf(context);
-    final start = l == null ? 0 : max(0, l.indexWhere((e) => e.id == going?.id));
-    return Strand(many ? 'Episodes' : failed ? 'The episodes could not be loaded' : l != null && l.isEmpty ? 'No episodes yet' : 'Season 1', id: 'season $season ${l == null ? 'soon' : ''}', count: l?.length ?? 0, soon: l == null && !failed ? 5 : 0, start: start,
-      open: failed ? () => _load(season) : null, chips: many ? [for (var n = 1; n <= item.seasons; n++) 'Season $n'] : const [], chip: season - 1, onChip: (i) => _load(i + 1), under: phone,
-      width: w, height: picture + 10 + scale.scale(44), hold: (i) => _episode(l![i]), play: (i) => Go.play(context, item: item, episode: l![i], version: chosen), lit: (i) { if (over != l![i]) setState(() => over = l[i]); },
-      cell: (i, c) => EpisodeCard(l![i], width: w, high: picture, next: l[i].id == going?.id, onTap: () => _play(l[i]), hold: () => _episode(l[i]), cell: c));
+    final lib = LibraryOf.of(context), up = newestFirst(lib, item), w = phone ? 220.0 : (268 * z.k).roundToDouble(), picture = (w * 9 / 16).roundToDouble(), going = resume?.episode, scale = MediaQuery.textScalerOf(context);
+    final l = episodes == null ? null : up ? episodes!.reversed.toList() : episodes!, numbers = [for (var n = 1; n <= max(1, item.seasons); n++) n], tabs = up ? numbers.reversed.toList() : numbers;
+    final start = l == null ? 0 : max(0, l.indexWhere((e) => e.id == going?.id)), told = all.where((s) => s.number == season).firstOrNull, best = bestOf(told?.episodes ?? const [], _from)?.number;
+    void turn() { turnOrder(lib, item); setState(() {}); }
+    return Strand(failed ? 'The episodes could not be loaded' : l != null && l.isEmpty ? 'No episodes yet' : 'Episodes', id: 'episodes', turn: '$season $up ${l == null}', count: l?.length ?? 0, soon: l == null && !failed ? 5 : 0, start: start,
+      tabs: !failed && (l == null || l.isNotEmpty || numbers.length > 1), chips: failed || l != null && l.isEmpty && numbers.length < 2 ? const [] : [for (final n in tabs) 'Season $n'], chip: max(0, tabs.indexOf(season)), onChip: (i) => _load(tabs[i]), open: failed ? () => _load(season) : () => _seasonPage(season),
+      tail: l == null || l.length < 2 && numbers.length < 2 ? null : (node) => OrderButton(item, turn, node: node, words: !phone),
+      width: w, height: l != null && l.isEmpty || failed ? 1 : picture + 10 + scale.scale(44), hold: (i) => _episode(l![i]), play: (i) => Go.play(context, item: item, episode: l![i], version: chosen), lit: (i) { if (over != l![i]) setState(() => over = l[i]); },
+      cell: (i, c) => EpisodeCard(l![i], width: w, high: picture, next: l[i].id == going?.id, best: best == l[i].number, onTap: () => _play(l[i]), hold: () => _episode(l[i]), cell: c));
+  }
+
+  String get _from => oneSource([for (final s in all) for (final e in s.episodes) e.marks]);
+
+  /// How good the episodes are: nothing while hardly any is marked.
+  Strand? _good(Library lib, bool phone, double k, double inner) {
+    final from = _from, l = [for (final s in all) if (s.episodes.isNotEmpty) s]..sort((a, b) => b.number - a.number), best = bestOf([for (final s in l) ...s.episodes], from);
+    if (best == null) return null;
+    final e = dot ?? best, two = !phone && inner > 900;
+    return Strand.block('How good the episodes are', id: 'good', block: (c) {
+      final cell = c(0), dots = Dots(l, from: from, now: lib.now, phone: phone, k: k, node: cell.node, lit: cell.lit, onLit: (x) { if (x != dot) setState(() => dot = x); }, open: _dot, season: _seasonPage);
+      final beside = Press(label: '${dot == null ? 'The best so far, ' : ''}season ${e.season}, ${e.number}. ${e.name}', radius: 12, onTap: () => _dot(e), child: Beheld(e, from: from, best: e == best, phone: phone, k: k));
+      return two ? Row(children: [Expanded(flex: 53, child: dots), Expanded(flex: 47, child: Padding(padding: EdgeInsets.only(left: 24 * k), child: beside))])
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 18, children: [dots, beside]);
+    });
   }
 }
 
 /// An episode: its picture with how far it is, its name, and its date and length.
 class EpisodeCard extends StatelessWidget {
-  const EpisodeCard(this.e, {super.key, required this.width, required this.high, required this.onTap, required this.hold, required this.cell, this.next = false});
+  const EpisodeCard(this.e, {super.key, required this.width, required this.high, required this.onTap, required this.hold, required this.cell, this.next = false, this.best = false});
   final Episode e;
   final double width, high;
-  final bool next;
+  final bool next, best;
   final VoidCallback onTap, hold;
   final Cell cell;
   @override
@@ -215,14 +255,14 @@ class EpisodeCard extends StatelessWidget {
     final going = e.part > 0 && e.part < 1, name = '${e.number}. ${e.name}';
     final note = [if (e.minutes != null) going ? '${spell(max(1, (e.minutes! * (1 - e.part)).round()))} left' : spell(e.minutes!), if (e.date != null) day(e.date!)].join(', ');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Press(label: [name, if (note.isNotEmpty) note, if (e.part >= 1) 'watched'].join(', '), chosen: next ? true : null, onTap: onTap, hold: hold, lift: true, lit: cell.lit, node: cell.node, radius: 12, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: width, height: high, child: Stack(fit: StackFit.expand, children: [
+      Press(label: [name, if (note.isNotEmpty) note, if (best) 'the best of the season', if (e.part >= 1) 'watched'].join(', '), chosen: next ? true : null, onTap: onTap, hold: hold, lift: true, lit: cell.lit, node: cell.node, radius: 12, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: width, height: high, child: Stack(fit: StackFit.expand, children: [
         Pic(e.picture, width: width, wait: const Pulse(radius: 0), other: Container(color: Hue.field, alignment: Alignment.center, child: Text('${e.number}', style: type(high * .36, 700, const Color(0x40FFFFFF))))),
         if (going) Positioned(left: 12, right: 12, bottom: 11, child: Far(e.part)),
         if (e.part >= 1) Positioned(right: 8, top: 8, child: Container(width: 24, height: 24, alignment: Alignment.center, decoration: const BoxDecoration(color: Hue.shade, shape: BoxShape.circle), child: const Ic('check', size: 15))),
       ])))),
       const SizedBox(height: 10),
-      ExcludeSemantics(child: Row(children: [if (next) const Padding(padding: EdgeInsets.only(right: 7), child: Ic('play', size: 13)), Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600, _white, 22)))])),
-      ExcludeSemantics(child: Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(14, 500, Hue.dim, 20))),
+      SizedBox(width: width, child: ExcludeSemantics(child: Row(children: [if (next) const Padding(padding: EdgeInsets.only(right: 7), child: Ic('play', size: 13)), Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600, _white, 22))), if (best) const Padding(padding: EdgeInsets.only(left: 7), child: Ic('star', size: 15, color: Hue.wait))]))),
+      SizedBox(width: width, child: ExcludeSemantics(child: Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(14, 500, Hue.dim, 20)))),
     ]);
   }
 }

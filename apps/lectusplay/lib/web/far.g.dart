@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import '../rust/api/browse.dart';
+import '../rust/api/depth.dart';
 import '../rust/api/discover.dart';
 import '../rust/api/home.dart';
 import '../rust/api/library.dart';
@@ -101,6 +102,22 @@ abstract class FarCalls implements RustLibApi {
   Future<void> crateApiSourcesTell({required Core core, required SessionOut session, required int what, required PlatformInt64 at, required bool paused}) async => await ask('media_tell', [_ofSessionOut(session), what, at.toInt(), paused]);
   @override
   Future<List<PlaceOut?>> crateApiHomeHomePlaces({required Core core, required List<PlaceIn> all}) async { final x = await ask('places', [[for (final x in all) _ofPlaceIn(x)]]); return [for (final x in x as List) x == null ? null : _PlaceOut(x as List)]; }
+  @override
+  Future<DetailsOut> crateApiLibraryCoreInside({required Core that, required String key, required String episode}) async { final x = await ask('inside', [key, episode]); return _DetailsOut(x as List); }
+  @override
+  Future<SomeoneOut> crateApiLibraryCoreSomeone({required Core that, required String key, required String id}) async { final x = await ask('someone', [key, id]); return _SomeoneOut(x as List); }
+  @override
+  Future<List<TitleOut>> crateApiLibraryCoreWithPerson({required Core that, required String name, required int most}) async { final x = await ask('with_person', [name, most]); return [for (final x in x as List) _TitleOut(x as List)]; }
+  @override
+  Future<List<SeasonDeep>> crateApiDiscoverOutsideSeasons({required Outside that, required String name, required int year}) async { final x = await ask('seasons', [name, year]); return [for (final x in x as List) _SeasonDeep(x as List)]; }
+  @override
+  Future<SeasonDeep> crateApiDiscoverOutsideSeason({required Outside that, required String name, required int year, required int number}) async { final x = await ask('season', [name, year, number]); return _SeasonDeep(x as List); }
+  @override
+  Future<EpisodeDeep?> crateApiDiscoverOutsideEpisode({required Outside that, required String name, required int year, required int season, required int number}) async { final x = await ask('episode', [name, year, season, number]); return x == null ? null : _EpisodeDeep(x as List); }
+  @override
+  Future<DeepOut> crateApiDiscoverOutsideDeep({required Outside that, required int kindOf, required String name, required int year}) async { final x = await ask('deep', [kindOf, name, year]); return _DeepOut(x as List); }
+  @override
+  Future<PersonOut?> crateApiDiscoverOutsidePerson({required Outside that, required Core core, required String name, required int kindOf, required String work, required int year}) async { final x = await ask('person', [name, kindOf, work, year]); return x == null ? null : _PersonOut(x as List); }
   @override
   Future<List<AddressOut>> crateApiLibraryCoreCheckAddresses({required Core that, required int service}) async { final x = await ask('check_addresses', [service]); return [for (final x in x as List) _AddressOut(x as List)]; }
   @override
@@ -211,6 +228,13 @@ class FarCore implements Core {
       .api
       .crateApiLibraryCoreHiddenAmong(that: this, keys: keys);
   @override
+  Future<DetailsOut> inside({required String key, required String episode}) =>
+      RustLib.instance.api.crateApiLibraryCoreInside(
+        that: this,
+        key: key,
+        episode: episode,
+      );
+  @override
   Future<PlayOut> play({required String key}) =>
       RustLib.instance.api.crateApiLibraryCorePlay(that: this, key: key);
   @override
@@ -264,6 +288,13 @@ class FarCore implements Core {
         most: most,
       );
   @override
+  Future<SomeoneOut> someone({required String key, required String id}) =>
+      RustLib.instance.api.crateApiLibraryCoreSomeone(
+        that: this,
+        key: key,
+        id: id,
+      );
+  @override
   void stop({required int service}) => RustLib.instance.api
       .crateApiLibraryCoreStop(that: this, service: service);
   @override
@@ -296,6 +327,15 @@ class FarCore implements Core {
     key: key,
     language: language,
   );
+  @override
+  Future<List<TitleOut>> withPerson({
+    required String name,
+    required int most,
+  }) => RustLib.instance.api.crateApiLibraryCoreWithPerson(
+    that: this,
+    name: name,
+    most: most,
+  );
 }
 class FarOutside implements Outside {
   @override
@@ -310,6 +350,30 @@ class FarOutside implements Outside {
   @override
   Future<String?> checkTmdb({required String key}) => RustLib.instance.api
       .crateApiDiscoverOutsideCheckTmdb(that: this, key: key);
+  @override
+  Future<DeepOut> deep({
+    required int kindOf,
+    required String name,
+    required int year,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideDeep(
+    that: this,
+    kindOf: kindOf,
+    name: name,
+    year: year,
+  );
+  @override
+  Future<EpisodeDeep?> episode({
+    required String name,
+    required int year,
+    required int season,
+    required int number,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideEpisode(
+    that: this,
+    name: name,
+    year: year,
+    season: season,
+    number: number,
+  );
   @override
   Future<bool> fetch({required Core core}) =>
       RustLib.instance.api.crateApiDiscoverOutsideFetch(that: this, core: core);
@@ -372,6 +436,39 @@ class FarOutside implements Outside {
     keys: keys,
     ask: ask,
   );
+  @override
+  Future<PersonOut?> person({
+    required Core core,
+    required String name,
+    required int kindOf,
+    required String work,
+    required int year,
+  }) => RustLib.instance.api.crateApiDiscoverOutsidePerson(
+    that: this,
+    core: core,
+    name: name,
+    kindOf: kindOf,
+    work: work,
+    year: year,
+  );
+  @override
+  Future<SeasonDeep> season({
+    required String name,
+    required int year,
+    required int number,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideSeason(
+    that: this,
+    name: name,
+    year: year,
+    number: number,
+  );
+  @override
+  Future<List<SeasonDeep>> seasons({required String name, required int year}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideSeasons(
+        that: this,
+        name: name,
+        year: year,
+      );
   @override
   void setKeys({
     required String tmdb,
@@ -501,9 +598,9 @@ class FarDoor implements Door {
 
 TitleOut _TitleOut(List a) => TitleOut(key: a[0] as String, kind: a[1] as int, name: a[2] as String, year: a[3] as int, genre: a[4] as String, rating: (a[5] as num).toDouble(), picture: a[6] as String, plot: a[7] as String, people: a[8] as String, versions: a[9] as int, label: a[10] as String, number: a[11] as int, archiveDays: a[12] as int, added: PlatformInt64Util.from((a[13] as num).toInt()), region: a[14] as String);
 GroupOut _GroupOut(List a) => GroupOut(name: a[0] as String, code: a[1] as String, count: a[2] as int);
-EpisodeOut _EpisodeOut(List a) => EpisodeOut(id: a[0] as String, season: a[1] as int, number: a[2] as int, name: a[3] as String, picture: a[4] as String, plot: a[5] as String, day: a[6] as String, seconds: a[7] as int, rating: (a[8] as num).toDouble(), times: a[9] as String);
+EpisodeOut _EpisodeOut(List a) => EpisodeOut(id: a[0] as String, season: a[1] as int, number: a[2] as int, name: a[3] as String, picture: a[4] as String, plot: a[5] as String, day: a[6] as String, seconds: a[7] as int, rating: (a[8] as num).toDouble(), times: a[9] as String, marks: [for (final x in a[10] as List) _MarkOut(x as List)]);
 ScreensOut _ScreensOut(List a) => ScreensOut(used: a[0] as int, of: a[1] as int);
-DetailsOut _DetailsOut(List a) => DetailsOut(plot: a[0] as String, people: a[1] as String, genre: a[2] as String, wide: a[3] as String, released: a[4] as String, seconds: a[5] as int, rating: (a[6] as num).toDouble(), times: a[7] as String);
+DetailsOut _DetailsOut(List a) => DetailsOut(plot: a[0] as String, people: a[1] as String, genre: a[2] as String, wide: a[3] as String, released: a[4] as String, seconds: a[5] as int, rating: (a[6] as num).toDouble(), times: a[7] as String, director: a[8] as String, tagline: a[9] as String, original: a[10] as String, studios: [for (final x in a[11] as List) x as String], age: a[12] as String, countries: [for (final x in a[13] as List) x as String], roles: [for (final x in a[14] as List) _RoleOut(x as List)], logo: a[15] as String, wides: [for (final x in a[16] as List) x as String], marks: [for (final x in a[17] as List) _MarkOut(x as List)], awards: [for (final x in a[18] as List) _AwardOut(x as List)], from: [for (final x in a[19] as List) ((x as List)[0] as String, x[1] as String)]);
 ProgrammeOut _ProgrammeOut(List a) => ProgrammeOut(name: a[0] as String, plot: a[1] as String, start: PlatformInt64Util.from((a[2] as num).toInt()), stop: PlatformInt64Util.from((a[3] as num).toInt()));
 AiringOut _AiringOut(List a) => AiringOut(channel: _TitleOut(a[0] as List), programme: _ProgrammeOut(a[1] as List));
 Counts _Counts(List a) => Counts(channels: a[0] as int, movies: a[1] as int, shows: a[2] as int);
@@ -525,7 +622,7 @@ FrontOut _FrontOut(List a) => FrontOut(forYou: [for (final x in a[0] as List) _C
 ChoicesOut _ChoicesOut(List a) => ChoicesOut(genres: [for (final x in a[0] as List) _GroupOut(x as List)], apps: [for (final x in a[1] as List) _GroupOut(x as List)], categories: [for (final x in a[2] as List) _GroupOut(x as List)], languages: [for (final x in a[3] as List) _GroupOut(x as List)]);
 PageOut _PageOut(List a) => PageOut(cards: [for (final x in a[0] as List) _CardOut(x as List)], count: a[1] as int);
 ShelfOut _ShelfOut(List a) => ShelfOut(page: a[0] as int, name: a[1] as String, note: a[2] as String, group: a[3] as String, titles: [for (final x in a[4] as List) _TitleOut(x as List)], notes: [for (final x in a[5] as List) x as String]);
-MarkOut _MarkOut(List a) => MarkOut(from: a[0] as String, value: a[1] as String);
+MarkOut _MarkOut(List a) => MarkOut(from: a[0] as String, value: a[1] as String, ten: (a[2] as num).toDouble(), votes: a[3] as int);
 ReviewOut _ReviewOut(List a) => ReviewOut(who: a[0] as String, from: a[1] as String, day: a[2] as String, text: a[3] as String, mark: a[4] as int);
 ToldOut _ToldOut(List a) => ToldOut(marks: [for (final x in a[0] as List) _MarkOut(x as List)], reviews: [for (final x in a[1] as List) _ReviewOut(x as List)], critics: [for (final x in a[2] as List) x as String], plot: a[3] as String, wide: a[4] as String, trailer: a[5] as String, cast: [for (final x in a[6] as List) x as String], director: a[7] as String, from: [for (final x in a[8] as List) x as String]);
 NewsOut _NewsOut(List a) => NewsOut(key: a[0] as String, words: a[1] as String, added: PlatformInt64Util.from((a[2] as num).toInt()));
@@ -537,6 +634,16 @@ PlaceOut _PlaceOut(List a) => PlaceOut(title: _TitleOut(a[0] as List), version: 
 AddressOut _AddressOut(List a) => AddressOut(address: a[0] as String, works: a[1] as bool, ms: a[2] as int, words: a[3] as String);
 CodeOut _CodeOut(List a) => CodeOut(device: a[0] as String, code: a[1] as String, address: a[2] as String, every: a[3] as int, lasts: a[4] as int);
 PassOut _PassOut(List a) => PassOut(token: a[0] as String, refresh: a[1] as String, lasts: a[2] as int);
+RoleOut _RoleOut(List a) => RoleOut(id: a[0] as String, name: a[1] as String, part_: a[2] as String, kind: a[3] as String, picture: a[4] as String);
+AwardOut _AwardOut(List a) => AwardOut(name: a[0] as String, year: a[1] as int, won: a[2] as bool, of: a[3] as String);
+EpisodeDeep _EpisodeDeep(List a) => EpisodeDeep(season: a[0] as int, number: a[1] as int, name: a[2] as String, about: a[3] as String, date: a[4] as String, minutes: a[5] as int, still: a[6] as String, stills: [for (final x in a[7] as List) x as String], marks: [for (final x in a[8] as List) _MarkOut(x as List)], finale: a[9] as String, guests: [for (final x in a[10] as List) _RoleOut(x as List)], director: [for (final x in a[11] as List) x as String], writer: [for (final x in a[12] as List) x as String], reviews: [for (final x in a[13] as List) _ReviewOut(x as List)], from: [for (final x in a[14] as List) x as String]);
+SeasonDeep _SeasonDeep(List a) => SeasonDeep(number: a[0] as int, name: a[1] as String, about: a[2] as String, picture: a[3] as String, date: a[4] as String, ended: a[5] as String, marks: [for (final x in a[6] as List) _MarkOut(x as List)], episodes: [for (final x in a[7] as List) _EpisodeDeep(x as List)], from: [for (final x in a[8] as List) x as String]);
+MoneyOut _MoneyOut(List a) => MoneyOut(amount: PlatformInt64Util.from((a[0] as num).toInt()), currency: a[1] as String, place: a[2] as String);
+NextOut _NextOut(List a) => NextOut(season: a[0] as int, number: a[1] as int, name: a[2] as String, date: a[3] as String);
+DeepOut _DeepOut(List a) => DeepOut(awards: [for (final x in a[0] as List) _AwardOut(x as List)], budget: [for (final x in a[1] as List) _MoneyOut(x as List)], income: [for (final x in a[2] as List) _MoneyOut(x as List)], languages: [for (final x in a[3] as List) x as String], countries: [for (final x in a[4] as List) x as String], places: [for (final x in a[5] as List) x as String], after: [for (final x in a[6] as List) x as String], music: [for (final x in a[7] as List) x as String], companies: [for (final x in a[8] as List) x as String], state: a[9] as String, on_: a[10] as String, next: a[11] == null ? null : _NextOut(a[11] as List), from: [for (final x in a[12] as List) x as String]);
+WorkOut _WorkOut(List a) => WorkOut(title: a[0] == null ? null : _TitleOut(a[0] as List), kind: a[1] as int, name: a[2] as String, year: a[3] as int, part_: a[4] as String, jobs: [for (final x in a[5] as List) x as String], marks: [for (final x in a[6] as List) _MarkOut(x as List)]);
+PersonOut _PersonOut(List a) => PersonOut(name: a[0] as String, sure: a[1] as bool, born: a[2] as String, bornIn: a[3] as String, died: a[4] as String, diedIn: a[5] as String, about: a[6] as String, jobs: [for (final x in a[7] as List) x as String], awards: [for (final x in a[8] as List) _AwardOut(x as List)], works: [for (final x in a[9] as List) _WorkOut(x as List)], picture: a[10] as String, credit: a[11] as String, from: [for (final x in a[12] as List) x as String]);
+SomeoneOut _SomeoneOut(List a) => SomeoneOut(name: a[0] as String, about: a[1] as String, picture: a[2] as String, born: a[3] as String, died: a[4] as String, place: a[5] as String, titles: [for (final x in a[6] as List) _TitleOut(x as List)]);
 MediaPlace _MediaPlace(List a) => MediaPlace(address: a[0] as String, id: a[1] as String, name: a[2] as String, version: a[3] as String, emby: a[4] as bool);
 MediaPerson _MediaPerson(List a) => MediaPerson(name: a[0] as String, picture: a[1] as String, password: a[2] as bool);
 MediaPass _MediaPass(List a) => MediaPass(user: a[0] as String, userId: a[1] as String, token: a[2] as String);

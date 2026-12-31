@@ -9,15 +9,16 @@ here = pathlib.Path(__file__).resolve().parent
 rust = here.parent.parent / 'lectusplay' / 'lib' / 'rust'
 # What goes over the line. Nothing with a login in it.
 OUT = '''TitleOut GroupOut EpisodeOut ScreensOut DetailsOut ProgrammeOut AiringOut Counts StepOut Facts FoundOut PlayOut MoreOut BesideOut ChapterOut SessionOut SeenOut CategoryOut AgesOut
-CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut PlaceOut AddressOut CodeOut PassOut MediaPlace MediaPerson MediaPass'''.split()
+CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut PlaceOut AddressOut CodeOut PassOut RoleOut AwardOut EpisodeDeep SeasonDeep MoneyOut NextOut DeepOut WorkOut PersonOut SomeoneOut MediaPlace MediaPerson MediaPass'''.split()
 IN = 'AskOut Wants GuideIn WantedOut SessionOut PlaceIn MediaPlace'.split()
 CALLS = '''CoreAdultAmong CoreAirings CoreArrived CoreCategories CoreCounts CoreDetails CoreEpisodes CoreFilmsOn CoreFind CoreGroups CoreGuide CoreHead CoreHiddenAmong CorePlay CorePlayEpisode CorePlayPast
 CoreRefresh CoreScreens CoreSetWants CoreSimilar CoreTitle CoreTitles CoreUnknownAges CoreVersions OutsideFirst OutsideMakeFor OutsideMarks OutsideNews OutsideShelves OutsideTold
 BrowseBrowse BrowseChoices BrowseFront LiveLiveCategories LiveLiveInside LiveLiveRegions LiveLiveSmaller SourcesForget SourcesMark SourcesSeen SourcesTell HomeHomePlaces
+CoreInside CoreSomeone CoreWithPerson OutsideSeasons OutsideSeason OutsideEpisode OutsideDeep OutsidePerson
 CoreCheckAddresses CoreRefreshGuide OutsideTraktCode OutsideTraktTry OutsideTraktRenew OutsideTraktWatch
 DoorLook DoorPeople DoorSignIn DoorQuickThere DoorQuickStart DoorQuickWait DoorFind'''.split()
 # Addresses of pictures: Home fetches them, so the browser gets another address (watch/seal.rs).
-PICTURES = {'picture', 'wide', 'poster'}
+PICTURES = {'picture', 'wide', 'poster', 'still', 'logo', 'stills', 'wides'}
 
 text = '\n'.join((rust / 'api' / f).read_text() for f in sorted(p.name for p in (rust / 'api').glob('*.dart')))
 classes = {}
@@ -43,13 +44,13 @@ def write(t, x):
 
 d = ['// Written by apps/home/lists/make.py: change that, not this.', '// ignore_for_file: invalid_use_of_internal_member, implementation_imports, non_constant_identifier_names',
      "import 'dart:async';", '', "import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';", '',
-     *(f"import '../rust/api/{f}.dart';" for f in 'browse discover home library limits live sources wants'.split() if f != 'live'), "import '../rust/frb_generated.dart';", '',
+     *(f"import '../rust/api/{f}.dart';" for f in 'browse depth discover home library limits live sources wants'.split() if f != 'live'), "import '../rust/frb_generated.dart';", '',
      '/// The calls of the core that Home answers for the web app. What is missing here is in far.dart.', 'abstract class FarCalls implements RustLibApi {',
      '  Future<dynamic> ask(String what, List<Object?> args);', '  Stream<dynamic> hear(String what, List<Object?> args);']
 api = re.search(r'^abstract class RustLibApi .*?^\}', (rust / 'frb_generated.dart').read_text(), re.S | re.M)[0]
 sigs = {m[2]: (m[1], m[3]) for m in re.finditer(r'^  ((?:Future|Stream)<[^;(]+?>) crateApi(\w+)\(\{([^;]*?)\}\);', api, re.S | re.M)}
 for c in CALLS:
-    name = next(n for n in sigs if n.endswith(c) and re.fullmatch(r'(Library|Discover|Browse|Live|Sources|Home)' + c if not n == c else c, n))
+    name = next(n for n in sigs if n.endswith(c) and re.fullmatch(r'(Library|Discover|Browse|Live|Sources|Home|Depth)' + c if not n == c else c, n))
     kind, args = sigs[name]
     args = [a.strip() for a in re.split(r',(?![^<(]*[>)])', args) if a.strip()]
     ps = [(a.split()[-2] if not a.startswith('required') else ' '.join(a.split()[1:-1]), a.split()[-1]) for a in args]
@@ -77,15 +78,15 @@ for c in IN:
     d.append(f"List _of{c}({c} x) => [{', '.join(write(t, 'x.' + n) for t, n in classes[c])}];")
 dart = '\n'.join(d) + '\n'
 
-r = ['//! Written by make.py: change that, not this.', 'use crate::answer::{From, Json, Put, Way};']
+r = ['//! Written by make.py: change that, not this.', 'use crate::answer::{From, Json, Pictured, Put, Way};']
 where = {}
-for f in 'browse discover home library live sources wants limits'.split():
+for f in 'browse depth discover home library live sources wants limits'.split():
     for m in re.finditer(r'^class (\w+)', (rust / 'api' / f'{f}.dart').read_text(), re.M): where[m[1]] = f
 use = {}
 for c in sorted({*OUT, *IN}): use.setdefault('crate::places' if where[c] == 'home' else f'crate::api::{where[c]}', []).append(c)
 r += [f"use {m}::{{{', '.join(l)}}};" if len(l) > 1 else f'use {m}::{l[0]};' for m, l in sorted(use.items())]
 r.append('\nmacro_rules! put {\n    ($($t:ident { $($f:ident $($pic:literal)?),* })*) => { $(impl Put for $t {\n        fn put(&self, to: &mut String, way: &Way) {\n            to.push(\'[\');\n            $(one!(self.$f, to, way $(, $pic)?);\n            to.push(\',\');)*\n            to.pop();\n            to.push(\']\');\n        }\n    })* };\n}')
-r.append('macro_rules! one {\n    ($x:expr, $to:ident, $way:ident) => { $x.put($to, $way) };\n    ($x:expr, $to:ident, $way:ident, $pic:literal) => { $way.picture(&$x).put($to, $way) };\n}')
+r.append('macro_rules! one {\n    ($x:expr, $to:ident, $way:ident) => { $x.put($to, $way) };\n    ($x:expr, $to:ident, $way:ident, $pic:literal) => { $x.seen($way).put($to, $way) };\n}')
 r.append('macro_rules! from {\n    ($($t:ident { $($f:ident),* })*) => { $(impl From for $t {\n        fn from(j: &Json) -> Option<$t> {\n            let Json::List(l) = j else { return None };\n            let mut l = l.iter();\n            Some($t { $($f: From::from(l.next()?)?),* })\n        }\n    })* };\n}')
 marked = lambda n: snake(n) + (' "p"' if n in PICTURES else '')
 r.append('put! {\n' + '\n'.join(f"    {c} {{ {', '.join(marked(n) for _, n in classes[c])} }}" for c in OUT) + '\n}')

@@ -46,8 +46,13 @@ const SOON: Duration = Duration::from_secs(5);
 pub trait Host: Sync {
     /// Another address for a picture, that says nothing of the real one.
     fn picture(&self, url: &str) -> String;
-    /// The same for something to play. `live` for a channel.
-    fn play(&self, p: PlayOut, live: bool) -> PlayOut;
+    /// The same for something to play. `live` for a channel, `service` its number.
+    fn play(&self, p: PlayOut, live: bool, service: u16) -> PlayOut;
+}
+
+/// The number of the service in "service:kind:xid".
+fn number_of(key: &str) -> u16 {
+    key.split(':').next().and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
 /// A service as its record says it (docs/home.md), with its number here.
@@ -419,6 +424,23 @@ impl View {
         if owner.as_deref() == Some(&self.who()) { self.may(service) } else { Err("This service is gone.".into()) }
     }
 
+    /// A channel or a film with where it plays, for a screen that Home itself feeds: "limit" when it is not for this person, "title" when nobody knows it. Lists that were never fetched are fetched first.
+    pub fn title(&self, key: &str) -> Result<(api::library::TitleOut, PlayOut), String> {
+        let service = self.may(number_of(key)).map_err(|_| "limit")?;
+        if self.lists.age(service).is_none() {
+            self.lists.refresh(service, DAY, Arc::new(|_| {}));
+        }
+        // Whether somebody wants to see channels for adults is asked where they choose; their age counts here, too.
+        held(&self.says).wants.adult = true;
+        self.core.write().unwrap().0 = 0;
+        let c = self.core();
+        match c.title(key.into()) {
+            Some(t) => Ok((t, c.play(key.into())?)),
+            None if self.lists.base.title(key.into()).is_some() => Err("limit".into()),
+            None => Err("title".into()),
+        }
+    }
+
     /// Answers one question. `say` gets what is told on the way, for those with many answers; the last answer is what comes back.
     pub fn answer(&self, what: &str, args: &Json, host: &dyn Host, say: Arc<dyn Fn(String) + Send + Sync>) -> Result<String, String> {
         let picture = |u: &str| host.picture(u);
@@ -462,10 +484,19 @@ impl View {
             "play" => {
                 let key: String = a.next()?;
                 let live = key.split(':').nth(1) == Some("0");
-                give!(host.play(c().play(key)?, live))
+                let service = number_of(&key);
+                give!(host.play(c().play(key)?, live, service))
             }
-            "play_episode" => give!(host.play(c().play_episode(a.next()?, a.next()?)?, false)),
-            "play_past" => give!(host.play(c().play_past(a.next()?, a.next()?, a.next()?, a.next()?)?, false)),
+            "play_episode" => {
+                let key: String = a.next()?;
+                let service = number_of(&key);
+                give!(host.play(c().play_episode(key, a.next()?)?, false, service))
+            }
+            "play_past" => {
+                let key: String = a.next()?;
+                let service = number_of(&key);
+                give!(host.play(c().play_past(key, a.next()?, a.next()?, a.next()?)?, false, service))
+            }
             "refresh" => {
                 let service = self.may(a.next()?)?;
                 let tried = self.given().iter().any(|g| g.id == service && g.by == self.by);
@@ -516,6 +547,14 @@ impl View {
             }
             "shelves" => give!(o.shelves(&c(), self.who())),
             "told" => give!(o.told(a.next()?, a.next()?, a.next()?)),
+            "inside" => give!(c().inside(a.next()?, a.next()?)?),
+            "someone" => give!(c().someone(a.next()?, a.next()?)?),
+            "with_person" => give!(c().with_person(a.next()?, a.next::<u32>()?.min(200))),
+            "seasons" => give!(o.seasons(a.next()?, a.next()?)),
+            "season" => give!(o.season(a.next()?, a.next()?, a.next()?)),
+            "episode" => give!(o.episode(a.next()?, a.next()?, a.next()?, a.next()?)),
+            "deep" => give!(o.deep(a.next()?, a.next()?, a.next()?)),
+            "person" => give!(o.person(&c(), a.next()?, a.next()?, a.next()?, a.next()?)),
             "page" => give!(browse::browse(&c(), a.next()?, a.next()?, a.next()?, a.next::<u32>()?.min(500))),
             "choices" => give!(browse::choices(&c(), a.next()?)),
             "front" => give!(browse::front(&c(), a.next()?, a.next()?)),

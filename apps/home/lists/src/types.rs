@@ -1,6 +1,7 @@
 //! Written by make.py: change that, not this.
-use crate::answer::{From, Json, Put, Way};
+use crate::answer::{From, Json, Pictured, Put, Way};
 use crate::api::browse::{AppOut, AskOut, CardOut, ChoicesOut, FrontOut, PageOut, RowOut};
+use crate::api::depth::{AwardOut, DeepOut, EpisodeDeep, MoneyOut, NextOut, PersonOut, RoleOut, SeasonDeep, SomeoneOut, WorkOut};
 use crate::api::discover::{CodeOut, FirstOut, HeroOut, MarkOut, NewsOut, PassOut, ReviewOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
 use crate::api::library::{AddressOut, AiringOut, Counts, DetailsOut, EpisodeOut, Facts, FoundOut, GroupOut, PlayOut, ProgrammeOut, ScreensOut, StepOut, TitleOut};
 use crate::api::limits::AgesOut;
@@ -21,7 +22,7 @@ macro_rules! put {
 }
 macro_rules! one {
     ($x:expr, $to:ident, $way:ident) => { $x.put($to, $way) };
-    ($x:expr, $to:ident, $way:ident, $pic:literal) => { $way.picture(&$x).put($to, $way) };
+    ($x:expr, $to:ident, $way:ident, $pic:literal) => { $x.seen($way).put($to, $way) };
 }
 macro_rules! from {
     ($($t:ident { $($f:ident),* })*) => { $(impl From for $t {
@@ -35,9 +36,9 @@ macro_rules! from {
 put! {
     TitleOut { key, kind, name, year, genre, rating, picture "p", plot, people, versions, label, number, archive_days, added, region }
     GroupOut { name, code, count }
-    EpisodeOut { id, season, number, name, picture "p", plot, day, seconds, rating, times }
+    EpisodeOut { id, season, number, name, picture "p", plot, day, seconds, rating, times, marks }
     ScreensOut { used, of }
-    DetailsOut { plot, people, genre, wide "p", released, seconds, rating, times }
+    DetailsOut { plot, people, genre, wide "p", released, seconds, rating, times, director, tagline, original, studios, age, countries, roles, logo "p", wides "p", marks, awards, from }
     ProgrammeOut { name, plot, start, stop }
     AiringOut { channel, programme }
     Counts { channels, movies, shows }
@@ -59,7 +60,7 @@ put! {
     ChoicesOut { genres, apps, categories, languages }
     PageOut { cards, count }
     ShelfOut { page, name, note, group, titles, notes }
-    MarkOut { from, value }
+    MarkOut { from, value, ten, votes }
     ReviewOut { who, from, day, text, mark }
     ToldOut { marks, reviews, critics, plot, wide "p", trailer, cast, director, from }
     NewsOut { key, words, added }
@@ -71,6 +72,16 @@ put! {
     AddressOut { address, works, ms, words }
     CodeOut { device, code, address, every, lasts }
     PassOut { token, refresh, lasts }
+    RoleOut { id, name, part, kind, picture "p" }
+    AwardOut { name, year, won, of }
+    EpisodeDeep { season, number, name, about, date, minutes, still "p", stills "p", marks, finale, guests, director, writer, reviews, from }
+    SeasonDeep { number, name, about, picture "p", date, ended, marks, episodes, from }
+    MoneyOut { amount, currency, place }
+    NextOut { season, number, name, date }
+    DeepOut { awards, budget, income, languages, countries, places, after, music, companies, state, on, next, from }
+    WorkOut { title, kind, name, year, part, jobs, marks }
+    PersonOut { name, sure, born, born_in, died, died_in, about, jobs, awards, works, picture "p", credit, from }
+    SomeoneOut { name, about, picture "p", born, died, place, titles }
     MediaPlace { address, id, name, version, emby }
     MediaPerson { name, picture "p", password }
     MediaPass { user, user_id, token }

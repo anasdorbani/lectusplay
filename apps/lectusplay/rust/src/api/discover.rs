@@ -18,7 +18,12 @@ pub struct ShelfOut {
 
 pub struct MarkOut {
     pub from: String,
+    /// As the place writes it: "8.3", "82%", "A-".
     pub value: String,
+    /// The same from 0 to 10, to compare; 0 for letters.
+    pub ten: f32,
+    /// How many people gave it, or 0 when that is not said.
+    pub votes: i32,
 }
 
 pub struct ReviewOut {
@@ -65,14 +70,20 @@ pub struct PassOut {
 
 #[frb(opaque)]
 pub struct Outside {
-    d: Discover,
+    pub(crate) d: Discover,
 }
 
 fn kind(k: u8) -> Kind {
     [Kind::Live, Kind::Movie, Kind::Series][k.min(2) as usize]
 }
 fn marks(l: Vec<(String, String)>) -> Vec<MarkOut> {
-    l.into_iter().map(|(from, value)| MarkOut { from, value }).collect()
+    l.into_iter().map(|(from, value)| mark(core::Mark::new(&from, value, 0))).collect()
+}
+pub(crate) fn mark(m: core::Mark) -> MarkOut {
+    MarkOut { ten: m.ten(), from: m.from, value: m.mark, votes: m.votes }
+}
+pub(crate) fn review(r: core::Review) -> ReviewOut {
+    ReviewOut { who: r.who, from: r.from, day: r.day, text: r.text, mark: r.mark }
 }
 fn pass(p: core::TraktPass) -> PassOut {
     PassOut { token: p.token, refresh: p.refresh, lasts: p.lasts }
@@ -142,7 +153,7 @@ impl Outside {
     }
     pub fn told(&self, kind_of: u8, name: String, year: i32) -> ToldOut {
         let t = self.d.told(kind(kind_of), &name, year);
-        let reviews = t.reviews.into_iter().map(|r| ReviewOut { who: r.who, from: r.from, day: r.day, text: r.text, mark: r.mark }).collect();
+        let reviews = t.reviews.into_iter().map(review).collect();
         ToldOut { marks: marks(t.marks), reviews, critics: t.critics, plot: t.plot, wide: t.wide, trailer: t.trailer, cast: t.cast, director: t.director, from: t.from }
     }
 

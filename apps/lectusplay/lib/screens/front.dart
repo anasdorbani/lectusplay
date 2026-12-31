@@ -442,7 +442,9 @@ class Cinema extends StatelessWidget {
     blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(colors: [Color(0x00000000), Color(0x66000000), Color(0xFF000000)], stops: [0, .26, .55]).createShader(r),
     child: ShaderMask(
       blendMode: BlendMode.dstIn, shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xCC000000), Color(0xB3000000), Color(0x00000000)], stops: [0, .5, 1]).createShader(r),
-      child: AnimatedSwitcher(duration: const Duration(milliseconds: 700), layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, ?now]), child: _Slow(key: ValueKey(url), clock: clock, child: Pic(url, align: const Alignment(0, -.4), other: const SizedBox.expand()))))));
+      child: AnimatedSwitcher(duration: const Duration(milliseconds: 700), layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, ?now]), child: Padding(
+        // The picture ends a little inside of what melts it: between two dots its edge would be a bright line.
+        key: ValueKey(url), padding: const EdgeInsets.fromLTRB(2, 0, 0, 2), child: _Slow(clock: clock, child: Pic(url, align: const Alignment(0, -.4), other: const SizedBox.expand())))))));
 }
 
 class _Slow extends StatelessWidget {
