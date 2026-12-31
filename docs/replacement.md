@@ -103,7 +103,7 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | A private way | On your own | Emby Connect | Tailscale, by typing its address | A guided page that sees where it stands | |
 | HTTPS | Yes | Yes | No | By Tailscale's certificate or a reverse proxy | |
 | Behind a reverse proxy | Yes | Yes | Refused: only home addresses are answered | A named address the admin allows, off at first | |
-| Finds the right address by itself | No | Yes | One address | Home and away address, the app takes the one that works | |
+| Finds the right address by itself | No | Yes | A device knows only the address it joined with; to work away it has to leave and sign in again | A device keeps several addresses of the same Home (at home, Tailscale, a name of your own), learns new ones from Home, and uses the one that answers | |
 
 ## 8. Together, and looking after it
 
@@ -132,6 +132,12 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | Roku | Yes | Yes | No | App | |
 | Apple TV | Beta | Yes | No | App | |
 | Apps made for Jellyfin (Kodi, Xbox, ...) | Yes | | No | Work with Home when the owner allows it | |
+
+## The same on every device
+
+| Feature | J | E | LectusPlay 0.3.0 | To build | Now |
+|---|---|---|---|---|---|
+| Several TV services and playlists at once | Yes | Yes | On the TV together in the same lists; on phones, computers and in the browser only one at a time (`use` in `lib/real.dart`, and where one is added) | Together everywhere, each switched on and off by itself | |
 
 ## Only the owner can give
 
