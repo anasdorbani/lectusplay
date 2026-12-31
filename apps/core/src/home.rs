@@ -942,7 +942,16 @@ pub fn hello(address: &str, wait: Duration) -> Result<HomeFound, HomeProblem> {
     if j.str("app") != "lectusplay-home" || j.str("id").is_empty() {
         return Err(HomeProblem::Other);
     }
-    Ok(HomeFound { address: a, id: j.str("id").into(), name: j.str("name").into(), new: j.yes("new"), logins: j.yes("logins"), web: j.yes("web"), now: j.int("now").unwrap_or_else(clock), proof: j.int("proof").is_some() })
+    Ok(HomeFound {
+        address: a,
+        id: j.str("id").into(),
+        name: j.str("name").into(),
+        new: j.yes("new"),
+        logins: j.yes("logins"),
+        web: j.yes("web"),
+        now: j.int("now").unwrap_or_else(clock),
+        proof: j.int("proof").is_some(),
+    })
 }
 
 /// Looks through the /24 of each of these addresses of this device, 64 at a time, half a second each. Tells how many of how many were asked, and each Home as it is found.

@@ -1,0 +1,20 @@
+[package]
+name = "lectusplay-cast"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Finds the other screens of a home (Chromecast, DLNA, the open part of AirPlay) and plays on them."
+publish = false
+
+[lib]
+name = "lectusplay_cast"
+
+[dependencies]
+httparse = "1"
+serde_json = "1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+[profile.dev]
+opt-level = 1
+
+[workspace]

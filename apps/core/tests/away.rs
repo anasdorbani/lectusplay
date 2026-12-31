@@ -124,7 +124,10 @@ fn it_goes_on_at_another_address() {
     assert!(a.also("127.0.0.1:1").is_err());
     a.sync().unwrap();
     let l = a.ways();
-    assert!(l.iter().any(|w| w.now && w.at == one) && l.iter().filter(|w| !w.kind.is_empty()).all(|w| ["home", "tailscale"].contains(&w.kind.as_str()) && w.at.ends_with(&format!(":{}", s.1))), "{l:?}");
+    assert!(
+        l.iter().any(|w| w.now && w.at == one) && l.iter().filter(|w| !w.kind.is_empty()).all(|w| ["home", "tailscale"].contains(&w.kind.as_str()) && w.at.ends_with(&format!(":{}", s.1))),
+        "{l:?}"
+    );
     // The same Home is now somewhere else, and at the old address sits somebody who says nothing at all.
     let port = s.1;
     drop(s);

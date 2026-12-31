@@ -24,6 +24,8 @@ const AGENT: &str = "LectusPlay/1.0 (TV app)";
 const HOUR: u64 = 3600;
 const HALF_DAY: u64 = 12 * HOUR;
 const WEEK: u64 = 7 * 24 * HOUR;
+/// So long a place that did not answer is not asked again.
+const SILENT: Duration = Duration::from_secs(30);
 const EVER: u64 = u64::MAX;
 /// As many as fit in a row.
 const ROW: usize = 40;
@@ -489,7 +491,7 @@ impl Discover {
         self.at("trakt", "https://api.trakt.tv")
     }
     fn ask(&self, seconds: u64) -> Ask<'_> {
-        Ask { agent: AGENT, headers: None, connect: Duration::from_secs(15), wait: Duration::from_secs(seconds), cancel: &self.stop }
+        Ask { agent: AGENT, headers: None, connect: Duration::from_secs(8), wait: Duration::from_secs(seconds), cancel: &self.stop }
     }
     fn text(&self, url: &str, seconds: u64) -> Got<String> {
         match self.polite(url, seconds, &Post { method: "GET", headers: &[], body: "" })? {
@@ -528,7 +530,15 @@ impl Discover {
             if resting(None) {
                 return Err(Fail::Refused(429));
             }
-            let (code, wait, b) = ask()?;
+            let (code, wait, b) = match ask() {
+                Ok(x) => x,
+                // Without internet everybody would wait here again and again.
+                Err(e) if matches!(e, Fail::Unreachable | Fail::Unknown) || matches!(e, Fail::Silent) && seconds <= 20 => {
+                    resting(Some(Instant::now() + SILENT));
+                    return Err(e);
+                }
+                Err(e) => return Err(e),
+            };
             if code != 429 && !(code == 503 && wait.is_some()) {
                 return Ok((code, text(b)));
             }
