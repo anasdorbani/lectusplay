@@ -76,7 +76,8 @@ def old_data(old, new, at, outside):
         assert after['films'] == before['films'] and all(b[0] == 404 or a == b for x, y in zip(after['files'], before['files']) for a, b in zip(x, y)) and before['files'][0][0][0] == 200
         # The device that Kim signed in on now gets what is Kim's, and of the PIN of somebody else only that there is one.
         before['kim'] = {k: v for k, v in before['kim'].items() if k.split('|')[0] not in ('seen', 'list') or k.split('|')[1] == '9'}
-        before['kim']['pin|0'] = (dict(salt='0' * 32, hash='0' * 64), before['kim']['pin|0'][1] - 1)
+        pin, at = before['kim']['pin|0']; mark = dict(salt='0' * 32, hash='0' * 64)
+        if pin != mark: before['kim']['pin|0'] = (mark, at - 1)     # 0.3.1 did this already
         for k in before: assert k == 'files' or before[k] == after[k], (k, before[k], after[k])
         assert [v['on'] for v in own(h, x['t'])] == [True], 'the films of Home are no service'
         assert h.json('/web/me', None) == {} and signed_in(h, 'mia', 'secret-1', 'fedcba9876543210')
