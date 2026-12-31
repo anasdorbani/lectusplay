@@ -681,11 +681,30 @@ impl Home {
     }
 
     fn call(&self, method: &str, path: &str, body: &str, wait: Duration, cancel: &Cancel) -> Result<Json, HomeProblem> {
+        self.through(method, path, body, wait, cancel, &|code, b| read(path, code, b))
+    }
+
+    /// Any call of docs/home.md, for the pages that look after Home: the code and the answer as they came. Only a removed device and a Home that is away are errors.
+    pub fn plain(&self, method: &str, path: &str, body: &str) -> Result<(u16, String), HomeProblem> {
+        if !path.starts_with("/v1/") || path.bytes().any(|b| b <= b' ' || b == 127) || !matches!(method, "GET" | "POST" | "PUT" | "DELETE") {
+            return Err(HomeProblem::Other);
+        }
+        // A copy of everything, or a test message to a server that is slow, takes a while.
+        let wait = Duration::from_secs(if method == "GET" { 20 } else { 120 });
+        self.through(method, path, body, wait, &Cancel::new(), &|code, b| match (code, std::str::from_utf8(b)) {
+            (401, _) => Err(HomeProblem::Gone),
+            (_, Ok(t)) => Ok((code, t.into())),
+            _ => Err(HomeProblem::Other),
+        })
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn through<T>(&self, method: &str, path: &str, body: &str, wait: Duration, cancel: &Cancel, read: &dyn Fn(u16, &[u8]) -> Result<T, HomeProblem>) -> Result<T, HomeProblem> {
         let (mut a, mut token, mut sure) = self.reach()?;
         loop {
             // Only what waits long is watched: anything else is over soon.
             let moved = (wait >= WAIT).then(|| unless_moved(cancel));
-            let r = ask(&a, method, path, &token, body, wait, moved.as_ref().map_or(cancel, |m| &m.0));
+            let r = say(&a, method, path, &token, body, Duration::from_secs(4), wait, moved.as_ref().map_or(cancel, |m| &m.0)).and_then(|(code, b)| read(code, &b));
             drop(moved);
             match &r {
                 Ok(_) => {
@@ -997,9 +1016,19 @@ fn ask(address: &str, method: &str, path: &str, token: &str, body: &str, wait: D
 
 #[allow(clippy::too_many_arguments)]
 fn ask_within(address: &str, method: &str, path: &str, token: &str, body: &str, connect: Duration, wait: Duration, cancel: &Cancel) -> Result<Json, HomeProblem> {
+    let (code, b) = say(address, method, path, token, body, connect, wait, cancel)?;
+    read(path, code, &b)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn say(address: &str, method: &str, path: &str, token: &str, body: &str, connect: Duration, wait: Duration, cancel: &Cancel) -> Result<(u16, Vec<u8>), HomeProblem> {
     let exchange = if address.starts_with("https://") { locked } else { exchange };
-    let (code, b) = exchange(address, method, path, token, body, connect, wait, cancel).map_err(|e| if e.kind() == ErrorKind::InvalidData { HomeProblem::Other } else { HomeProblem::Away })?;
-    let j = std::str::from_utf8(&b).ok().and_then(Json::read);
+    exchange(address, method, path, token, body, connect, wait, cancel).map_err(|e| if e.kind() == ErrorKind::InvalidData { HomeProblem::Other } else { HomeProblem::Away })
+}
+
+/// What an answer means.
+fn read(path: &str, code: u16, b: &[u8]) -> Result<Json, HomeProblem> {
+    let j = std::str::from_utf8(b).ok().and_then(Json::read);
     match (code, j) {
         (200, Some(j)) => Ok(j),
         (401, _) => Err(HomeProblem::Gone),

@@ -22,6 +22,8 @@ const REACH: i64 = 12 * CLOCK;
 
 pub struct Session {
     pub(crate) key: String,
+    /// The key of the one that has this one as a smaller size, or its own.
+    pub(crate) main: String,
     pub(crate) source: PathBuf,
     pub(crate) inside: Inside,
     pub(crate) plan: Plan,
@@ -125,6 +127,7 @@ impl Session {
         let sizes = Mutex::new(vec![None; smaller.len()]);
         let state = Mutex::new(State { touched: Some(Instant::now()), asked: from, ..State::default() });
         Session {
+            main: key.clone(),
             key,
             source,
             inside,
@@ -243,6 +246,7 @@ impl Session {
             let mut s =
                 Session::new(&owner, format!("{}/{n}", self.key), self.source.clone(), self.inside.clone(), plan.clone(), self.folder.with_extension(n.to_string()), self.bounds.clone(), self.step, 0);
             s.smaller.clear();
+            s.main.clone_from(&self.key);
             s.from = self.lock().asked;
             s.lock().asked = s.from;
             l[n - 1] = Some(Arc::new(s));

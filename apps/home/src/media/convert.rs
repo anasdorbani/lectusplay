@@ -2,6 +2,8 @@
 
 use super::ask::safe;
 use super::often::Often;
+use super::parts::{self, Run};
+use super::play::which;
 use super::shelf::Index;
 use super::source::beside_from;
 use super::{Call, No, Reply, Stock};
@@ -26,8 +28,8 @@ struct Asked {
     key: String,
     device: String,
     file: String,
-    plan: Plan,
-    want: Want,
+    /// One for each file of the film.
+    plans: Vec<(Plan, Want)>,
     when: i64,
 }
 impl Asked {
@@ -46,7 +48,7 @@ pub struct Convert {
     /// The settings of the admin.
     file: PathBuf,
     /// Subtitles that were read out of films. It is emptied with the pieces.
-    words: PathBuf,
+    pub words: PathBuf,
     /// Songs that were made into a file, those that are being made, and who waits for them.
     pub sounds: PathBuf,
     pub making: Mutex<Vec<String>>,
@@ -54,7 +56,7 @@ pub struct Convert {
     /// Those that are made while a device fetches them: which device, and a number.
     pub flows: Mutex<Vec<(String, u64)>>,
     asked: Mutex<Vec<Asked>>,
-    one: Mutex<()>,
+    pub one: Mutex<()>,
     testing: AtomicBool,
     getting: AtomicBool,
     /// Of a thousand.
@@ -96,13 +98,13 @@ impl Convert {
     }
 
     /// Remembers what was decided; gives the address of the list, without who asks.
-    pub fn remember(&self, device: &str, item: &str, file: &str, key: &str, plan: Plan, want: Want) -> String {
+    pub fn remember(&self, device: &str, item: &str, file: &str, key: &str, plans: Vec<(Plan, Want)>) -> String {
         let mut l = held(&self.asked);
         l.retain(|a| a.when > now() - DAY && (a.key != key || a.device != device));
         if l.len() >= MOST {
             l.remove(0);
         }
-        l.push(Asked { key: key.into(), device: device.into(), file: file.into(), plan, want, when: now() });
+        l.push(Asked { key: key.into(), device: device.into(), file: file.into(), plans, when: now() });
         format!("/Videos/{item}/hls/{key}/master.m3u8?MediaSourceId={file}&PlaySessionId={key}")
     }
     /// Over: nobody watches it any more. Only the device that asked for it may say so.
@@ -115,15 +117,18 @@ impl Convert {
         let l: Vec<_> = held(&self.asked).iter().filter(|a| a.is(device, key)).map(|a| a.name()).collect();
         l.iter().filter_map(|k| self.all.get(k)).for_each(|s| s.touch());
     }
-    pub(super) fn session(&self, c: &Call, i: &Item, key: &str) -> Result<Arc<Session>, No> {
-        let (name, file, plan, want) = {
+    /// The film that was decided on, for the device that asked.
+    pub(super) fn run<T>(&self, c: &Call, i: &Item, key: &str, what: impl FnOnce(&Run) -> Result<T, No>) -> Result<T, No> {
+        let (name, file, plans) = {
             let l = held(&self.asked);
             let a = l.iter().find(|a| a.key == key && a.device == c.me.device).ok_or((404, "session"))?;
-            (a.name(), a.file.clone(), a.plan.clone(), a.want.clone())
+            (a.name(), a.file.clone(), a.plans.clone())
         };
-        let f = i.files.iter().find(|f| f.id == file).ok_or((404, "file"))?;
-        let path = c.x.shelf.path(i, f).ok_or((404, "file"))?;
-        self.all.session(&name, &path, &f.inside, &plan, &want).map_err(|w| No::Said(503, w))
+        let f = which(i, &file, Some(&file))?;
+        if f.id != file {
+            return Err((404, "file").into());
+        }
+        what(&Run { v: self, x: &c.x, i, files: parts::each(&f), plans: &plans, name })
     }
 
     // ---- for the admin
@@ -192,6 +197,11 @@ impl Convert {
     }
 }
 
+/// Whether anything can be made for anybody.
+pub fn can(home: &super::Home) -> bool {
+    home.library.get().and_then(|s| s.convert().ok()).is_some_and(|v| v.all.tools().is_some())
+}
+
 /// What stands behind the address of every piece: it is asked for by the same person.
 pub(super) fn after(c: &Call) -> String {
     let who = if c.q.get("userid").is_some() { format!("&userId={}", safe(&c.who)) } else { String::new() };
@@ -201,9 +211,7 @@ pub(super) fn after(c: &Call) -> String {
 /// `/Videos/<id>/hls/<session>/...`: the lists and their pieces.
 pub fn pieces(c: &Call, id: &str, key: &str, rest: &[&str]) -> Result<Reply, No> {
     let i = c.find(id)?;
-    let s = c.stock.convert()?.session(c, &i, key)?;
-    s.touch();
-    part(&s, rest, &after(c))
+    c.stock.convert()?.run(c, &i, key, |r| r.answer(rest, &after(c)))
 }
 /// The lists and pieces by their names; `after` is put behind every address in a list.
 pub(super) fn part(s: &Arc<Session>, rest: &[&str], after: &str) -> Result<Reply, No> {

@@ -8,3 +8,4 @@ pub mod sources;
 pub mod limits;
 pub mod depth;
 pub mod pool;
+pub mod loads;

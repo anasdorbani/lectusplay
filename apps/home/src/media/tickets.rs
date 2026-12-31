@@ -2,7 +2,9 @@
 
 use super::ask::{self, Q, field, word};
 use super::convert::{self as pieces, held};
+use super::parts::{self, Run};
 use super::play::{sort_of, which};
+use super::shelf::Index;
 use super::source::{beside_from, end_of};
 use super::who::{May, Me, known};
 use super::{Ask, Home, No, Reply, Stock, find, item, pictures, profile, sound};
@@ -10,7 +12,7 @@ use crate::keep::{hex, now, random};
 use crate::web::care::guests::MARK as GUEST;
 use crate::web::watch::{For, limit, stream};
 use crate::web::{home_address, send, word as said};
-use lectusplay_library::convert::{Can, Hls, How, Kind, Plan, Session, SubDo, Want, What as Stream, decide};
+use lectusplay_library::convert::{Can, Hls, How, Kind, Plan, SubDo, Want, What as Stream, decide, later};
 use lectusplay_library::know::{Look, Sort};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
@@ -57,9 +59,9 @@ enum What {
     Made(Plan),
     Photo,
     /// In pieces, by a list of them.
-    Pieces(Plan, Want),
+    Pieces(Vec<(Plan, Want)>),
     /// The same pieces one behind the other.
-    Whole(Plan, Want),
+    Whole(Vec<(Plan, Want)>),
     /// Of a service: the ticket that fetches it, what it is, and the limits when that was looked at.
     Service {
         ticket: String,
@@ -230,21 +232,23 @@ fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, dr
         "Photo" => "photo",
         _ => return Err((404, "file").into()),
     };
-    let f = which(&i, &id, Some(word(b, "file")).filter(|f| !f.is_empty()))?;
-    x.shelf.path(&i, f).filter(|p| p.is_file()).ok_or((404, "file"))?;
+    let f = &which(&i, &id, Some(word(b, "file")).filter(|f| !f.is_empty()))?;
+    for p in parts::each(f) {
+        x.shelf.path(&i, &p).filter(|p| p.is_file()).ok_or((404, "file"))?;
+    }
     let end = end_of(&f.way);
     let (what, form, name, kind) = match sort {
         // Those that no screen knows, such as HEIC, become a JPEG, and none is larger than it can show.
         "photo" => (What::Photo, "file", "play.jpg".into(), if end == "png" { "image/png" } else { "image/jpeg" }),
         _ => {
             let want = Want { sound: heard, subtitle: drawn.and_then(|n| pieces::sub(&x, &i, f, n)), ..Want::default() };
-            match how(stock, s, f, sort == "song", want)? {
+            match how(stock, s, (&x, &i, f), drawn, want)? {
                 What::File => (What::File, "file", format!("play.{end}"), sort_of(&end)),
                 w @ What::Made(_) => (w, "file", "play.m4a".into(), "audio/mp4"),
                 w @ What::Whole(..) => (w, "stream", "from/0/play.ts".into(), "video/mp2t"),
-                What::Pieces(p, w) => {
-                    let form = if p.kind == Kind::Ts { "ts" } else { "mp4" };
-                    (What::Pieces(p, w), form, "list.m3u8".into(), LIST)
+                What::Pieces(l) => {
+                    let form = if l[0].0.kind == Kind::Ts { "ts" } else { "mp4" };
+                    (What::Pieces(l), form, "list.m3u8".into(), LIST)
                 }
                 w => (w, "file", String::new(), ""),
             }
@@ -265,7 +269,7 @@ fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, dr
         "id": word(b, "item"), "url": format!("{base}/{name}"), "mime": mime, "form": form, "sort": sort,
         "title": show.map_or(i.name(), |s| s.name()), "line": line(&i),
         "picture": if picture.is_empty() { String::new() } else { format!("{base}/picture.jpg") },
-        "ms": if sort == "photo" { 0 } else { f.inside.ms },
+        "ms": if sort == "photo" { 0 } else { f.ms() },
         "words": words.collect::<Vec<_>>(),
         "again": if form == "stream" { format!("{base}/from/{{ms}}/play.ts") } else { String::new() },
     });
@@ -288,7 +292,8 @@ fn line(i: &Item) -> String {
 }
 
 /// How a film or a song comes to this screen.
-fn how(stock: &Stock, s: &Screen, f: &File, song: bool, want: Want) -> Result<What, No> {
+fn how(stock: &Stock, s: &Screen, (x, i, f): (&Index, &Item, &File), drawn: Option<u32>, want: Want) -> Result<What, No> {
+    let song = item::media(i) == "Audio";
     let mut can: Can = profile::can(&s.profile, song);
     let made = |kind, video: &[&str]| Hls { kind, video: video.iter().map(|v| v.to_string()).collect(), sound: vec!["aac".into()] };
     if song {
@@ -302,20 +307,23 @@ fn how(stock: &Stock, s: &Screen, f: &File, song: bool, want: Want) -> Result<Wh
     }
     let v = stock.convert().ok().filter(|v| v.all.tools().is_some() && f.inside.ms > 0);
     let Some(v) = v else {
+        if parts::several(f) {
+            return Err((503, "ffmpeg").into());
+        }
         let plan = decide(&f.inside, &can, &want, &Default::default());
         // Without ffmpeg a song is tried as it is: many screens take more than they say. So is a film of which nothing is known.
         return if song || plan.how == How::AsItIs || f.inside.streams.is_empty() { Ok(What::File) } else { Err((503, "ffmpeg").into()) };
     };
-    let mut plan = decide(&f.inside, &can, &want, &v.all.settings());
+    let mut plans = parts::plans(x, i, f, &can, &want, drawn, &v.all.settings());
     // The screen gets them from the ticket.
-    if !s.words.is_empty() && matches!(plan.subtitles, SubDo::Beside(..)) {
+    for (plan, _) in plans.iter_mut().filter(|p| !s.words.is_empty() && matches!(p.0.subtitles, SubDo::Beside(..))) {
         plan.subtitles = SubDo::None;
     }
-    Ok(match plan.how {
+    Ok(match plans[0].0.how {
         How::AsItIs => What::File,
-        _ if song => What::Made(plan),
-        _ if s.stream => What::Whole(plan, want),
-        _ => What::Pieces(plan, want),
+        _ if song => What::Made(plans.swap_remove(0).0),
+        _ if s.stream => What::Whole(plans),
+        _ => What::Pieces(plans),
     })
 }
 
@@ -451,7 +459,7 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
         && t.words.contains(&(n, if end == "vtt" { "vtt" } else { "srt" }))
         && matches!(end, "vtt" | "srt")
     {
-        let p = pieces::words(stock, &x, &i, f, n, end)?;
+        let p = parts::words((stock, &x), &i, f, n, end)?;
         return file(s, &p, if end == "vtt" { "text/vtt; charset=utf-8" } else { "text/srt; charset=utf-8" }, "");
     }
     // Samsung asks where the subtitles are.
@@ -467,33 +475,27 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
             let p = pictures::shown(home, Some(&Me::holds(&t.device, &t.who)), &t.item, &["images", "primary"], &Q::of("maxWidth=1920&maxHeight=1920"))?;
             file(s, &p.path, p.kind, &dlna(true, false))
         }
-        What::Pieces(plan, want) => {
-            let session = stock.convert()?.all.session(&session_of(id), &path()?, &f.inside, plan, want).map_err(|w| No::Said(503, w))?;
-            session.touch();
+        What::Pieces(plans) => {
             let rest = if rest == "list.m3u8" { "master.m3u8" } else { rest };
-            match pieces::part(&session, &rest.split('/').collect::<Vec<_>>(), "")? {
+            let run = Run { v: stock.convert()?, x: &x, i: &i, files: parts::each(f), plans, name: session_of(id) };
+            match run.answer(&rest.split('/').collect::<Vec<_>>(), "")? {
                 Reply::File { path, sort, .. } => file(s, &path, &sort, ""),
                 Reply::Text { sort: pieces::LIST, text } => Ok(short(s, 200, &t.mime, &text, "", with)),
                 Reply::Text { sort, text } => Ok(short(s, 200, sort, &text, "", with)),
                 _ => Err(no()),
             }
         }
-        What::Whole(plan, want) => {
+        What::Whole(plans) => {
             let ms = rest.strip_prefix("from/").and_then(|r| r.strip_suffix("/play.ts")).and_then(|n| n.parse::<u64>().ok()).filter(|n| *n < 1 << 40).ok_or_else(no)?;
-            let (v, path, want) = (stock.convert()?, path()?, Want { from: ms, ..want.clone() });
-            // It is asked for again before each piece: whoever pauses for long finds that it was put away meanwhile.
-            let session = || v.all.session(&session_of(id), &path, &f.inside, plan, &want).map_err(|w| No::Said(503, w));
+            let (v, files) = (stock.convert()?, parts::each(f));
+            let (begins, at) = Run { v, x: &x, i: &i, files: files.clone(), plans, name: String::new() }.at(ms);
+            let mut plans = plans.clone();
+            plans.iter_mut().enumerate().for_each(|(n, p)| p.1.from = if n == begins { at } else { 0 });
+            let run = Run { v, x: &x, i: &i, files, plans: &plans, name: session_of(id) };
             let mut all = false;
-            let mut goes = || {
-                v.all.get(&session_of(id)).inspect(|s| s.touch());
-                goes()
-            };
-            let r = whole(s, &t.mime, &words, ms, with, &session, &mut goes, &mut all);
-            match v.all.get(&session_of(id)) {
-                Some(_) if all => stop(home, id),
-                // The screen hung up: it jumps, or it is over.
-                Some(s) if with => s.left(),
-                _ => {}
+            let r = whole(s, &t.mime, &words, (begins, at), with, &run, &mut goes, &mut all);
+            if all {
+                stop(home, id);
             }
             r
         }
@@ -501,36 +503,45 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
     }
 }
 
-/// One piece behind the other, until the end or until one of them leaves. `all` says that it came to the end.
+/// One piece behind the other, through all parts of the film, until the end or until one of them leaves. `all` says that it came to the end.
 #[allow(clippy::too_many_arguments)]
-fn whole(s: &mut TcpStream, mime: &str, more: &str, ms: u64, with: bool, session: &dyn Fn() -> Result<Arc<Session>, No>, goes: &mut dyn FnMut() -> bool, all: &mut bool) -> Result<io::Result<()>, No> {
+fn whole(s: &mut TcpStream, mime: &str, more: &str, (begins, at): (usize, u64), with: bool, run: &Run, goes: &mut dyn FnMut() -> bool, all: &mut bool) -> Result<io::Result<()>, No> {
     let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nCache-Control: no-store\r\n{CORS}{}{more}Connection: close\r\n\r\n", dlna(false, true));
     if !with {
         return Ok(s.write_all(head.as_bytes()));
     }
-    let l = session()?.from(ms);
-    let read = |n: u32| -> Result<Vec<u8>, No> {
-        let get = || Ok::<_, No>(std::fs::read(session()?.piece(n).map_err(|w| No::Said(503, w))?));
+    // It is asked for again before each piece: whoever pauses for long finds that it was put away meanwhile.
+    let read = |p: usize, n: u32| -> Result<Vec<u8>, No> {
+        let get = || Ok::<_, No>(std::fs::read(run.session(p, true)?.piece(n).map_err(|w| No::Said(503, w))?));
         // It may be put away between the two.
         get()?.or_else(|_| get()?.map_err(|_| No::Why(503, "busy")))
     };
-    let mut b = read(l.start)?;
+    let first = run.session(begins, true)?.from(at).start;
+    let mut b = Some(read(begins, first)?);
     let mut send = || -> io::Result<()> {
         s.write_all(head.as_bytes())?;
         // A TV that is paused reads nothing for a long time.
         s.set_write_timeout(Some(Duration::from_secs(4 * 3600)))?;
-        for n in l.clone() {
-            if n > l.start {
-                match read(n) {
-                    Ok(x) => b = x,
-                    Err(_) => return Ok(()),
+        for p in begins..run.files.len() {
+            // Its list is only made when it comes.
+            let Ok(film) = run.session(p, true) else { return Ok(()) };
+            for n in film.from(if p == begins { at } else { 0 }) {
+                let Some(mut b) = b.take().or_else(|| read(p, n).ok()) else { return Ok(()) };
+                // For the screen it is one stream, whose time only goes on.
+                if p > begins {
+                    later(&mut b, run.files[begins..p].iter().map(|f| f.inside.ms as i64 * 90).sum());
                 }
-            }
-            for part in b.chunks(256 << 10) {
-                if !goes() {
-                    return Ok(());
+                for part in b.chunks(256 << 10) {
+                    if !goes() {
+                        return Ok(());
+                    }
+                    film.touch();
+                    if let Err(e) = s.write_all(part) {
+                        // The screen hung up: it jumps, or it is over.
+                        film.left();
+                        return Err(e);
+                    }
                 }
-                s.write_all(part)?;
             }
         }
         *all = true;

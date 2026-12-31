@@ -82,7 +82,7 @@ fn yes(s: Option<&str>) -> bool {
 /// "1:02:03", "62:03" or "3723", in minutes.
 fn minutes(s: &str) -> u32 {
     let l: Vec<&str> = s.trim().split(':').collect();
-    let seconds = if l.len() > 3 { None } else { l.iter().try_fold(0u64, |a, p| Some(a.checked_mul(60)?.checked_add(p.trim().split('.').next()?.parse().ok()?)?)) };
+    let seconds = if l.len() > 3 { None } else { l.iter().try_fold(0u64, |a, p| a.checked_mul(60)?.checked_add(p.trim().split('.').next()?.parse().ok()?)) };
     seconds.map_or(0, |s| s.div_ceil(60).min(6000) as u32)
 }
 /// "Tue, 04 Mar 2025 06:00:00 +0100", or as computers write it.

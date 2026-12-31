@@ -13,10 +13,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'sources.dart';
 import 'wants.dart';
 
-// These functions are ignored because they are not marked as `pub`: `all`, `base`, `by_channel`, `empty`, `episode_list`, `episode_out`, `fetch_guide`, `file`, `genre_words`, `join`, `keep`, `kind`, `lists_of`, `lists`, `made`, `now`, `other`, `out`, `place`, `plain`, `programme`, `server`, `service`, `shown`, `swap`, `with_headers`, `words`, `write`
+// These functions are ignored because they are not marked as `pub`: `all`, `base`, `by_channel`, `empty`, `episode_list`, `episode_out`, `fetch_guide`, `file`, `genre_words`, `join`, `keep`, `kind`, `lists_of`, `lists`, `made`, `now`, `other`, `out`, `place`, `plain`, `programme`, `said`, `server`, `service`, `shown`, `swap`, `with_headers`, `words`, `write`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Kept`, `Service`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
-// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `again`, `beside`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `again`, `beside`, `known_guide`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 /// Keeps a text with logins in it: whole or not at all, and only for the owner of the device.

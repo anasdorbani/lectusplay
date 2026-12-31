@@ -5,11 +5,13 @@ mod convert;
 pub(super) mod guest;
 mod item;
 pub(super) mod later;
+pub(super) mod live;
 pub(super) mod loads;
 mod music;
 mod names;
 mod near;
 pub(super) mod often;
+mod parts;
 mod pictures;
 mod places;
 mod play;
@@ -207,6 +209,7 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["items", id, "localtrailers"], "GET" | "HEAD") => c.extras(id, true),
         (["items", id, "specialfeatures"], "GET" | "HEAD") => c.extras(id, false),
         (["items", id, "playbackinfo"], "GET" | "HEAD" | "POST") => play::info(&c, id, &who::token(a, &q)),
+        (["videos", id, "trickplay", wide, "tiles.m3u8"], "GET" | "HEAD") => later::list(&c, id, wide),
         (["videos", id, "trickplay", wide, x], "GET" | "HEAD") => later::sheet(&c, id, wide, x),
         (["library", "mediafolders"], "GET" | "HEAD") => Ok(c.views()),
         (["items", id, "download" | "file"], "GET" | "HEAD") => play::stream(&c, id),
@@ -217,6 +220,7 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
         (["videos", id, source, "subtitles", n, x] | ["videos", id, source, "subtitles", n, _, x], "GET" | "HEAD") if x.starts_with("stream.") => play::words(&c, id, source, n, &x[7..]),
         (["videos", id, "hls", key, rest @ ..], "GET" | "HEAD") => convert::pieces(&c, id, key, rest),
         (["videos", "activeencodings"], "DELETE") => c.over(),
+        (["videos", id, "additionalparts"], "GET" | "HEAD") => parts::additional(&c, id),
         (["mediasegments", id], "GET" | "HEAD") => play::parts(&c, id),
         (["useritems", "resume"], "GET" | "HEAD") => shows::resume(&c),
         (["shows", "nextup"], "GET" | "HEAD") => shows::next_up(&c),
@@ -312,7 +316,7 @@ impl Call<'_> {
                 FolderKind::Mixed => None,
                 FolderKind::Home | FolderKind::Photos => Some("homevideos"),
                 FolderKind::Music => Some("music"),
-                FolderKind::Books | FolderKind::AudioBooks => Some("books"),
+                FolderKind::Books | FolderKind::AudioBooks | FolderKind::Podcasts => Some("books"),
             };
             let id = named("folder", &f.id);
             let mut o = json!({"Name": f.name, "ServerId": server(self.home), "Id": id, "LectusFolder": f.id, "Type": "CollectionFolder", "MediaType": "Unknown", "IsFolder": true, "LocationType": "FileSystem", "SortName": f.name.to_lowercase(), "DisplayPreferencesId": id, "PlayAccess": "Full", "CanDelete": false, "ImageTags": {}, "BackdropImageTags": [], "ImageBlurHashes": {}});

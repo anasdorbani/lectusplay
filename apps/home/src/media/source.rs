@@ -22,10 +22,11 @@ pub fn source(i: &Item, f: &File) -> Value {
     let name = f.way.rsplit('/').next().unwrap_or("");
     let sounds: Vec<&Stream> = f.inside.of(What::Audio).collect();
     let mut o = Made::default();
-    o.put("Protocol", "File").put("Id", f.id.as_str()).put("Type", "Default").put("Path", name).put("Container", end_of(&f.way)).some("Size", Some(f.size).filter(|s| *s > 0));
+    o.put("Protocol", "File").put("Id", f.id.as_str()).put("Type", "Default").put("Path", name).put("Container", end_of(&f.way)).some("Size", Some(f.size + f.rest.iter().map(|r| r.size).sum::<u64>()).filter(|s| *s > 0));
     o.put("Name", name.rsplit_once('.').map_or(name, |x| x.0)).word("LectusEdition", &f.edition).word("LectusFolder", i.folder_of(f)).put("ETag", format!("{:x}{:x}", f.changed, f.size));
-    let long = if f.inside.ms == 0 { super::item::ticks(i) } else { f.inside.ms.min(1 << 40) as i64 * 10_000 };
+    let long = if f.inside.ms == 0 { super::item::ticks(i) } else { f.ms().min(1 << 40) as i64 * 10_000 };
     o.some("RunTimeTicks", Some(long).filter(|t| *t > 0));
+    o.some("LectusParts", super::parts::tell(f));
     o.some("Bitrate", Some(f.inside.bitrate.min(MOST)).filter(|b| *b > 0));
     for k in [
         "IsRemote",

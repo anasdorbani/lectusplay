@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
 import 'package:lectusplay/demo.dart';
@@ -43,8 +42,6 @@ class Tube extends StillEngine {
     await super.open(url, from, live: live, poster: poster, about: about);
     if (breaks && !url.contains('~')) { _bad = 'It could not be opened.'; pause(); }
   }
-  @override
-  void seek(Duration to) { super.seek(to); }
 }
 
 /// Its server makes any size, and says which was asked for.
@@ -154,6 +151,17 @@ void main() {
         await end(t);
       });
     }
+    testWidgets('a film skips its intro and its credits when more comes after them', (t) async {
+      final m = Demo.films[2], known = Item(id: m.id, kind: m.kind, name: m.name, poster: m.poster, minutes: 149, versions: m.versions, times: 'introstartms=20000\nintroendms=80000\ncreditsstartms=8400000\ncreditsendms=8800000');
+      await play(t, item: known); await run(t, 1);
+      for (final (at, words, to) in [(30, 'Skip intro', 80), (8450, 'Skip credits', 8800)]) {
+        Tube.last.seek(Duration(seconds: at)); await run(t, 1.5);
+        await t.tap(find.text(words)); await run(t, 1);
+        expect(Tube.last.position.inSeconds, inInclusiveRange(to, to + 3));
+        expect(find.text(words), findsNothing);
+      }
+      await end(t);
+    });
     testWidgets('keys show the place for a moment', (t) async {
       await play(t); await run(t, 1);
       await t.sendKeyEvent(LogicalKeyboardKey.arrowRight); await run(t, .25);

@@ -142,7 +142,7 @@ impl Watch {
     }
 
     /// The lists, for one more line.
-    fn begin(self: &Arc<Self>, home: &Home, port: u16) -> Option<(Arc<Lists>, Line)> {
+    pub(super) fn begin(self: &Arc<Self>, home: &Home, port: u16) -> Option<(Arc<Lists>, Line)> {
         let mut n = held(&self.now);
         if n.lines >= LINES {
             return None;
@@ -161,7 +161,7 @@ impl Watch {
 }
 
 /// One browser that is there.
-struct Line(Arc<Watch>);
+pub(super) struct Line(Arc<Watch>);
 impl Drop for Line {
     fn drop(&mut self) {
         let mut n = held(&self.0.now);

@@ -188,6 +188,7 @@ impl Library {
                             i.files.iter_mut().for_each(|f| {
                                 f.inside = Default::default();
                                 f.broken.clear();
+                                f.rest.iter_mut().for_each(|r| (r.inside, r.broken) = Default::default());
                             });
                             k.nfo = k.nfo.min(1);
                         });

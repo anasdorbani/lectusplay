@@ -5,6 +5,7 @@
 mod answer;
 pub mod api;
 mod places;
+pub mod tv;
 mod types;
 
 pub use answer::Json;
@@ -82,6 +83,8 @@ pub struct Lists {
     tending: Mutex<()>,
     /// The number of Home's own library when its films were read last, and when that was.
     shelf: Mutex<(u64, Option<Instant>)>,
+    /// The channels of each person, for screens that get them ready made.
+    lined: Mutex<tv::Lined>,
 }
 
 /// One browser's look at the lists.
@@ -116,7 +119,7 @@ impl Lists {
         let of = |d: &str| dir.join(d).to_string_lossy().into_owned();
         let (base, outside) = (Core::open(of("lists")), Outside::open(of("outside"), stand_in.into()));
         outside.ages(&base, false);
-        Arc::new(Lists { base, outside, dir, given: Mutex::default(), kept: Mutex::default(), turn: AtomicU64::new(1), views: Mutex::default(), busy: Mutex::default(), tending: Mutex::default(), shelf: Mutex::default() })
+        Arc::new(Lists { base, outside, dir, given: Mutex::default(), kept: Mutex::default(), turn: AtomicU64::new(1), views: Mutex::default(), busy: Mutex::default(), tending: Mutex::default(), shelf: Mutex::default(), lined: Mutex::default() })
     }
 
     /// The services as they are now.

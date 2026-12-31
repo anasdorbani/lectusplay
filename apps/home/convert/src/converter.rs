@@ -235,16 +235,18 @@ impl Converter {
             return Ok(());
         }
         let device = |k: &str| k.split('/').next().unwrap_or(k).to_string();
-        let mine = device(&s.key);
+        // "device/film", of which the later parts are "device/film/p1".
+        let film = |k: &str| k.split('/').take(2).collect::<Vec<_>>().join("/");
+        let (mine, this) = (device(&s.key), film(&s.main));
         let began = Instant::now();
         loop {
-            let others: Vec<Arc<Session>> = lock(&self.sessions).values().filter(|o| o.plan.how == How::Converted && !format!("{}/", s.key).starts_with(&format!("{}/", o.key))).cloned().collect();
+            let others: Vec<Arc<Session>> = lock(&self.sessions).values().filter(|o| o.plan.how == How::Converted && o.key != s.main).cloned().collect();
             let at_work = others.into_iter().filter(|o| o.family().iter().any(|f| f.works()));
             let mut l: Vec<(Duration, Arc<Session>)> = at_work.map(|o| (o.family().iter().map(|f| f.idle()).min().unwrap_or_default(), o)).collect();
             let most = self.most();
             let Some(over) = (l.len() + 1).checked_sub(most).filter(|n| *n > 0) else { return Ok(()) };
             l.sort_by_key(|x| std::cmp::Reverse(x.0));
-            let left = |x: &&(Duration, Arc<Session>)| x.0 >= NOBODY || device(&x.1.key) == mine && (new || x.0 >= NOBODY / 2);
+            let left = |x: &&(Duration, Arc<Session>)| x.0 >= NOBODY || device(&x.1.key) == mine && (new || x.0 >= NOBODY / 2 || film(&x.1.key) == this);
             let gone: Vec<_> = l.iter().filter(left).take(over).collect();
             if gone.len() == over {
                 gone.iter().flat_map(|x| x.1.family()).for_each(|f| f.sleep());
@@ -264,12 +266,19 @@ impl Converter {
 
     /// The same key with the same plan is the same session; with another plan the old one ends.
     pub fn session(self: &Arc<Self>, key: &str, source: &Path, i: &Inside, plan: &Plan, want: &Want) -> Result<Arc<Session>, String> {
+        self.with(key, source, i, plan, want, true)
+    }
+    /// The same, but nothing is made before somebody asks for a piece.
+    pub fn ready(self: &Arc<Self>, key: &str, source: &Path, i: &Inside, plan: &Plan, want: &Want) -> Result<Arc<Session>, String> {
+        self.with(key, source, i, plan, want, false)
+    }
+    fn with(self: &Arc<Self>, key: &str, source: &Path, i: &Inside, plan: &Plan, want: &Want, begins: bool) -> Result<Arc<Session>, String> {
         let had = lock(&self.sessions).get(key).cloned();
         if let Some(s) = had {
             if s.source == source && (s.plan == *plan || s.asked_for == *plan) {
                 return Ok(s);
             }
-            self.stop(key);
+            self.end(key);
         }
         if plan.how == How::AsItIs {
             return Err("It plays as it is.".into());
@@ -303,7 +312,9 @@ impl Converter {
         let mut s = Session::new(self, key.into(), source.into(), i.clone(), now, folder, bounds, step, want.from);
         s.asked_for = plan.clone();
         let s = Arc::new(s);
-        self.room(&s, true)?;
+        if begins {
+            self.room(&s, true)?;
+        }
         // Two that ask at the same moment get the same one.
         let mut l = lock(&self.sessions);
         if let Some(o) = l.get(key).filter(|o| o.source == source && o.asked_for == *plan) {
@@ -311,7 +322,9 @@ impl Converter {
         }
         l.insert(key.into(), s.clone());
         drop(l);
-        s.begin()?;
+        if begins {
+            s.begin()?;
+        }
         Ok(s)
     }
 
@@ -339,7 +352,13 @@ impl Converter {
         let l: Vec<_> = lock(&self.sessions).values().cloned().collect();
         l.iter().any(|s| s.family().iter().any(|s| s.awake()))
     }
+    /// With all that is named below it, "key/p1".
     pub fn stop(&self, key: &str) {
+        let below = format!("{key}/");
+        let l: Vec<_> = lock(&self.sessions).extract_if(|k, _| k == key || k.starts_with(&below)).collect();
+        l.iter().for_each(|s| s.1.close());
+    }
+    fn end(&self, key: &str) {
         let s = lock(&self.sessions).remove(key);
         if let Some(s) = s {
             s.close();

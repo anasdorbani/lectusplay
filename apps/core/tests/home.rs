@@ -50,6 +50,11 @@ fn two_devices() {
     b.join(at, "", &c.key, "Phone", "phone").unwrap();
     let l = a.devices().unwrap();
     assert_eq!((l.len(), l.iter().find(|x| x.this).unwrap().name.as_str()), (2, "Mac"));
+    // The answer as it came, also when it is a no.
+    assert_eq!(a.plain("GET", "/v1/admins", "").unwrap().0, 200);
+    let (code, words) = a.plain("PUT", "/v1/care/copies", r#"{"folder":"not a folder"}"#).unwrap();
+    assert!(code == 400 && words.contains("\"words\""), "{code} {words}");
+    assert_eq!(a.plain("GET", "/v1/x y", ""), Err(HomeProblem::Other));
 
     a.put(vec![change("seen|0|s:1:1", r#"{"pos":100,"len":5000}"#), change("list|0|s:1:2", "{}")]);
     assert_eq!(a.status().waiting, 2);

@@ -21,7 +21,7 @@ pub enum Size {
     Best,
     /// Looks the same on a phone: some 4 GB for two hours.
     Good,
-    /// For a long trip: some 1.3 GB for two hours.
+    /// For a long trip: some 1.4 GB for two hours, which is enough for 480 lines in H.264 and 720 in HEVC.
     Small,
 }
 
@@ -133,6 +133,7 @@ fn plan(o: &Order, set: &Settings) -> (Plan, u64) {
     let (most, high) = match o.size {
         Size::Best => (None, None),
         Size::Good => (Some(4_500_000), Some(1080)),
+        // At most so many lines: with too few bits for them it becomes 480.
         Size::Small => (Some(1_450_000), Some(720)),
     };
     let want = |most, high| Want { sound: o.sound, subtitle: o.subtitle.clone(), most, high, from: 0 };

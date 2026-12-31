@@ -64,7 +64,7 @@ pub fn answer(c: &Call, p: &[&str]) -> Option<Result<Reply, No>> {
         (["livetv", ..] | ["channels", ..], _) => none(),
         (["items", id, "themesongs" | "themevideos"], true) => theme(id),
         (["items", id, "thememedia"], true) => json!({"ThemeVideosResult": theme(id), "ThemeSongsResult": theme(id), "SoundtrackSongsResult": theme(id)}),
-        (["items", _, "intros"] | ["videos", _, "additionalparts"] | ["shows", "upcoming"] | ["trailers"], true) => none(),
+        (["items", _, "intros"] | ["shows", "upcoming"] | ["trailers"], true) => none(),
         (["items", _, "criticreviews"], true) => none(),
         (["items", _, "images"] | ["movies", "recommendations"] | ["userviews", "groupingoptions"], true) => json!([]),
         (["plugins"] | ["packages"] | ["scheduledtasks"] | ["syncplay", "list"] | ["web", "configurationpages"], true) => json!([]),

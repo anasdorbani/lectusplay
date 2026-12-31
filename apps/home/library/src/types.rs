@@ -107,7 +107,20 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "en".into(), country: "US".into(), outside: true, nfo: false, tmdb: false, others: false, sets: true, themes: false, before: String::new(), podcast_newest: 0, podcast_most: 200, podcast_gb: 20 }
+        Settings {
+            language: "en".into(),
+            country: "US".into(),
+            outside: true,
+            nfo: false,
+            tmdb: false,
+            others: false,
+            sets: true,
+            themes: false,
+            before: String::new(),
+            podcast_newest: 0,
+            podcast_most: 200,
+            podcast_gb: 20,
+        }
     }
 }
 

@@ -2,20 +2,20 @@
 
 use super::ask::{self, field, safe, word};
 use super::source::{beside_from, end_of, source};
-use super::{Call, No, Reply, convert, item, profile};
-use lectusplay_library::convert::{How, Want, decide};
+use super::{Call, No, Reply, convert, item, parts, profile};
+use lectusplay_library::convert::{How, Want};
 use lectusplay_library::{File, Item};
 use serde_json::{Value, json};
 
 /// The file that is meant: the source that was named, or the one whose number the item was asked with, or the best.
-pub fn which<'a>(i: &'a Item, id: &str, wanted: Option<&str>) -> Result<&'a File, No> {
-    let by = |w: &str| i.files.iter().find(|f| w.len() >= 16 && f.id.starts_with(w));
+pub fn which(i: &Item, id: &str, wanted: Option<&str>) -> Result<File, No> {
+    let by = |w: &str| i.files.iter().find(|f| w.len() >= 16 && f.id.starts_with(w)).cloned().or_else(|| parts::one(i, w));
     let named = match wanted.map(ask::id) {
         // Many apps name the item itself.
         Some(w) if w != i.id && !i.id.starts_with(&w) => Some(by(&w).ok_or((404, "file"))?),
         _ => None,
     };
-    named.or_else(|| by(&ask::id(id))).or(i.files.first()).ok_or(No::Why(404, "file"))
+    named.or_else(|| by(&ask::id(id))).or_else(|| i.files.first().cloned()).ok_or(No::Why(404, "file"))
 }
 
 pub fn info(c: &Call, id: &str, token: &str) -> Result<Reply, No> {
@@ -23,7 +23,7 @@ pub fn info(c: &Call, id: &str, token: &str) -> Result<Reply, No> {
     let body: Value = serde_json::from_slice(&c.a.body).unwrap_or(Value::Null);
     let wanted = Some(word(&body, "MediaSourceId")).filter(|w| !w.is_empty()).or(c.q.get("mediasourceid"));
     // Without a word about it, all of them, the one that was asked with first.
-    let first = which(&i, id, wanted)?;
+    let first = &which(&i, id, wanted)?;
     let mut l = vec![first];
     if wanted.is_none() {
         l.extend(i.files.iter().filter(|f| f.id != first.id));
@@ -42,6 +42,7 @@ pub fn info(c: &Call, id: &str, token: &str) -> Result<Reply, No> {
 /// A source with how it plays on the device that asks. Without a word about the device it is as it is.
 fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str) -> Value {
     let mut s = source(i, f);
+    let several = parts::several(f) && f.inside.ms > 0 && f.rest.iter().all(|r| r.inside.ms > 0);
     let Ok(v) = c.stock.convert() else { return s };
     let whole = |k: &str| ask::int(body, k).or_else(|| c.q.int(&k.to_lowercase()));
     let not = |k: &str| ask::yes(body, k).or_else(|| c.q.yes(&k.to_lowercase())) == Some(false);
@@ -60,7 +61,16 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
         ..Want::default()
     };
     let known = f.inside.ms > 0 && v.all.tools().is_some();
-    let plan = decide(&f.inside, &can, &want, &v.all.settings());
+    // A film in several files is only one in pieces; without them the first file is played, and the app asks for the others.
+    let one;
+    let f = if parts::several(f) && !(several && known && !not("EnableTranscoding")) {
+        one = parts::each(f).swap_remove(0);
+        &one
+    } else {
+        f
+    };
+    let plans = parts::plans(&c.x, i, f, &can, &want, words, &v.all.settings());
+    let plan = plans[0].0.clone();
     let as_it_is = plan.how == How::AsItIs;
     s["SupportsDirectPlay"] = as_it_is.into();
     s["SupportsDirectStream"] = as_it_is.into();
@@ -94,7 +104,7 @@ fn ready(c: &Call, i: &Item, f: &File, body: &Value, session: &str, token: &str)
         s["TranscodingContainer"] = if plan.kind == lectusplay_library::convert::Kind::Ts { "ts" } else { "mp4" }.into();
         // Apps read the reasons out of the address.
         let why = plan.why.join(",");
-        let url = v.remember(&c.me.device, &i.id, &f.id, &format!("{session}{}", &f.id[..f.id.len().min(8)]), plan, want);
+        let url = v.remember(&c.me.device, &i.id, &f.id, &format!("{session}{}", &f.id[..f.id.len().min(8)]), plans);
         s["TranscodingUrl"] = format!("{url}&TranscodeReasons={why}&ApiKey={}", safe(token)).into();
     }
     s
@@ -124,7 +134,7 @@ pub fn sort_of(end: &str) -> &'static str {
 
 pub fn stream(c: &Call, id: &str) -> Result<Reply, No> {
     let i = c.find(id)?;
-    let f = which(&i, id, c.q.get("mediasourceid"))?;
+    let f = &which(&i, id, c.q.get("mediasourceid"))?;
     let path = c.x.shelf.path(&i, f).ok_or((404, "file"))?;
     Ok(Reply::File { path, sort: sort_of(&end_of(&f.way)).into(), more: "Cache-Control: no-store\r\n".into(), tag: None })
 }
@@ -132,10 +142,14 @@ pub fn stream(c: &Call, id: &str) -> Result<Reply, No> {
 /// Subtitles: those that lie beside a file as they are, others made into what was asked for.
 pub fn words(c: &Call, id: &str, source: &str, n: &str, end: &str) -> Result<Reply, No> {
     let i = c.find(id)?;
-    let f = which(&i, id, Some(source))?;
+    let f = &which(&i, id, Some(source))?;
     let no = No::Why(404, "subtitles");
     let n = n.parse::<u32>().map_err(|_| (404, "subtitles"))?;
     let b = n.checked_sub(beside_from(f)).and_then(|n| f.beside.get(n as usize)).filter(|b| !b.sound && !b.way.starts_with("data:") && end_of(&b.way) == end);
+    if parts::several(f) && matches!(end, "srt" | "vtt") && parts::drawn(f, n) {
+        let path = parts::words((c.stock, &c.x), &i, f, n, end)?;
+        return Ok(Reply::File { path, sort: sort_of(end).into(), more: "Cache-Control: no-store\r\n".into(), tag: None });
+    }
     let Some(b) = b else {
         let path = convert::words(c.stock, &c.x, &i, f, n, end)?;
         return Ok(Reply::File { path, sort: sort_of(end).into(), more: "Cache-Control: no-store\r\n".into(), tag: None });
@@ -148,7 +162,7 @@ pub fn words(c: &Call, id: &str, source: &str, n: &str, end: &str) -> Result<Rep
 /// Where the intro and the credits are.
 pub fn parts(c: &Call, id: &str) -> Result<Reply, No> {
     let i = c.find(id)?;
-    let f = which(&i, id, None)?;
+    let f = &which(&i, id, None)?;
     let l = f.marks.iter().filter(|m| m.to > m.from).filter_map(|m| {
         let kind = item::part(m)?;
         let id = super::named("part", &format!("{} {kind} {}", f.id, m.from));

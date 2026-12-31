@@ -64,6 +64,13 @@ fn three_sizes() {
     assert!(gb(&order(vec![v("h264", 720, 1_800_000), a(1, "aac", 2)], 2_000_000)).iter().all(|x| x.1));
     let l = gb(&order(vec![v("h264", 1080, 5_800_000), a(1, "aac", 2)], 6_000_000));
     assert!(l[0].1 && l[1].1 && !l[2].1);
+    // So many lines as look good with these bits, whatever it was made from.
+    let lines = |codec: &str, set: &Settings, size| match plan(&Order { size, ..order(vec![v(codec, 1080, 5_000_000), a(1, "aac", 2)], 6_000_000) }, set).0.video {
+        VideoDo::To(p) => (p.codec, p.high),
+        x => panic!("{x:?}"),
+    };
+    assert_eq!((lines("hevc", &set, Size::Small), lines("h264", &set, Size::Small)), (("h264".into(), 480), ("h264".into(), 480)));
+    assert_eq!(lines("hevc", &Settings { hevc: true, ..Settings::default() }, Size::Small), ("hevc".into(), 720));
     // A browser cannot open it: packed for the best size, and the picture stays.
     let web = Order { can: Can::browser(false), ..order(vec![v("h264", 1080, 8_000_000), a(1, "dts", 6)], 9_500_000) };
     let (p, bytes) = plan(&web, &set);

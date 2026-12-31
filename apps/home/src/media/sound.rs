@@ -52,7 +52,7 @@ fn want(c: &Call) -> Want {
 /// `/Audio/<id>/universal`: the player says what it takes, and gets that.
 pub fn universal(c: &Call, id: &str) -> Result<Reply, No> {
     let i = sound(c, id)?;
-    let f = which(&i, id, c.q.get("mediasourceid"))?;
+    let f = &which(&i, id, c.q.get("mediasourceid"))?;
     // "ts|mp3": a file and what may be in it.
     let files = c.q.list("container").into_iter().take(100).map(|l| {
         let (file, codecs) = l.split_once('|').unwrap_or((&l, ""));
@@ -70,7 +70,7 @@ pub fn universal(c: &Call, id: &str) -> Result<Reply, No> {
 /// `/Audio/<id>/stream`, `/Audio/<id>/stream.mp3`: as it is, unless the question says which sound it wants. What is made is always AAC in an mp4.
 pub fn stream(c: &Call, id: &str, end: &str) -> Result<Reply, No> {
     let i = sound(c, id)?;
-    let f = which(&i, id, c.q.get("mediasourceid"))?;
+    let f = &which(&i, id, c.q.get("mediasourceid"))?;
     let end = if end.is_empty() { c.q.get("container").unwrap_or("") } else { end };
     let says = !end.is_empty() || ["audiocodec", "audiobitrate", "maxstreamingbitrate"].iter().any(|k| c.q.get(k).is_some());
     if c.q.yes("static") == Some(true) || !says {
@@ -83,7 +83,7 @@ pub fn stream(c: &Call, id: &str, end: &str) -> Result<Reply, No> {
 /// `/Audio/<id>/master.m3u8`: always in pieces.
 pub fn list(c: &Call, id: &str) -> Result<Reply, No> {
     let i = sound(c, id)?;
-    let f = which(&i, id, c.q.get("mediasourceid"))?;
+    let f = &which(&i, id, c.q.get("mediasourceid"))?;
     give(c, &i, f, id, can(c, f, vec![], c.q.get("segmentcontainer").unwrap_or("ts")), want(c), true)
 }
 
@@ -110,8 +110,8 @@ fn give(c: &Call, i: &Item, f: &File, id: &str, can: Can, want: Want, hls: bool)
     // The same player with the same song is the same session, however often it asks for the list.
     let session = c.q.get("playsessionid").map_or_else(|| crate::keep::hex(&crate::keep::random::<16>()), String::from);
     let key = super::named("sound", &format!("{} {} {session}", c.me.device, f.id));
-    v.remember(&c.me.device, &i.id, &f.id, &key, plan, want);
-    let s = v.session(c, i, &key)?;
+    v.remember(&c.me.device, &i.id, &f.id, &key, vec![(plan, want)]);
+    let s = v.run(c, i, &key, |r| r.session(0, true))?;
     s.touch();
     let at = format!("../../Videos/{}/hls/{key}/", i.id);
     let text = s.master_with(&after(c)).lines().map(|l| if l.is_empty() || l.starts_with('#') { format!("{l}\n") } else { format!("{at}{l}\n") }).collect();

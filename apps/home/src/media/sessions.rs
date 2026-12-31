@@ -57,7 +57,7 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
     let source = ask::id(&word("MediaSourceId"));
     // A device may name the file as the item: that is a version.
     let named = [source, ask::id(ask::word(&b, "ItemId"))];
-    let file = named.iter().find_map(|n| i.files.iter().find(|f| n.len() >= 16 && f.id.starts_with(n.as_str()))).map_or(String::new(), |f| f.id.clone());
+    let file = named.iter().find_map(|n| i.files.iter().find(|f| n.len() >= 16 && f.id.starts_with(n.as_str())).cloned().or_else(|| super::parts::one(&i, n))).map_or(String::new(), |f| f.id);
     let (had, new) = {
         let mut all = c.stock.playing.all();
         all.retain(|_, p| p.said > now() - GONE);
@@ -108,7 +108,7 @@ fn play(c: &Call, i: &Item, p: &Plays) -> Play {
         number: if show.is_some() { format!("{s}x{n}") } else { String::new() },
         way: if p.way == "Transcode" { "converted" } else { "direct" }.into(),
         at: p.at / 10_000_000,
-        length: i.files.first().map_or(0, |f| f.inside.ms as i64 / 1000),
+        length: i.files.first().map_or(0, |f| f.ms() as i64 / 1000),
         paused: p.paused,
         ..Play::default()
     }

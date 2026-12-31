@@ -310,6 +310,15 @@ def guests(program, at):
     call(h, 'POST', '/v1/guest/am', sam['token'], dict(at=2, length=4))
     g = call(h, 'GET', '/v1/guests', t)[1]['guests'][0]
     assert (g['name'], g['now'], g['seen']) == ('Lantern Street', 1, 1), g
+    # In the browser app: Bo makes links and sees only those of Bo, without an address of a picture; keys are for admins.
+    from library_change_test import Line, login, signed_in
+    h.put(t, {'person|3': person('Bo')}); call(h, 'PUT', '/v1/logins/3', t, login('Bo', 'secret-1'))
+    bo = Line(h, signed_in(h, 'Bo', 'secret-1', 'c' * 16))
+    asks = lambda *q: (lambda r: (r[0], json.loads(r[1]) if r[0] and isinstance(r[1], str) else r[1]))(bo.ask('home_ask', *q))
+    good, b = asks('POST', '/v1/guests', dict(item=all['The Copper Gate'])); assert good and '/g#' in b['link'], b
+    good, l2 = asks('GET', '/v1/guests', None); assert good and [x['name'] for x in l2['guests']] == ['The Copper Gate'] and '/media/' not in json.dumps(l2), l2
+    assert not asks('DELETE', '/v1/guests/' + l['id'], None)[0] and not asks('GET', '/v1/care/keys', None)[0]
+    assert asks('DELETE', '/v1/guests/' + b['id'], None)[0] and len(call(h, 'GET', '/v1/guests', t)[1]['guests']) == 1
     # After a new start the page opens the link again; taken back, nothing of it is left.
     h.again()
     assert call(h, 'GET', '/v1/guest', sam['token'])[0] == 401

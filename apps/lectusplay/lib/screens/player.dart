@@ -424,8 +424,10 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   List<Part> get parts => _parts ??= _find();
   List<Part> _find() {
     final len = length.inMilliseconds, k = _show;
+    // The page of a film may not know what came with its stream.
+    final film = (item?.times ?? '').isNotEmpty ? item!.times : playing.item?.times ?? '';
     return Part.choose([
-      Part.chapters(e.chapters, len), Part.sent((episode?.times ?? '').isNotEmpty ? episode!.times : k.isEmpty ? item?.times ?? '' : '', len),
+      Part.chapters(e.chapters, len), Part.sent((episode?.times ?? '').isNotEmpty ? episode!.times : k.isEmpty ? film : '', len),
       if (k.isNotEmpty) Part.marked(lib.choice('intro:$k', ''), lib.choice('recap:$k', ''), lib.choice('credits:$k', ''), len),
     ]);
   }

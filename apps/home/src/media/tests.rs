@@ -51,7 +51,7 @@ fn shelf(mut items: Vec<Item>, folders: Vec<Folder>) -> Shelf {
     items.sort_by_key(|i| i.name().to_string());
     let (mut by_id, mut inside) = (HashMap::new(), HashMap::<String, Vec<usize>>::new());
     for (n, i) in items.iter().enumerate() {
-        for k in [&i.id, &i.old].into_iter().chain(i.files.iter().map(|f| &f.id)).filter(|k| !k.is_empty()) {
+        for k in [&i.id, &i.old].into_iter().chain(i.files.iter().flat_map(|f| [&f.id].into_iter().chain(f.rest.iter().map(|r| &r.id)))).filter(|k| !k.is_empty()) {
             by_id.entry(k.clone()).or_insert(n);
             if k.len() == 32 {
                 by_id.entry(k[..16].into()).or_insert(n);

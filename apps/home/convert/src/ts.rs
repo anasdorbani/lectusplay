@@ -176,9 +176,47 @@ pub(crate) fn piece(tracks: &[(&Track, &[Sample], Option<i64>)]) -> Vec<u8> {
     o.o
 }
 
+/// All times of a piece later by `by`, in 1/90000 seconds: for the second file of a film that goes out as one stream.
+pub fn later(b: &mut [u8], by: i64) {
+    let add = |t: u64| t.wrapping_add(by as u64) & 0x1_ffff_ffff;
+    for p in b.as_chunks_mut::<188>().0 {
+        let (first, more, data) = (p[1] & 0x40 != 0, p[3] & 0x20 != 0, p[3] & 0x10 != 0);
+        let mut at = 4;
+        if more {
+            if p[4] >= 7 && p[5] & 0x10 != 0 {
+                let c = add((p[6] as u64) << 25 | (p[7] as u64) << 17 | (p[8] as u64) << 9 | (p[9] as u64) << 1 | p[10] as u64 >> 7);
+                (p[6], p[7], p[8], p[9], p[10]) = ((c >> 25) as u8, (c >> 17) as u8, (c >> 9) as u8, (c >> 1) as u8, (c as u8 & 1) << 7 | p[10] & 0x7f);
+            }
+            at = 5 + p[4] as usize;
+        }
+        // Only a PES has times, a table does not begin like one.
+        let Some(h) = p.get_mut(at..).filter(|h| first && data && h.len() >= 14 && h[..3] == [0, 0, 1]) else { continue };
+        for n in 0..(h[7] >> 6).saturating_sub(1) as usize {
+            let Some(t) = h.get_mut(9 + n * 5..14 + n * 5) else { break };
+            let had = (t[0] as u64 >> 1 & 7) << 30 | (t[1] as u64) << 22 | (t[2] as u64 >> 1) << 15 | (t[3] as u64) << 7 | t[4] as u64 >> 1;
+            t.copy_from_slice(&stamp(t[0] >> 4, add(had) as i64));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn times_go_on() {
+        let v = Track { id: 1, video: true, scale: 90000, codec: "avc1".into(), ..Track::default() };
+        let a = Track { id: 2, scale: 48000, codec: "mp4a".into(), setup: vec![0x11, 0x90], ..Track::default() };
+        let of = |by: i64| {
+            let s: Vec<Sample> = (0..5).map(|n| Sample { at: by + n * 3600, long: 3600, key: n == 0, data: [&3000u32.to_be_bytes()[..], &vec![0x41; 3000]].concat() }).collect();
+            let au: Vec<Sample> = (0..9).map(|n| Sample { at: by * 48 / 90 + n * 1024, long: 1024, key: true, data: vec![7; 300] }).collect();
+            piece(&[(&v, &s, None), (&a, &au, None)])
+        };
+        let mut b = of(0);
+        later(&mut b, 90000 * 3000);
+        assert_eq!(b, of(90000 * 3000));
+        // Whatever comes, nothing breaks.
+        later(&mut (0..1000u32).map(|x| (x * 77) as u8).collect::<Vec<_>>(), -5);
+    }
     #[test]
     fn counters_come_round() {
         let v = Track { id: 1, video: true, scale: 90000, codec: "avc1".into(), ..Track::default() };

@@ -219,12 +219,14 @@ impl Pen<'_> {
 
     /// How far somebody is in it, in ticks. The first seconds count only when they were further before.
     pub fn at(&self, i: &Item, file: &str, at: i64) -> Result<(), No> {
-        let long = i.files.iter().find(|f| f.id == file).map_or(0, |f| f.inside.ms as i64 / 1000);
+        let long = i.files.iter().find(|f| f.id == file).map_or(0, |f| f.ms() as i64 / 1000);
         let (pos, len) = (at.max(0) / TICKS, if long > 0 { long } else { ticks(i) / TICKS });
         // Of a book in several files it is the place in the whole.
         let parts = i.more.as_ref().map_or(&[][..], |m| &m.parts);
         let before: u64 = parts.iter().take_while(|p| p.id != file).map(|p| p.ms).sum();
         let (file, pos, len) = if parts.len() > 1 && parts.iter().any(|p| p.id == file) { ("", pos + before as i64 / 1000, ticks(i) / TICKS) } else { (file, pos, len) };
+        // The same with a part of a film, whose version is that of the whole.
+        let (file, pos, len) = super::parts::place(i, file).map_or((file, pos, len), |(f, before, all)| (f.id.as_str(), pos + before as i64 / 1000, all as i64 / 1000));
         if is_folder(i) || !keeps(i) || pos < FIRST && !self.places.seen.contains_key(&i.id) {
             return Ok(());
         }

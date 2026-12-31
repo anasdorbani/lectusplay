@@ -129,6 +129,8 @@ pub struct LoadFollow {
 struct State {
     /// A number of this queue, so that its folder is never taken for that of another device on the same card.
     me: String,
+    /// The folder the app gives when nobody chose one. A phone moves it with every update, so it is not written down by name.
+    own: PathBuf,
     /// Where everything lies; and where it lay before, until all of it is moved.
     place: PathBuf,
     was: Option<PathBuf>,
@@ -161,6 +163,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn line(k: &str, v: Json) -> String {
     map([("k", text(k)), ("v", v)]).text() + "\n"
 }
+/// Stands for [`State::own`].
+const OWN: &str = ".";
 /// Without a file for the gallery of a phone it would show the pictures.
 const MARK: &str = ".nomedia";
 fn there(root: &Path) -> bool {
@@ -181,7 +185,7 @@ impl State {
         [Some(&self.place), self.was.as_ref()].into_iter().flatten().map(|p| self.root(p)).collect()
     }
     fn places_line(&self) -> String {
-        let t = |p: &Path| text(&p.to_string_lossy());
+        let t = |p: &Path| if p == self.own { text(OWN) } else { text(&p.to_string_lossy()) };
         line("place", map([("me", text(&self.me)), ("at", t(&self.place)), ("was", self.was.as_deref().map_or(Json::Null, t))]))
     }
     fn whole(&self) -> String {
@@ -197,9 +201,11 @@ impl State {
         let (what, rest) = k.split_once('|').unwrap_or((k, ""));
         match what {
             "place" => {
+                let own = self.own.clone();
+                let at = |s: &str| if s == OWN { own.clone() } else { PathBuf::from(s) };
                 self.me = v.str("me").into();
-                self.place = v.str("at").into();
-                self.was = Some(v.str("was")).filter(|w| !w.is_empty()).map(PathBuf::from);
+                self.place = at(v.str("at"));
+                self.was = Some(v.str("was")).filter(|w| !w.is_empty()).map(at);
             }
             "rules" => self.rules = LoadRules::read(v),
             "load" => match One::read(v) {
@@ -281,7 +287,7 @@ fn owed_line(id: &str, o: &(u16, String)) -> String {
 impl Loads {
     /// `file` is the list of this queue, in the app's own folder; `place` is where films go until somebody chooses another.
     pub fn open(file: &Path, place: &Path, world: Arc<dyn LoadWorld>) -> io::Result<Loads> {
-        let mut s = State::default();
+        let mut s = State { own: place.into(), ..State::default() };
         let log = Log::each(file, &mut |j| s.read(&j))?;
         s.log = Some(log);
         if s.me.is_empty() {
@@ -418,6 +424,12 @@ impl Loads {
             s.owed.remove(&id);
             s.write(&line(&format!("owed|{id}"), Json::Null));
         }
+    }
+
+    /// Every title that is wanted here, whoever asked: for the app, which knows who may see it.
+    pub fn titles(&self) -> Vec<LoadOf> {
+        let s = self.state();
+        s.all.values().map(|o| &o.of).chain(s.follows.values().map(|f| &f.of)).cloned().collect()
     }
 
     // ---- what is here

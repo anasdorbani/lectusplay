@@ -256,6 +256,15 @@ impl HomeLink {
         self.home.answer(&ask, ok).map_err(no)
     }
 
+    /// Any call of docs/home.md, for the pages that look after Home: the code and the answer as they came. `path` begins with "/v1/".
+    pub fn plain(&self, method: String, path: String, body: String) -> Result<PlainOut, NoHome> {
+        self.home.plain(&method, &path, &body).map(|(code, body)| PlainOut { code, body }).map_err(no)
+    }
+    /// How an address of Home begins just now, for files that need no token.
+    pub fn base(&self) -> Result<String, NoHome> {
+        self.home.way().map(|w| w.0).map_err(no)
+    }
+
     pub fn records(&self) -> Vec<RecordOut> {
         self.home.records().into_iter().map(record).collect()
     }
@@ -320,6 +329,11 @@ impl HomeLink {
     pub fn quiet(&self) {
         self.live.lock().unwrap().cancel();
     }
+}
+
+pub struct PlainOut {
+    pub code: u16,
+    pub body: String,
 }
 
 /// What is kept of a name and a password; the password is not in it.

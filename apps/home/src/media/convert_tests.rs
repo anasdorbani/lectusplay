@@ -104,3 +104,86 @@ fn from_the_middle() {
     assert_eq!(h.send("DELETE", &format!("/Videos/ActiveEncodings?deviceId=x&playSessionId={key}"), Value::Null, &tv_token).0, 204);
     assert_eq!((get(&format!("{base}main.m3u8"), &tv_token).0, h.home.library.get().unwrap().convert().map_or(9, |c| c.all.all().len())), (404, 0));
 }
+
+/// A film in two files plays as one: one list, whose pieces go from one file to the next.
+#[test]
+fn two_files_are_one_film() {
+    let Some(tools) = find_tools(std::path::Path::new("")) else {
+        eprintln!("no ffmpeg here");
+        return;
+    };
+    let h = At::with("parts", |d| {
+        std::fs::create_dir_all(d.join("films")).unwrap();
+        let make = |way: &str, seconds: &str, words: &str| {
+            let at = d.join("films").join(way);
+            std::fs::write(at.with_extension("srt"), format!("1\n00:00:01,000 --> 00:00:03,000\n{words}\n")).unwrap();
+            let made = Command::new(&tools.ffmpeg)
+                .args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("testsrc2=s=320x180:r=12:d={seconds}"), "-f", "lavfi", "-i", &format!("sine=d={seconds}")])
+                .args(["-c:v", "mpeg4", "-c:a", "ac3"])
+                .arg(&at)
+                .status()
+                .unwrap();
+            assert!(made.success());
+            (std::fs::metadata(&at).unwrap().len(), probe(&tools, &at).unwrap())
+        };
+        let beside = |way: &str| vec![lectusplay_library::Beside { way: way.into(), codec: "subrip".into(), ..Default::default() }];
+        let (a, b) = (make("cd1.mkv", "20", "One."), make("cd2.mkv", "12", "Two."));
+        let mut l = items();
+        let f = &mut l.iter_mut().find(|i| i.id == id("gate.mkv")).unwrap().files[0];
+        (f.way, f.size, f.inside, f.beside) = ("cd1.mkv".into(), a.0, a.1, beside("cd1.srt"));
+        f.parts = vec!["cd2.mkv".into()];
+        f.rest = vec![lectusplay_library::Rest { id: id("cd2.mkv"), way: "cd2.mkv".into(), size: b.0, inside: b.1, beside: beside("cd2.srt"), ..Default::default() }];
+        stock(d, l, false).converts(&d.join("data/library"))
+    });
+    let t = h.home.keep.join("", "", "00112233aabbccdd", "TV", "tv").unwrap();
+    let (gate, second) = (id("gate.mkv"), id("cd2.mkv"));
+    let info = |b: Value| h.send("POST", &format!("/Items/{gate}/PlaybackInfo"), b, &t).1["MediaSources"][0].clone();
+    let seconds = |v: &Value| v.as_i64().unwrap() / 10_000_000;
+    // Even a device that takes the file itself gets pieces, or the film would end in the middle.
+    let mut plays = tv();
+    plays["DirectPlayProfiles"] = json!([{"Type": "Video", "Container": "mkv", "VideoCodec": "mpeg4", "AudioCodec": "ac3"}]);
+    let s = info(json!({"MediaSourceId": gate, "DeviceProfile": plays, "StartTimeTicks": 250_000_000}));
+    assert_eq!((seconds(&s["RunTimeTicks"]), s["SupportsDirectPlay"].as_bool(), s["SupportsTranscoding"].as_bool()), (32, Some(false), Some(true)), "{s}");
+    let parts = s["LectusParts"].as_array().unwrap();
+    assert_eq!(parts.iter().map(|p| (p["Name"].as_str().unwrap(), seconds(&p["RunTimeTicks"]))).collect::<Vec<_>>(), [("cd1", 20), ("cd2", 12)]);
+    assert_eq!(parts[1]["Id"], *second);
+    assert_ne!(parts[0]["Id"], *gate);
+
+    let base = s["TranscodingUrl"].as_str().unwrap().split("master.m3u8").next().unwrap().to_string();
+    let bytes = |name: &str| {
+        let b = crate::web::tests::ask_bytes(h.port, &format!("GET /media{base}{name} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {t}\r\n\r\n"));
+        let at = b.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        assert!(b.starts_with(b"HTTP/1.1 200"), "{name}: {}", String::from_utf8_lossy(&b[..at]));
+        b[at + 4..].to_vec()
+    };
+    let text = |name: &str| String::from_utf8(bytes(name)).unwrap();
+    let main = text("master.m3u8").lines().find(|l| l.starts_with("main.m3u8")).unwrap().to_string();
+    let list = text(&main);
+    let long: f64 = list.lines().filter_map(|l| l.strip_prefix("#EXTINF:")?.trim_end_matches(',').parse::<f64>().ok()).sum();
+    assert!((31.5..32.5).contains(&long), "{long}\n{list}");
+    assert_eq!((list.matches("#EXT-X-DISCONTINUITY\n").count(), list.matches("#EXT-X-MAP").count(), list.matches("#EXT-X-ENDLIST").count()), (1, 2, 1), "{list}");
+    // A piece of each file, with the begin that belongs to it.
+    let l: Vec<&str> = list.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect();
+    let maps: Vec<&str> = list.lines().filter_map(|l| l.strip_prefix("#EXT-X-MAP:URI=\"")?.strip_suffix('"')).collect();
+    assert!(l.last().unwrap().starts_with("p1/") && maps[1].starts_with("p1/") && !l[0].contains('/'), "{list}");
+    for (map, piece) in [(maps[0], l[0]), (maps[1], l[l.len() - 1])] {
+        let at = h.dir.join("piece.mp4");
+        std::fs::write(&at, [bytes(map), bytes(piece)].concat()).unwrap();
+        assert_eq!(probe(&tools, &at).unwrap().streams.iter().map(|s| s.codec.as_str()).collect::<Vec<_>>(), ["h264", "aac"]);
+    }
+    // Its subtitles are those of both.
+    let words = s["MediaStreams"].as_array().unwrap().iter().find(|m| m["Type"] == "Subtitle").unwrap();
+    let vtt = h.raw(words["DeliveryUrl"].as_str().unwrap(), &t).1;
+    let two = vtt.split("Two.").next().unwrap().lines().rev().find(|l| l.contains("-->")).unwrap();
+    assert!(vtt.contains("One.") && two.starts_with("00:00:21."), "{vtt}");
+
+    // For apps that go from file to file.
+    let more = h.get(&format!("/Videos/{gate}/AdditionalParts"), &t);
+    let p = &more["Items"][0];
+    assert_eq!((more["TotalRecordCount"].as_i64(), p["Id"].as_str(), seconds(&p["RunTimeTicks"])), (Some(1), Some(&*second), 12), "{more}");
+    // Where somebody is in the second file counts for the whole film.
+    let (code, _) = h.send("POST", "/Sessions/Playing/Stopped", json!({"ItemId": second, "MediaSourceId": second, "PositionTicks": 50_000_000}), &t);
+    let at = h.get(&format!("/Items/{gate}"), &t)["UserData"]["PlaybackPositionTicks"].clone();
+    assert_eq!((code, seconds(&at)), (204, 25));
+    assert_eq!(seconds(&h.get(&format!("/Videos/{gate}/AdditionalParts"), &t)["Items"][0]["UserData"]["PlaybackPositionTicks"]), 5);
+}

@@ -198,12 +198,28 @@ pub struct File {
     pub label: String,
     /// The rest of a film in several files, in their order.
     pub parts: Vec<String>,
+    /// The same with what is in them; not for sounds.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rest: Vec<Rest>,
     pub inside: Inside,
     /// Nobody could read what is in it: why.
     pub broken: String,
     pub beside: Vec<Beside>,
     /// Where the intro, the recap, the credits and the preview are.
     pub marks: Vec<Mark>,
+}
+
+/// The second or a later file of a film.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rest {
+    pub id: String,
+    pub way: String,
+    pub size: u64,
+    pub changed: i64,
+    pub inside: Inside,
+    pub broken: bool,
+    pub beside: Vec<Beside>,
 }
 
 /// Subtitles or another sound in a file of its own.
@@ -266,12 +282,29 @@ impl Shelf {
     }
 }
 
+impl File {
+    /// With all its parts.
+    pub fn ms(&self) -> u64 {
+        self.inside.ms + self.rest.iter().map(|r| r.inside.ms).sum::<u64>()
+    }
+    /// With those of all its parts, which begin where the one before ends.
+    pub fn chapters(&self) -> Vec<Chapter> {
+        let mut l = self.inside.chapters.clone();
+        let mut at = self.inside.ms;
+        for r in &self.rest {
+            l.extend(r.inside.chapters.iter().map(|c| Chapter { ms: at + c.ms, ..c.clone() }));
+            at += r.inside.ms;
+        }
+        l
+    }
+}
+
 impl Item {
     /// Chapters: those in the file, or one for each file of an audiobook.
     pub fn chapters(&self) -> Vec<Chapter> {
         let parts = self.more.as_ref().map_or(&[][..], |m| &m.parts);
         if parts.is_empty() {
-            return self.files.first().map(|f| f.inside.chapters.clone()).unwrap_or_default();
+            return self.files.first().map(|f| f.chapters()).unwrap_or_default();
         }
         let mut at = 0;
         let mut one = |p: &Part| {
@@ -284,7 +317,7 @@ impl Item {
     /// How long all of it is.
     pub fn ms(&self) -> u64 {
         let parts = self.more.as_ref().map_or(0, |m| m.parts.iter().map(|p| p.ms).sum());
-        if parts > 0 { parts } else { self.files.first().map_or(0, |f| f.inside.ms) }
+        if parts > 0 { parts } else { self.files.first().map_or(0, |f| f.ms()) }
     }
     /// The folder one of its files lies in.
     pub fn folder_of<'a>(&'a self, f: &'a File) -> &'a str {

@@ -3,7 +3,7 @@
 use super::ask::{self, Q, word};
 use super::play::which;
 use super::who::{May, Me};
-use super::{Ask, Home, No, Reply, convert, item, later, profile, shots};
+use super::{Ask, Home, No, Reply, convert, item, later, parts, profile, shots};
 use lectusplay_library::convert::{Load, Loads, Order, offers};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -47,7 +47,7 @@ fn mine(home: &Home, all: &Loads, me: &Me, may: &May, id: &str) -> Option<Load> 
 /// Whether they may still see that film: limits change. One that is gone from the library stays for who asked for it.
 fn still(home: &Home, may: &May, l: &Load) -> bool {
     let Some(x) = home.library.get().map(|s| s.now()) else { return false };
-    x.shelf.find(&l.key).is_none_or(|i| may.sees(&x, i) && may.cut(&x, i).files.iter().any(|f| f.id == l.key))
+    x.shelf.find(&l.key).is_none_or(|i| may.sees(&x, i) && may.cut(&x, i).files.iter().any(|f| f.id == l.key || parts::each(f).iter().any(|p| p.id == l.key)))
 }
 
 fn order(home: &Home, may: &May, b: &Value) -> Result<Order, No> {
@@ -56,7 +56,7 @@ fn order(home: &Home, may: &May, b: &Value) -> Result<Order, No> {
     let i = x.shelf.find(&id).filter(|i| may.sees(&x, i)).ok_or((404, "item"))?;
     let i = may.cut(&x, i);
     let i = shots::spread(&i).unwrap_or_else(|| i.into_owned());
-    let f = which(&i, &id, Some(word(b, "file")).filter(|f| !f.is_empty()))?;
+    let f = &which(&i, &id, Some(word(b, "file")).filter(|f| !f.is_empty()))?;
     let index = |k: &str| ask::int(b, k).and_then(|n| u32::try_from(n).ok());
     Ok(Order {
         film: later::film(&x.shelf, &i, f).ok_or((404, "file"))?,

@@ -31,7 +31,7 @@ const LARGEST: u64 = 24 << 20;
 
 impl LoadPage {
     /// All addresses in it, one after the other.
-    pub(crate) fn each(&mut self, f: &mut dyn FnMut(&mut String)) {
+    pub fn each(&mut self, f: &mut dyn FnMut(&mut String)) {
         for d in [Some(&mut self.details), self.show.as_mut()].into_iter().flatten() {
             let m = &mut d.more;
             // What plays from outside does not play here, and one wide picture fills one screen.

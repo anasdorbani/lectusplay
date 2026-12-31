@@ -5,8 +5,8 @@ use crate::casts::Cast;
 use crate::hand::Hand;
 use crate::known::{Kept, number};
 use crate::shape::{One, Says};
-use crate::tree::{Entry, Tree, entry, hex, join, split};
-use crate::{File, Folder, FolderKind, Item, Layer, Mark, merge, names};
+use crate::tree::{Entry, Tree, entry, hex, is_video, join, split};
+use crate::{File, Folder, FolderKind, Item, Layer, Mark, Rest, merge, names};
 use lectusplay_convert::{Inside, Range, What};
 use lectusplay_core::folder::{same, show_ids, split_name};
 use lectusplay_core::{LANGUAGES, language_of_code};
@@ -608,6 +608,18 @@ impl<'a> Builder<'a> {
             f.inside = w.inside.clone();
             f.broken.clone_from(&w.broken);
             f.marks.clone_from(&w.marks);
+        }
+        let tree = self.tree(a.folder);
+        for w in f.parts.iter().filter(|w| is_video(w)) {
+            let Some(e) = entry(tree, w) else { continue };
+            let (dir, name) = split(w);
+            let beside = beside::words_and_sounds(tree, dir, split_name(name).0);
+            let new = Rest { id: hex(&e.id), way: w.clone(), size: e.size, changed: e.changed, beside, ..Rest::default() };
+            let had = was.and_then(|x| x.rest.iter().find(|r| (&r.id, r.size, r.changed) == (&new.id, new.size, new.changed)));
+            f.rest.push(match had {
+                Some(r) => Rest { inside: r.inside.clone(), broken: r.broken, ..new },
+                None => new,
+            });
         }
         if a.folder != folder {
             f.folder.clone_from(&self.folders[a.folder].id);

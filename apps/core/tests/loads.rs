@@ -408,6 +408,26 @@ fn places_go_home_later() {
 }
 
 #[test]
+fn a_phone_that_moves_its_folder() {
+    let s = Stand::new();
+    let w = World::new(&s);
+    let d = Dir::new("own");
+    let of = film(TV, "7", "Lantern Road");
+    s.film("/movie/7.mkv", mp4(100_000, 7), "\"a\"");
+    let (old, new) = (d.at.join("old"), d.at.join("new"));
+    let q = Loads::open(&d.at.join("list"), &old, w.clone()).unwrap();
+    let id = q.ask(ask("mia", &of)).unwrap();
+    q.work(&Cancel::new());
+    assert_eq!(q.titles(), [of.clone()]);
+    drop(q);
+    // An update of the app: the same folder has another name.
+    fs::rename(&old, &new).unwrap();
+    let q = Loads::open(&d.at.join("list"), &new, w).unwrap();
+    assert!(state(&q, "mia", &of) == (HERE, "") && q.place() == (new.clone(), true));
+    assert!(q.play(&id, "mia").unwrap().file.starts_with(&new));
+}
+
+#[test]
 fn into_another_folder() {
     let _one = small_disk();
     let s = Stand::new();

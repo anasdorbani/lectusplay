@@ -226,7 +226,8 @@ pub fn later(failed: u32) -> i64 {
 impl Builder<'_> {
     pub fn podcasts(&mut self, l: &[Cast]) {
         for c in l {
-            if !self.folders.iter().any(|f| f.id == c.sub.folder && f.kind == FolderKind::Podcasts) {
+            // One without a name was not read yet.
+            if c.feed.title.is_empty() || !self.folders.iter().any(|f| f.id == c.sub.folder && f.kind == FolderKind::Podcasts) {
                 continue;
             }
             // Mostly nothing happened, and some have thousands of episodes.
@@ -313,7 +314,10 @@ mod tests {
         f.episodes[1].url = "http://y.example/b".into();
         let new = c.take(f, |_| false, 3000);
         assert_eq!(new, [episode_id("c", "new")]);
-        assert_eq!(c.feed.episodes.iter().map(|e| (e.id.as_str(), e.at)).collect::<Vec<_>>(), [(new[0].as_str(), 2000), (&ids["none"], 998), (&ids["b"], 200), (&ids["a"], 100), (&episode_id("c", "late"), 50)]);
+        assert_eq!(
+            c.feed.episodes.iter().map(|e| (e.id.as_str(), e.at)).collect::<Vec<_>>(),
+            [(new[0].as_str(), 2000), (&ids["none"], 998), (&ids["b"], 200), (&ids["a"], 100), (&episode_id("c", "late"), 50)]
+        );
     }
 
     #[test]

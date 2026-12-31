@@ -78,6 +78,9 @@ abstract class HomeLink implements RustOpaqueInterface {
 
   Future<GuestOut> asked({required String ask});
 
+  /// How an address of Home begins just now, for files that need no token.
+  Future<String> base();
+
   Future<HomeCodeOut> code();
 
   Future<List<HomeDeviceOut>> devices();
@@ -116,6 +119,13 @@ abstract class HomeLink implements RustOpaqueInterface {
       RustLib.instance.api.crateApiHomeHomeLinkOpen(file: file);
 
   Future<void> placed({required List<PlacedIn> all});
+
+  /// Any call of docs/home.md, for the pages that look after Home: the code and the answer as they came. `path` begins with "/v1/".
+  Future<PlainOut> plain({
+    required String method,
+    required String path,
+    required String body,
+  });
 
   /// Gives the records as they are afterwards.
   Future<List<RecordOut>> put({required List<ChangeIn> all});
@@ -656,6 +666,24 @@ class PlacedIn {
           key == other.key &&
           place == other.place &&
           sign == other.sign;
+}
+
+class PlainOut {
+  final int code;
+  final String body;
+
+  const PlainOut({required this.code, required this.body});
+
+  @override
+  int get hashCode => code.hashCode ^ body.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlainOut &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          body == other.body;
 }
 
 class RecordOut {

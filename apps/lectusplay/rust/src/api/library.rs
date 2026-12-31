@@ -441,6 +441,13 @@ impl Core {
         there
     }
 
+    /// What the guide that was fetched has under this name, without asking anybody.
+    #[frb(ignore)]
+    pub fn known_guide(&self, service: u16, name: &str) -> Vec<ProgrammeOut> {
+        let l = self.service(service).and_then(|s| s.kept.guide.read().unwrap().get(&name.to_lowercase()).cloned()).unwrap_or_default();
+        l.into_iter().map(programme).collect()
+    }
+
     pub(crate) fn all(&self) -> Arc<Catalog> {
         self.catalog.read().unwrap().clone()
     }
@@ -734,14 +741,16 @@ impl Core {
     }
 
     pub fn details(&self, key: String) -> Result<DetailsOut, String> {
-        let (s, t) = self.place(&key)?;
-        let d = match (&s.client, s.server(&t, &self.who())) {
+        self.said(&key).map(super::depth::details)
+    }
+    pub(crate) fn said(&self, key: &str) -> Result<core::MovieDetails, String> {
+        let (s, t) = self.place(key)?;
+        match (&s.client, s.server(&t, &self.who())) {
             (Some(c), _) if t.kind == Kind::Movie => c.movie(&t, &Cancel::new()),
             (_, Some(m)) => m.map_err(words)?.details(&t.id, &Cancel::new()),
             _ => return Err("Nothing more is known about it.".into()),
         }
-        .map_err(words)?;
-        Ok(super::depth::details(d))
+        .map_err(words)
     }
 
     pub fn episodes(&self, key: String) -> Result<Vec<EpisodeOut>, String> {

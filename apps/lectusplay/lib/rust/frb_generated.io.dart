@@ -10,6 +10,7 @@ import 'api/home.dart';
 import 'api/library.dart';
 import 'api/limits.dart';
 import 'api/live.dart';
+import 'api/loads.dart';
 import 'api/sources.dart';
 import 'api/wants.dart';
 
@@ -36,6 +37,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDoorPtr;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_DownloadsPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloadsPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_HomeLinkPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHomeLinkPtr;
 
@@ -48,6 +53,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Core
+  dco_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCore(
+    dynamic raw,
+  );
+
+  @protected
+  Core
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCore(
     dynamic raw,
   );
@@ -55,6 +66,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Door
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDoor(
+    dynamic raw,
+  );
+
+  @protected
+  Downloads
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
     dynamic raw,
   );
 
@@ -83,6 +100,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Downloads
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    dynamic raw,
+  );
+
+  @protected
   HomeLink
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHomeLink(
     dynamic raw,
@@ -107,6 +130,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Downloads
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    dynamic raw,
+  );
+
+  @protected
   HomeLink
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHomeLink(
     dynamic raw,
@@ -117,6 +146,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOutside(
     dynamic raw,
   );
+
+  @protected
+  RustStreamSink<bool> dco_decode_StreamSink_bool_Sse(dynamic raw);
 
   @protected
   RustStreamSink<LiveOut> dco_decode_StreamSink_live_out_Sse(dynamic raw);
@@ -167,6 +199,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AskedOut dco_decode_box_autoadd_asked_out(dynamic raw);
 
   @protected
+  DetailsOut dco_decode_box_autoadd_details_out(dynamic raw);
+
+  @protected
   DeviceIn dco_decode_box_autoadd_device_in(dynamic raw);
 
   @protected
@@ -183,6 +218,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LimitsIn dco_decode_box_autoadd_limits_in(dynamic raw);
+
+  @protected
+  LoadPageOut dco_decode_box_autoadd_load_page_out(dynamic raw);
+
+  @protected
+  LoadRulesOut dco_decode_box_autoadd_load_rules_out(dynamic raw);
+
+  @protected
+  LoadTitle dco_decode_box_autoadd_load_title(dynamic raw);
 
   @protected
   LoginKept dco_decode_box_autoadd_login_kept(dynamic raw);
@@ -270,6 +314,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double dco_decode_f_32(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
 
   @protected
   Facts dco_decode_facts(dynamic raw);
@@ -392,6 +439,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LinkIn> dco_decode_list_link_in(dynamic raw);
 
   @protected
+  List<LoadFollowOut> dco_decode_list_load_follow_out(dynamic raw);
+
+  @protected
+  List<LoadOfferOut> dco_decode_list_load_offer_out(dynamic raw);
+
+  @protected
+  List<LoadOut> dco_decode_list_load_out(dynamic raw);
+
+  @protected
+  List<LoadPersonIn> dco_decode_list_load_person_in(dynamic raw);
+
+  @protected
+  List<LoadPlaceIn> dco_decode_list_load_place_in(dynamic raw);
+
+  @protected
   List<LoginOut> dco_decode_list_login_out(dynamic raw);
 
   @protected
@@ -417,6 +479,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PlacedIn> dco_decode_list_placed_in(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_16_loose(dynamic raw);
 
   @protected
   Uint16List dco_decode_list_prim_u_16_strict(dynamic raw);
@@ -476,6 +541,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LiveOut dco_decode_live_out(dynamic raw);
 
   @protected
+  LoadFollowOut dco_decode_load_follow_out(dynamic raw);
+
+  @protected
+  LoadOfferOut dco_decode_load_offer_out(dynamic raw);
+
+  @protected
+  LoadOut dco_decode_load_out(dynamic raw);
+
+  @protected
+  LoadPageOut dco_decode_load_page_out(dynamic raw);
+
+  @protected
+  LoadPersonIn dco_decode_load_person_in(dynamic raw);
+
+  @protected
+  LoadPlaceIn dco_decode_load_place_in(dynamic raw);
+
+  @protected
+  LoadRoomOut dco_decode_load_room_out(dynamic raw);
+
+  @protected
+  LoadRulesOut dco_decode_load_rules_out(dynamic raw);
+
+  @protected
+  LoadTitle dco_decode_load_title(dynamic raw);
+
+  @protected
   LoginKept dco_decode_login_kept(dynamic raw);
 
   @protected
@@ -515,6 +607,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  DetailsOut? dco_decode_opt_box_autoadd_details_out(dynamic raw);
+
+  @protected
   EpisodeDeep? dco_decode_opt_box_autoadd_episode_deep(dynamic raw);
 
   @protected
@@ -528,6 +623,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LimitsIn? dco_decode_opt_box_autoadd_limits_in(dynamic raw);
+
+  @protected
+  LoadPageOut? dco_decode_opt_box_autoadd_load_page_out(dynamic raw);
 
   @protected
   MediaPass? dco_decode_opt_box_autoadd_media_pass(dynamic raw);
@@ -585,6 +683,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlacedIn dco_decode_placed_in(dynamic raw);
+
+  @protected
+  PlainOut dco_decode_plain_out(dynamic raw);
 
   @protected
   PlayOut dco_decode_play_out(dynamic raw);
@@ -681,6 +782,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Core
+  sse_decode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCore(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Core
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCore(
     SseDeserializer deserializer,
   );
@@ -688,6 +795,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Door
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDoor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Downloads
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
     SseDeserializer deserializer,
   );
 
@@ -716,6 +829,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Downloads
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HomeLink
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHomeLink(
     SseDeserializer deserializer,
@@ -740,6 +859,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Downloads
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HomeLink
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHomeLink(
     SseDeserializer deserializer,
@@ -748,6 +873,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Outside
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOutside(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<bool> sse_decode_StreamSink_bool_Sse(
     SseDeserializer deserializer,
   );
 
@@ -808,6 +938,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AskedOut sse_decode_box_autoadd_asked_out(SseDeserializer deserializer);
 
   @protected
+  DetailsOut sse_decode_box_autoadd_details_out(SseDeserializer deserializer);
+
+  @protected
   DeviceIn sse_decode_box_autoadd_device_in(SseDeserializer deserializer);
 
   @protected
@@ -824,6 +957,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LimitsIn sse_decode_box_autoadd_limits_in(SseDeserializer deserializer);
+
+  @protected
+  LoadPageOut sse_decode_box_autoadd_load_page_out(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LoadRulesOut sse_decode_box_autoadd_load_rules_out(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LoadTitle sse_decode_box_autoadd_load_title(SseDeserializer deserializer);
 
   @protected
   LoginKept sse_decode_box_autoadd_login_kept(SseDeserializer deserializer);
@@ -911,6 +1057,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   Facts sse_decode_facts(SseDeserializer deserializer);
@@ -1037,6 +1186,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LinkIn> sse_decode_list_link_in(SseDeserializer deserializer);
 
   @protected
+  List<LoadFollowOut> sse_decode_list_load_follow_out(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LoadOfferOut> sse_decode_list_load_offer_out(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LoadOut> sse_decode_list_load_out(SseDeserializer deserializer);
+
+  @protected
+  List<LoadPersonIn> sse_decode_list_load_person_in(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LoadPlaceIn> sse_decode_list_load_place_in(SseDeserializer deserializer);
+
+  @protected
   List<LoginOut> sse_decode_list_login_out(SseDeserializer deserializer);
 
   @protected
@@ -1066,6 +1236,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PlacedIn> sse_decode_list_placed_in(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_16_loose(SseDeserializer deserializer);
 
   @protected
   Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer);
@@ -1129,6 +1302,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LiveOut sse_decode_live_out(SseDeserializer deserializer);
 
   @protected
+  LoadFollowOut sse_decode_load_follow_out(SseDeserializer deserializer);
+
+  @protected
+  LoadOfferOut sse_decode_load_offer_out(SseDeserializer deserializer);
+
+  @protected
+  LoadOut sse_decode_load_out(SseDeserializer deserializer);
+
+  @protected
+  LoadPageOut sse_decode_load_page_out(SseDeserializer deserializer);
+
+  @protected
+  LoadPersonIn sse_decode_load_person_in(SseDeserializer deserializer);
+
+  @protected
+  LoadPlaceIn sse_decode_load_place_in(SseDeserializer deserializer);
+
+  @protected
+  LoadRoomOut sse_decode_load_room_out(SseDeserializer deserializer);
+
+  @protected
+  LoadRulesOut sse_decode_load_rules_out(SseDeserializer deserializer);
+
+  @protected
+  LoadTitle sse_decode_load_title(SseDeserializer deserializer);
+
+  @protected
   LoginKept sse_decode_login_kept(SseDeserializer deserializer);
 
   @protected
@@ -1168,6 +1368,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  DetailsOut? sse_decode_opt_box_autoadd_details_out(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   EpisodeDeep? sse_decode_opt_box_autoadd_episode_deep(
     SseDeserializer deserializer,
   );
@@ -1187,6 +1392,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LimitsIn? sse_decode_opt_box_autoadd_limits_in(SseDeserializer deserializer);
+
+  @protected
+  LoadPageOut? sse_decode_opt_box_autoadd_load_page_out(
+    SseDeserializer deserializer,
+  );
 
   @protected
   MediaPass? sse_decode_opt_box_autoadd_media_pass(
@@ -1254,6 +1464,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlacedIn sse_decode_placed_in(SseDeserializer deserializer);
+
+  @protected
+  PlainOut sse_decode_plain_out(SseDeserializer deserializer);
 
   @protected
   PlayOut sse_decode_play_out(SseDeserializer deserializer);
@@ -1355,6 +1568,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_AutoExplicit_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCore(
+    Core self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCore(
     Core self,
     SseSerializer serializer,
@@ -1364,6 +1584,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDoor(
     Door self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    Downloads self,
     SseSerializer serializer,
   );
 
@@ -1397,6 +1624,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    Downloads self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHomeLink(
     HomeLink self,
     SseSerializer serializer,
@@ -1425,6 +1659,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    Downloads self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHomeLink(
     HomeLink self,
     SseSerializer serializer,
@@ -1434,6 +1675,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOutside(
     Outside self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_bool_Sse(
+    RustStreamSink<bool> self,
     SseSerializer serializer,
   );
 
@@ -1501,6 +1748,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_details_out(
+    DetailsOut self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_device_in(
     DeviceIn self,
     SseSerializer serializer,
@@ -1530,6 +1783,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_limits_in(
     LimitsIn self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_load_page_out(
+    LoadPageOut self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_load_rules_out(
+    LoadRulesOut self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_load_title(
+    LoadTitle self,
     SseSerializer serializer,
   );
 
@@ -1643,6 +1914,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_facts(Facts self, SseSerializer serializer);
@@ -1792,6 +2066,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_link_in(List<LinkIn> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_load_follow_out(
+    List<LoadFollowOut> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_load_offer_out(
+    List<LoadOfferOut> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_load_out(List<LoadOut> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_load_person_in(
+    List<LoadPersonIn> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_load_place_in(
+    List<LoadPlaceIn> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_login_out(List<LoginOut> self, SseSerializer serializer);
 
   @protected
@@ -1826,6 +2127,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_placed_in(List<PlacedIn> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_u_16_loose(
+    List<int> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_16_strict(
@@ -1915,6 +2222,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_live_out(LiveOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_load_follow_out(LoadFollowOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_offer_out(LoadOfferOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_out(LoadOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_page_out(LoadPageOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_person_in(LoadPersonIn self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_place_in(LoadPlaceIn self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_room_out(LoadRoomOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_rules_out(LoadRulesOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_load_title(LoadTitle self, SseSerializer serializer);
+
+  @protected
   void sse_encode_login_kept(LoginKept self, SseSerializer serializer);
 
   @protected
@@ -1954,6 +2288,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_details_out(
+    DetailsOut? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_episode_deep(
     EpisodeDeep? self,
     SseSerializer serializer,
@@ -1977,6 +2317,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_limits_in(
     LimitsIn? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_load_page_out(
+    LoadPageOut? self,
     SseSerializer serializer,
   );
 
@@ -2069,6 +2415,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_placed_in(PlacedIn self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plain_out(PlainOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_play_out(PlayOut self, SseSerializer serializer);
@@ -2244,6 +2593,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDoor =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDoorPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloadsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_lectusplay_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloadsPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloadsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_lectusplay_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloads =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDownloadsPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

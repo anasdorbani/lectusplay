@@ -108,9 +108,24 @@ How Home answers them (`apps/home/src/media/music.rs`, `sound.rs`, `shots.rs`):
 - **An audiobook in several files** has `LectusParts`: `[{Id, Name, RunTimeTicks}]`, and each of them is a media source. `mediaSourceId=<Id>` plays that one, `Chapters`, `RunTimeTicks` and the place in `UserData` are those of the whole book. An app that tells a place in one file (`MediaSourceId` in `/Sessions/Playing...`) is understood.
 - **`Latitude`, `Longitude`** are only in the answer for one photo by itself (`/Items/<id>`), never in a list.
 
+## Podcasts
+
+A folder of the kind `podcasts` (`FolderKind::Podcasts`) belongs to Home: it writes the episodes there, as `<podcast>/2025-03-04 <title> [<first 8 of its number>].mp3`, and does not look at anything else in it. A folder cannot be changed from or to this kind. Which podcasts are followed stands in `settings.json`, who keeps an episode in `hand.jsonl`; with these two and the files all the rest is found again.
+
+- **Items.** `Sort::Podcast`, and `Sort::PodcastEpisode` with the podcast as `parent`; `shelf.within(id)` has the newest first. An episode has no `files` until it was fetched, and then one with the same number as itself, so its place stays when it is cleared away and fetched again. `facts`: `about`, `date`, `minutes`, `season`, `number`, the author in `studios`, the cover of the podcast as `Poster`; `more.album` is the name of the podcast. Chapters are those in the file. Pictures of single episodes are not used.
+- **Age.** An episode marked explicit has the age "18", and all of them when the podcast is marked. Those without a mark have no age.
+- **Numbers** are made of the address at first and of the `guid`. They stay when the address changes, and also when a feed gives its episodes new names but the file, or the title and the time, are the same.
+- **Following.** `add_podcast(folder, url, typed)` asks at once and gives the number, or a sentence for people; it can take half a minute. `add_podcasts(folder, opml)` takes an OPML file and gives how many are new; they are read in the background. `change_podcast(id, url, typed)`, `remove_podcast(id)` (its fetched episodes go too, also kept ones: ask first), `podcasts()` for admins.
+- **`typed`** may only be true when an admin typed the address. Only then may it lead into the own network, and only to that host and port. Redirects, episodes, covers, moved feeds and lists never lead there otherwise. **An address may hold a key**: never show `podcasts()` to others than admins, and never log it.
+- **How often.** Not more than once an hour, with `ETag` and `Last-Modified`; less when the feed says so (`ttl`, `sy:updatePeriod`, `Cache-Control`), when it has neither of the two tags (3 hours), or when it was quiet for a month (6 hours) or a year (a day). After errors 1, 2, 4 ... 24 hours, or as long as `Retry-After` says. After 410 not again. A feed that names a new address (`itunes:new-feed-url`) is followed there when there is a podcast.
+- **Fetching.** `fetch_episode(id)` each time one begins to play: it comes next, and is not cleared away for six hours. `episode(id)` says how far it is: `No`, `Waits`, `Comes {done, of}`, `Here`, `Failed(why)`. It plays when it is whole.
+- **Keeping.** `keep_episode(id, who, on)`, `keepers(id)`, `forget_keeper(who)` when a person is taken out of the home.
+- **Limits.** `podcast_newest` (0 at first, at most 20): so many of the newest of each podcast come by themselves. `podcast_most` (200) episodes and `podcast_gb` (20) in all: then those go first that came by themselves and nobody played, then what was played longest ago, never what somebody keeps. When that is not enough, `Failed` says so.
+- New episodes are told with `Event::Added`; the first time nothing is.
+
 ## On the disk
 
-`library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again), `hand.jsonl` (what people said, a line for each change; the only thing here that cannot be made again), `moved.json` (numbers of files that were moved), `know/` (answers from outside, so that nobody is asked twice), `pictures/` (`own/` brought by people, `from/` fetched, `small/` made smaller), `words/` (subtitles people brought, which cannot be made again either), `timeline/`, `work/` (pieces of streams, emptied at the start). Beside `library/` is `tools/`, where Home puts an ffmpeg it fetched itself; the library uses the ffprobe there when the system has none.
+`library/` in the data folder: `settings.json` (folders, language, keys; mode 600), `index` (what is known; can be made again), `hand.jsonl` (what people said, a line for each change; the only thing here that cannot be made again), `moved.json` (numbers of files that were moved), `know/` (answers from outside, so that nobody is asked twice), `pictures/` (`own/` brought by people, `from/` fetched, `small/` made smaller), `words/` (subtitles people brought, which cannot be made again either), `podcasts/` (what the feeds said last, mode 600; can be made again), `timeline/`, `work/` (pieces of streams, emptied at the start). Beside `library/` is `tools/`, where Home puts an ffmpeg it fetched itself; the library uses the ffprobe there when the system has none.
 
 ## `/media`: what apps ask
 
@@ -139,9 +154,9 @@ For the admin's devices and those that joined with a code; others get 403 `{"why
 
 | Call | What |
 |---|---|
-| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,photos,books,audiobooks,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets,themes,before}}` (`tmdb` only says whether there is a key). While titles are looked up, `scan.done` and `scan.of` count the films and shows of the library, and without a key `scan.words` is a whole line: "312 of 900 looked up, slow without a key" |
+| `GET /v1/library` | `{folders:[{id,name,path,kind,there,count,fixed}], scan:{on,folder,done,of,since,last,words}, counts:{movies,shows,episodes,videos,extras,collections,artists,albums,songs,photos,books,audiobooks,podcasts,unsure}, settings:{language,country,outside,nfo,tmdb,others,sets,themes,before,podcast_newest,podcast_most,podcast_gb}}` (`tmdb` only says whether there is a key). While titles are looked up, `scan.done` and `scan.of` count the films and shows of the library, and without a key `scan.words` is a whole line: "312 of 900 looked up, slow without a key" |
 | `GET /v1/library/places?path=` | `{path, up, folders:[{name,path}]}`: folders of the computer, to choose from |
-| `POST /v1/library/folders` `{name,path,kind}` | adds one. `kind`: `films`, `shows`, `mixed`, `home`, `music`, `photos`, `books`, `audiobooks` |
+| `POST /v1/library/folders` `{name,path,kind}` | adds one. `kind`: `films`, `shows`, `mixed`, `home`, `music`, `photos`, `books`, `audiobooks`, `podcasts` |
 | `PUT`, `DELETE /v1/library/folders/<id>` | changes or takes away; no file is ever touched |
 | `POST /v1/library/scan` `{folder?, all?}` | looks now; `all` reads every file again |
 | `PUT /v1/library/settings` | any of the settings; `tmdb` is the key, `""` takes it away; 400 `{"why":"key"}` when TMDB does not know it |
@@ -196,7 +211,7 @@ In `apps/home/src/media/later.rs`:
 
 ## `/v1/downloads`: films to take along
 
-Three sizes, asked once: `best` is the film as it is at home, `good` looks the same on a phone (1080 lines, some 4 GB for two hours), `small` is for a long trip (720 lines, some 1.4 GB). When the device plays the file itself nothing is made for `best`, and nothing for the others either when the file is hardly larger. Everything else becomes one mp4 that begins at once, with all sounds and all subtitles that are text; subtitles that are pictures are drawn into it when they are chosen.
+Three sizes, asked once: `best` is the film as it is at home, `good` looks the same on a phone (1080 lines, some 4 GB for two hours), `small` is for a long trip (480 lines, some 1.4 GB; 720 where HEVC may be made: at so few bits an H.264 picture of 720 lines is full of blocks in everything that moves). When the device plays the file itself nothing is made for `best`, and nothing for the others either when the file is hardly larger. Everything else becomes one mp4 that begins at once, with all sounds and all subtitles that are text; subtitles that are pictures are drawn into it when they are chosen.
 
 Home makes one after the other, each once however many devices want it. While something is converted for somebody who watches, it stands still and then goes on. When Home ends in the middle that file begins anew. It is thrown away three days after every device has it, two weeks when nobody fetched it, and earlier when `loads_gb` (50) is full, but never before those who wait have it. While its last step runs a file needs its room twice.
 

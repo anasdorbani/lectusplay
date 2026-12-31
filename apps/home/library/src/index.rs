@@ -254,6 +254,7 @@ fn ready(mut l: Line) -> Line {
             f.inside.chapters.shrink_to_fit();
             f.beside.shrink_to_fit();
             f.parts.shrink_to_fit();
+            f.rest.shrink_to_fit();
             f.marks.shrink_to_fit();
         });
         i.files.shrink_to_fit();

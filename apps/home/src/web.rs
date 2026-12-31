@@ -440,6 +440,10 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         return r;
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Some(r) = media::live::picture(&mut s, home, &a) {
+        return r;
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(r) = watch::talk(&mut s, home, &a) {
         return r;
     }
@@ -648,6 +652,10 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     if media::taped::is_it(&a.path) {
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
         return media::taped::answer(home, a, &b).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if media::live::is_it(&a.path) {
+        return media::live::answer(home, a).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if rooms::is_it(&a.path) {

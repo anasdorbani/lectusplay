@@ -3,7 +3,7 @@
 use crate::build::label;
 use crate::tags::{self, Tags};
 use crate::tree::{entry, hex, split};
-use crate::{Event, FolderKind, Item, Library, Mark, More, Part, Shot, State, lock, now, pages, photos};
+use crate::{Event, File, FolderKind, Item, Library, Mark, More, Part, Shot, State, lock, now, pages, photos};
 use lectusplay_convert::Inside;
 use lectusplay_core::folder::split_name;
 use lectusplay_know::Sort;
@@ -21,7 +21,7 @@ struct Todo {
     file: String,
     sort: Sort,
     path: PathBuf,
-    /// The rest of an audiobook, with the numbers of the files.
+    /// The rest of an audiobook or a film, with the numbers of the files.
     parts: Vec<(String, PathBuf)>,
 }
 #[derive(Default)]
@@ -30,6 +30,8 @@ struct Read {
     tags: Option<Tags>,
     shot: Option<Shot>,
     parts: Vec<Part>,
+    /// The same of a film.
+    rest: Vec<(String, Result<Inside, String>)>,
 }
 
 impl Library {
@@ -65,7 +67,10 @@ impl Library {
                 // The feed says what it is called; only ffprobe finds the chapters.
                 Sort::PodcastEpisode if ready => Some((self.probe.read)(&x.path).map(|inside| Read { inside: Inside { tags: vec![], ..inside }, ..Read::default() })),
                 Sort::PodcastEpisode => tags::read(&x.path).map(|(inside, _)| Ok(Read { inside, ..Read::default() })),
-                _ => Some((self.probe.read)(&x.path).map(|inside| Read { inside, ..Read::default() })),
+                _ => Some((self.probe.read)(&x.path).map(|inside| {
+                    let rest = x.parts.iter().filter(|p| p.1.is_file()).map(|(id, p)| (id.clone(), (self.probe.read)(p)));
+                    Read { inside, rest: rest.collect(), ..Read::default() }
+                })),
             };
             let Some(r) = r else { continue };
             // The disk went away: that says nothing about the film.
@@ -104,6 +109,12 @@ impl Library {
                 f.marks = crate::build::marks(std::mem::take(&mut f.marks), Some(&hand));
                 f.label = label(&inside, &named);
                 f.inside = inside;
+                for (id, r2) in r.rest {
+                    if let Some(p) = f.rest.iter_mut().find(|p| p.id == id) {
+                        p.broken = r2.is_err();
+                        p.inside = Inside { tags: vec![], ..r2.unwrap_or_default() };
+                    }
+                }
                 if x.film {
                     crate::build::tell_apart(&mut i.files);
                     i.files.sort_by_key(|f| std::cmp::Reverse(crate::build::rank(f)));
@@ -126,7 +137,8 @@ impl Library {
         let k = lock(&self.known);
         let roots: HashMap<&str, (&str, FolderKind)> = k.folders.iter().filter(|f| !k.away.contains(&f.id)).map(|f| (f.id.as_str(), (f.path.as_str(), f.kind))).collect();
         let new = |i: &Arc<Item>| -> Vec<Todo> {
-            let all = i.files.iter().filter(|f| f.inside == Inside::default() && f.broken.is_empty());
+            let open = |f: &&File| f.inside == Inside::default() || f.rest.iter().any(|r| r.inside == Inside::default() && !r.broken);
+            let all = i.files.iter().filter(|f| f.broken.is_empty()).filter(open);
             all.filter_map(|f| {
                 let (root, kind) = *roots.get(i.folder_of(f))?;
                 let at = |w: &str| w.split('/').fold(PathBuf::from(root), |p, x| p.join(x));
@@ -136,7 +148,7 @@ impl Library {
                     _ => true,
                 };
                 let part = |w: &String| Some((hex(&entry(k.trees.get(i.folder_of(f))?, w)?.id), at(w)));
-                let parts = if i.sort == Sort::AudioBook { f.parts.iter().filter_map(part).collect() } else { vec![] };
+                let parts = if i.sort == Sort::AudioBook || !f.rest.is_empty() { f.parts.iter().filter_map(part).collect() } else { vec![] };
                 Some(Todo { film, added: f.added, item: i.id.clone(), file: f.id.clone(), sort: i.sort, path: at(&f.way), parts })
             })
             .collect()

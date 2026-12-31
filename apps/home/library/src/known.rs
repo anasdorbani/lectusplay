@@ -411,7 +411,15 @@ impl Known {
                 }
                 _ => "",
             };
-            (i.sort == Sort::Extra, i.sort != Sort::PhotoAlbum, if i.sort == Sort::PodcastEpisode { -i.added } else { 0 }, if s == 0 || i.sort == Sort::PodcastEpisode { i32::MAX } else { s }, i.facts.number.unwrap_or(0), taken, *n)
+            (
+                i.sort == Sort::Extra,
+                i.sort != Sort::PhotoAlbum,
+                if i.sort == Sort::PodcastEpisode { -i.added } else { 0 },
+                if s == 0 || i.sort == Sort::PodcastEpisode { i32::MAX } else { s },
+                i.facts.number.unwrap_or(0),
+                taken,
+                *n,
+            )
         };
         inside.values_mut().for_each(|l| l.sort_by(|a, b| place(a).cmp(&place(b))));
         Shelf { rev: self.rev, folders: self.folders.clone(), items, by_id: Arc::new(by_id), inside: Arc::new(inside) }

@@ -30,13 +30,14 @@ pub fn kind(i: &Item) -> &'static str {
         Sort::PhotoAlbum => "PhotoAlbum",
         Sort::Photo => "Photo",
         Sort::Book => "Book",
-        Sort::AudioBook => "AudioBook",
+        Sort::AudioBook | Sort::PodcastEpisode => "AudioBook",
+        Sort::Podcast => "Folder",
     }
 }
 pub fn media(i: &Item) -> &'static str {
     match i.sort {
         Sort::Movie | Sort::Episode | Sort::Video | Sort::Extra => "Video",
-        Sort::Song | Sort::AudioBook => "Audio",
+        Sort::Song | Sort::AudioBook | Sort::PodcastEpisode => "Audio",
         Sort::Photo => "Photo",
         Sort::Book => "Book",
         _ => "Unknown",
@@ -100,7 +101,7 @@ impl<'a> Teller<'a> {
                 o.put("VideoType", "VideoFile");
             }
             o.put("HasSubtitles", x.beside.iter().any(|b| !b.sound) || x.inside.of(lectusplay_library::convert::What::Subtitle).next().is_some());
-            o.put("MediaSourceCount", i.files.len()).some("PartCount", Some(x.parts.len() + 1).filter(|n| *n > 1));
+            o.put("MediaSourceCount", i.files.len()).some("PartCount", Some(x.rest.len() + 1).filter(|n| *n > 1 && !super::convert::can(self.home)));
             if let Some(p) = x.inside.picture() {
                 o.put("Width", p.wide).put("Height", p.high).put("IsHD", p.wide >= 1200);
             }
