@@ -9,14 +9,16 @@ here = pathlib.Path(__file__).resolve().parent
 rust = here.parent.parent / 'lectusplay' / 'lib' / 'rust'
 # What goes over the line. Nothing with a login in it.
 OUT = '''TitleOut GroupOut EpisodeOut ScreensOut DetailsOut ProgrammeOut AiringOut Counts StepOut Facts FoundOut PlayOut MoreOut BesideOut ChapterOut SessionOut SeenOut CategoryOut AgesOut
-CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut PlaceOut AddressOut CodeOut PassOut RoleOut AwardOut EpisodeDeep SeasonDeep MoneyOut NextOut DeepOut WorkOut PersonOut SomeoneOut ExtraOut SetOut TimelineOut MediaPlace MediaPerson MediaPass'''.split()
-IN = 'AskOut Wants GuideIn WantedOut SessionOut PlaceIn MediaPlace'.split()
+CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut PlaceOut AddressOut CodeOut PassOut RoleOut AwardOut EpisodeDeep SeasonDeep MoneyOut NextOut DeepOut WorkOut PersonOut SomeoneOut ExtraOut SetOut TimelineOut MediaPlace MediaPerson MediaPass RuleOut OwnOut HiddenOut SaidOut GuideOut'''.split()
+IN = 'AskOut Wants GuideIn WantedOut SessionOut PlaceIn MediaPlace RuleIn SidIn'.split()
 CALLS = '''CoreAdultAmong CoreAirings CoreArrived CoreCategories CoreCounts CoreDetails CoreEpisodes CoreFilmsOn CoreFind CoreGroups CoreGuide CoreHead CoreHiddenAmong CorePlay CorePlayEpisode CorePlayPast
 CoreRefresh CoreScreens CoreSetWants CoreSimilar CoreTitle CoreTitles CoreUnknownAges CoreVersions OutsideFirst OutsideMakeFor OutsideMarks OutsideNews OutsideShelves OutsideTold
 BrowseBrowse BrowseChoices BrowseFront LiveLiveCategories LiveLiveInside LiveLiveRegions LiveLiveSmaller SourcesForget SourcesMark SourcesSeen SourcesTell HomeHomePlaces
 CoreInside CoreSomeone CoreWithPerson CoreSets CorePlayExtra OutsideSeasons OutsideSeason OutsideEpisode OutsideDeep OutsidePerson
 CoreCheckAddresses CoreRefreshGuide OutsideTraktCode OutsideTraktTry OutsideTraktRenew OutsideTraktWatch
-DoorLook DoorPeople DoorSignIn DoorQuickThere DoorQuickStart DoorQuickWait DoorFind'''.split()
+DoorLook DoorPeople DoorSignIn DoorQuickThere DoorQuickStart DoorQuickWait DoorFind
+ChannelsLiveRules ChannelsLiveShown ChannelsLiveOwn ChannelsLiveOwnChannels ChannelsLiveHidden ChannelsLiveHide ChannelsLiveHideCategory ChannelsLivePutGroup ChannelsLiveRemoveGroup ChannelsLiveOrderGroups
+ChannelsLivePlace ChannelsLiveSaid ChannelsLiveSay ChannelsLiveAllSaid ChannelsLiveGuides ChannelsLiveGuidesMore ChannelsLiveGuideSays ChannelsSayNewestFirst'''.split()
 # Addresses of pictures: Home fetches them, so the browser gets another address (watch/seal.rs).
 PICTURES = {'picture', 'wide', 'poster', 'still', 'logo', 'stills', 'wides', 'sheets'}
 
@@ -35,7 +37,7 @@ def read(t, x):
     if m := re.fullmatch(r'List<(.+)>', t): return f'[for (final x in {x} as List) {read(m[1], "x")}]'
     return f'_{t}({x} as List)'
 def write(t, x):
-    if t.endswith('?'): return f'{x} == null ? null : {write(t[:-1], x + "!")}'
+    if t.endswith('?'): return x if write(t[:-1], x) == x else f'{x} == null ? null : {write(t[:-1], x + "!")}'
     if t in ('int', 'bool', 'String', 'double', 'List<String>'): return x
     if t == 'PlatformInt64': return f'{x}.toInt()'
     if m := re.fullmatch(r'List<(.+)>', t): return f'[for (final x in {x}) {write(m[1], "x")}]'
@@ -44,7 +46,7 @@ def write(t, x):
 
 d = ['// Written by apps/home/lists/make.py: change that, not this.', '// ignore_for_file: invalid_use_of_internal_member, implementation_imports, non_constant_identifier_names',
      "import 'dart:async';", '', "import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';", '',
-     *(f"import '../rust/api/{f}.dart';" for f in 'browse depth discover home library limits live sources wants'.split() if f != 'live'), "import '../rust/frb_generated.dart';", '',
+     *(f"import '../rust/api/{f}.dart';" for f in 'browse channels depth discover home library limits live sources wants'.split() if f != 'live'), "import '../rust/frb_generated.dart';", '',
      '/// The calls of the core that Home answers for the web app. What is missing here is in far.dart.', 'abstract class FarCalls implements RustLibApi {',
      '  Future<dynamic> ask(String what, List<Object?> args);', '  Stream<dynamic> hear(String what, List<Object?> args);']
 api = re.search(r'^abstract class RustLibApi .*?^\}', (rust / 'frb_generated.dart').read_text(), re.S | re.M)[0]
@@ -80,7 +82,7 @@ dart = '\n'.join(d) + '\n'
 
 r = ['//! Written by make.py: change that, not this.', 'use crate::answer::{From, Json, Pictured, Put, Way};']
 where = {}
-for f in 'browse depth discover home library live sources wants limits'.split():
+for f in 'browse channels depth discover home library live sources wants limits'.split():
     for m in re.finditer(r'^class (\w+)', (rust / 'api' / f'{f}.dart').read_text(), re.M): where[m[1]] = f
 use = {}
 for c in sorted({*OUT, *IN}): use.setdefault('crate::places' if where[c] == 'home' else f'crate::api::{where[c]}', []).append(c)

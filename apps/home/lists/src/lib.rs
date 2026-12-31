@@ -17,6 +17,7 @@ use api::library::{Core, Facts, PlayOut, ServiceIn, StepOut};
 use api::limits::{GroupLimitIn, LimitsIn};
 use api::sources::{DeviceIn, Door, LinkIn, OtherIn, SessionOut};
 use api::wants::{GuideIn, Wants};
+use api::channels::{self, RuleIn, SidIn};
 use api::{browse, live, sources};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -107,6 +108,10 @@ struct Says {
     /// Services the person switched off in this browser.
     off: Vec<u16>,
     wants: Wants,
+    /// What this person and the household made of the channels.
+    by_name: bool,
+    sids: Vec<SidIn>,
+    rules: Vec<RuleIn>,
 }
 
 fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -152,6 +157,12 @@ impl Lists {
         self.with(&mut had, tried);
         id
     }
+    /// What the household says of channels, as (key, value): a guide that was chosen by hand is read with the others.
+    pub fn chosen(&self, records: Vec<(String, String)>) {
+        let sids = held(&self.given).iter().map(|g| SidIn { service: g.id, sid: g.sid.clone() }).collect();
+        channels::live_rules(&self.base, String::new(), false, sids, records.into_iter().map(|(key, value)| RuleIn { key, value }).collect());
+    }
+
     pub fn leave(&self, by: &str) {
         let mut had = held(&self.given);
         let tried = had.iter().filter(|g| !g.by.is_empty() && g.by != by).cloned().collect();
@@ -297,7 +308,7 @@ impl Lists {
 
     /// `admin` may also look for services and try them out. That is about the browser; the limits are those of who watches in it.
     pub fn view(self: &Arc<Self>, by: &str, admin: bool, who: &str, limit: &str, kids: bool) -> Arc<View> {
-        let says = Says { who: who.into(), limit: limit.into(), kids, off: vec![], wants: Wants::default() };
+        let says = Says { who: who.into(), limit: limit.into(), kids, off: vec![], wants: Wants::default(), by_name: false, sids: vec![], rules: vec![] };
         // What it sees is put together with the first question.
         let v = Arc::new(View { lists: self.clone(), by: by.into(), admin, door: Door::open(device(by)), core: RwLock::new((0, Arc::new(self.base.beside(&[], None, Wants::default(), "")))), says: Mutex::new(says) });
         held(&self.views).push(Arc::downgrade(&v));
@@ -387,7 +398,9 @@ impl View {
         let grown = !s.kids && limits.as_ref().and_then(|l| l.age).is_none_or(|a| a >= 18);
         let wants = Wants { adult: s.wants.adult && grown, guides: vec![], ..s.wants };
         let on: Vec<u16> = given.iter().map(|g| g.id).filter(|id| !s.off.contains(id)).collect();
-        Arc::new(self.lists.base.beside(&on, limits, wants, &s.who))
+        let c = self.lists.base.beside(&on, limits, wants, &s.who);
+        channels::live_rules(&c, s.who, s.by_name, s.sids, s.rules);
+        Arc::new(c)
     }
 
     /// The lists as this one sees them, put together anew when something about them changed.
@@ -573,6 +586,36 @@ impl View {
             "live_inside" => give!(live::live_inside(&c(), a.next()?, a.next()?, a.next()?)),
             "live_regions" => give!(live::live_regions(&c(), a.next()?)),
             "live_smaller" => give!(live::live_smaller(&c(), a.next()?)),
+            // Whose they are Home knows itself.
+            "channels_live_rules" => {
+                a.next::<String>()?;
+                let (by_name, sids, rules) = (a.next::<bool>()?, a.next::<Vec<SidIn>>()?, a.next::<Vec<RuleIn>>()?);
+                let who = {
+                    let mut s = held(&self.says);
+                    (s.by_name, s.sids, s.rules) = (by_name, sids.clone(), rules.clone());
+                    s.who.clone()
+                };
+                give!(channels::live_rules(&c(), who, by_name, sids, rules))
+            }
+            "channels_live_shown" => give!(channels::live_shown(&c(), a.next()?)),
+            "channels_live_own" => give!(channels::live_own(&c())),
+            "channels_live_own_channels" => give!(channels::live_own_channels(&c(), a.next()?)),
+            "channels_live_hidden" => give!(channels::live_hidden(&c())),
+            "channels_live_hide" => give!(channels::live_hide(&c(), a.next()?, a.next()?)),
+            "channels_live_hide_category" => give!(channels::live_hide_category(&c(), a.next()?, a.next()?)),
+            "channels_live_put_group" => give!(channels::live_put_group(&c(), a.next()?, a.next()?, a.next()?)?),
+            "channels_live_remove_group" => give!(channels::live_remove_group(&c(), a.next()?)),
+            "channels_live_order_groups" => give!(channels::live_order_groups(&c(), a.next()?)),
+            "channels_live_place" => give!(channels::live_place(&c(), a.next()?, a.next()?, a.next()?)?),
+            "channels_live_said" => give!(channels::live_said(&c(), a.next()?)),
+            "channels_live_say" => give!(channels::live_say(&c(), a.next()?, a.next()?, a.next()?, a.next()?)),
+            "channels_live_all_said" => give!(channels::live_all_said(&c())),
+            // Home asks the service for these.
+            "channels_live_guides" => give!(channels::live_guides(&c(), a.next()?, a.next()?, a.next::<bool>()? && self.admin)?),
+            "channels_live_guides_more" if !self.admin => return Err("own".into()),
+            "channels_live_guides_more" => give!(channels::live_guides_more(&c(), a.next()?, a.next::<Vec<String>>()?.into_iter().take(60).collect())?),
+            "channels_live_guide_says" => give!(channels::live_guide_says(&c(), a.next()?, a.next()?)),
+            "channels_say_newest_first" => give!(channels::say_newest_first(&c(), a.next()?, a.next()?, a.next()?, a.next()?)),
             "media_forget" => {
                 let key: String = a.next()?;
                 self.mine(key_of(&key))?;

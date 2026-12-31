@@ -6,6 +6,7 @@ use super::shelf::Index;
 use super::who::May;
 use super::{Home, No};
 use crate::records::{Json, number, text};
+use crate::web::care::guests::MARK as GUEST;
 use crate::web::watch::sid;
 use lectusplay_library::Item;
 use lectusplay_library::know::{Look, Sort};
@@ -53,6 +54,8 @@ pub struct Places {
     pub seen: HashMap<String, Place>,
     pub loved: HashMap<String, String>,
     pub read: HashMap<String, Read>,
+    /// How often a song was heard, and when last.
+    pub heard: HashMap<String, (i64, i64)>,
 }
 
 /// The last ones that were worked out: apps ask many times for the same.
@@ -109,17 +112,25 @@ impl Places {
     fn read(home: &Home, x: &Index, who: &str) -> Places {
         let (mut p, own) = (Places { may: May::of(home, who), ..Places::default() }, format!("{}:", sid(&home.keep.id)));
         let (seen, list, love, read) = (format!("seen|{who}|{own}"), format!("list|{who}|{own}"), format!("love|{who}|{own}"), format!("read|{who}|{own}"));
+        let (heard, hear) = (format!("heard|{who}|{own}"), format!("hear|{who}|{own}"));
         let mut l = vec![];
         home.keep.newer(0, &mut |k, t, v| {
-            if let Some(v) = v.filter(|_| [&seen, &list, &love, &read].iter().any(|p| k.starts_with(*p))) {
+            if let Some(v) = v.filter(|_| [&seen, &list, &love, &read, &heard, &hear].iter().any(|p| k.starts_with(*p))) {
                 l.push((k.to_string(), t, v.to_string()));
             }
         });
         // Episodes of the shows that come up, by their season and number.
         let mut shows: HashMap<String, HashMap<String, String>> = HashMap::new();
         for (key, t, v) in l {
-            let loved = !key.starts_with(&seen);
-            // "list", "love" and "read" are as long as "seen".
+            if let Some(rest) = key.strip_prefix(&heard) {
+                let n = Json::read(&v).and_then(|v| v.int("n")).filter(|n| *n > 0);
+                if let (Some(i), Some(n)) = (rest.split_once(':').and_then(|(_, id)| x.shelf.find(id)), n) {
+                    p.heard.insert(i.id.clone(), (n, t));
+                }
+                continue;
+            }
+            let loved = !key.starts_with(&seen) && !key.starts_with(&hear);
+            // "list", "love", "read" and "hear" are as long as "seen".
             let rest = &key[seen.len()..];
             let Some((kind, xid)) = rest.split_once(':') else { continue };
             let (xid, episode) = if kind == "2" && !loved { xid.rsplit_once('|').unwrap_or((xid, "")) } else { (xid, "") };
@@ -163,6 +174,7 @@ impl Places {
                 !l.is_empty() && l.iter().all(|e| self.seen.get(&e.id).is_some_and(|p| p.done))
             }
             Sort::Book => self.read.get(&i.id).is_some_and(|p| p.done),
+            Sort::Song => self.heard.contains_key(&i.id),
             _ => self.seen.get(&i.id).is_some_and(|p| p.done),
         }
     }
@@ -172,15 +184,23 @@ impl Places {
     }
     /// The last time something of it was played.
     pub fn last(&self, x: &Index, i: &Item) -> i64 {
-        let of = |id: &str| self.seen.get(id).map(|p| p.when).or(self.read.get(id).map(|p| p.when)).unwrap_or(0);
+        let of = |id: &str| self.seen.get(id).map(|p| p.when).or(self.read.get(id).map(|p| p.when)).or(self.heard.get(id).map(|h| h.1)).unwrap_or(0);
         if matches!(i.sort, Sort::Show | Sort::Season) { self.episodes(x, i).iter().map(|e| of(&e.id)).max().unwrap_or(0) } else { of(&i.id) }
+    }
+
+    /// How often it was played. Only songs are counted; of anything else it is known whether.
+    pub fn plays(&self, x: &Index, i: &Item) -> i64 {
+        match i.sort {
+            Sort::Song => self.heard.get(&i.id).map_or(0, |h| h.0),
+            _ => (self.done(x, i) || self.seen.get(&i.id).is_some_and(|p| p.pos > 0)) as i64,
+        }
     }
 
     pub fn tell(&self, x: &Index, i: &Item) -> Value {
         let mut o = Made::default();
         let (p, done) = (self.seen.get(&i.id), self.done(x, i));
         let pos = p.filter(|p| !p.done).map_or(0, |p| p.pos);
-        o.put("PlaybackPositionTicks", pos.min(1 << 32) * TICKS).put("PlayCount", (done || pos > 0) as u8).put("IsFavorite", self.loved.contains_key(&i.id)).put("Played", done);
+        o.put("PlaybackPositionTicks", pos.min(1 << 32) * TICKS).put("PlayCount", self.plays(x, i)).put("IsFavorite", self.loved.contains_key(&i.id)).put("Played", done);
         o.put("Key", i.id.as_str()).put("ItemId", i.id.as_str());
         o.some("LastPlayedDate", Some(self.last(x, i)).filter(|t| *t > 0).map(iso));
         if matches!(i.sort, Sort::Show | Sort::Season) {
@@ -222,6 +242,10 @@ impl Pen<'_> {
     fn seen(&self, i: &Item, file: &str, pos: i64, len: i64, done: bool) -> Option<(String, Json)> {
         let had = self.places.seen.get(&i.id).map(|p| p.key.clone());
         let mut v = vec![("done", Json::Bool(done)), ("len", number(len)), ("pos", number(pos))];
+        if hears(i) {
+            v.extend(self.card(i));
+            return Some((had.unwrap_or_else(|| format!("hear|{}|{}", self.who, title(self.home, i))), map2(v)));
+        }
         if i.sort != Sort::Episode {
             let t = title(self.home, i);
             let (start, _) = t.rsplit_once(':')?;
@@ -253,11 +277,33 @@ impl Pen<'_> {
         if is_folder(i) || !keeps(i) || pos < FIRST && !self.places.seen.contains_key(&i.id) {
             return Ok(());
         }
-        let done = len > 0 && pos as f64 / len as f64 > SEEN;
+        // The last hour of a long book is not its end.
+        let done = len > 0 && pos as f64 / len as f64 > SEEN && (!hears(i) || len - pos < 60);
         self.write(self.seen(i, file, pos, len, done).into_iter().collect())
     }
-    /// Seen, or not: a film, an episode, or all of a season or a show.
+    /// A song was heard once more.
+    pub fn heard(&self, i: &Item) -> Result<(), No> {
+        // A guest leaves nothing behind.
+        if i.sort != Sort::Song || self.who.is_empty() || self.who.starts_with(GUEST) {
+            return Ok(());
+        }
+        // What is kept now: the places may be from before the last song.
+        let key = format!("heard|{}|{}", self.who, title(self.home, i));
+        let n = self.home.keep.value(&key).and_then(|v| Json::read(&v)?.int("n")).unwrap_or(0).max(0);
+        self.write(vec![(key, map2(vec![("n", number(n.saturating_add(1)))]))])
+    }
+    /// Seen, or not: a film, an episode, or all of a season or a show. A song was heard once more, or never.
     pub fn mark(&self, i: &Item, done: bool) -> Result<(), No> {
+        if i.sort == Sort::Song {
+            let key = format!("heard|{}|{}", self.who, title(self.home, i));
+            return if done {
+                self.heard(i)
+            } else if self.places.heard.contains_key(&i.id) {
+                self.write(vec![(key, Json::Null)])
+            } else {
+                Ok(())
+            };
+        }
         let all: Vec<&Item> = if is_folder(i) { self.places.episodes(self.x, i).into_iter().map(|e| &**e).collect() } else { vec![i] };
         let all: Vec<&Item> = all.into_iter().filter(|i| keeps(i)).collect();
         let l = all.into_iter().filter(|e| self.places.seen.get(&e.id).is_some_and(|p| p.done) != done || !done && self.places.seen.contains_key(&e.id));
@@ -293,6 +339,10 @@ impl Pen<'_> {
             _ => Ok(()),
         }
     }
+}
+/// It is heard for hours. Its places have records of their own, as nobody looks for them among films.
+fn hears(i: &Item) -> bool {
+    matches!(i.sort, Sort::AudioBook | Sort::PodcastEpisode)
 }
 /// Nobody goes on with a song or a photo, and they would push the films out of what somebody watches.
 fn keeps(i: &Item) -> bool {

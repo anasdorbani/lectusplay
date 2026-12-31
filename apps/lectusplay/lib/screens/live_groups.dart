@@ -5,25 +5,33 @@ import '../data.dart';
 import '../live_data.dart';
 import '../look.dart';
 import '../parts.dart';
+import 'channel_own.dart' show myFace, ownOf;
 
 /// A place in the first level of Live TV: a group, a smaller one inside it, or a category of the service.
 class Place {
-  const Place(this.name, {this.inside, this.count = 0, this.whole = ''});
-  static const recent = Place('Recently watched'), categories = Place('Categories'), recordings = Place('Recordings');
+  const Place(this.name, {this.inside, this.count = 0, this.whole = '', this.own = '', this.door = false});
+  static const recent = Place('Recently watched'), categories = Place('Categories'), recordings = Place('Recordings', door: true), newGroup = Place('New group', door: true), hidden = Place('Hidden', door: true);
   final String name;
   final LiveGroup? inside;
   final int count;
 
   /// "All sports": the group itself, first among its smaller ones.
   final String whole;
+
+  /// The id of a group of one's own.
+  final String own;
+
+  /// Opens a page of its own.
+  final bool door;
   bool get deep => inside != null || whole.isNotEmpty;
   @override
-  bool operator ==(Object other) => other is Place && other.name == name && other.inside == inside && other.whole == whole;
+  bool operator ==(Object other) => other is Place && other.inside == inside && other.whole == whole && other.own == own && other.door == door && (own.isNotEmpty || other.name == name);
   @override
-  int get hashCode => Object.hash(name, inside, whole);
+  int get hashCode => Object.hash(own.isEmpty ? name : '', inside, whole, own, door);
 
   Future<List<Channel>> channels(Library lib) async {
     if (inside case final g?) return (lib as LiveLibrary).inside(g);
+    if (own.isNotEmpty) return ownOf(lib)!.ownChannels(own);
     if (this == recent) return (lib as LiveLibrary).recent();
     return lib.channels(group: whole.isEmpty ? name : whole);
   }
@@ -37,12 +45,21 @@ class Places extends ChangeNotifier {
   bool _watched = false, _gone = false;
   Place? open;
 
-  List<Place> get all => [
-    for (final p in [
-      for (final (i, g) in lib.groups('live').indexed) ...[Place(g), if (i == 0 && _watched) Place.recent],
-      if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (!kIsWeb) Place.recordings,
-    ]) ...[p, if (p == open) ...?_inside[p]],
-  ];
+  /// What is one's own stands first.
+  List<Place> get all {
+    final own = ownOf(lib);
+    return [
+      for (final p in [
+        for (final (i, g) in lib.groups('live').indexed) ...[Place(g), if (i == 0) ...[if (_watched) Place.recent, if (own != null) ...[for (final x in own.ownGroups) Place(x.name, own: x.id), Place.newGroup]]],
+        if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (!kIsWeb) Place.recordings,
+        if (own != null && own.hiddenCount > 0) Place.hidden,
+      ]) ...[p, if (p == open) ...?_inside[p]],
+    ];
+  }
+
+  /// A thin line stands over this one: here begin the service's own groups, and at the end what is hidden.
+  bool lined(List<Place> all, int i) => all[i] == Place.hidden || i > 0 && all[i - 1] == Place.newGroup;
+  bool mine(List<Place> all, int i) => all[i].own.isNotEmpty || ownOf(lib) != null && (i == 0 || all[i] == Place.recent);
   bool opens(Place p) => !p.deep && (_inside[p]?.isNotEmpty ?? false);
   void turn(Place p) { open = open == p ? null : p; notifyListeners(); }
 
@@ -73,32 +90,43 @@ class Places extends ChangeNotifier {
 
 /// The list of the groups: a column on wide windows, inside a panel on the others.
 class PlaceList extends StatelessWidget {
-  const PlaceList(this.places, {super.key, required this.chosen, required this.onTap, this.row, this.scroll, this.k = 1, this.padding = EdgeInsets.zero});
+  const PlaceList(this.places, {super.key, required this.chosen, required this.onTap, this.row, this.scroll, this.hold, this.k = 1, this.padding = EdgeInsets.zero});
   final Places places;
   final Place chosen;
 
   /// Where the keyboard is; null when it is elsewhere.
   final int? row;
   final ValueChanged<Place> onTap;
+
+  /// Held, or pressed with the other button.
+  final ValueChanged<Place>? hold;
   final ScrollController? scroll;
   final double k;
   final EdgeInsets padding;
   static double step(double k) => (52 * k).clamp(48, 60).roundToDouble();
+  static const _line = 17.0;
+
+  /// Where row [i] begins.
+  static double top(Places places, int i, double k) { final all = places.all; return i * step(k) + _line * [for (var n = 0; n < i; n++) if (places.lined(all, n)) n].length; }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: places, builder: (_, _) {
     final all = places.all, high = step(k);
-    return ListView.builder(controller: scroll, shrinkWrap: scroll == null, padding: padding, itemExtent: high, itemCount: all.length, itemBuilder: (_, i) {
-      final p = all[i], here = i == row, on = p == chosen, white = here || on || !p.deep;
-      return Padding(padding: const EdgeInsets.only(bottom: 4), child: Press(
-        label: [p.name, if (p.count > 0) '${p.count} channels'].join(', '), chosen: on, onTap: () => onTap(p), radius: 14,
+    return ListView.builder(controller: scroll, shrinkWrap: scroll == null, padding: padding, itemExtentBuilder: (i, _) => i >= all.length ? null : high + (places.lined(all, i) ? _line : 0), itemCount: all.length, itemBuilder: (_, i) {
+      final p = all[i], here = i == row, on = p == chosen, white = here || on || !p.deep, lined = places.lined(all, i);
+      final icon = p == Place.newGroup ? 'plus' : p == Place.hidden ? 'eye_off' : null, count = p == Place.hidden ? ownOf(places.lib)!.hiddenCount : p.count;
+      final row_ = Padding(padding: const EdgeInsets.only(bottom: 4), child: Press(
+        label: [p.name, if (count > 0) p == Place.hidden ? '$count' : '$count channels'].join(', '), chosen: on, onTap: () => onTap(p), hold: hold == null ? null : () => hold!(p), radius: 14,
         child: Container(
           padding: EdgeInsets.only(left: p.deep ? 36 : 18, right: 14), decoration: BoxDecoration(color: here ? Hue.purple : on ? Hue.here : null, borderRadius: BorderRadius.circular(14)),
           child: Row(children: [
+            if (icon != null) Padding(padding: const EdgeInsets.only(right: 14), child: Ic(icon, size: 20, color: here ? const Color(0xFFFFFFFF) : Hue.soft)),
             Expanded(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type((p.deep ? 17 : 20) * k.clamp(.9, 1.2), 600, white ? const Color(0xFFFFFFFF) : Hue.soft))),
             if (places.opens(p)) Ic(places.open == p ? 'down' : 'right', size: 18, color: here || on ? const Color(0xFFFFFFFF) : Hue.dim)
-            else if (p.count > 0) Text('${p.count}', style: type(15, 500, here || on ? const Color(0xE6FFFFFF) : Hue.dim)),
+            else if (places.mine(all, i)) myFace(places.lib, 24)
+            else if (count > 0) Text('$count', style: type(15, 500, here || on ? const Color(0xE6FFFFFF) : Hue.dim)),
           ]))));
+      return !lined ? row_ : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Container(height: 1, margin: const EdgeInsets.fromLTRB(18, 6, 14, _line - 7), color: Hue.rule), Expanded(child: row_)]);
     });
   });
 }

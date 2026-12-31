@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../browse.dart';
+import '../channels.dart';
 import '../data.dart' hide Source;
 import '../go.dart';
 import '../look.dart';
@@ -21,8 +22,14 @@ import 'rows.dart';
 const _white = Color(0xFFFFFFFF);
 
 /// The order of a show's episodes, kept for each show and person: the newest first, or the first one.
-bool newestFirst(Library lib, Item show) => lib.choice('order:${lib.me.id}:${show.id}', 'old') == 'new';
-void turnOrder(Library lib, Item show) => lib.choose('order:${lib.me.id}:${show.id}', newestFirst(lib, show) ? 'old' : 'new');
+/// Before there were records for it, it was a choice of this device.
+bool newestFirst(Library lib, Item show) => lib is OwnChannels && (lib as OwnChannels).newestFirst(show) || lib.choice('order:${lib.me.id}:${show.id}', 'old') == 'new';
+void turnOrder(Library lib, Item show) {
+  final to = !newestFirst(lib, show), was = 'order:${lib.me.id}:${show.id}';
+  if (lib is! OwnChannels) return lib.choose(was, to ? 'new' : 'old');
+  if (lib.choice(was, 'old') == 'new') lib.choose(was, 'old');
+  unawaited((lib as OwnChannels).showNewestFirst(show, to).catchError((_) {}));
+}
 
 /// The round button that turns the episodes round, with its words beside it where there is room.
 class OrderButton extends StatelessWidget {

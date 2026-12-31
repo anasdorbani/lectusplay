@@ -16,7 +16,7 @@ class WebSounder extends Sounder {
       on('playing', () { _heard = true; _on = true; onRuns?.call(true); _state(); });
       on('pause', () { if (_now.ended) return; _on = false; onRuns?.call(false); _state(); });
       on('ended', _ended);
-      on('error', () { if (_now.src.isNotEmpty) onFailed?.call(); });
+      on('error', () { if (_now.src.isNotEmpty) onFailed?.call(_now.error?.code == web.MediaError.MEDIA_ERR_NETWORK ? Fault.home : Fault.song); });
     }
     final s = web.window.navigator.mediaSession;
     void key(String name, void Function(_Asked d) f) { try { s.setActionHandler(name, ((_Asked d) => f(d)).toJS); } catch (_) { /* an older browser */ } }

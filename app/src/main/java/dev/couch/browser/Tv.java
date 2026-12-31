@@ -214,9 +214,9 @@ final class Tv {
     private void line(Catalog c, int who) {
         ChannelRules r = home.records.rules(who);
         rules = r;
-        try { c.line(r.empty() ? null : new Lineup(c, sids(), r)); } catch (RuntimeException e) { log("own channels", e); }
         c.linedFor = who;
-        guides(r);
+        // Whatever is wrong with these, the lists open.
+        try { c.line(r.empty() ? null : new Lineup(c, sids(), r)); guides(r); } catch (RuntimeException e) { log("own channels", e); }
     }
     boolean newestFirst(String title, String name, int year) { return rules.newestFirst(title, name, year); }
     void newestFirst(String title, String name, int year, boolean yes) {
@@ -250,13 +250,15 @@ final class Tv {
             changed();
         });
     }
-    /** A guide that somebody chose may not be here yet: only those of the channels are kept. Once for each. */
+    /** A guide that somebody chose may not be here yet: only those of the channels are kept. Fetched once for all that are new. */
     private void guides(ChannelRules r) {
-        for (TvDb.Service s : services) if (!s.off && r.said.containsKey(s.sid)) for (ChannelRules.Said x : r.said.get(s.sid).values())
-            if (x.guide != null && !x.guide.isEmpty() && s.updated > 0 && !Sync.guideUrl(s).isEmpty() && fetched.add(s.id + "/" + x.guide) && !db.any("SELECT 1 FROM prog WHERE service=? AND epg=? LIMIT 1", "" + s.id, x.guide)) {
-                slow.execute(() -> { Status t = status = Status.guide(s); guide(s, t); t.end(null); changed(); });
-                break;
-            }
+        for (TvDb.Service s : services) {
+            if (s.off || !r.said.containsKey(s.sid) || s.updated == 0 || Sync.guideUrl(s).isEmpty()) continue;
+            boolean missing = false;
+            for (ChannelRules.Said x : r.said.get(s.sid).values())
+                if (x.guide != null && !x.guide.isEmpty() && fetched.add(s.id + "/" + x.guide)) missing |= !db.any("SELECT 1 FROM prog WHERE service=? AND epg=?", "" + s.id, x.guide);
+            if (missing) slow.execute(() -> { Status t = status = Status.guide(s); guide(s, t); t.end(null); changed(); });
+        }
     }
     private final java.util.Set<String> fetched = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
@@ -327,7 +329,7 @@ final class Tv {
             marks.soon();
             news.ahead(catalog.front(Item.SERIES).fresh);
             if (listed != null) listed.run();
-            if (!t.stopped) guide(s, t);
+            if (!t.stopped && !s.folder()) guide(s, t);      // films have none
         } catch (Status.Stop e) {
             stopped(s, t);
         } catch (Sync.Problem e) {

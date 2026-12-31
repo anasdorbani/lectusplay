@@ -133,6 +133,12 @@ abstract interface class HomeHost {
   Future<void> homeNext(String who, String show);
 }
 
+/// One that also keeps what was made of the channels.
+abstract interface class RuleHost {
+  /// Other records about channels came: they are in the file already.
+  void homeRules();
+}
+
 /// Turns the person's file into the records of docs/home.md and back. Changes are found by comparing, so nothing else in the app has to know about it.
 /// Each record remembers its place here, a key such as "3:1:4711", and a sign: what it looked like there the last time.
 class HomeSync extends Homes {
@@ -143,8 +149,15 @@ class HomeSync extends Homes {
   static Future<HomeSync> open(HomeHost host, String file) async {
     final h = HomeSync._(host, await HomeLink.open(file: file));
     h._state = h._link.state();
-    if (h.joined) { for (final r in await h._link.records()) { h._take(r); } } else { host.homeFile.remove('home'); }
+    if (h.joined) { for (final r in await h._link.records()) { h._take(r); } await h._older(); } else { host.homeFile.remove('home'); }
     return h;
+  }
+
+  /// Records about channels that an app before this one kept without using them.
+  Future<void> _older() async {
+    final l = [for (final r in _records.values) if (_channels.contains(r.what) && r.value != null && r.place.isEmpty) r], all = (_file['channels'] ??= <String, dynamic>{}) as Map;
+    for (final r in l) { all[r.key] = r.value; _put(r, r.key); r.sign = jsonEncode(r.value); }
+    if (l.isNotEmpty) await _link.placed(all: [for (final r in l) PlacedIn(key: r.key, place: r.place, sign: r.sign)]);
   }
 
   late HomeState _state;
@@ -672,12 +685,20 @@ class HomeSync extends Homes {
       }
     }
 
+    // What was made of the channels has its keys already; each is its own place.
+    final rules = _file['channels'] as Map? ?? const {};
+    for (final MapEntry(key: k as String, :value) in rules.entries) {
+      final r = _records[k], sign = jsonEncode(value);
+      if (r?.sign != sign && !k.contains('|-') && on.contains(_Record(k).kind)) say(k, k, sign, (value as Map).cast());
+    }
+
     // What is no longer here.
     for (final r in [..._records.values]) {
       if (r.place.isEmpty || r.value == null) continue;
       if (r.what == 'person') { if (!people.containsKey(r.place)) say(r.key, '', '', null); continue; }
       if (r.what == 'service') { if (!ids.contains(r.place)) say(r.key, '', '', null); continue; }
       if (r.what == 'limit' || r.what == 'pin') { if (_in('${r.what}s', r.who)?.isNotEmpty != true || !people.containsKey(r.who)) say(r.key, '', '', null); continue; }
+      if (_channels.contains(r.what)) { if (!rules.containsKey(r.key)) say(r.key, '', '', null); continue; }
       if (r.what == 'more') { if (_young(r.place, 6) && people.containsKey(r.who) && _in('more', r.who)?[r.place] == null) say(r.key, '', '', null); continue; }
       if (r.what == 'bell') { final own = _own(r.who, 'bells'), b = own == null ? null : own[r.place]; if (!people.containsKey(r.who) || b is! Map || b['seen'] == true) say(r.key, '', '', null); continue; }
       if (r.what != 'seen' && r.what != 'list') continue;
@@ -744,6 +765,17 @@ class HomeSync extends Homes {
       placed.add(r);
     }
 
+    var rules = false;
+    for (final r in came.where((r) => _channels.contains(r.what))) {
+      final all = (_file['channels'] ??= <String, dynamic>{}) as Map, v = r.value;
+      if (v != null) { all[r.key] = v; } else if (!fresh.contains(r.kind)) { all.remove(r.key); }
+      _put(r, v == null ? '' : r.key);
+      r.sign = v == null ? '' : jsonEncode(v);
+      placed.add(r);
+      rules = true;
+    }
+    if (rules) { if (_host case final RuleHost h) h.homeRules(); }
+
     // Where the titles are on this device.
     final ids = {for (final MapEntry(:key, :value) in _names().entries) value: key};
     String here(String? t) { final at = t?.indexOf(':') ?? -1, n = at < 0 ? null : ids[t!.substring(0, at)]; return n == null ? '' : n + t!.substring(at); }
@@ -794,6 +826,7 @@ class HomeSync extends Homes {
         l.removeAt(at);
         if (r.who == '0') { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells']) { _file.remove(k); } _file..['saved'] = <String, dynamic>{}..['history'] = <String, dynamic>{}; } else { (_file['own'] as Map?)?.remove(r.who); }
         for (final k in const ['limits', 'pins', 'logins', 'used', 'more']) { (_file[k] as Map?)?.remove(r.who); }
+        (_file['channels'] as Map?)?.removeWhere((k, _) => '$k'.split('|')[1] == r.who && !'$k'.startsWith('chan|'));
         if ('${_file['who'] ?? '0'}' == r.who) _file['who'] = '${(l.first as Map)['id']}';
       }
       _put(r, '');
@@ -808,7 +841,7 @@ class HomeSync extends Homes {
     r.sign = jsonEncode(_whoOf({...v, 'kids': p['kids'], 'name': p['name']}));
   }
 
-  static const _set = {'limit', 'pin', 'used', 'more'};
+  static const _set = {'limit', 'pin', 'used', 'more'}, _channels = {'chan', 'hide', 'group', 'order', 'episodes'};
 
   /// limits, pins, used or more of the person's file, of [who].
   Map<String, dynamic>? _in(String name, String who) => (_file[name] as Map?)?[who] as Map<String, dynamic>?;
@@ -913,7 +946,7 @@ class _Record {
   /// Its title with the name of the service; null when it is not about one.
   String? get title => what == 'last' ? (value?['title'] as String?) : _of;
   String get sid => who;
-  String get kind => switch (what) { 'last' => 'seen', 'bell' => 'list', 'limit' || 'pin' || 'used' || 'more' => 'person', _ => what };
+  String get kind => switch (what) { 'last' => 'seen', 'bell' || 'hide' || 'group' || 'order' || 'episodes' => 'list', 'chan' => 'service', 'limit' || 'pin' || 'used' || 'more' => 'person', _ => what };
   int get kindOf => _kind(title ?? '');
   static int _kind(String t) { final p = t.split(':'); return p.length < 3 ? 1 : int.tryParse(p[1]) ?? 1; }
 }

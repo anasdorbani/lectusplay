@@ -87,7 +87,8 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| Albums, artists, songs, genres | Yes | Yes | No | Yes, from the tags in the files | Home and pages for phones, tablets and computers, with playlists and hearts: tested with the real Home. No page for genres |
+| Albums, artists, songs, genres | Yes | Yes | No | Yes, from the tags in the files | Home and pages for phones, tablets and computers, with playlists, hearts, genres and what each person heard most: tested with the real Home |
+| Songs without a connection | Yes | paid | No | Albums and playlists in the queue of the films | Phones, tablets and computers: taken along, played without Home, counted afterwards. Tested with the real Home on Linux only |
 | Without gaps, evenly loud | Yes | Yes | No | Yes | Linux: recorded, no silence of 5 ms between songs. Android: only clocked. Windows, Mac, iPhone: not tried |
 | Words of a song | Yes | paid | No | From files and tags | Home and a page that follows the song: tested |
 | Plays on in the background | Yes | Yes | No | Yes | Android in an emulator, with the screen off and the media keys; Linux with the media keys. Windows, Mac, iPhone: not tried |
@@ -139,7 +140,7 @@ What each needs, what can be done here and what only the owner can give: [screen
 
 | Feature | J | E | LectusPlay 0.3.0 | To build | Now |
 |---|---|---|---|---|---|
-| Several TV services and playlists at once | Yes | Yes | On the TV together in the same lists; on phones, computers and in the browser only one at a time (`use` in `lib/real.dart`, and where one is added) | Together everywhere, each switched on and off by itself | |
+| Several TV services and playlists at once | Yes | Yes | On the TV together in the same lists; on phones, computers and in the browser only one at a time | Together everywhere, each switched on and off by itself | Together everywhere: `real_test.dart` |
 
 ## Everything in depth
 

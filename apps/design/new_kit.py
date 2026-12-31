@@ -64,6 +64,8 @@ def tvstrip(on='',open_=False,places=PLACES):
     return f'<nav aria-label="Main" style="position: absolute; left: 0; top: 0; bottom: 0; width: {620 if open_ else 130}px; {"background: linear-gradient(90deg,#000 62%,rgba(0,0,0,0))" if open_ else ""}"><div style="position: absolute; left: 54px; top: 58px; opacity: .55">{mark(40)}</div>{o}</nav>'
 def tabbar(on='Yours'): return tabs('My list' if on=='Yours' else on).replace('My list','Yours')
 def pivot(l,on,z,gap=None,extra=''): return f'<div role="tablist" style="display: flex; align-items: baseline; gap: {gap or round(z*.8)}px; white-space: nowrap; {extra}">'+''.join(f'<button role="tab" aria-selected="{str(x==on).lower()}" style="border: 0; background: none; padding: 0; min-height: 44px; color: {"#fff" if x==on else "#6F687C"}; font: 700 {z}px/1.2 {FONT}; letter-spacing: -.015em">{x}</button>' for x in l)+'</div>'
+# On a computer, where there is room, what Yours holds has a place of its own in the menu.
+DESK=PLACES[:5]+[('heart','My list'),('music','Music'),('image','Photos'),('book','Books'),('mic','Podcasts')]
 YOURS=['My list','Music','Photos','Books','Recordings','Downloads','History']
 def yours(on,z,tv=False,gap=None): return pivot([x for x in YOURS if not (tv and x=='Downloads')],on,z,gap)
 # ---- settings: what is of the home, and what is of this device

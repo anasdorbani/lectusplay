@@ -229,11 +229,13 @@ void main() {
     test('switching while an update runs loses nothing', () async {
       final l = await signedIn('test');
       await l.signIn(login('many')).drain<void>();
-      expect([for (final s in l.services) s.on], [false, true]);
+      expect([for (final s in l.services) s.on], [true, true]);
+      l.use(1, false);
       await tell('slow?s=1');
       final run = l.update(2).toList();
       await Future<void>.delayed(const Duration(milliseconds: 300));
       l.use(1, true);
+      l.use(2, false);
       expect(await l.items(Kind.movie), hasLength(18));
       final c = (await l.channels()).firstWhere((c) => c.name == 'Harbour News');
       expect((await l.guide(c)).length, greaterThan(20));
@@ -534,25 +536,30 @@ void main() {
     });
   });
 
-  test('two services: use one, remove one', () async {
+  test('two services together, each used by itself, and one removed', () async {
     final d = folder(), l = await signedIn('test', d);
     final m = (await l.find('charade')).movies.first;
     l.save(m.id, true);
     l.watched(await l.open(item: m), const Duration(minutes: 5), const Duration(minutes: 90));
     await until(() => l.list.isNotEmpty, 'the card');
     await l.signIn(login('many')).drain<void>();
-    expect([for (final s in l.services) (s.id, s.on)], [(1, false), (2, true)]);
+    expect([for (final s in l.services) (s.id, s.on)], [(1, true), (2, true)]);
+    // Both in the same lists, and what both have is there once.
+    expect({for (final i in await l.items(Kind.movie)) i.id.split(':').first}, {'1', '2'});
+    expect((await l.items(Kind.movie)).where((i) => i.name == 'Charade').length, 1);
+    expect([l.list.single.id, l.resume.single.item.id], [m.id, m.id]);
+    l.use(1, false);
     expect((await l.find('loki')).movies.first.id, startsWith('2:'));
     expect([l.list, l.resume], [isEmpty, isEmpty]); // belongs to the one that is off and would not play
-    l.use(1, true);
+    l.use(2, false); l.use(1, true);
     expect([for (final s in l.services) s.on], [true, false]);
     expect((await l.items(Kind.movie)).every((i) => i.id.startsWith('1:')), true); // asked at once, as the screens do
     expect([l.list.single.id, l.resume.single.item.id], [m.id, m.id]);
     l.use(1, false);
     expect(await l.items(Kind.movie), isEmpty);
-    l.use(1, true); l.use(2, true); l.use(1, true); l.use(2, true); // the last one counts
+    l.use(1, true); l.use(2, true); l.use(1, false); // the last one counts
     expect((await l.items(Kind.movie)).every((i) => i.id.startsWith('2:')), true);
-    l.use(1, true);
+    l.use(1, true); l.use(2, false);
     l.remove(1);
     expect(l.services.single.id, 2);
     expect(await l.items(Kind.movie), isEmpty); // the other one is off

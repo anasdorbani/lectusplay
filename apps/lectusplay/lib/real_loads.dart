@@ -2,7 +2,9 @@ part of 'real.dart';
 
 /// What is taken along, over the core's queue (rust/src/api/loads.rs). The core asks nobody here: it is told who lives here, how far everybody is, and which network there is.
 class RealDowns extends Downs {
-  RealDowns._(this._r, this._d, this._net, this._mark);
+  RealDowns._(this._r, this._d, this._net, this._mark, String dir) { songs = RealKept(this, dir); }
+  @override
+  late final RealKept songs;
   final Real _r;
   final loads.Downloads _d;
   final Net _net;
@@ -12,7 +14,7 @@ class RealDowns extends Downs {
 
   static Future<RealDowns> start(Real r, String dir, {Net? net}) async {
     final n = net ?? Net();
-    final d = RealDowns._(r, await loads.Downloads.open(core: r._core, list: '$dir/downloads.jsonl', place: '$dir/downloads'), n, File('$dir/downloads.asked'));
+    final d = RealDowns._(r, await loads.Downloads.open(core: r._core, list: '$dir/downloads.jsonl', place: '$dir/downloads'), n, File('$dir/downloads.asked'), dir);
     d.asked = await d._mark.exists();
     await n.begin('$dir/downloads', d._online);
     d._d.hear().listen((_) => d._soon());
@@ -140,9 +142,10 @@ class RealDowns extends Downs {
   /// The library changed: only what is another now goes to the core.
   void _told() {
     if (_over) return;
+    unawaited(songs.meet());
     // Another service, or Home came or went.
     final now = '${_r._home.joined} ${_r._home.away} ${_r._home.address} ${[for (final s in _r._services) if (s['on'] == true) s['addresses']]}';
-    if (now != _asked) { _asked = now; unawaited(reach()); }
+    if (now != _asked) { _asked = now; unawaited(reach()); unawaited(songs.meet(now: true)); }
     _wait ??= Timer(const Duration(milliseconds: 400), () { _wait = null; unawaited(_tell().then((_) => _look()).catchError((_) {})); });
   }
 
@@ -151,10 +154,10 @@ class RealDowns extends Downs {
 
   Future<void> _tell() => _tells.run(() async {
     if (_over) return;
-    final keys = await _d.titles(), services = {for (final s in _r._services) s['id'] as int};
+    final keys = await _d.titles(), sung = await _d.songServices(), services = {for (final s in _r._services) s['id'] as int};
     // A file of the app that was damaged has nobody and nothing in it: that is no reason to throw films away.
     if (services.isNotEmpty) {
-      for (final s in {for (final k in keys) int.parse(k.split(':').first)}.difference(services)) { await _d.without(service: s); }
+      for (final s in {...sung, for (final k in keys) int.parse(k.split(':').first)}.difference(services)) { await _d.without(service: s); }
       final who = [for (final p in _r.people) loads.LoadPersonIn(who: p.id, limits: _r._limits(p.id))];
       final now = jsonEncode([keys..sort(), for (final p in _r.people) [p.id, _r.limitOf(p.id).raw], for (final s in _r.services) [s.id, s.on, '${s.updated}', s.movies, s.shows]]);
       if (now != _said) { _said = now; _items.clear(); await _d.people(all: who); }
@@ -212,8 +215,8 @@ class RealDowns extends Downs {
     _who = who; _list = l; _nexts = n;
     _rules = DownRules(wifiOnly: u.wifiOnly, most: u.most, size: u.size, seenGo: u.seenGo, days: u.days);
     _room = DownRoom(used: m.used.toInt(), free: m.free.toInt(), place: m.place, there: m.there, moving: m.moving);
-    final moves = l.where((d) => d.moves).firstOrNull;
-    _stay(l, moves);
+    await songs._look(who, '${m.place} ${m.there} ${m.moving}');
+    _stay(l);
     // The next of a show came into the list by itself: how far it is has to be known, too.
     if (l.any((d) => !had.containsKey(d.id))) _told();
     notifyListeners();
@@ -221,11 +224,12 @@ class RealDowns extends Downs {
 
   DateTime? _still;
   /// Android lets nobody begin its work from behind another app. So what was begun stays for a while when Home or the network is gone, and says what it waits for.
-  void _stay(List<Down> l, Down? moves) {
-    if (moves != null) { _still = null; unawaited(_net.working(moves.item.name, moves.part)); return; }
-    final waits = _net.works ? l.where((d) => d.state == DownState.waits && const {'server', 'net', 'wifi', 'away', 'row', 'home busy'}.contains(d.waits)).firstOrNull : null, since = _still ??= DateTime.now();
+  void _stay(List<Down> l) {
+    final all = [for (final d in l) (d.state, d.item.name, d.part, d.waits, d.words), for (final k in songs.all) (k.state, k.song.name, k.part, k.waits, k.words)];
+    if (all.where((x) => x.$1 == DownState.coming || x.$1 == DownState.made).firstOrNull case final x?) { _still = null; unawaited(_net.working(x.$2, x.$3)); return; }
+    final waits = _net.works ? all.where((x) => x.$1 == DownState.waits && const {'server', 'net', 'wifi', 'away', 'row', 'home busy'}.contains(x.$4)).firstOrNull : null, since = _still ??= DateTime.now();
     final on = waits != null && DateTime.now().difference(since) < stays;
-    unawaited(_net.working(on ? waits.item.name : null, waits?.part ?? 0, on ? whyWaits(waits, 'phone') : ''));
+    unawaited(_net.working(on ? waits.$2 : null, waits?.$3 ?? 0, on ? waitsFor(waits.$4, waits.$5, 'phone') : ''));
     if (on) { _end ??= Timer(stays, () { _end = null; _soon(); }); }
   }
   static const stays = Duration(minutes: 10);

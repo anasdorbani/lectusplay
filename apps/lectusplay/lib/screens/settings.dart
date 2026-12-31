@@ -35,7 +35,7 @@ const _admins = {'services', 'devices', 'people', ..._care};
 const _care = {'library', 'away', 'home'};
 
 /// What is left for somebody who may not change settings: what is their own.
-const _own = {'me', 'subtitles', 'look', 'about', 'out'};
+const _own = {'me', 'subtitles', 'channels', 'look', 'about', 'out'};
 
 List<(String, String, String)> _partsOf(Library lib) => [
   if (!lib.me.admin) ('me', 'user', 'Name and picture'),

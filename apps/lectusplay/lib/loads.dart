@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'data.dart';
+import 'kept_music.dart';
 
 /// Films and episodes that are taken along (apps/core/src/loads.rs). This is what the screens see: [Downs] itself offers nothing, as in a browser,
 /// lib/real_loads.dart stands over the core, and lib/demo_loads.dart has samples.
@@ -90,6 +91,9 @@ class Downs extends ChangeNotifier {
   /// The size was chosen once.
   bool get asked => false;
 
+  /// Songs, which have pages of their own.
+  KeptMusic get songs => KeptMusic.none;
+
   Future<List<DownOffer>> sizes(Item item, {Episode? episode, Version? version}) async => const [];
 
   /// With a [size] that one is used from now on.
@@ -130,10 +134,11 @@ String gigs(int bytes) {
 }
 
 /// Why something waits, in simple words.
-String whyWaits(Down d, String device) => switch (d.waits) {
+String whyWaits(Down d, String device) => waitsFor(d.waits, d.words, device);
+String waitsFor(String why, String words, String device) => switch (why) {
   'wifi' => 'Starts with Wi-Fi', 'net' => 'Starts with a connection', 'away' => 'Starts at home', 'row' => 'Next in line', 'busy' => 'Starts when nobody watches', 'home busy' => 'Home is busy, it comes after',
   'limit' => 'Your limit is reached', 'full' => 'No room left on this $device', 'place' => 'The card is not there', 'home full' => 'Home has no room for it', 'ffmpeg' => 'Home cannot make it smaller',
-  'login' => d.words.isEmpty ? 'Your service wants a new sign in' : d.words, 'server' => 'No answer, tries again soon', _ => 'Starts soon',
+  'login' => words.isEmpty ? 'Your service wants a new sign in' : words, 'server' => 'No answer, tries again soon', _ => 'Starts soon',
 };
 
 /// The second line of a row: how far it is, how large, or why it waits.

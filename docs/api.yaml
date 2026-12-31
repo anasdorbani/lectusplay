@@ -315,7 +315,7 @@ paths:
       x-right: play
       tags: [Playing]
       summary: 'Addresses for a screen that fetches by itself, without a token'
-      requestBody: {content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Wanted'}}, who: {type: string}, profile: {type: object, description: 'a `DeviceProfile`'}, mimes: {type: array, items: {type: string}}, words: {type: string, description: '`vtt`, `srt` or empty'}, stream: {type: boolean}, sound: {type: integer}, subtitle: {type: integer}}}}}}
+      requestBody: {content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Wanted'}}, who: {type: string}, profile: {type: object, description: 'a `DeviceProfile`'}, mimes: {type: array, items: {type: string}}, words: {type: string, description: '`vtt`, `srt` or empty'}, stream: {type: boolean}, own: {type: boolean, description: 'the device plays it itself: one channel, or songs and photos; the addresses are paths'}, sound: {type: integer}, subtitle: {type: integer}}}}}}
       responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {until: {type: integer}, items: {type: array, items: {type: object}}}}}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/tickets/{ticket}:
     parameters: [{name: ticket, in: path, required: true, schema: {type: string}}]
@@ -654,6 +654,14 @@ paths:
       summary: 'What a LectusPlay app plays now; `{}` when it ended'
       requestBody: {content: {application/json: {schema: {type: object, properties: {name: {type: string}, sub: {type: string}, season: {type: integer}, episode: {type: integer}, live: {type: boolean}, at: {type: number}, length: {type: number}, paused: {type: boolean}, way: {type: string, description: '`direct`, `sound` or `converted`'}, who: {type: string}}}}}}
       responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/time:
+    post:
+      x-right: device
+      tags: [Devices]
+      summary: 'Says whether something plays, on a TV for which Home counts the daily minutes, and hears how many seconds are left'
+      parameters: [{name: who, in: query, schema: {type: string}}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {plays: {type: boolean}, more: {type: integer, description: 'so many minutes more from now on; not from a device of somebody with limits'}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {schema: {type: object, properties: {left: {type: [integer, 'null'], description: 'null when nothing ends it'}}}}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/together:
     get:
       x-right: guest

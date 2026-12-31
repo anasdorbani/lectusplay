@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../data.dart';
 import '../go.dart';
 import '../look.dart';
+import '../music.dart' show music;
 import '../parts.dart';
 import '../pick.dart' show Folders;
 import '../strip.dart';
 import 'down.dart';
+import 'music_kept.dart' show KeptLine;
 import 'options.dart' show playItem;
 import 'services.dart';
 
@@ -27,7 +29,8 @@ class DownsScreen extends StatelessWidget {
       for (final n in d.nexts) { if (shows.add(n.item.id)) rows.add(_show(d, n.item, device)); }
       return _Page('Downloads', gear: () => showRules(context), children: [
         RoomLine(d.room, device), const SizedBox(height: 22),
-        if (rows.isEmpty) Text('Nothing is on this $device yet. The arrow on the page of a film or an episode takes it along.', style: type(17, 500, Hue.soft, 24)),
+        const KeptLine(),
+        if (rows.isEmpty && music.kept.all.isEmpty) Text('Nothing is on this $device yet. The arrow on the page of a film, an episode or an album takes it along.', style: type(17, 500, Hue.soft, 24)),
         ...rows,
         if (defaultTargetPlatform == TargetPlatform.iOS && d.list.any((x) => !x.here)) const Padding(padding: EdgeInsets.only(top: 18), child: IPhoneWords()),
       ]);

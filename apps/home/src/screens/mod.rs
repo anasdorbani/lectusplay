@@ -1,6 +1,6 @@
 //! `/v1/screens`: Chromecasts and TVs of the home, with Home as the one that holds the remote (docs/home.md, "Other screens"). `apps/cast` speaks with them, `media/tickets.rs` gives them what they play; here is who may do what, and what becomes of it.
 
-mod left;
+pub(super) mod left;
 mod one;
 
 use super::media::Me;

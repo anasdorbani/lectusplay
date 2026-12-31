@@ -61,6 +61,8 @@ const Music = {
     a.addEventListener('pause', Music.tell);
     a.addEventListener('error', () => {
       if (!Music.now || !a.getAttribute('src')) return;
+      // It never says why: perhaps the time is over.
+      Time.ask(false);
       // One song may be damaged; three in a row are a Home that does not answer.
       if (++Music.bad < 3 && Music.l[Music.at + 1]) return Music.go(Music.at + 1);
       Music.said = 'This cannot be played now'; Music.tell();

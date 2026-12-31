@@ -21,6 +21,8 @@ class Guides {
   final _got = <String, List<Programme>>{};
   final _asked = <String, Future<void>>{};
   List<Programme>? got(Channel c) { final g = _got[c.id]; return g != null && g.isNotEmpty && g.last.end.isBefore(lib.now) ? null : g; }
+  /// Names, guides or times were changed.
+  void forget() => _got.clear();
   Future<void> load(Channel c) => _asked[c.id] ??= _load(c);
   Future<void> _load(Channel c) async {
     try { _got[c.id] = [...await lib.guide(c)]..sort((a, b) => a.start.compareTo(b.start)); } catch (_) { _got[c.id] = const []; } finally { _asked.remove(c.id); }
@@ -41,7 +43,7 @@ class _GuidedState extends State<Guided> {
   @override
   void initState() { super.initState(); _load(); }
   @override
-  void didUpdateWidget(Guided old) { super.didUpdateWidget(old); if (old.channel.id != widget.channel.id) _load(); }
+  void didUpdateWidget(Guided old) { super.didUpdateWidget(old); if (old.channel.id != widget.channel.id || widget.guides.got(widget.channel) == null) _load(); }
   Future<void> _load() async { if (widget.guides.got(widget.channel) != null) return; await widget.guides.load(widget.channel); if (mounted) setState(() {}); }
   @override
   Widget build(BuildContext context) => widget.builder(context, widget.guides.got(widget.channel));

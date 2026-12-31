@@ -86,6 +86,7 @@ extension _Broad on _LiveScreenState {
     if (n == 0) return;
     final to = (wide.row + by).clamp(0, n - 1);
     if (to == wide.row) { if (by < 0) _first(wide.chips) || _first(wide.tools); return; }
+    if (channels![wide.row].id == _hid?.id) { _set(() => wide.row = to > wide.row ? to - 1 : to); _hid = null; final row = wide.row; _sift(); wide.row = row; return _show(glided: true); }
     _set(() => wide.row = to);
     _show(glided: true);
   }
@@ -95,12 +96,12 @@ extension _Broad on _LiveScreenState {
     if (to < 0) { _first(wide.chips) || _first(wide.tools); return; }
     if (to >= l.length) return;
     _set(() => wide.place = to);
-    final high = PlaceList.step(Sizes.of(context).k), p = wide.groups.position, y = to * high;
+    final k = Sizes.of(context).k, high = PlaceList.step(k), p = wide.groups.position, y = PlaceList.top(places, to, k);
     if (y < p.pixels) { wide.groups.jumpTo(y); } else if (y + high > p.pixels + p.viewportDimension) { wide.groups.jumpTo(math.min(p.maxScrollExtent, y + high - p.viewportDimension)); }
     // Its channels show beside it once the highlight rests there.
     wide.later?.cancel();
     final to_ = l[to];
-    if (to_ != Place.recordings && !places.opens(to_)) wide.later = Timer(const Duration(milliseconds: 220), () { if (mounted && wide.level == 0) _take(to_); });
+    if (!to_.door && !places.opens(to_)) wide.later = Timer(const Duration(milliseconds: 220), () { if (mounted && wide.level == 0) _take(to_); });
   }
 
   static bool _first(FocusNode n) { final f = n.traversalDescendants.firstOrNull; f?.requestFocus(); return f != null; }
@@ -109,13 +110,13 @@ extension _Broad on _LiveScreenState {
     wide.later?.cancel();
     final p = places.all.elementAtOrNull(wide.place);
     if (p == null) return;
-    if (right && (p == Place.recordings || places.opens(p) && places.open == p)) return _level(1);
-    if (_take(p) && p != Place.recordings) _level(1);
+    if (right && (p.door || places.opens(p) && places.open == p)) return _level(1);
+    if (_take(p) && !p.door) _level(1);
   }
 
   /// The next one up or down the list, whatever the highlight does.
   void _zap(int by) {
-    final l = channels;
+    final l = channels?.where((c) => c.id != _hid?.id).toList();
     if (l == null || l.isEmpty) return;
     final i = l.indexWhere((c) => c.id == chosen?.id);
     _play(l[i < 0 ? 0 : (i + by) % l.length]);
@@ -174,10 +175,14 @@ extension _Broad on _LiveScreenState {
         if (e is! KeyDownEvent) return;
         if (level == 0) return _enterPlace(false);
         if (c == null) return;
+        if (c.id == _hid?.id) return _undo(c);
         final p = level == 2 ? _cell() : null;
         p == null || p.name.isEmpty ? pick(c) : press(c, p);
       },
-      LogicalKeyboardKey.contextMenu => () { if (c != null && level > 0) _more(c, level == 2 ? _cell() : null, _spot()); },
+      LogicalKeyboardKey.contextMenu => () {
+        if (level == 0) { if (places.all.elementAtOrNull(wide.place) case final p?) _held(p); return; }
+        if (c != null && c.id != _hid?.id) _more(c, level == 2 ? _cell() : null, _spot());
+      },
       _ => null,
     };
     if (deed == null) return KeyEventResult.ignored;
@@ -214,9 +219,9 @@ extension _Broad on _LiveScreenState {
         builder: (_, f, _) => all.isEmpty
           ? Stack(children: [Positioned(left: f.left + 9, top: f.top + 8, width: f.names, child: Text(_nothing, style: type(18, 500, Hue.soft, 25)))])
           : LiveRows(channels: all, guides: guides, frame: f, span: wide.span, down: rows, across: wide.across, chosen: chosen?.id, row: wide.row, time: wide.time, lit: _lit && level > 0, deep: level == 2, numbered: !lib.byName, bottom: 18 + safe.bottom,
-              onChannel: (c) { _at(c); if (level == 0) _level(1); pick(c); }, onProgramme: (c, p) { _at(c, p); p.name.isEmpty ? pick(c) : press(c, p); }, onMore: (c, p, at) { _at(c, p); _more(c, p, at); }, onDeep: () => _level(2)))),
+              onChannel: (c) { _at(c); if (level == 0) _level(1); pick(c); }, onProgramme: (c, p) { _at(c, p); p.name.isEmpty ? pick(c) : press(c, p); }, onMore: (c, p, at) { _at(c, p); _more(c, p, at); }, gone: _hid?.id, onUndo: _undo, onDeep: () => _level(2)))),
       if (!searching && level == 0) Positioned(left: left - 18, top: 34 * k + _chipsHigh, bottom: 0, width: 230 * k, child: ExcludeFocus(child: ScrollConfiguration(behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false), child: PlaceList(places, chosen: group, k: k, scroll: wide.groups,
-        row: _lit ? wide.place : null, padding: EdgeInsets.only(bottom: 18 + safe.bottom), onTap: (p) { _set(() => wide.place = math.max(0, places.all.indexOf(p))); if (_take(p) && p != Place.recordings) _level(1); wide.keys.requestFocus(); })))),
+        row: _lit ? wide.place : null, padding: EdgeInsets.only(bottom: 18 + safe.bottom), hold: _held, onTap: (p) { _set(() => wide.place = math.max(0, places.all.indexOf(p))); if (_take(p) && !p.door) _level(1); wide.keys.requestFocus(); })))),
       if (!searching && level < 2 && lib.regions.isNotEmpty) Positioned(left: left, top: 30 * k, width: (level == 0 ? to.left - left + to.names : to.names) - 9, child: Focus(focusNode: wide.chips, child: const RegionChips())),
       if (!searching && level == 1) Positioned(left: left, top: 46 * k + _chipsHigh, width: 400 * k, child: Align(alignment: Alignment.centerLeft, child: Press(
         label: '${group.name}, choose a group', onTap: _groups, child: SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(28 * k, 700))), const SizedBox(width: 10), const Ic('down', size: 22)]))))),
@@ -231,6 +236,7 @@ extension _Broad on _LiveScreenState {
       AnimatedPositioned(duration: time, curve: glide, left: x, top: y, width: (level == 2 && !searching ? size.width * .5 - left : size.width - x - right) / scale, child: AnimatedScale(scale: scale, duration: time, curve: glide, alignment: Alignment.topLeft, child: _words(z, level))),
       Positioned(right: right, top: 30 * k, child: Focus(focusNode: wide.tools, child: Row(children: [
         tool('order', lib.byName ? 'Order: by name' : 'Order: by number', () { lib.byName = !lib.byName; say(context, lib.byName ? 'By name' : 'By number'); }), const SizedBox(width: 10),
+        if (!searching && level == 0 && (ownOf(lib)?.ownGroups.isNotEmpty ?? false)) ...[tool('layers', 'Your groups', () => _push(const OwnGroupsScreen())), const SizedBox(width: 10)],
         if (!searching) ...[tool('calendar', level == 2 ? 'Close the guide' : 'Guide', () => _level(level == 2 ? 1 : 2), on: level == 2), const SizedBox(width: 10), tool('search', 'Search channels and programmes', _open)]
         else tool('search', 'Close the search', _close, on: true),
       ]))),

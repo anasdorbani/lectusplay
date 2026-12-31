@@ -147,7 +147,7 @@ class Listening : MediaSessionService() {
         override fun onPlayWhenReadyChanged(on: Boolean, why: Int) = say("runs", on)
         override fun onMediaItemTransition(i: MediaItem?, why: Int) { if (why == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && i != null) say("went", i.mediaId) }
         override fun onPlaybackStateChanged(s: Int) { if (s == Player.STATE_ENDED && player?.mediaItemCount != 0) say("ended", null) }
-        override fun onPlayerError(e: PlaybackException) = say("failed", player?.currentMediaItem?.mediaId)
+        override fun onPlayerError(e: PlaybackException) = say("failed", mapOf("id" to player?.currentMediaItem?.mediaId, "code" to e.errorCode))
         override fun onPositionDiscontinuity(a: Player.PositionInfo, b: Player.PositionInfo, why: Int) { if (why == Player.DISCONTINUITY_REASON_SEEK) player?.let(::at) }
 
         fun free() {

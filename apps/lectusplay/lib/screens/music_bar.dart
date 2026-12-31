@@ -38,10 +38,15 @@ class OverBar extends StatelessWidget {
   const OverBar(this.child, {super.key});
   final Widget child;
   static double space(BuildContext context) => _phone(context) ? 74 : 84;
+
+  /// The bar of another screen (remote_now.dart) stands above that of the music.
+  static final screen = ValueNotifier(false);
+  static ValueNotifier<bool> get music => _shown;
+  static bool small(BuildContext context) => _phone(context);
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(valueListenable: _shown, child: child, builder: (context, on, child) {
-    final q = MediaQuery.of(context);
-    return MediaQuery(data: q.copyWith(padding: q.padding.copyWith(bottom: q.padding.bottom + (on ? space(context) : 0))), child: child!);
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([_shown, screen]), child: child, builder: (context, child) {
+    final q = MediaQuery.of(context), on = _shown.value;
+    return MediaQuery(data: q.copyWith(padding: q.padding.copyWith(bottom: q.padding.bottom + (on ? space(context) : 0) + (screen.value ? 74 : 0))), child: child!);
   });
 }
 
@@ -85,14 +90,15 @@ class _MusicBarState extends State<MusicBar> {
     if (small) {
       bar = Container(height: 62, padding: const EdgeInsets.fromLTRB(9, 0, 8, 0), decoration: BoxDecoration(color: const Color(0xFF2A2136), borderRadius: BorderRadius.circular(20)), child: Row(children: [
         Expanded(child: open(SizedBox(height: 62, child: Row(children: [Cover(s.cover, 44, name: s.album, radius: 9), const SizedBox(width: 12), Expanded(child: words)])))),
-        play(24), sign('next', 'Next', sound.next, 22),
+        play(24), if (sound.long) sign('forward30', '30 seconds on', () => sound.skip(30), 24) else sign('next', 'Next', sound.next, 22),
       ]));
     } else {
       bar = SizedBox(height: 84, child: ColoredBox(color: const Color(0xF5140F1C), child: Stack(children: [
         Positioned(left: 0, right: 0, top: 0, child: Far(part, height: 2)),
         Positioned.fill(child: Padding(padding: const EdgeInsets.fromLTRB(28, 0, 36, 0), child: Row(children: [
           Expanded(child: Align(alignment: Alignment.centerLeft, child: open(ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Row(mainAxisSize: MainAxisSize.min, children: [Cover(s.cover, 54, name: s.album, radius: 9), const SizedBox(width: 18), Flexible(child: SizedBox(height: 60, child: words))]))))),
-          sign('previous', 'Previous', sound.previous, 22), const SizedBox(width: 10), play(28), const SizedBox(width: 10), sign('next', 'Next', sound.next, 22),
+          if (sound.long) sign('back15', '15 seconds back', () => sound.skip(-15), 24) else sign('previous', 'Previous', sound.previous, 22), const SizedBox(width: 10), play(28), const SizedBox(width: 10),
+          if (sound.long) sign('forward30', '30 seconds on', () => sound.skip(30), 24) else sign('next', 'Next', sound.next, 22),
           Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             Flexible(child: Text('${span(sound.position)} / ${span(sound.length)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(15, 500, Hue.soft))), const SizedBox(width: 14),
             if (s.words) sign('words', 'Words', () => _open('words'), 22),

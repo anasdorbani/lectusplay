@@ -200,6 +200,13 @@ impl Loads {
         let mut makes = false;
         let mut lists: Vec<((u16, String), Vec<crate::jellyfin::Made>)> = vec![];
         for (id, o) in l {
+            // It is always the file itself, so Home has nothing to do with it.
+            if o.of.song.is_some() {
+                if !o.asked {
+                    self.change(&id, |o| o.asked = true);
+                }
+                continue;
+            }
             let who = first_of(&o);
             let m = match self.world.server(o.of.service, &who) {
                 Some(Ok(m)) if m.is_home() => m,
@@ -354,6 +361,7 @@ impl Loads {
 
     fn page_of(&self, id: &str, o: &One, m: Option<&Arc<MediaServer>>, cancel: &Cancel) -> Result<(), Problem> {
         let (page, key) = match m {
+            Some(m) if o.of.song.is_some() => (m.load_cover(&o.of), m.load_key()),
             Some(m) => (m.load_page(&o.of, cancel)?, m.load_key()),
             None => (self.world.page(&o.of, cancel)?, Default::default()),
         };
@@ -479,7 +487,7 @@ impl Loads {
                 o.asked = false;
                 o.changes += 1;
                 if o.changes >= CHANGES {
-                    o.failed = "The film changes again and again, or it is broken where it comes from.".into();
+                    o.failed = "The file changes again and again, or it is broken where it comes from.".into();
                 } else {
                     o.again = Some(Instant::now() + Duration::from_secs(5));
                 }

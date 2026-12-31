@@ -52,7 +52,7 @@ const Home = {
       Home.rev = r.rev;
       return r.more ? part(r.rev) : null;
     });
-    return part(0).then(() => Object.keys(all).filter(w => all[w]).sort((a, b) => a - b).map(who => ({ who, name: all[who].name, face: all[who].face, color: all[who].color, pin: pins[who] })));
+    return part(0).then(() => Object.keys(all).filter(w => all[w]).sort((a, b) => a - b).map(who => ({ who, name: all[who].name, face: all[who].face, color: all[who].color, admin: !!all[who].admin, pin: pins[who] })));
   },
   right(pin, typed) { return Sha.slow(utf8(typed), unhex(pin.salt), 100000).then(h => hex(h) === pin.hash); }
 };

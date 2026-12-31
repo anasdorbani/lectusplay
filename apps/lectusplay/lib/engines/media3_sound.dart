@@ -38,7 +38,10 @@ class Media3Sounder extends Sounder {
         _now = _next[i].$1; _next = _next.sublist(i + 1);
         for (var k = 0; k <= i; k++) { onWent?.call(); }
       case 'ended': onEnded?.call();
-      case 'failed': if (c.arguments == _now || c.arguments == null) onFailed?.call();
+      case 'failed':
+        final m = c.arguments as Map, code = m['code'] as int;
+        // The numbers of Media3's PlaybackException: no network, no time left, the sound of the device.
+        if (m['id'] == _now || m['id'] == null) onFailed?.call(code == 2001 || code == 2002 ? Fault.home : code ~/ 1000 == 5 ? Fault.silent : Fault.song);
       case 'next': onNext?.call();
       case 'previous': onPrevious?.call();
     }

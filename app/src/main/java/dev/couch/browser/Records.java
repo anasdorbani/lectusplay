@@ -221,7 +221,7 @@ final class Records {
     }
     // ---- channels as people want them: the records are all there is, nothing else is written from them
 
-    private static final String LIVE = "k LIKE 'chan|%' OR k LIKE 'hide|%' OR k LIKE 'group|%' OR k LIKE 'order|%' OR k LIKE 'episodes|%'";
+    static final String LIVE = "k LIKE 'chan|%' OR k LIKE 'hide|%' OR k LIKE 'group|%' OR k LIKE 'order|%' OR k LIKE 'episodes|%'";
     /** Some of them came from another device. */
     boolean lined;
     ChannelRules rules(int who) {

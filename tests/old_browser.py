@@ -26,8 +26,9 @@ class Browser:
         self.b = b''
         while b'\r\n\r\n' not in self.b: self.b += self.s.recv(4096)
         self.b = self.b.split(b'\r\n\r\n', 1)[1]
-        self.n, self.wrong, self.inside, self.there = 0, [], None, False
+        self.n, self.wrong, self.inside, self.there, self.top = 0, [], None, False, ''
         for d in ('Page', 'Runtime', 'Network', 'Log'): self.say(d + '.enable')
+        self.top = self.say('Page.getFrameTree').get('frameTree', {}).get('frame', {}).get('id', '')
         self.say('Target.setAutoAttach', autoAttach=True, waitForDebuggerOnStart=False, flatten=True)
         self.say('Emulation.setDeviceMetricsOverride', width=1920, height=1080, deviceScaleFactor=1, mobile=False, fitWindow=False)
     def take(self, n):
@@ -59,7 +60,7 @@ class Browser:
         p = m.get('params', {})
         # The page in the frame is another world: with a number of its own, or in newer browsers in a process of its own.
         if m.get('method') == 'Target.attachedToTarget' and p['targetInfo']['type'] == 'iframe': self.inside = dict(to=p['sessionId'])
-        if m.get('method') == 'Runtime.executionContextCreated' and p['context'].get('origin', '').startswith('http://'): self.inside = dict(contextId=p['context']['id'])
+        if m.get('method') == 'Runtime.executionContextCreated' and p['context'].get('origin', '').startswith('http') and (p['context'].get('auxData') or {}).get('frameId') != self.top: self.inside = dict(contextId=p['context']['id'])
         if m.get('method') == 'Runtime.exceptionThrown':
             d = p['exceptionDetails']; self.wrong.append((d.get('exception', {}).get('description') or d['text']) + f" {d.get('url')}:{d['lineNumber']}")
         # A sentence in the log about an answer such as 404 is no fault of the page; what its rules forbid is.

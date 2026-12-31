@@ -6,7 +6,7 @@ Needs ffmpeg."""
 import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, tempfile, threading, urllib.request, zipfile
 from http.server import ThreadingHTTPServer
 from library_api_test import Home, Nobody, ff, names, wait
-from library_change_test import login, ok, signed_in
+from library_change_test import Line, login, ok, signed_in
 
 SONGS = [('Low Tide', 'Ida Marsh', 1, 'First Water', 'Ida Marsh', 'Folk', 'flac'), ('Low Tide', 'Ida Marsh', 2, 'Second Water', 'Ida Marsh; Tom Reed', 'Folk', 'flac'), ('Night Bus', 'Tom Reed', 1, 'Last Stop', 'Tom Reed', 'Jazz', 'mp3')]
 
@@ -60,6 +60,47 @@ def about(h, b, name):
 def add(h, t, at):
     for name, way, kind in (('Music', 'music', 'music'), ('Photos', 'photos', 'photos'), ('Books', 'books', 'books'), ('Listening', 'heard', 'audiobooks')):
         ok(h, 'POST', '/v1/library/folders', t, dict(name=name, path=str(at / way), kind=kind))
+
+
+OUT = {'Host': 'films.example.org', 'X-Forwarded-For': '203.0.113.9', 'X-Forwarded-Proto': 'https'}
+PLAYS = dict(DirectPlayProfiles=[dict(Type='Audio', Container='flac', AudioCodec='flac')])
+
+
+def tickets(h, token, l, head={}, **more):
+    """For what this device plays itself: the code, and the items or why not."""
+    code, b, _ = h.ask('/v1/tickets', token, {**dict(own=True, items=[dict(item=i['Id']) for i in l], profile=PLAYS), **more}, head, 'POST'); j = json.loads(b)
+    return code, j['items'] if code == 200 else j['why']
+
+
+def by_itself(h, t, leo, song, other, photo, film, flac):
+    """A device plays songs and shows photos by itself: at home and by the address the admin allowed, and nobody else does. Gives tickets of Leo."""
+    # The answer has paths only, so it does not matter how Home is called.
+    code, l = tickets(h, t, [song, other, photo]); assert code == 200 and [x['sort'] for x in l] == ['song', 'song', 'photo'] and all(x[k].startswith('/s/') for x in l for k in ('url', 'picture')), l
+    code, b, head = h.ask(l[0]['url'], head={'Origin': 'https://pages.example.org'}); assert code == 200 and b == flac and head['Cache-Control'] == 'no-store' and head['Referrer-Policy'] == 'no-referrer', dict(head)
+    assert not any(k.lower().startswith(('access-control', 'transfermode', 'contentfeatures')) for k in head), dict(head)
+    code, b, _ = h.ask(l[1]['url'], head={'Range': 'bytes=0-'}); assert code == 206 and about(h, b, 'made.m4a')[1] == 'aac', 'Home makes what the player does not take'
+    assert h.ask(l[2]['url'])[1][:2] == h.ask(l[0]['picture'])[1][:2] == b'\xff\xd8'
+    assert tickets(h, t, [song, film]) == (400, 'own') and tickets(h, t, [song], items=[dict(item=song['Id']), dict(sid='ab', kind=0, id='1')]) == (400, 'own') and tickets(h, leo, [song], who='0') == (403, 'own')
+    # A browser gives its token away for a cookie.
+    line = Line(h, signed_in(h, 'Leo', 'leo-pass', 'fedcba9876543211')); good, j = line.ask('home_ask', 'POST', '/v1/tickets', dict(own=True, items=[dict(item=song['Id'])], profile=PLAYS)); assert good and h.ask(j['items'][0]['url'])[1] == flac, j
+    print('  a device plays songs by itself, also in a browser')
+
+    # From outside, through a proxy.
+    ok(h, 'PUT', '/v1/away', t, dict(own=dict(address='https://films.example.org/lectusplay', on=True, proxies=[])))
+    under, strange = '/lectusplay', {**OUT, 'Host': 'strange.example'}
+    def out(path, head=OUT, **more): return h.ask(path, head={**head, **more})
+    b = json.dumps(dict(own=True, items=[dict(item=i['Id']) for i in (song, other, photo)], profile=PLAYS))
+    code, b, _ = h.ask(under + '/v1/tickets', leo, json.loads(b), OUT, 'POST'); assert code == 200, b; l = json.loads(b)['items']; assert all(x['url'].startswith(under + '/s/') for x in l), l
+    code, b, head = out(l[0]['url'], Range='bytes=100-299'); assert code == 206 and b == flac[100:300] and not any(k.lower().startswith('access-control') for k in head)
+    assert [out(x['url'])[0] for x in l] == [200] * 3 and out(l[0]['picture'])[0] == 200
+    # By no other name, and what is for a screen at home stays there.
+    at_home = tickets(h, leo, [song], own=False)[1][0]['url'].split('/s/')[1]
+    assert out(l[0]['url'], strange)[0] == 403 and out(under + '/s/' + at_home)[0] == 403 and h.ask('/s/' + at_home)[0] == 200
+    for more, head, want in (dict(own=False), OUT, 'away'), ({}, strange, None), (dict(who='0'), OUT, 'own'):
+        code, b, _ = h.ask((under if head is OUT else '') + '/v1/tickets', leo, {**dict(own=True, items=[dict(item=song['Id'])], profile=PLAYS), **more}, head, 'POST'); assert code == 403 and (not want or json.loads(b)['why'] == want), (more, code, b)
+    assert h.ask('/v1/tickets/' + l[2]['url'].split('/')[3], leo, method='DELETE')[0] == 200 and out(l[2]['url'])[0] in (403, 404)
+    print('  and away from home by the address the admin allowed, by no other way')
+    return lambda: [out(x['url'])[0] for x in l[:2]]
 
 
 def test(h, at):
@@ -133,6 +174,9 @@ def test(h, at):
     code, b, _ = h.ask(f"/media/Audio/{lamp['Id']}/stream?static=true&mediaSourceId={parts[1]['Id']}", t); assert abs(about(h, b, 'part.mp3')[0] - 60) < .3
     print('  a photo with its place, a book, a book to listen to')
 
+    film, = of('Movie,Video'); second, = [s for s in of('Audio') if s['Name'] == 'Last Stop']
+    his = by_itself(h, t, leo, first, second, photo, film, song); assert his() == [200, 200]
+
     # Folders that are not for somebody: nothing of them, whatever they ask with.
     sid = hashlib.sha256(('folder\n' + h.hello['id']).encode()).hexdigest()[:16]
     hidden = [views[n]['LectusFolder'] for n in ('Music', 'Photos')]
@@ -140,16 +184,39 @@ def test(h, at):
     assert (names(get('/Artists', leo)), of('Audio,MusicAlbum,Photo,PhotoAlbum', who=leo), len(of('Book', who=leo))) == ([], [], 1)
     for p in (f"/Items/{photo['Id']}", f"/Items/{photo['Id']}/Download", f"/Items/{photo['Id']}/Images/Primary", f"/Audio/{first['Id']}/universal", f"/Audio/{first['Id']}/Lyrics", f"/Audio/{first['Id']}/stream", f"/Items/{first['Id']}/InstantMix", '/Artists/Ida%20Marsh', '/MusicGenres/Folk/InstantMix', f"/Items/{ida['Id']}"):
         assert h.ask('/media' + p, leo)[0] == 404, p
+    assert set(his()) <= {403, 404} and tickets(h, leo, [first]) == (403, 'limit'), 'a song that plays ends with a new limit'
+    h.put(t, {'limit|7': None}); code, l = tickets(h, leo, [first]); assert code == 200 and h.ask(l[0]['url'])[0] == 200
+    assert h.ask('/v1/devices/fedcba9876543210', t, method='DELETE')[0] == 200 and h.ask(l[0]['url'])[0] in (403, 404), 'and with the device'
     print('  and none of it for somebody else')
 
 
+def alone(program):
+    """On a computer without any network, such as a laptop on a train: Home knows no address but 127.0.0.1."""
+    at = pathlib.Path(tempfile.mkdtemp(prefix='lp-alone-')); h = None
+    try:
+        (at / 'music').mkdir(); ff('-f', 'lavfi', '-i', 'sine=d=2', '-metadata', 'title=First Water', '-metadata', 'artist=Ida Marsh', str(at / 'music/a.flac'))
+        h = Home(program, at, 'http://127.0.0.1:9', films=[]); t = h.json('/v1/join', body=dict(device=dict(id='00112233aabbccdd', name='Laptop', kind='computer')))['token']
+        ok(h, 'POST', '/v1/library/folders', t, dict(name='Music', path=str(at / 'music'), kind='music'))
+        songs = lambda: h.json('/media/Items?recursive=true&includeItemTypes=Audio', t)['Items']
+        wait(songs, 'the library does not fill'); assert tickets(h, t, songs(), own=False) == (503, 'address')
+        code, l = tickets(h, t, songs()); assert code == 200 and h.ask(l[0]['url'])[1] == (at / 'music/a.flac').read_bytes(), l
+    finally:
+        if h: h.stop()
+        shutil.rmtree(at, ignore_errors=True)
+    print('  on a computer without a network')
+
+
 def main(program):
+    program = os.path.abspath(program)
+    apart = ['unshare', '-rn', 'sh', '-c', 'ip link set lo up && exec "$@"', 'sh']
+    if subprocess.run([*apart, 'true'], capture_output=True).returncode: print('  not looked at here: a computer without a network (needs unshare and ip)')
+    else: subprocess.run([*apart, sys.executable, __file__, program, '--alone'], check=True)
     at = pathlib.Path(tempfile.mkdtemp(prefix='lp-music-'))
     s = ThreadingHTTPServer(('127.0.0.1', 0), Nobody); threading.Thread(target=s.serve_forever, daemon=True).start()
     h = None
     try:
-        (at / 'films').mkdir(); folder(at / 'files')
-        h = Home(os.path.abspath(program), at, f'http://127.0.0.1:{s.server_port}')
+        (at / 'films').mkdir(); folder(at / 'files'); ff('-f', 'lavfi', '-i', 'testsrc2=s=160x90:d=1', str(at / 'films/Harbour (1925).mp4'))
+        h = Home(program, at, f'http://127.0.0.1:{s.server_port}')
         test(h, at)
     finally:
         if h: h.stop()
@@ -157,4 +224,4 @@ def main(program):
     print('good')
 
 
-if __name__ == '__main__': main(sys.argv[1])
+if __name__ == '__main__': (alone if '--alone' in sys.argv else main)(sys.argv[1])

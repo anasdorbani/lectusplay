@@ -7,7 +7,7 @@ mixin _Sources on Library {
   static Map<String, dynamic>? _otherOf(Map<String, dynamic>? s) => (s?['other'] as Map?)?.cast<String, dynamic>();
   static bool _isMedia(Map<String, dynamic>? s) => const {'jellyfin', 'emby'}.contains(_otherOf(s)?['kind']);
 
-  /// Only one TV service is used at a time; everything else goes beside it.
+  /// A TV service: only so many may watch at a time.
   static bool _isTv(Map<String, dynamic> s) => const {null, 'file'}.contains(_otherOf(s)?['kind']);
   static String _kindOf(Map<String, dynamic> s) => _otherOf(s)?['kind'] as String? ?? ((s['playlist'] as String).isEmpty ? 'xtream' : 'm3u');
   static String _aboutOf(Map<String, dynamic> s) => switch (_kindOf(s)) { 'jellyfin' || 'emby' => s['user'] as String, 'folder' || 'file' => _otherOf(s)!['from'] as String? ?? _otherOf(s)!['path'] as String, _ => '' };

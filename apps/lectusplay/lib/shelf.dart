@@ -118,9 +118,9 @@ class AtHome {
   final Homes home;
   final String who;
 
-  String _way(String path, [Map<String, String> q = const {}]) => Uri(path: '/media$path', queryParameters: {...q, if (who.isNotEmpty) 'userId': who}).toString();
-  Future<MediaMap> ask(String path, [Map<String, String> q = const {}]) async { final a = await home.request('GET', _way(path, q)); return a is Map ? a.cast<String, dynamic>() : const {}; }
-  Future<(List<T>, int)> _items<T>(Map<String, String> q, T Function(MediaMap, String) make) async {
+  String way(String path, [Map<String, String> q = const {}]) => Uri(path: '/media$path', queryParameters: {...q, if (who.isNotEmpty) 'userId': who}).toString();
+  Future<MediaMap> ask(String path, [Map<String, String> q = const {}]) async { final a = await home.request('GET', way(path, q)); return a is Map ? a.cast<String, dynamic>() : const {}; }
+  Future<(List<T>, int)> items<T>(Map<String, String> q, T Function(MediaMap, String) make) async {
     final at = await home.base(), a = await ask('/Items', q), l = _maps(a['Items']);
     return ([for (final m in l) make(m, at)], _n(a['TotalRecordCount']));
   }
@@ -132,8 +132,8 @@ class AtHome {
     return '$at/media/Items/${own.isEmpty ? _s(m['AlbumId']) : id}/Images/Primary?tag=${own.isEmpty ? above : own}&maxHeight=720&quality=90';
   }
 
-  /// The kinds of folders in which this person finds something: `music`, `photos`, `books`, `audiobooks`, `podcasts` and those of films.
-  Future<Set<String>> kinds() async => {for (final m in _maps((await ask('/UserViews'))['Items'])) if (_n(m['LectusCount']) > 0) _s(m['LectusKind'])};
+  /// The kinds of folders in which this person finds something: `music`, `photos`, `books`, `audiobooks`, `podcasts` and those of films. An admin also finds a folder for podcasts that is still empty, to follow the first one.
+  Future<Set<String>> kinds({bool admin = false}) async => {for (final m in _maps((await ask('/UserViews'))['Items'])) if (_n(m['LectusCount']) > 0 || admin && m['LectusKind'] == 'podcasts') _s(m['LectusKind'])};
 
   // ---- photos
 
@@ -147,13 +147,13 @@ class AtHome {
   static String _maker(String maker, String model) => model.isEmpty || model.toLowerCase().startsWith(maker.toLowerCase()) ? model : '$maker $model'.trim();
 
   /// The newest first; [year] 0 is all of them. In [album] only what lies right in it.
-  Future<(List<Photo>, int)> photos({int from = 0, int count = 200, String album = '', int year = 0, bool loved = false}) => _items({
+  Future<(List<Photo>, int)> photos({int from = 0, int count = 200, String album = '', int year = 0, bool loved = false}) => items({
     'includeItemTypes': 'Photo,Video', 'lectusKind': 'photos', 'recursive': '${album.isEmpty}', if (album.isNotEmpty) 'parentId': album, 'sortBy': 'PremiereDate,SortName', 'sortOrder': 'Descending,Ascending',
     'startIndex': '$from', 'limit': '$count', if (year > 0) 'years': '$year', if (loved) 'isFavorite': 'true'}, _photo);
 
   /// The albums, the newest first; those right in [inside], by name.
-  Future<List<PhotoAlbum>> albums({String inside = '', int count = 500, bool byName = false}) async => (await _items({
-    'includeItemTypes': 'PhotoAlbum', 'lectusKind': 'photos', 'recursive': '${inside.isEmpty}', if (inside.isNotEmpty) 'parentId': inside, 'limit': '$count',
+  Future<List<PhotoAlbum>> albums({String inside = '', int count = 500, bool byName = false}) async => (await items({
+    'includeItemTypes': 'PhotoAlbum', 'lectusKind': 'photos', 'fields': 'RecursiveItemCount', 'recursive': '${inside.isEmpty}', if (inside.isNotEmpty) 'parentId': inside, 'limit': '$count',
     ...byName || inside.isNotEmpty ? const {'sortBy': 'SortName'} : const {'sortBy': 'PremiereDate,DateCreated', 'sortOrder': 'Descending'}},
     (m, at) => PhotoAlbum(id: _s(m['Id']), name: _s(m['Name']), count: _n(m['RecursiveItemCount'] ?? m['ChildCount']), cover: cover(m, at)))).$1.where((a) => a.count > 0).toList();
 
@@ -164,12 +164,14 @@ class AtHome {
 
   // ---- all of them
 
-  Future<void> love(String id, bool on) => home.request(on ? 'POST' : 'DELETE', _way('/UserFavoriteItems/$id'));
+  Future<void> love(String id, bool on) => home.request(on ? 'POST' : 'DELETE', way('/UserFavoriteItems/$id'));
 
   /// The file itself, at an address that needs no token; and its name.
   Future<(String, String)> file(String id) async { final a = await ask('/Items/$id/Save'); return ('${await home.base()}${_s(a['Url'])}', _s(a['Name'])); }
 
   // ---- books
+
+  static List<(String, Duration)> chapters(MediaMap m) => [for (final (i, c) in _maps(m['Chapters']).indexed) (_s(c['Name']).isEmpty ? 'Chapter ${i + 1}' : _s(c['Name']), _ticks(c['StartPositionTicks']))];
 
   static Book book(MediaMap m, String at) {
     final u = m['UserData'] is Map ? (m['UserData'] as Map).cast<String, dynamic>() : const <String, dynamic>{}, people = _maps(m['People']), share = u['PlayedPercentage'];
@@ -179,15 +181,15 @@ class AtHome {
       genres: [for (final g in (m['Genres'] as List?) ?? const []) _s(g)], series: _s(m['SeriesName']), number: m['IndexNumber'] is num ? _n(m['IndexNumber']) : null, heard: heard, length: length, at: pos,
       part: share is num && share.isFinite ? (share / 100).clamp(0, 1).toDouble() : length > Duration.zero ? (pos.inSeconds / length.inSeconds).clamp(0, 1).toDouble() : 0,
       done: u['Played'] == true, loved: u['IsFavorite'] == true, kind: _s(m['Container']),
-      chapters: [for (final (i, c) in _maps(m['Chapters']).indexed) (_s(c['Name']).isEmpty ? 'Chapter ${i + 1}' : _s(c['Name']), _ticks(c['StartPositionTicks']))],
+      chapters: chapters(m),
       files: [for (final p in _maps(m['LectusParts'])) (_s(p['Id']), _ticks(p['RunTimeTicks']))]);
   }
 
   static const _both = {'includeItemTypes': 'Book,AudioBook', 'lectusKind': 'books,audiobooks', 'recursive': 'true', 'fields': 'People'};
-  Future<List<Book>> begun() async => (await _items({..._both, 'filters': 'IsResumable', 'sortBy': 'DatePlayed', 'sortOrder': 'Descending', 'limit': '30'}, book)).$1;
-  Future<(List<Book>, int)> books({int from = 0, int count = 200, bool fresh = false, bool loved = false, String words = ''}) => _items({
+  Future<List<Book>> begun() async => (await items({..._both, 'filters': 'IsResumable', 'sortBy': 'DatePlayed', 'sortOrder': 'Descending', 'limit': '30'}, book)).$1;
+  Future<(List<Book>, int)> books({int from = 0, int count = 200, bool fresh = false, bool loved = false, String words = ''}) => items({
     ..._both, 'startIndex': '$from', 'limit': '$count', ...fresh ? const {'sortBy': 'DateCreated', 'sortOrder': 'Descending'} : const {'sortBy': 'SortName'}, if (loved) 'isFavorite': 'true', if (words.isNotEmpty) 'searchTerm': words}, book);
-  Future<List<Book>> booksBy(String name) async => (await _items({..._both, 'person': name, 'sortBy': 'ProductionYear,SortName', 'limit': '100'}, book)).$1;
+  Future<List<Book>> booksBy(String name) async => (await items({..._both, 'person': name, 'sortBy': 'ProductionYear,SortName', 'limit': '100'}, book)).$1;
   Future<Book> theBook(String id) async => book(await about(id), await home.base());
 
   Future<OpenBook> open(String id) async {
@@ -197,10 +199,10 @@ class AtHome {
       place: p is Map ? ReadAt(_n(p['Part']), _n(p['At']), p['Done'] == true && _n(p['Share']) >= 995 ? 1000 : _n(p['Share'])) : null);
   }
   Future<List<Piece>> part(String id, int n) async => [
-    for (final m in _maps(await home.request('GET', _way('/Items/$id/Read/$n')))) Piece(_s(m['kind']), deep: _n(m['deep']), side: _s(m['side']), mark: _s(m['mark']), src: _s(m['src']), wide: _n(m['wide']), high: _n(m['high']), ids: [for (final i in (m['ids'] as List?) ?? const []) _s(i)],
+    for (final m in _maps(await home.request('GET', way('/Items/$id/Read/$n')))) Piece(_s(m['kind']), deep: _n(m['deep']), side: _s(m['side']), mark: _s(m['mark']), src: _s(m['src']), wide: _n(m['wide']), high: _n(m['high']), ids: [for (final i in (m['ids'] as List?) ?? const []) _s(i)],
       runs: [for (final r in _maps(m['text'])) Run(_s(r['t']), _n(r['s']), switch (r['to']) { [final num p, final String a] => (p.toInt(), a), _ => null })])];
-  Future<void> keep(String id, ReadAt p) => home.request('POST', _way('/Items/$id/Read'), {'Part': p.part, 'At': p.at, 'Share': p.share});
-  Future<void> forget(String id) => home.request('DELETE', _way('/Items/$id/Read'));
+  Future<void> keep(String id, ReadAt p) => home.request('POST', way('/Items/$id/Read'), {'Part': p.part, 'At': p.at, 'Share': p.share});
+  Future<void> forget(String id) => home.request('DELETE', way('/Items/$id/Read'));
 }
 
 const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

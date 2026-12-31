@@ -179,7 +179,7 @@ impl Pictures {
     fn here(&self, at: &str) -> Option<PathBuf> {
         if let Some(p) = at.strip_prefix("file:") {
             let p = PathBuf::from(p);
-            if ["heic", "heif", "hif", "avif", "tif", "tiff", "bmp"].contains(&lectusplay_core::folder::split_name(at).1.as_str()) {
+            if ["heic", "heif", "hif", "avif", "tif", "tiff", "bmp"].contains(&lectusplay_core::folder::split_name(at).1.as_str()) || crate::tree::is_video(at) {
                 return self.inner(at, &p, &*self.still);
             }
             return Some(p).filter(|p| p.is_file());

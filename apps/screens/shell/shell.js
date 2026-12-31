@@ -4,7 +4,7 @@
 
 const E = document.getElementById('app');
 const Mine = { get at() { return Kept.get('at'); }, get token() { return Kept.get('token'); }, get home() { return Kept.get('home'); } };
-let entered = false, frame = null, address = null, nonce = '', waiting = 0, page = null, asked = 0, left = [];
+let entered = false, frame = null, address = null, nonce = '', waiting = 0, page = null, asked = 0, left = [], strange = [];
 /** The addresses of Home for at home and away, as Home itself told them, and those that were typed. */
 const Places = {
   read(k) { try { return JSON.parse(Kept.get(k) || '[]').filter(a => typeof a === 'string' && place(a) === a); } catch (e) { return []; } },
@@ -78,7 +78,7 @@ function enter(token) {
   let id = Kept.get('id');
   if (!id) Kept.set('id', id = random(8));
   Kept.set('at', address); if (token) typed();
-  entered = true;
+  entered = true; strange = [];
   tell({ enter: { token, id, name: Tv.name } });
   frame.classList.add('on'); frame.focus();
 }
@@ -88,6 +88,8 @@ function clear() { clearTimeout(waiting); asked++; empty(E); entered = false; fr
 
 // ---- finding Home
 
+/** By hand: also those where somebody else answered. */
+function again() { strange = []; start(); }
 function start() {
   clear();
   const l = Places.all();
@@ -109,6 +111,7 @@ function search(l, none) {
 }
 /** What answered was not Home: the ones that are left. */
 function next(none) {
+  strange.push(address);
   const l = left, was = address, end = () => { address = was; none(); };
   if (!l.length) return end();
   clear(); wait(''); left = [];
@@ -171,12 +174,12 @@ function said(title, words, buttons) {
   put(E, t, keys);
 }
 function nobody() {
-  said('Home does not answer', 'Is it switched on? ' + (address || Mine.at), [['Try again', start], ['Another address', () => type('')]]);
-  // Home may only be starting.
-  const n = asked, at = address || Mine.at, l = [at].concat(Places.all().filter(a => a !== at));
-  (function again() { setTimeout(() => { if (n === asked) search(l, again); }, 5000); })();
+  said('Home does not answer', 'Is it switched on? ' + (address || Mine.at), [['Try again', again], ['Another address', () => type('')]]);
+  // Home may only be starting. Where somebody else answered nothing is asked again by itself, or this page would come and go.
+  const n = asked, at = address || Mine.at, l = [at].concat(Places.all().filter(a => a !== at)).filter(a => strange.indexOf(a) < 0);
+  (function later() { setTimeout(() => { if (n === asked && l.length) search(l, later); }, 5000); })();
 }
-function stranger() { said('This is another Home', 'At ' + address + ' is not the Home that this TV joined.', [['Try again', start], ['Join this one', () => { Kept.set('token', ''); Kept.set('home', ''); Places.forget(); open(address); }], ['Another address', () => type('')]]); }
+function stranger() { said('This is another Home', 'At ' + address + ' is not the Home that this TV joined.', [['Try again', again], ['Join this one', () => { Kept.set('token', ''); Kept.set('home', ''); Places.forget(); open(address); }], ['Another address', () => type('')]]); }
 
 function type(begin) {
   clear();

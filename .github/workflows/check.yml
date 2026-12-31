@@ -167,7 +167,7 @@ jobs:
           - { name: the installed frame, tests: screens samsung --frame out/LectusPlay-Samsung-unsigned.wgt, first: apps/pack/screens.sh }
           - { name: live TV and away from home, tests: 'screens_live, screens_away' }
           - { name: playing and pages in depth, tests: 'screens_play, screens_depth' }
-          - { name: music and photos, tests: screens_music }
+          - { name: music and photos and the daily minutes, tests: 'screens_music, screens_time' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

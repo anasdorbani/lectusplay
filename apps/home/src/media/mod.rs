@@ -31,6 +31,7 @@ mod source;
 pub(super) mod taped;
 mod thanks;
 pub(super) mod tickets;
+pub(super) mod time;
 pub(super) mod title;
 mod users;
 mod who;
@@ -182,7 +183,25 @@ fn answer(home: &Home, a: &Ask, path: &str) -> Result<Reply, No> {
 }
 
 /// What a browser may ask over its line: lists and what is kept for somebody. Pictures, pages and files have addresses of their own.
-const LINE: [&str; 17] = ["userviews", "items", "artists", "albums", "songs", "genres", "musicgenres", "persons", "years", "shows", "audio", "podcasts", "playlists", "useritems", "userplayeditems", "userfavoriteitems", "sessions"];
+const LINE: [&str; 17] = [
+    "userviews",
+    "items",
+    "artists",
+    "albums",
+    "songs",
+    "genres",
+    "musicgenres",
+    "persons",
+    "years",
+    "shows",
+    "audio",
+    "podcasts",
+    "playlists",
+    "useritems",
+    "userplayeditems",
+    "userfavoriteitems",
+    "sessions",
+];
 
 /// The same questions over the line of a browser, for the one who watches there. Only what is told as JSON.
 pub(super) fn ask(home: &Home, me: Me, who: &str, method: &str, path: &str, body: &Value, at: std::net::SocketAddr) -> Result<Value, No> {
@@ -192,7 +211,7 @@ pub(super) fn ask(home: &Home, me: Me, who: &str, method: &str, path: &str, body
     let small = rest.to_ascii_lowercase();
     let (p, own): (Vec<&str>, Vec<&str>) = (small.split('/').filter(|x| !x.is_empty()).collect(), rest.split('/').filter(|x| !x.is_empty()).collect());
     if !p.first().is_some_and(|w| LINE.contains(w)) || p.last().is_some_and(|w| ["playbackinfo", "logout", "download", "file"].contains(w)) {
-        return Err((404, "path").into());
+        return Err(if me.all { (404, "path") } else { (403, "own") }.into());
     }
     let mut q = Q::of(query);
     if q.get("userid").is_none() && !who.is_empty() {
@@ -212,6 +231,9 @@ fn act(home: &Home, stock: &Stock, a: &Ask, p: &[&str], own: &[&str], q: Q, me: 
     // Whoever writes from a device of the whole home, and any app that is not LectusPlay, is the admin.
     if who.is_empty() && !me.device.is_empty() && (!get || !me.app.is_empty()) {
         who = home.keep.admin();
+    }
+    if time::is_playing(p) && time::over(home, &me.device, &who) {
+        return Err((403, "time").into());
     }
     let x = stock.now();
     let places = stock.places.of(home, &x, &who);

@@ -19,6 +19,7 @@ final class Backup {
         JSONObject o = new JSONObject().put("app", "couch-browser").put("version", 1).put("couch", prefs(couch)).put("tv", prefs(tv.prefs));
         for (String t : TABLES) o.put(t, rows(tv, "SELECT * FROM " + t));
         o.put("kept", rows(tv, "SELECT * FROM kept"));
+        o.put("channels", rows(tv, "SELECT k,t,v FROM home WHERE v IS NOT NULL AND (" + Records.LIVE + ")"));      // hidden ones, groups, order, names
         o.put("hidden", rows(tv, "SELECT service,kind,id,name,lang,genres,adult,hidden,ord,n FROM cat WHERE hidden=1"));
         return o.toString();
     }
@@ -49,9 +50,10 @@ final class Backup {
         SQLiteDatabase d = tv.db.getWritableDatabase();
         d.beginTransaction();
         try {
-            for (String t : new String[]{"service", "saved", "watched", "kept", "cat", "item", "part", "prog", "home", "touched", "mark"}) d.delete(t, null, null);       // Home and this TV are compared from the start then
+            for (String t : new String[]{"service", "saved", "watched", "kept", "cat", "item", "part", "prog", "guide", "home", "touched", "mark"}) d.delete(t, null, null);       // Home and this TV are compared from the start then
             for (String t : TABLES) fill(d, t, o.getJSONArray(t));
             if (o.has("kept")) fill(d, "kept", o.getJSONArray("kept"));
+            if (o.has("channels")) { fill(d, "home", o.getJSONArray("channels")); d.execSQL("UPDATE home SET send=1"); }
             d.delete("touched", null, null);
             fill(d, "cat", o.getJSONArray("hidden"));
             d.execSQL("UPDATE service SET updated=0");

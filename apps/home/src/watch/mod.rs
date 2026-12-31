@@ -206,6 +206,17 @@ pub(super) fn services(k: &Keep) -> Vec<Known> {
     l.into_iter().map(|(sid, record)| Known { id: n[&sid], sid, record, by: String::new() }).collect()
 }
 
+/// What the household says of channels.
+fn channels(k: &Keep) -> Vec<(String, String)> {
+    let mut l = vec![];
+    k.newer(0, &mut |k, _, v| {
+        if let (true, Some(v)) = (k.starts_with("chan|"), v) {
+            l.push((k.to_string(), v.to_string()));
+        }
+    });
+    l
+}
+
 /// What somebody may see: nothing for the admin, and a child has limits even before anybody set some.
 pub(super) fn limit(k: &Keep, who: &str) -> (String, bool) {
     // A guest has no services at all; what it sees of the library is in media/who.rs.
@@ -372,6 +383,7 @@ fn speak(s: &mut TcpStream, home: &Home, a: &Ask, r: Rights) -> io::Result<()> {
         to: a.to,
         host: a.host.clone(),
         here: a.at_home(),
+        front: (a.at_home() || matches!(a.way, crate::away::door::Way::Named(_))).then(|| a.under().into()),
     };
     let one = &one;
     std::thread::scope(|t| {
@@ -427,6 +439,8 @@ struct Speaker<'a> {
     host: String,
     /// The browser is at home.
     here: bool,
+    /// What stands before a path for it; nothing when it came by a way that the admin did not allow.
+    front: Option<String>,
 }
 
 impl Speaker<'_> {
@@ -507,6 +521,7 @@ impl Speaker<'_> {
             }
             if rev != since {
                 self.lists.set(services(k));
+                self.lists.chosen(channels(k));
                 self.look();
             }
             let asks = asks.iter().map(one).collect();
@@ -624,7 +639,7 @@ impl Speaker<'_> {
                     let who = held(&self.who).clone();
                     let me = super::media::Me::browser(&self.r.id, &self.r.who, self.r.admin);
                     let at = super::home_address(&self.host, self.to);
-                    return super::media::tickets::ask(self.home, &me, &who, word(0), path, &b, at, self.port).map(|j| j.to_string()).map_err(plainly);
+                    return super::media::tickets::browser(self.home, &me, &who, word(0), path, &b, (at, self.port), self.here, self.front.as_deref()).map(|j| j.to_string()).map_err(plainly);
                 }
                 let mut j = if super::media::taped::is_it(word(1).split('?').next().unwrap_or("")) {
                     let who = held(&self.who).clone();

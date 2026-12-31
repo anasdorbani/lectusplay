@@ -13,6 +13,9 @@ class Yours extends ChangeNotifier {
   static const all = ['music', 'photos', 'books', 'podcasts'];
   static const names = {'list': 'My list', 'music': 'Music', 'photos': 'Photos', 'books': 'Books', 'podcasts': 'Podcasts'};
 
+  /// Their icons in the menu at the left.
+  static const icons = {'music': 'music', 'photos': 'image', 'books': 'book', 'podcasts': 'mic'};
+
   /// What the place with the heart is called.
   String get name => kinds.isEmpty ? 'My list' : 'Yours';
 
@@ -43,7 +46,7 @@ class Yours extends ChangeNotifier {
     _busy = true;
     _when = DateTime.now(); // also after a refusal, so that nobody asks without end
     try {
-      final k = await atHome(lib, home).kinds();
+      final k = await atHome(lib, home).kinds(admin: lib.me.admin);
       if (who != _for) return;
       final l = [for (final x in all) if (k.contains(x) || x == 'books' && k.contains('audiobooks')) x];
       if (lib.choice('shelf', '') != l.join(' ')) lib.choose('shelf', l.join(' '));

@@ -25,9 +25,11 @@ use std::time::{Duration, Instant};
 
 /// It ends when it was not used for this long.
 const OLD: Duration = Duration::from_secs(12 * 3600);
-/// One that the device plays itself is asked for every few seconds, and nobody watches more than a few channels at once.
+/// A channel that the device plays itself is asked for every few seconds, and nobody watches more than a few at once.
 const OWN_OLD: Duration = Duration::from_secs(600);
 const OWN: usize = 3;
+/// So many songs and photos: what a player holds ready, and more than it can ask for at once. They live as long as those of screens, since nobody asks for a song that waits or rests.
+const OWN_SONGS: usize = 100;
 /// So many titles at once, so many tickets of one device, and so many subtitles of a film.
 const AT_ONCE: usize = 50;
 const EACH: usize = 200;
@@ -129,17 +131,24 @@ impl Tickets {
 
 impl Ticket {
     fn fresh(&self) -> bool {
-        held(&self.used).elapsed() < if self.own { OWN_OLD } else { OLD }
+        held(&self.used).elapsed() < lasts(self.own, self.live())
+    }
+    /// Of a service. Among those that a device plays itself these are its channels.
+    fn live(&self) -> bool {
+        matches!(self.what, What::Service { .. })
     }
     fn head(&self) -> &'static str {
         if self.own { QUIET } else { CORS }
     }
 }
-/// Room for one more that this device plays itself: the oldest goes, and what runs for it.
-fn room(home: &Home, device: &str) {
-    let mut l: Vec<_> = held(&home.tickets.0).iter().filter(|x| x.1.own && x.1.device == device).map(|x| (*held(&x.1.used), x.0.clone())).collect();
+fn lasts(own: bool, live: bool) -> Duration {
+    if own && live { OWN_OLD } else { OLD }
+}
+/// Room for so many more that this device plays itself: the oldest go, and what runs for them. Songs never push out a channel.
+fn room(home: &Home, device: &str, live: bool, more: usize) {
+    let mut l: Vec<_> = held(&home.tickets.0).iter().filter(|x| x.1.own && x.1.device == device && x.1.live() == live).map(|x| (*held(&x.1.used), x.0.clone())).collect();
     l.sort();
-    let over = (l.len() + 1).saturating_sub(OWN);
+    let over = (l.len() + more).saturating_sub(if live { OWN } else { OWN_SONGS });
     l.iter().take(over).for_each(|x| end(home, |k, _| *k == x.1));
 }
 /// Takes back all of which this is true, and ends what runs with them.
@@ -186,14 +195,8 @@ pub fn is_it(path: &str) -> bool {
 pub fn answer(home: &Home, a: &Ask) -> Result<Reply, No> {
     let me = Me::of(home, a, &Q::of(&a.query)).filter(|m| !m.device.is_empty() && m.app.is_empty()).ok_or((401, "token"))?;
     let body = if a.body.is_empty() { Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
-    let mut to = To { base: home_address(&a.host, a.to).map(|at| format!("http://{at}")), own: false, port: a.to.port() };
-    if a.method == "POST" && ask::yes(&body, "own") == Some(true) {
-        (to.base, to.own) = (Some(a.under().into()), true);
-    }
-    // What a screen gets is for the home. Away from it a device may only play a channel itself, and only by the address the admin allowed.
-    if a.method == "POST" && !a.at_home() && !(to.own && matches!(a.way, Way::Named(_))) {
-        return Err((403, "away").into());
-    }
+    let front = (a.at_home() || matches!(a.way, Way::Named(_))).then(|| a.under());
+    let to = To::of(&a.method, &body, home_address(&a.host, a.to), a.to.port(), a.at_home(), front)?;
     answered(home, &me, "", (&a.method, &a.path), &body, &to).map(Reply::Json)
 }
 /// Where a ticket is for.
@@ -202,6 +205,21 @@ struct To {
     base: Option<String>,
     own: bool,
     port: u16,
+}
+impl To {
+    /// What a screen gets is for the home. Away from it a device may only play something itself, and only by the address the admin allowed. `front`: what stands before a path for the one who asks, nothing when it came by no such way.
+    fn of(method: &str, b: &Value, at: Option<SocketAddr>, port: u16, here: bool, front: Option<&str>) -> Result<To, No> {
+        let own = method == "POST" && ask::yes(b, "own") == Some(true);
+        if method == "POST" && !here && !(own && front.is_some()) {
+            return Err((403, "away").into());
+        }
+        Ok(To { base: if own { front.map(String::from) } else { at.map(|at| format!("http://{at}")) }, own, port })
+    }
+}
+/// For a browser, over its line; `front` as in [`To::of`].
+#[allow(clippy::too_many_arguments)]
+pub fn browser(home: &Home, me: &Me, watches: &str, method: &str, path: &str, b: &Value, at: (Option<SocketAddr>, u16), here: bool, front: Option<&str>) -> Result<Value, No> {
+    answered(home, me, watches, (method, path), b, &To::of(method, b, at.0, at.1, here, front)?)
 }
 /// `watches`: who looks at it now, when the question names nobody.
 #[allow(clippy::too_many_arguments)]
@@ -243,9 +261,17 @@ fn make(home: &Home, me: &Me, who: &str, b: &Value, to: &To) -> Result<Value, No
     let front = to.base.as_ref().ok_or((503, "address"))?;
     let l = field(b, "items").as_array().filter(|l| !l.is_empty() && l.len() <= AT_ONCE).ok_or((400, "bad"))?;
     let mimes = field(b, "mimes").as_array().map_or(&[][..], |l| l).iter().take(300).filter_map(|m| m.as_str()).map(|m| m.to_lowercase()).collect();
-    // Films and songs have addresses of their own for that.
-    if to.own && (l.len() > 1 || !word(&l[0], "item").is_empty() || ask::int(&l[0], "kind") != Some(0)) {
+    let live = word(&l[0], "item").is_empty();
+    // One channel, or songs and photos (of_library looks at those). A film has addresses of its own for that, under /media.
+    if to.own && (if live { l.len() > 1 || ask::int(&l[0], "kind") != Some(0) } else { l.iter().any(|i| word(i, "item").is_empty()) }) {
         return Err((400, "own").into());
+    }
+    // Neither a guest nor a program with a key.
+    if to.own && (me.key || who.starts_with(GUEST)) {
+        return Err((403, "own").into());
+    }
+    if to.own && super::time::over(home, &me.device, who) {
+        return Err((403, "time").into());
     }
     let words = match word(b, "words") {
         "" => "",
@@ -259,11 +285,11 @@ fn make(home: &Home, me: &Me, who: &str, b: &Value, to: &To) -> Result<Value, No
     for (n, i) in l.iter().enumerate() {
         let (id, chosen) = (hex(&random::<16>()), if n == 0 { (index("sound"), index("subtitle")) } else { (None, None) });
         let base = format!("{front}/s/{id}");
-        let one = if word(i, "item").is_empty() { of_service(home, me, who, &s, i, &id, base, to)? } else { of_library(home, me, who, &s, i, chosen, base, to.port)? };
+        let one = if word(i, "item").is_empty() { of_service(home, me, who, &s, i, &id, base, to)? } else { of_library(home, me, who, &s, i, chosen, base, to)? };
         made.push((id, one));
     }
     if to.own {
-        room(home, &me.device);
+        room(home, &me.device, live, made.len());
     }
     // All of them or none.
     let l: Vec<Value> = made
@@ -273,11 +299,11 @@ fn make(home: &Home, me: &Me, who: &str, b: &Value, to: &To) -> Result<Value, No
             told
         })
         .collect();
-    Ok(json!({"until": now() + if to.own { OWN_OLD } else { OLD }.as_millis() as i64, "items": l}))
+    Ok(json!({"until": now() + lasts(to.own, live).as_millis() as i64, "items": l}))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, drawn): (Option<u32>, Option<u32>), base: String, port: u16) -> Result<(Ticket, Value), No> {
+fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, drawn): (Option<u32>, Option<u32>), base: String, to: &To) -> Result<(Ticket, Value), No> {
     let stock = home.library.get().ok_or((404, "path"))?;
     let (x, may, id) = (stock.now(), May::of(home, who), ask::id(word(b, "item")));
     let i = match find(&x, &may, &id) {
@@ -290,6 +316,9 @@ fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, dr
         "Photo" => "photo",
         _ => return Err((404, "file").into()),
     };
+    if to.own && sort == "film" {
+        return Err((400, "own").into());
+    }
     let f = &which(&i, &id, Some(word(b, "file")).filter(|f| !f.is_empty()))?;
     for p in parts::each(f) {
         x.shelf.path(&i, &p).filter(|p| p.is_file()).ok_or((404, "file"))?;
@@ -334,7 +363,7 @@ fn of_library(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, (heard, dr
     let first = drawn.filter(|n| l.iter().any(|w| w.0 == *n));
     let words = l.iter().map(|w| (w.0, s.words)).collect();
     Ok((
-        Ticket { device: me.device.clone(), who: who.into(), item: i.id.clone(), file: f.id.clone(), what, mime, picture, words, first, base, port, own: false, used: Mutex::new(Instant::now()) },
+        Ticket { device: me.device.clone(), who: who.into(), item: i.id.clone(), file: f.id.clone(), what, mime, picture, words, first, base, port: to.port, own: to.own, used: Mutex::new(Instant::now()) },
         told,
     ))
 }
@@ -547,6 +576,9 @@ fn short(s: &mut TcpStream, code: u16, sort: &str, body: &str, more: &str, with:
 
 /// Whether the device, the person and the title are still what they were.
 fn alive(home: &Home, t: &Ticket) -> Result<(), No> {
+    if t.own && super::time::over(home, &t.device, &t.who) {
+        return Err((403, "time").into());
+    }
     if !home.is_in(&t.device) || !known(home, &t.who) {
         return Err((404, "ticket").into());
     }
@@ -580,7 +612,9 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
     let f = i.files.iter().find(|f| f.id == t.file).ok_or((404, "file"))?;
     let path = || x.shelf.path(&i, f).filter(|p| p.is_file()).ok_or(No::Why(404, "file"));
     let mut goes = || goes(home, id, t);
-    let mut file = |s: &mut TcpStream, p: &std::path::Path, sort: &str, more: &str| Ok(send(s, p, sort, &format!("Cache-Control: no-store\r\n{CORS}{more}"), &a.range, with, &mut goes));
+    // Only a screen asks for these words.
+    let dlna = |photo, stream| if t.own { String::new() } else { dlna(photo, stream) };
+    let mut file = |s: &mut TcpStream, p: &std::path::Path, sort: &str, more: &str| Ok(send(s, p, sort, &format!("Cache-Control: no-store\r\n{}{more}", t.head()), &a.range, with, &mut goes));
     if rest == "picture.jpg" {
         let p = pictures::shown(home, Some(&Me::holds(&t.device, &t.who)), &t.picture, &["images", "primary"], &Q::of("maxHeight=720"))?;
         return file(s, &p.path, p.kind, &dlna(true, false));
@@ -611,7 +645,7 @@ fn of_ours(s: &mut TcpStream, home: &Home, a: &Ask, id: &str, t: &Ticket, rest: 
             match run.answer(&rest.split('/').collect::<Vec<_>>(), "")? {
                 Reply::File { path, sort, .. } => file(s, &path, &sort, ""),
                 Reply::Text { sort: pieces::LIST, text } => Ok(short(s, 200, &t.mime, &text, t.head(), with)),
-                Reply::Text { sort, text } => Ok(short(s, 200, sort, &text, CORS, with)),
+                Reply::Text { sort, text } => Ok(short(s, 200, sort, &text, t.head(), with)),
                 _ => Err(no()),
             }
         }

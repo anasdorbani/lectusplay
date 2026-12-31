@@ -1,4 +1,4 @@
-//! Records from an invented service, from the wish to the file, with a clock that runs faster.
+//! Records from an invented service, from the wish to the file, with a clock that runs faster and waits for a busy computer.
 
 mod stand;
 
@@ -64,13 +64,15 @@ fn what_touches_shares_a_connection() {
         c.want("once", s, json!({"before": 1, "after": 1}));
     }
     let r = c.done(3, 60);
+    // The service may notice a moment later that the first one is gone. Then the next one is asked for again, half a second later, which is ten of this clock.
+    let refused = c.tv.refused.load(SeqCst);
     for (r, minutes) in r.iter().zip([4., 3., 3.]) {
-        near(r.length as f64, minutes * 60., 10., &r.airing.title);
-        near(look(Path::new(&r.file)).0, minutes * 60., 10., &r.airing.title);
+        let most = if r.airing.channel == "2" { 10. + 10. * refused as f64 } else { 10. };
+        near(r.length as f64, minutes * 60., most, &r.airing.title);
+        near(look(Path::new(&r.file)).0, minutes * 60., most, &r.airing.title);
     }
-    assert_eq!((c.tv.asked("live 1"), c.tv.asked("live 2"), c.tv.most.load(SeqCst)), (1, 1 + c.tv.refused.load(SeqCst) as usize, 1));
-    // The service may notice a moment later that the first one is gone.
-    assert!(c.tv.refused.load(SeqCst) <= 1);
+    assert_eq!((c.tv.asked("live 1"), c.tv.asked("live 2"), c.tv.most.load(SeqCst)), (1, 1 + refused as usize, 1));
+    assert!(refused <= 4, "{refused}");
 }
 
 #[test]
@@ -127,12 +129,13 @@ fn it_goes_on_after_a_break() {
     let s = show(3, 1, 4, "The Long Tide");
     let c = Case::new("break", 10., 1, vec![s.clone()]);
     c.want("once", &s, json!({}));
-    wait("the middle", 30, || c.time.now() > s.start + 60_000);
+    c.time.to(s.start + 60_000);
     c.tv.cut(20);
-    wait("later", 30, || c.time.now() > s.start + 130_000);
+    c.time.to(s.start + 130_000);
     // Now the first address is gone for good.
     c.tv.off.lock().unwrap().insert(c.tv.port);
     c.tv.cut(0);
+    c.time.go();
     let r = &c.done(1, 60)[0];
     println!("{} s missing in {:?}", r.missing, r.holes);
     assert!((15..60).contains(&r.missing) && !r.holes.is_empty() && r.parts == 1, "{r:?}");
@@ -205,17 +208,24 @@ fn killed_in_the_middle() {
 fn a_programme_moves() {
     let s = show(1, 5, 2, "Harbour Cup");
     let c = Case::new("moves", 20., 1, vec![s.clone()]);
+    c.time.not_past(NOON + 4 * MIN);
     c.want("once", &s, json!({}));
     let to = |a: i64, b: i64| move |g: &mut Vec<Show>| (g[0].start, g[0].stop) = (NOON + a * MIN, NOON + b * MIN);
     c.guide(to(7, 9));
     wait("the new time", 10, || c.r().planned()[0].airing.start == NOON + 7 * MIN);
     assert!(c.house.events.lock().unwrap().contains(&Event::Changed));
-    wait("the begin", 40, || c.all().iter().any(|r| r.state == State::Now));
-    // It takes longer.
+    c.time.go();
+    // It runs no further than into the first minute before it is known that it takes longer.
+    c.time.not_past(NOON + 8 * MIN);
+    wait("the begin", 40, || c.all().iter().any(|r| r.state == State::Now && r.began > 0));
     c.guide(to(7, 11));
+    wait("the new end", 10, || c.all()[0].to == NOON + 11 * MIN);
+    c.time.go();
     let r = &c.done(1, 60)[0];
-    assert!(r.began >= NOON + 7 * MIN - 1000 && r.began < NOON + 7 * MIN + 5000);
-    near(r.length as f64, 240., 6., "seconds");
+    // It is asked for when it begins, not at the old time. How long the service takes then counts for the length.
+    let asked = c.tv.said.lock().unwrap().asked.iter().find(|x| x.0 == "live 1").unwrap().1;
+    assert!(asked >= NOON + 7 * MIN - 1000 && r.began >= NOON + 7 * MIN - 1000 && r.began < NOON + 8 * MIN, "{asked} {r:?}");
+    near(r.length as f64, (NOON + 11 * MIN - r.began) as f64 / 1000., 6., "seconds");
 }
 
 #[test]
@@ -286,8 +296,10 @@ fn a_series_and_what_the_library_has() {
     let e = |n, at| Show { episode: Some((1, n)), ..show(1, at, 1, "Tales") };
     let c = Case::new("series", 20., 1, vec![e(1, 1), e(2, 3), e(1, 5), e(3, 7), e(4, 9)]);
     c.house.have.lock().unwrap().push("Tales Some(3)".into());
+    c.time.not_past(NOON + MIN / 2);
     c.want("series", &e(1, 1), json!({"keep": 2}));
     assert_eq!(c.r().planned().iter().map(|p| p.airing.number.unwrap()).collect::<Vec<_>>(), [1, 2, 4]);
+    c.time.go();
     wait("three", 60, || c.r().recordings().iter().any(|r| r.airing.number == Some(4) && r.state == State::Done) && c.all().len() == 2);
     assert_eq!(c.all().iter().map(|r| r.airing.number.unwrap()).collect::<Vec<_>>(), [2, 4], "the last two are kept");
     assert_eq!(c.tv.asked("live 1"), 3);
@@ -321,11 +333,14 @@ fn a_full_disk() {
     for s in &l {
         c.want("once", s, json!({}));
     }
+    // The next one waits until there is little room, and the last one until there is none.
+    c.time.not_past(NOON + 7 * MIN - 5000);
     let r = c.done(3, 60);
     assert_eq!(c.ask("PUT", &format!("/{}", r[1].id), json!({"keep": true})).0, 200);
     c.house.seen.lock().unwrap().extend(["Old and seen".to_string(), "Old and kept".to_string()]);
     // Room for one more minute; then the first one has to go, and that is not enough either.
     disk.store(LEAST + size(&c.dir.0.join("recordings")) + (3 << 20), SeqCst);
+    c.time.not_past(NOON + 12 * MIN - 5000);
     wait("the fourth", 60, || c.all().iter().any(|r| r.airing.title == "New" && r.state == State::Done));
     let r = c.all();
     println!("{:?}", r.iter().map(|r| (&r.airing.title, r.state, r.bytes, r.length)).collect::<Vec<_>>());
@@ -335,6 +350,7 @@ fn a_full_disk() {
     assert!(!names.contains(&"Old and seen") && names.contains(&"Old and kept") && names.contains(&"Not seen"));
     // The next one does not even begin, and says why.
     disk.store(LEAST, SeqCst);
+    c.time.go();
     wait("the last", 60, || c.all().iter().any(|r| r.airing.title == "Too much" && r.state == State::Failed));
     let last = c.all().into_iter().find(|r| r.airing.title == "Too much").unwrap();
     assert!(last.words.contains("no room left"), "{last:?}");
@@ -417,8 +433,9 @@ fn what_was_missing_is_fetched_later() {
     let s = show(1, 1, 4, "Mended");
     let c = Case::new("mend", 20., 1, vec![s.clone()]);
     c.want("once", &s, json!({}));
-    wait("the middle", 30, || c.time.now() > s.start + 60_000);
+    c.time.to(s.start + 60_000);
     c.tv.cut(80);
+    c.time.go();
     let r = &c.done(1, 60)[0];
     assert!(r.missing > 60 && r.mend, "{r:?}");
     let old = r.file.clone();
@@ -433,6 +450,7 @@ fn somebody_watches() {
     let s = show(1, 3, 1, "Needed");
     let c = Case::new("needs", 20., 1, vec![s.clone()]);
     c.house.watching.store(1, SeqCst);
+    c.time.not_past(s.start - 5000);
     c.want("once", &s, json!({}));
     wait("the question", 30, || {
         c.house.events.lock().unwrap().iter().any(|e| matches!(e, Event::Needs { sid, words, .. } if sid == "aa" && words == "“Needed” is recorded in a minute, and needs this screen."))
@@ -440,6 +458,7 @@ fn somebody_watches() {
     assert!(c.time.now() < s.start);
     // The screen is taken in the first moment.
     c.tv.screens.store(0, SeqCst);
+    c.time.go();
     wait("the begin", 30, || c.tv.refused.load(SeqCst) > 0);
     c.tv.screens.store(1, SeqCst);
     let r = &c.done(1, 40)[0];

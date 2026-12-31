@@ -109,7 +109,7 @@ class _HomeItselfState extends State<HomeItself> {
         On('link', 'Links for guests', () => _open('Links for guests', const GuestsPane()), value: a.guests.isEmpty ? 'None' : '${a.guests.length}'),
         On('key', 'Keys for programs', () => _open('Keys for programs', const KeysPane()), value: a.keys == 0 ? 'None' : '${a.keys}'),
         On('send', 'News to other programs', () => _open('News to other programs', const NewsPane()), value: news.isEmpty ? 'None' : '${news.length}', health: news.isEmpty ? null : news.any((h) => !h.good) ? Health.wait : Health.good),
-        On('list', 'What happened', () => _open('What happened', const LogPane(), button: const HelpButton()), value: bad == 0 ? 'No problems' : '$bad problem${bad == 1 ? '' : 's'} this week', health: bad == 0 ? Health.good : Health.wait),
+        On('list', 'What happened', () => _open('What happened', const LogPane(), button: const HelpButton()), value: bad == 0 ? 'No problems' : '$bad problem${bad == 1 ? '' : 's'}', health: bad == 0 ? Health.good : Health.wait),
         Padding(padding: const EdgeInsets.only(top: 18), child: Words('${home.name}, version ${a.version}', dim: true)),
       ]),
     ]);

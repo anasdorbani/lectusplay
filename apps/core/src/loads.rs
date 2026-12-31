@@ -1,4 +1,4 @@
-//! Films to take along (docs/library.md, "On the device"): a queue on this device that fetches them, keeps them in one place, and lets go of what is seen.
+//! Films and songs to take along (docs/library.md, "On the device"): a queue on this device that fetches them, keeps them in one place, and lets go of what is seen.
 //! What only the app knows comes in through [`LoadWorld`]: the clock, the network, the room, who may see what. One film after the other; whatever is cut off goes on where it was.
 
 mod fetch;
@@ -11,7 +11,7 @@ mod rules;
 mod work;
 
 pub use handed::LoadHanded;
-pub use item::{LoadAsk, LoadEpisode, LoadOf, LoadSize};
+pub use item::{LoadAsk, LoadEpisode, LoadOf, LoadSize, LoadSong};
 pub use page::LoadPage;
 pub(crate) use page::bare;
 pub use rules::{LoadPlace, LoadRules};
@@ -343,9 +343,13 @@ impl Loads {
         let now = self.world.now();
         let mut s = self.state();
         let turn = s.all.values().map(|o| o.turn).max().unwrap_or(0) + 1;
-        let size = a.size.unwrap_or(s.rules.size);
+        let size = if a.of.song.is_some() { LoadSize::Best } else { a.size.unwrap_or(s.rules.size) };
         let new = !s.all.contains_key(&id);
         let o = s.all.entry(id.clone()).or_insert_with(|| One { of: a.of.clone(), size, sound: a.sound, subtitle: a.subtitle, auto, turn, born: Some(Instant::now()), ..One::default() });
+        if a.of.song.is_some() {
+            // Its album may have another name now.
+            o.of = a.of.clone();
+        }
         if new || !auto {
             o.auto &= auto;
             o.failed.clear();
@@ -430,19 +434,30 @@ impl Loads {
         }
     }
 
-    /// Every title that is wanted here, whoever asked: for the app, which knows who may see it.
+    /// Every film and show that is wanted here, whoever asked: for the app, which knows who may see it.
     pub fn titles(&self) -> Vec<LoadOf> {
         let s = self.state();
-        s.all.values().map(|o| &o.of).chain(s.follows.values().map(|f| &f.of)).cloned().collect()
+        s.all.values().map(|o| &o.of).filter(|o| o.song.is_none()).chain(s.follows.values().map(|f| &f.of)).cloned().collect()
     }
 
     // ---- what is here
 
-    /// All that this person may see, in their order: what is on its way first as it comes, then what is here, the newest first.
+    /// All films and episodes that this person may see, in their order: what is on its way first as it comes, then what is here, the newest first.
     pub fn list(&self, who: &str) -> Vec<Load> {
+        self.some(who, false)
+    }
+    /// The songs in the same way.
+    pub fn songs(&self, who: &str) -> Vec<Load> {
+        self.some(who, true)
+    }
+    /// The services of all songs, whoever wants them.
+    pub fn song_services(&self) -> BTreeSet<u16> {
+        self.state().all.values().filter(|o| o.of.song.is_some()).map(|o| o.of.service).collect()
+    }
+    fn some(&self, who: &str, songs: bool) -> Vec<Load> {
         let net = self.world.net();
         let s = self.state();
-        let mut l: Vec<(&String, &One)> = s.all.iter().filter(|(_, o)| o.who.contains_key(who)).collect();
+        let mut l: Vec<(&String, &One)> = s.all.iter().filter(|(_, o)| o.who.contains_key(who) && o.of.song.is_some() == songs).collect();
         l.retain(|(_, o)| self.world.may(who, &o.of));
         l.sort_by_key(|(_, o)| (o.here > 0, -o.here, o.auto, o.turn));
         l.into_iter().map(|(id, o)| self.shown(&s, id, o, net)).collect()
@@ -456,7 +471,9 @@ impl Loads {
     }
     fn shown(&self, s: &State, id: &str, o: &One, net: LoadNet) -> Load {
         let mut l = Load { id: id.into(), of: o.of.clone(), size: o.size, bytes: o.bytes, words: o.failed.clone(), auto: o.auto, ..Load::default() };
-        l.picture = s.roots().iter().find_map(|r| page::poster(&r.join(id))).unwrap_or_default();
+        // Of songs there are many, and their covers are found without looking into each page.
+        let cover = o.of.song.as_ref().and_then(|x| s.roots().iter().find_map(|r| page::cover(r, &x.picture)));
+        l.picture = cover.or_else(|| s.roots().iter().find_map(|r| page::poster(&r.join(id)))).unwrap_or_default();
         if o.here > 0 {
             (l.state, l.part) = (LoadState::Here, 1.);
             l.waits = if s.film(id).is_some() { "" } else { "place" };
@@ -501,6 +518,15 @@ impl Loads {
         s.used.insert(id.into(), Arc::downgrade(&mark));
         let page = s.roots().iter().find_map(|r| LoadPage::open(r, id)).unwrap_or_default();
         Some(LoadUse { file, page, _use: mark })
+    }
+    /// The files of these songs, "" for one that is not here or not theirs.
+    pub fn song_files(&self, ids: &[String], who: &str) -> Vec<String> {
+        let s = self.state();
+        let one = |id: &String| {
+            s.all.get(id).filter(|o| o.of.song.is_some() && o.who.contains_key(who) && self.world.may(who, &o.of))?;
+            Some(s.film(id)?.to_string_lossy().into_owned())
+        };
+        ids.iter().map(|id| one(id).unwrap_or_default()).collect()
     }
     /// So many bytes are taken, and so many are free there.
     pub fn room(&self) -> (u64, Option<u64>) {

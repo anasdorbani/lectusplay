@@ -113,7 +113,7 @@ public class LiveTest {
     private GuideView guide() { View v = guide(app.getWindow().getDecorView()); return (GuideView) v; }
     private static View guide(View v) { if (v instanceof GuideView) return v; if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) { View f = guide(((ViewGroup) v).getChildAt(i)); if (f != null) return f; } return null; }
     private void live(String group) { ChannelsScreen.start(group); app.showChannels(); idle(); guide().requestFocus(); idle(); }
-    private void click(String words) { View v = find(app.getWindow().getDecorView(), words); assertNotNull(words + " is there", v); while (!v.isClickable()) v = (View) v.getParent(); v.performClick(); idle(); }
+    private void click(String words) { View v = find(app.panel() != null ? app.panel() : app.getWindow().getDecorView(), words); assertNotNull(words + " is there", v); while (!v.isClickable()) v = (View) v.getParent(); v.performClick(); idle(); }
     private void hold(String words) { ((ChannelsScreen) app.screen()).more(guide().channel(), guide().show()); idle(); if (words != null) click(words); }
     /** Types into the page that asks for one thing. */
     private void type(String words) {
@@ -157,6 +157,23 @@ public class LiveTest {
         assertEquals(1, guide().size());
         hold("Show it again");
         until("back", () -> there(t) && tv.catalog.line() == null);
+    }
+
+    /** A TV without a Home has them in its own copy. */
+    @Test public void inTheBackup() throws Exception {
+        Item t = tv.catalog.channels.get(0);
+        tv.edit((e, f) -> e.hide(f.of(t), true), good -> { });
+        until("hidden", () -> !there(t));
+        android.content.SharedPreferences couch = app.getSharedPreferences("couch", Context.MODE_PRIVATE);
+        String copy = Backup.make(tv, couch);
+        tv.edit((e, f) -> e.hide(f.of(t), false), good -> { });
+        until("back", () -> there(t));
+        Backup.restore(tv, couch, copy);
+        assertFalse(tv.home.records.rules(tv.who()).hidden.isEmpty()); assertTrue("the next Home is told", tv.home.records.waiting());
+        JSONObject old = new JSONObject(copy);
+        old.remove("channels");
+        Backup.restore(tv, couch, old.toString());
+        assertTrue("one from before has none", tv.home.records.rules(tv.who()).empty());
     }
 
     @Test public void aWholeCategory() throws Exception {
@@ -241,6 +258,16 @@ public class LiveTest {
         until("the guides", () -> shows("No guide")); picture("live_guides");
         click("No guide");
         until("none", () -> { Item x = tv.catalog.head(tv.catalog.get(of.key())); return x.chosen && x.epg == null && tv.shows(x, now, now + 1).isEmpty(); });
+        // One that no channel of the service has: its programmes were left out, and are fetched now.
+        assertFalse("the guide says what its channels are called", tv.db.guides(of.service).isEmpty());
+        List<TvDb.Show> had = tv.db.shows(of.service, of.epg, now, now + 1);
+        tv.db.getWritableDatabase().execSQL("DELETE FROM prog WHERE epg=?", new Object[]{of.epg});
+        Item last = null;
+        for (Item x : tv.catalog.channels) if (!x.is(of) && x.service == of.service) last = x;
+        final Item other = last;
+        tv.edit((e, f) -> { ChannelRules.Said w = new ChannelRules.Said(); w.guide = of.epg; return e.say(f.at(other), w); }, good -> { });
+        until("fetched", () -> { Item x = tv.catalog.head(tv.catalog.get(other.key())); return x.chosen && !tv.shows(x, now, now + 1).isEmpty(); });
+        assertEquals(had.get(0).title, tv.shows(tv.catalog.head(tv.catalog.get(other.key())), now, now + 1).get(0).title);
         // Only the admin says such things.
         Tv.Person noor = tv.add("Noor", "cat", false);
         tv.become(noor);

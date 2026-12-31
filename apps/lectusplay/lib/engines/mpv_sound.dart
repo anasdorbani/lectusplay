@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:media_kit/media_kit.dart' show MPVLogLevel, NativePlayer, Player, PlayerConfiguration;
+import 'package:media_kit/media_kit.dart' show MPVLogLevel, NativePlayer, Player, PlayerConfiguration, PlayerLog;
 
 import '../sound.dart';
 import 'keys.dart';
@@ -33,7 +33,15 @@ class MpvSounder extends Sounder {
   Duration? _wish;
   final _since = Stopwatch()..start();
 
+  /// What mpv said last about something that went wrong.
+  Fault _why = Fault.song;
+  static final _line = RegExp('connection|timed out|unreachable|resolve', caseSensitive: false);
+  void _said(PlayerLog l) {
+    if (l.prefix.startsWith('ao') || l.text.contains('audio device') || l.text.contains('audio output')) { _why = Fault.silent; } else if (_line.hasMatch(l.text)) { _why = Fault.home; }
+  }
+
   Future<void> _prepare() async {
+    _player.stream.log.listen(_said);
     for (final (k, v) in [
       ('vid', 'no'), ('audio-display', 'no'), ('sid', 'no'), ('gapless-audio', 'yes'), ('prefetch-playlist', 'yes'), ('cache', 'yes'), ('cache-on-disk', 'no'), ('demuxer-readahead-secs', '60'), ('network-timeout', '15'), ('ytdl', 'no'),
       // On Windows mpv itself talks to the keys and the panel of the system. The names go to it with each song.
@@ -62,7 +70,7 @@ class MpvSounder extends Sounder {
     await Future<void>.delayed(const Duration(milliseconds: 60));
     if (mine != _load || !_loaded || _cues.isEmpty || await _mpv.getProperty('idle-active') != 'yes' || mine != _load) return;
     _cues = const []; _loaded = false;
-    onFailed?.call();
+    onFailed?.call(_why);
   }
 
   void _moved(double s) {
@@ -87,7 +95,7 @@ class MpvSounder extends Sounder {
     final heard = _heard;
     _heard = false; _place = Duration.zero;
     // One that made no sound was broken: mpv went over it.
-    if (!heard) { onFailed?.call(); return; }
+    if (!heard) { onFailed?.call(_why); return; }
     _at = n;
     _keys.shows(_cues[n], _long);
     onWent?.call();
@@ -106,7 +114,7 @@ class MpvSounder extends Sounder {
   @override
   Future<void> open(List<Cue> cues, Duration from, {required bool on}) async {
     await _ready;
-    _load++; _loaded = false;
+    _load++; _loaded = false; _why = Fault.song;
     _cues = [...cues]; _at = 0; _heard = _over = false; _place = _from = from; _wish = null; _since.reset(); _long = cues.first.song.length;
     await _mpv.setProperty('speed', '$_pace');
     await _mpv.setProperty('pause', on ? 'no' : 'yes');

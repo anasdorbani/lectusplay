@@ -101,6 +101,7 @@ mixin People on Library {
     _noOld(id);
     _pins.remove(id);
     for (final k in const ['limits', 'logins', 'used', 'more']) { (kept[k] as Map?)?.remove(id); } // lib/limits.dart
+    (kept['channels'] as Map?)?.removeWhere((k, _) => '$k'.split('|')[1] == id && !'$k'.startsWith('chan|')); // what they hid and grouped
     if (id == first) { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells']) { kept.remove(k); } } else { (kept['own'] as Map?)?.remove(id); }
     if (mine) { kept['who'] = _admin; _open = false; }
     keep(); changed(); notifyListeners();

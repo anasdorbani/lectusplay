@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../data.dart';
 import '../go.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../strip.dart';
 import '../yours.dart';
 import 'books.dart';
 import 'depth_head.dart' show Frame;
@@ -13,6 +16,7 @@ import 'down_page.dart' show showDowns;
 import 'library.dart';
 import 'music_home.dart';
 import 'photos.dart';
+import 'podcasts.dart';
 
 /// The place with the heart: My list, and what Home has of music, photos, books and podcasts, as large words on top. It opens where it was left.
 class YoursScreen extends StatefulWidget {
@@ -42,8 +46,10 @@ class _YoursScreenState extends State<YoursScreen> {
     if (yours.kinds.isEmpty) return const LibraryScreen();
     final all = ['list', ...yours.kinds], kept = lib.choice('yours', 'list'), on = all.contains(kept) ? kept : 'list';
     seen..retainAll(all)..add(on);
+    // Where the menu at the left has them all, a page only says which it is.
+    final words = Strip.kinds(context).isEmpty ? all : [on];
     return IndexedStack(index: all.indexOf(on), sizing: StackFit.expand, children: [
-      for (final k in all) KeyedSubtree(key: ValueKey('$k ${lib.me.id}'), child: !seen.contains(k) ? const SizedBox.shrink() : TickerMode(enabled: k == on, child: ExcludeFocus(excluding: k != on, child: _page(k, ([end = const []]) => YoursWords(all, on, _choose, node: k == on ? word : null, end: end))))),
+      for (final k in all) KeyedSubtree(key: ValueKey('$k ${lib.me.id}'), child: !seen.contains(k) ? const SizedBox.shrink() : TickerMode(enabled: k == on, child: ExcludeFocus(excluding: k != on, child: _page(k, ([end = const []]) => YoursWords(words, on, _choose, node: k == on ? word : null, end: end))))),
     ]);
   });
 
@@ -51,6 +57,7 @@ class _YoursScreenState extends State<YoursScreen> {
     'music' => _Beside(MusicPage(above: above(), up: _up)),
     'photos' => _Beside(PhotosPage(above: above)),
     'books' => _Beside(BooksPage(above: above, up: _up)),
+    'podcasts' => _Beside(PodcastsPage(above: above, up: _up)),
     _ => LibraryScreen(above: _Beside(above())),
   };
 }
@@ -88,7 +95,9 @@ class _YoursWordsState extends State<YoursWords> {
     final c = here.currentContext;
     if (!mounted || c == null) return;
     final word = c.findRenderObject()!, at = Scrollable.of(c).position;
-    at.jumpTo((RenderAbstractViewport.of(word).getOffsetToReveal(word, 0).offset - Frame(context).left).clamp(0, at.maxScrollExtent));
+    final to = RenderAbstractViewport.of(word), first = to.getOffsetToReveal(word, 0).offset - Frame(context).left;
+    // Elsewhere they move only when the word would not be seen.
+    at.jumpTo((Frame(context).phone ? first : min(first, to.getOffsetToReveal(word, 1).offset + 60)).clamp(0, at.maxScrollExtent));
   }
 
   @override

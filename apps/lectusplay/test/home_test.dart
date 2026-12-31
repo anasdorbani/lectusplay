@@ -40,7 +40,7 @@ class Server {
   String get at => '127.0.0.1:$port';
   static Future<Server> start() async { final s = Server._(folder(), await free()); await s.on(); return s; }
   Future<void> on() async {
-    _p = await Process.start('${root.path}/apps/home/target/release/lectusplay-home', const [], environment: {'HOME_DATA': dir.path, 'HOME_PORT': '$port', 'HOME_FOUND_PORT': '0'});
+    _p = await Process.start('${root.path}/apps/home/target/release/lectusplay-home', const [], environment: {'HOME_DATA': dir.path, 'HOME_PORT': '$port', 'HOME_FOUND_PORT': '0', 'HOME_SCREENS': 'off'});
     await _p.stdout.transform(utf8.decoder).firstWhere((l) => l.contains('running'));
   }
   Future<void> off() async { _p.kill(ProcessSignal.sigkill); await _p.exitCode; }

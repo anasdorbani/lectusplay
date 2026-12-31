@@ -10,7 +10,7 @@ import 'add.dart';
 extension Kinds on Service {
   bool get media => kind == 'jellyfin' || kind == 'emby';
 
-  /// A subscription: only one of these is on at a time.
+  /// A subscription.
   bool get subscribed => const {'xtream', 'm3u', 'file'}.contains(kind);
   String get icon => switch (kind) { 'xtream' => 'tv', 'm3u' || 'file' => 'list', 'folder' => 'folder', 'link' => 'link', _ => 'server' };
 

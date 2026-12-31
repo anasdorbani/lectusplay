@@ -82,10 +82,10 @@ class SongRow extends StatelessWidget {
   /// Whether it plays; without it [sound] knows.
   final bool? here;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: sound, builder: (context, _) {
-    final on = here ?? sound.song?.id == song.id, ink = on ? Hue.lilac : const Color(0xFFFFFFFF), size = big ? 17.0 : 16.0;
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([sound, music.kept]), builder: (context, _) {
+    final on = here ?? sound.song?.id == song.id, ink = on ? Hue.lilac : const Color(0xFFFFFFFF), size = big ? 17.0 : 16.0, kept = music.kept.at(song.id)?.here ?? false;
     return Row(children: [
-      Expanded(child: Press(label: [song.name, song.artist, span(song.length)].join(', '), onTap: onTap, hold: more, chosen: on ? true : null, radius: 12, space: 4, above: 0, child: SizedBox(height: by || cover ? 62 : 54, child: Row(children: [
+      Expanded(child: Press(label: [song.name, song.artist, span(song.length), if (kept) 'on this ${thisDevice(context)}'].join(', '), onTap: onTap, hold: more, chosen: on ? true : null, radius: 12, space: 4, above: 0, child: SizedBox(height: by || cover ? 62 : 54, child: Row(children: [
         if (cover) Cover(song.cover, 44, name: song.album, radius: 8) else SizedBox(width: 26, child: Center(child: on ? const Ic('sound', size: 20, color: Hue.lilac) : Text('${number ?? ''}', style: type(16, 500, Hue.dim)))),
         const SizedBox(width: 16),
         Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -93,6 +93,7 @@ class SongRow extends StatelessWidget {
           if (by && song.artist.isNotEmpty) Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(size - 2, 500, Hue.soft)),
         ])),
         if (song.loved) const Padding(padding: EdgeInsets.only(left: 10), child: Ic('heart_full', size: 16, color: Hue.dim)),
+        if (kept) const Padding(padding: const EdgeInsets.only(left: 10), child: Ic('check', size: 16, color: Hue.dim)),
         const SizedBox(width: 12), Text(span(song.length), style: type(size - 2, 500, Hue.soft)),
       ])))),
       if (more != null) Padding(padding: const EdgeInsets.only(left: 4), child: Round('more', 'More about ${song.name}', more, color: const Color(0x00000000), ink: Hue.dim)),
@@ -115,11 +116,14 @@ Future<bool> tried(BuildContext context, Future<void> Function() what) async {
 /// What can be done with a song. [out] takes it out of the list it is shown in, [changed] hears that its heart is another.
 Future<void> songMenu(BuildContext context, Song s, {VoidCallback? out, String outName = '', VoidCallback? changed, bool album = true, bool queued = false}) async {
   final by = s.by.where((b) => b.id.isNotEmpty).firstOrNull;
+  final m = music.kept, k = m.at(s.id);
   final all = <(Choice, FutureOr<void> Function())>[
     if (!queued) (const Choice('Play next', icon: 'next'), () { sound.add([s], next: true); say(context, '${s.name} comes next.'); }),
     if (!queued) (const Choice('Add to the queue', icon: 'queue'), () { sound.add([s]); say(context, '${s.name} is in the queue.'); }),
     (Choice(s.loved ? 'Not a favourite any more' : 'Favourite', icon: s.loved ? 'heart_full' : 'heart'), () async { if (await tried(context, () => music.love(s.id, !s.loved))) changed?.call(); }),
     (const Choice('Add to a playlist', icon: 'plus'), () => addToList(context, [s])),
+    if (m.there && !(k?.about.own ?? false)) (const Choice('Download', icon: 'download'), () => tried(context, () => m.take([s]))),
+    if (k != null && k.about.own) (Choice(k.here ? 'Take away from this ${thisDevice(context)}' : 'Stop the download', icon: k.here ? 'trash' : 'cross'), () => m.drop([k])),
     if (out != null) (Choice(outName, icon: 'trash'), out),
     if (album && s.albumId.isNotEmpty) (Choice(s.album, icon: 'music'), () async {
       Album? a;

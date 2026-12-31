@@ -58,7 +58,9 @@ pub fn out(r: &Rights, k: &str, v: Option<&str>, limit: Option<&str>, numbers: &
             m.insert("n".into(), Json::Number(numbers.get(of)?.to_string()));
             Some(Some(Json::Map(m).text()))
         }
-        "seen" | "list" | "love" | "read" => Some(v.map(|v| icon(v, &|u| if u.starts_with("http") || u.starts_with("home:/") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None }))),
+        "seen" | "list" | "love" | "read" | "hear" => {
+            Some(v.map(|v| icon(v, &|u| if u.starts_with("http") || u.starts_with("home:/") { Some(format!("{PICTURE}{}", seal.close("p", u))) } else { None })))
+        }
         _ => Some(v.map(String::from)),
     }
 }
@@ -81,7 +83,7 @@ fn icon(v: &str, to: &dyn Fn(&str) -> Option<String>) -> String {
 pub fn brought(r: &Rights, k: &str, v: Option<&str>, had: Option<&str>, seal: &Seal) -> Option<Option<String>> {
     let v = rights::brought(r, k, v, had)?;
     Some(match (k.split('|').next()?, v) {
-        ("seen" | "list" | "love" | "read", Some(v)) => Some(icon(&v, &|u| seal.open("p", u.strip_prefix(PICTURE)?))),
+        ("seen" | "list" | "love" | "read" | "hear", Some(v)) => Some(icon(&v, &|u| seal.open("p", u.strip_prefix(PICTURE)?))),
         ("service", Some(v)) => Some(whole(&v, had)?),
         (_, v) => v,
     })

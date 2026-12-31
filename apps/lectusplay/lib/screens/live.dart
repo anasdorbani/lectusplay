@@ -12,12 +12,15 @@ import '../look.dart';
 import '../parts.dart';
 import '../record.dart';
 import '../shell.dart';
+import 'channel_own.dart';
+import 'channel_page.dart';
 import 'live_groups.dart';
 import 'live_guide.dart';
 import 'live_more.dart';
 import 'live_rows.dart';
 import 'live_stage.dart';
 import 'multi.dart';
+import 'own_groups.dart';
 import 'player.dart';
 import 'player_panel.dart';
 import 'recordings.dart';
@@ -43,6 +46,11 @@ class _LiveScreenState extends State<LiveScreen> {
   List<Channel>? _group, channels;
   String _region = '';
   Channel? _before; // what was on before this one
+
+  /// The channel that was just hidden: its row says so where it was, and brings it back, until one moves on.
+  Channel? _hid;
+  int _hidAt = 0;
+  late int _made = ownOf(lib)?.channelTurn ?? 0; // what was made of the channels, as it was last asked for
   late final wide = _Wide(lib.now);
   Channel? chosen;
   Channel? _want;
@@ -88,6 +96,7 @@ class _LiveScreenState extends State<LiveScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     LibraryOf.of(context);
+    if (ownOf(lib)?.channelTurn case final n? when n != _made) { _made = n; if (_begun) _fresh(); }
     if (_begun && _byName != lib.byName) { _byName = lib.byName; _load(); }
     if (_region != lib.region) { _region = lib.region; _sift(); if (searching) _typed(field.text); _show(); }
     final seen = TickerMode.valuesOf(context).enabled;
@@ -95,7 +104,8 @@ class _LiveScreenState extends State<LiveScreen> {
     if (seen == _seen) return;
     _seen = seen;
     // The sound of a channel stops when you go elsewhere, and comes back with you.
-    if (seen) { _again(); } else if (!deck.kept) { PlayerScreen.slept = false; _want = null; if (searching) _close(); if (deck.playing?.live == true) deck.close(); }
+    if (seen) { _again(); } else { _hid = null; _sift(); }
+    if (!seen && !deck.kept) { PlayerScreen.slept = false; _want = null; if (searching) _close(); if (deck.playing?.live == true) deck.close(); }
   }
 
   @override
@@ -139,6 +149,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   // ---- the search
   void _open() {
+    _moveOn();
     setState(() { searching = true; low = false; });
     typing.requestFocus();
   }
@@ -176,6 +187,44 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
 
+  /// Names, guides, groups or hidden channels are others: the same place is asked for again, and nothing moves.
+  Future<void> _fresh() async {
+    guides.forget();
+    if (group.own.isNotEmpty) {
+      final g = ownOf(lib)!.ownGroups.where((g) => g.id == group.own).firstOrNull;
+      if (g == null) { setState(() { group = Place(_firstGroup()); _group = channels = null; }); return _load(); }
+      group = Place(g.name, own: g.id);
+    }
+    unawaited(places.load());
+    final g = group;
+    try {
+      final all = await g.channels(lib);
+      if (!mounted || g != group) return;
+      setState(() {
+        final at = channels?.elementAtOrNull(wide.row)?.id;
+        _group = all; _sift();
+        if (channels?.indexWhere((c) => c.id == at) case final i? when i >= 0) wide.row = i;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _hide(Channel c) async {
+    setState(() { _hidAt = math.max(0, channels?.indexWhere((x) => x.id == c.id) ?? 0); _hid = c; });
+    if (!await did(context, ownOf(lib)!.hide([c.id], true)) && mounted) setState(() => _hid = null);
+  }
+  void _undo(Channel c) { setState(() => _hid = null); did(context, ownOf(lib)!.hide([c.id], false)); }
+  void _moveOn() { if (_hid != null) setState(() { _hid = null; _sift(); }); }
+
+  /// The guide and the times of a channel, beside its picture: that is how one sees whether they fit.
+  Future<void> _page(Channel c, bool times) async {
+    if (deck.playing?.channel?.id != c.id) await _play(c);
+    if (!mounted) return;
+    deck.kept = true;
+    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => ChannelPage(c, times: times)));
+    deck.kept = false;
+    if (mounted) _again();
+  }
+
   Future<void> _load({bool first = false}) async {
     final g = group;
     var all = const <Channel>[];
@@ -193,7 +242,10 @@ class _LiveScreenState extends State<LiveScreen> {
 
   /// Leaves what is in the chosen language, and puts the highlight on what plays.
   void _sift() {
-    final l = channels = _group == null ? null : lib.within(_group!);
+    var l = _group == null ? null : lib.within(_group!);
+    if (_hid case final h? when l != null) { l = [for (final c in l) if (c.id != h.id) c]; l.insert(math.min(_hidAt, l.length), h); }
+    channels = l;
+    if (l?.where((c) => c.id == chosen?.id).firstOrNull case final c?) chosen = c; // it may have another name now
     wide.row = math.max(0, l?.indexWhere((c) => c.id == chosen?.id) ?? 0);
   }
 
@@ -203,6 +255,7 @@ class _LiveScreenState extends State<LiveScreen> {
   Future<void> _play(Channel c) async {
     if (_want?.id == c.id) return;
     PlayerScreen.slept = false;
+    _moveOn();
     if (chosen != null && chosen!.id != c.id) _before = chosen;
     setState(() {
       chosen = _want = c; trouble = '';
@@ -255,7 +308,8 @@ class _LiveScreenState extends State<LiveScreen> {
     catch (e) { if (mounted) say(context, switch (e) { String() => e, StateError() => e.message, _ => 'It could not be opened.' }); }
   }
 
-  Future<void> _more(Channel c, Programme? p, Offset? at) => more(context, lib, c, programme: p, guides: guides, at: at, watch: () => pick(c), replay: (p) => _replay(c, p), earlier: () => _earlier(c), several: () => _several(c));
+  Future<void> _more(Channel c, Programme? p, Offset? at) => more(context, lib, c, programme: p, guides: guides, at: at, watch: () => pick(c), replay: (p) => _replay(c, p), earlier: () => _earlier(c), several: () => _several(c),
+    hide: () => _hide(c), page: (times) => _page(c, times));
   void _earlier(Channel c) => _broad(context) ? _past(c) : _programmes(c);
 
   /// Two or four channels take the whole screen, and the connections with it.
@@ -272,18 +326,32 @@ class _LiveScreenState extends State<LiveScreen> {
 
   /// A group opens what is inside it, or shows its channels. Says whether it was chosen.
   bool _take(Place p) {
-    if (p == Place.recordings) { Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const RecordingsScreen())); return true; }
+    if (p.door) { _door(p); return true; }
     if (places.opens(p)) { places.turn(p); return false; }
-    if (p != group) { setState(() { group = p; _group = channels = null; }); _load(); }
+    if (p != group) { _moveOn(); setState(() { group = p; _group = channels = null; }); _load(); }
     return true;
   }
+
+  Future<void> _door(Place p) async {
+    var id = '';
+    if (p == Place.newGroup) { id = await newGroup(context, lib, const []) ?? ''; if (id.isEmpty || !mounted) return; }
+    _push(p == Place.recordings ? const RecordingsScreen() : p == Place.hidden ? const HiddenScreen() : _wideGroups ? OwnGroupsScreen(open: id) : OwnGroupScreen(id));
+  }
+  bool get _wideGroups => MediaQuery.sizeOf(context).width >= 1000;
+  void _push(Widget page) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  /// A group of one's own that is held opens what can be done with it.
+  void _held(Place p) { if (p.own.isNotEmpty) _push(_wideGroups ? OwnGroupsScreen(open: p.own) : OwnGroupScreen(p.own)); }
 
   void _groups() {
     places..reveal(group)..load();
     if (_broad(context)) return _level(wide.level == 0 ? 1 : 0);
     panel<void>(context, label: 'Groups', left: MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height, build: (context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(18, 6, 14, 10), child: Semantics(header: true, child: Text('Channels', style: type(20, 700)))),
-      Flexible(child: PlaceList(places, chosen: group, onTap: (p) { if (places.opens(p)) { places.turn(p); } else { Navigator.pop(context); _take(p); } })),
+      Padding(padding: const EdgeInsets.fromLTRB(18, 6, 14, 10), child: SizedBox(height: 44, child: Row(children: [
+        Expanded(child: Semantics(header: true, child: Text('Groups', style: type(20, 700)))),
+        if (ownOf(lib)?.ownGroups.isNotEmpty ?? false) Round('order', 'Your groups', () { Navigator.pop(context); _push(const OwnGroupsScreen()); }, inner: 20),
+      ]))),
+      Flexible(child: PlaceList(places, chosen: group, hold: (p) { if (p.own.isNotEmpty) Navigator.pop(context); _held(p); }, onTap: (p) { if (places.opens(p)) { places.turn(p); } else { Navigator.pop(context); _take(p); } })),
     ]));
   }
 
@@ -317,7 +385,7 @@ class _LiveScreenState extends State<LiveScreen> {
       Round('remove', 'Clear', () { if (field.text.isEmpty) return _close(); field.clear(); _typed(''); typing.requestFocus(); }, inner: 20, color: _none),
     ]));
 
-  Widget _channel(Channel c) => ChannelRow(c, guides, on: c.id == chosen?.id, numbered: !lib.byName, onTap: () => pick(c), hold: () => _more(c, null, null));
+  Widget _channel(Channel c) => c.id == _hid?.id ? GoneRow(c, () => _undo(c)) : ChannelRow(c, guides, on: c.id == chosen?.id, numbered: !lib.byName, onTap: () => pick(c), hold: () => _more(c, null, null));
 
   String get _nothing => _region.isNotEmpty && (_group?.isNotEmpty ?? false) ? 'No $_region channels here.' : group.name.startsWith('Fav') ? 'Press the heart of a channel to keep it here.' : 'This group has no channels.';
 

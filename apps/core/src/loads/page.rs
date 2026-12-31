@@ -180,6 +180,11 @@ pub(super) fn poster(dir: &Path) -> Option<String> {
     let f = dir.parent()?.join("more").join(&name);
     (is_name(&name) && f.is_file()).then(|| f.to_string_lossy().into_owned())
 }
+/// The file of a cover of Home, when it is here.
+pub(super) fn cover(root: &Path, picture: &str) -> Option<String> {
+    let f = root.join("more").join(name_of(&format!("http://home/media{}", picture.strip_prefix(crate::jellyfin::HOME_PICTURE)?)));
+    f.is_file().then(|| f.to_string_lossy().into_owned())
+}
 /// The least that can be said without asking.
 pub(crate) fn bare(e: Option<&LoadEpisode>) -> LoadPage {
     LoadPage { episode: e.map(|e| Episode { id: e.id.clone(), season: e.season, number: e.number, title: e.name.clone(), ..Episode::default() }), ..LoadPage::default() }

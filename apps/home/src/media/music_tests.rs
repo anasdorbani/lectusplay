@@ -266,7 +266,37 @@ fn photos_and_books() {
     let app = k.all().let_app_in("eeeeeeeeeeeeeeee", "Kodi", "tv", "0", "Kodi 21").unwrap();
     let at = json!({"ItemId": id("The Long Road"), "MediaSourceId": id("sub/gate cut.mkv"), "PositionTicks": 300_000_000});
     assert_eq!(h.send("POST", "/Sessions/Playing/Stopped", at, &app).0, 204);
-    let seen = h.record(&format!("seen|0|{}:1:{}", crate::web::watch::sid(&k.id), &id("The Long Road")[..16]));
+    let seen = h.record(&format!("hear|0|{}:1:{}", crate::web::watch::sid(&k.id), &id("The Long Road")[..16]));
     assert_eq!((seen["pos"].as_i64(), seen["len"].as_i64()), (Some(90), Some(180)), "{seen}");
     assert_eq!((h.names("/UserItems/Resume?mediaTypes=Audio", &app), h.names("/UserItems/Resume?mediaTypes=Video", &app)), ("The Long Road".into(), "".into()));
+}
+
+#[test]
+fn how_often_songs_were_heard() {
+    let h = At::open("heard", music(), false);
+    let k = &h.home.keep;
+    h.put("person|0", r#"{"name":"Mia","admin":true}"#);
+    h.put("person|8", r#"{"name":"Ada"}"#);
+    let t = k.all().let_in("eeeeeeeeeeeeeeee", "Phone", "phone", "0").unwrap();
+    let ada = k.all().let_in("ffffffffffffffff", "Tablet", "tablet", "8").unwrap();
+    let most = |t: &str| h.names("/Items?recursive=true&includeItemTypes=Audio&filters=IsPlayed&sortBy=PlayCount,SortName&sortOrder=Descending,Ascending", t);
+    let count = |name: &str, t: &str| h.get(&format!("/Items/{}", id(name)), t)["UserData"]["PlayCount"].as_i64().unwrap();
+    let play = |name: &str, times: usize| (0..times).for_each(|_| assert_eq!(h.send("POST", &format!("/UserPlayedItems/{}", id(name)), json!({}), &ada).0, 200));
+    assert_eq!(most(&ada), "");
+    play("Low Tide 2", 1);
+    play("Low Tide 1", 3);
+    assert_eq!((most(&ada), count("Low Tide 1", &ada), count("Low Tide 2", &ada)), ("Low Tide 1,Low Tide 2".into(), 3, 1));
+    // Everybody has their own, it is no place of a film, and nobody can bring one.
+    let key = format!("heard|8|{}:1:{}", crate::web::watch::sid(&k.id), &id("Low Tide 1")[..16]);
+    assert_eq!((h.record(&key), most(&t), count("Low Tide 1", &t)), (json!({"n": 3}), "".into(), 0));
+    let mine = crate::rights::Rights { id: "ffffffffffffffff".into(), who: "8".into(), admin: false, app: true };
+    assert_eq!((crate::rights::sees(&mine, &key, None), crate::rights::brought(&mine, &key, Some("{}"), None)), (crate::rights::Sees::Nothing, None));
+    // Said by an app while it plays.
+    let song = id("Low Tide 2");
+    let say = |what: &str, secs: i64| assert_eq!(h.send("POST", &format!("/Sessions/Playing{what}"), json!({"ItemId": song, "PositionTicks": secs * 10_000_000}), &ada).0, 204);
+    say("", 0);
+    say("/Stopped", 200);
+    assert_eq!(count("Low Tide 2", &ada), 1, "a jump to the end is not listening");
+    assert_eq!(h.send("DELETE", &format!("/UserPlayedItems/{song}"), json!({}), &ada).0, 200);
+    assert_eq!((most(&ada), h.names("/UserItems/Resume?mediaTypes=Audio", &ada)), ("Low Tide 1".into(), "".into()));
 }

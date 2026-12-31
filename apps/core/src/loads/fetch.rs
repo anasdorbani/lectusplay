@@ -62,13 +62,18 @@ fn tag_of(p: &Passed) -> String {
     if t.is_empty() { p.head("last-modified").into() } else { t.into() }
 }
 
-/// What kind of file begins like this. None for what is no film: a page, a playlist.
+/// What kind of file begins like this. None for what is no film and no song: a page, a playlist.
 pub(super) fn kind_of(b: &[u8]) -> Option<&'static str> {
     let at = |n: usize, w: &[u8]| b.get(n..n + w.len()) == Some(w);
     Some(match b {
         _ if at(4, b"ftyp") || at(4, b"moov") => "mp4",
         _ if at(0, &[0x1a, 0x45, 0xdf, 0xa3]) => "mkv",
+        _ if at(0, b"RIFF") && at(8, b"WAVE") => "wav",
         _ if at(0, b"RIFF") => "avi",
+        _ if at(0, b"fLaC") => "flac",
+        _ if at(0, b"OggS") => "ogg",
+        // With its name in front, or right away: a frame of layer three.
+        _ if at(0, b"ID3") || matches!(b, [0xff, x, ..] if x & 0xe6 == 0xe2) => "mp3",
         _ if at(0, &[0x47]) && (b.len() < 189 || at(188, &[0x47])) => "ts",
         _ if at(0, &[0, 0, 1, 0xba]) => "mpg",
         _ if at(0, b"\x30\x26\xb2\x75") => "wmv",

@@ -1,6 +1,7 @@
 //! Written by make.py: change that, not this.
 use crate::answer::{From, Json, Pictured, Put, Way};
 use crate::api::browse::{AppOut, AskOut, CardOut, ChoicesOut, FrontOut, PageOut, RowOut};
+use crate::api::channels::{GuideOut, HiddenOut, OwnOut, RuleIn, RuleOut, SaidOut, SidIn};
 use crate::api::depth::{AwardOut, DeepOut, EpisodeDeep, ExtraOut, MoneyOut, NextOut, PersonOut, RoleOut, SeasonDeep, SetOut, SomeoneOut, WorkOut};
 use crate::api::discover::{CodeOut, FirstOut, HeroOut, MarkOut, NewsOut, PassOut, ReviewOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
 use crate::api::library::{AddressOut, AiringOut, Counts, DetailsOut, EpisodeOut, Facts, FoundOut, GroupOut, PlayOut, ProgrammeOut, ScreensOut, StepOut, TitleOut};
@@ -88,6 +89,11 @@ put! {
     MediaPlace { address, id, name, version, emby }
     MediaPerson { name, picture "p", password }
     MediaPass { user, user_id, token }
+    RuleOut { key, value }
+    OwnOut { id, name, count }
+    HiddenOut { channels, groups }
+    SaidOut { title, called, name, guide, shift }
+    GuideOut { id, name }
 }
 from! {
     AskOut { codes, quality, year, rating, order }
@@ -97,4 +103,6 @@ from! {
     SessionOut { service, item, source, play, live, converted }
     PlaceIn { key, version, kind, name, year }
     MediaPlace { address, id, name, version, emby }
+    RuleIn { key, value }
+    SidIn { service, sid }
 }

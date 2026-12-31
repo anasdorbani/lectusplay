@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import '../rust/api/browse.dart';
+import '../rust/api/channels.dart';
 import '../rust/api/depth.dart';
 import '../rust/api/discover.dart';
 import '../rust/api/home.dart';
@@ -148,6 +149,42 @@ abstract class FarCalls implements RustLibApi {
   Future<MediaPass?> crateApiSourcesDoorQuickWait({required Door that, required MediaPlace place}) async { final x = await ask('door_quick_wait', [_ofMediaPlace(place)]); return x == null ? null : _MediaPass(x as List); }
   @override
   Stream<MediaPlace> crateApiSourcesDoorFind({required Door that, required List<String> own, required int shout, required int port}) => hear('door_find', [own, shout, port]).map((x) => _MediaPlace(x as List));
+  @override
+  Future<bool> crateApiChannelsLiveRules({required Core core, required String who, required bool byName, required List<SidIn> sids, required List<RuleIn> records}) async { final x = await ask('channels_live_rules', [who, byName, [for (final x in sids) _ofSidIn(x)], [for (final x in records) _ofRuleIn(x)]]); return x as bool; }
+  @override
+  Future<List<TitleOut>> crateApiChannelsLiveShown({required Core core, required List<String> keys}) async { final x = await ask('channels_live_shown', [keys]); return [for (final x in x as List) _TitleOut(x as List)]; }
+  @override
+  Future<List<OwnOut>> crateApiChannelsLiveOwn({required Core core}) async { final x = await ask('channels_live_own', []); return [for (final x in x as List) _OwnOut(x as List)]; }
+  @override
+  Future<List<TitleOut>> crateApiChannelsLiveOwnChannels({required Core core, required String id}) async { final x = await ask('channels_live_own_channels', [id]); return [for (final x in x as List) _TitleOut(x as List)]; }
+  @override
+  Future<HiddenOut> crateApiChannelsLiveHidden({required Core core}) async { final x = await ask('channels_live_hidden', []); return _HiddenOut(x as List); }
+  @override
+  Future<List<RuleOut>> crateApiChannelsLiveHide({required Core core, required List<String> keys, required bool yes}) async { final x = await ask('channels_live_hide', [keys, yes]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<List<RuleOut>> crateApiChannelsLiveHideCategory({required Core core, required String code, required bool yes}) async { final x = await ask('channels_live_hide_category', [code, yes]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<List<RuleOut>> crateApiChannelsLivePutGroup({required Core core, required String id, required String name, required List<String> keys}) async { final x = await ask('channels_live_put_group', [id, name, keys]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<List<RuleOut>> crateApiChannelsLiveRemoveGroup({required Core core, required String id}) async { final x = await ask('channels_live_remove_group', [id]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<List<RuleOut>> crateApiChannelsLiveOrderGroups({required Core core, required List<String> ids}) async { final x = await ask('channels_live_order_groups', [ids]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<List<RuleOut>> crateApiChannelsLivePlace({required Core core, required String key, required String beside, required bool after}) async { final x = await ask('channels_live_place', [key, beside, after]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<SaidOut?> crateApiChannelsLiveSaid({required Core core, required String key}) async { final x = await ask('channels_live_said', [key]); return x == null ? null : _SaidOut(x as List); }
+  @override
+  Future<List<RuleOut>> crateApiChannelsLiveSay({required Core core, required String key, String? name, String? guide, int? shift}) async { final x = await ask('channels_live_say', [key, name, guide, shift]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<List<SaidOut>> crateApiChannelsLiveAllSaid({required Core core}) async { final x = await ask('channels_live_all_said', []); return [for (final x in x as List) _SaidOut(x as List)]; }
+  @override
+  Future<List<GuideOut>> crateApiChannelsLiveGuides({required Core core, required String key, required String text, required bool far}) async { final x = await ask('channels_live_guides', [key, text, far]); return [for (final x in x as List) _GuideOut(x as List)]; }
+  @override
+  Future<void> crateApiChannelsLiveGuidesMore({required Core core, required String key, required List<String> ids}) async => await ask('channels_live_guides_more', [key, ids]);
+  @override
+  Future<List<ProgrammeOut>> crateApiChannelsLiveGuideSays({required Core core, required String key, required String id}) async { final x = await ask('channels_live_guide_says', [key, id]); return [for (final x in x as List) _ProgrammeOut(x as List)]; }
+  @override
+  Future<List<RuleOut>> crateApiChannelsSayNewestFirst({required Core core, required String show_, required String name, required int year, required bool yes}) async { final x = await ask('channels_say_newest_first', [show_, name, year, yes]); return [for (final x in x as List) _RuleOut(x as List)]; }
 }
 
 class FarCore implements Core {
@@ -664,6 +701,11 @@ TimelineOut _TimelineOut(List a) => TimelineOut(sheets: [for (final x in a[0] as
 MediaPlace _MediaPlace(List a) => MediaPlace(address: a[0] as String, id: a[1] as String, name: a[2] as String, version: a[3] as String, emby: a[4] as bool);
 MediaPerson _MediaPerson(List a) => MediaPerson(name: a[0] as String, picture: a[1] as String, password: a[2] as bool);
 MediaPass _MediaPass(List a) => MediaPass(user: a[0] as String, userId: a[1] as String, token: a[2] as String);
+RuleOut _RuleOut(List a) => RuleOut(key: a[0] as String, value: a[1] == null ? null : a[1] as String);
+OwnOut _OwnOut(List a) => OwnOut(id: a[0] as String, name: a[1] as String, count: a[2] as int);
+HiddenOut _HiddenOut(List a) => HiddenOut(channels: [for (final x in a[0] as List) _TitleOut(x as List)], groups: [for (final x in a[1] as List) _GroupOut(x as List)]);
+SaidOut _SaidOut(List a) => SaidOut(title: _TitleOut(a[0] as List), called: a[1] as String, name: a[2] == null ? null : a[2] as String, guide: a[3] == null ? null : a[3] as String, shift: a[4] == null ? null : a[4] as int);
+GuideOut _GuideOut(List a) => GuideOut(id: a[0] as String, name: a[1] as String);
 List _ofAskOut(AskOut x) => [x.codes, x.quality, x.year, x.rating, x.order];
 List _ofWants(Wants x) => [x.merge, x.bestFirst, x.adult, x.hidden, [for (final x in x.guides) _ofGuideIn(x)], x.guideDays, x.languages];
 List _ofGuideIn(GuideIn x) => [x.service, x.link];
@@ -671,3 +713,5 @@ List _ofWantedOut(WantedOut x) => [x.name, x.year];
 List _ofSessionOut(SessionOut x) => [x.service, x.item, x.source, x.play, x.live, x.converted];
 List _ofPlaceIn(PlaceIn x) => [x.key, x.version, x.kind, x.name, x.year];
 List _ofMediaPlace(MediaPlace x) => [x.address, x.id, x.name, x.version, x.emby];
+List _ofRuleIn(RuleIn x) => [x.key, x.value];
+List _ofSidIn(SidIn x) => [x.service, x.sid];

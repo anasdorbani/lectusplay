@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex};
 const EVERY: i64 = 10_000;
 /// A player that says nothing for so long is gone.
 const GONE: i64 = 120_000;
+/// So late an app may first say that a song plays.
+const FIRST: i64 = 15_000;
 
 #[derive(Clone, Default)]
 struct Plays {
@@ -26,6 +28,9 @@ struct Plays {
     paused: bool,
     said: i64,
     wrote: i64,
+    /// Of a song: how long it was heard by now, in milliseconds, and that it counts.
+    heard: i64,
+    counts: bool,
 }
 /// By device: one thing at a time.
 #[derive(Default)]
@@ -73,9 +78,15 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
             paused: ask::yes(&b, "IsPaused").unwrap_or(false),
             said: now(),
             wrote: had.wrote,
+            ..Plays::default()
         };
         (had, new)
     };
+    let mut new = Plays { heard: listened(&had, new.at, new.said), counts: had.counts, ..new };
+    if !new.counts && i.sort == Sort::Song && new.heard >= enough(i.files.first().map_or(0, |f| f.ms() as i64)) {
+        c.pen().heard(&i)?;
+        new.counts = true;
+    }
     let app = !c.me.app.is_empty() || c.me.key;
     let write = app && !what.is_empty() && new.at > 0 && (end || now() - had.wrote >= EVERY || new.paused != had.paused);
     if write {
@@ -94,6 +105,26 @@ pub fn told(c: &Call, what: &[&str]) -> Result<Reply, No> {
         c.stock.playing.all().insert(c.me.device.clone(), Plays { wrote: if write { now() } else { had.wrote }, ..new });
     }
     Ok(Reply::Done)
+}
+
+/// How long it was heard. Neither a pause nor a jump to another place is time that somebody listened.
+fn listened(had: &Plays, at: i64, now: i64) -> i64 {
+    let went = (at - had.at).max(0) / 10_000;
+    match had.said {
+        // The first word may come some seconds after the beginning. Later in a song it is one that goes on after a long pause.
+        0 => {
+            if went > FIRST {
+                0
+            } else {
+                went
+            }
+        }
+        said => had.heard + went.min((now - said).max(0)),
+    }
+}
+/// From here on somebody heard it: half of it, or four minutes.
+fn enough(long: i64) -> i64 {
+    if long > 0 { (long / 2).min(240_000) } else { 240_000 }
 }
 
 /// The same for those who look after Home.
@@ -155,4 +186,22 @@ pub fn leave(c: &Call) -> Result<Reply, No> {
         c.home.keep.let_go(&c.me.device)?;
     }
     Ok(Reply::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_counts_as_heard() {
+        let at = |secs: i64| secs * 10_000_000;
+        let one = |had: &Plays, pos: i64, now: i64| Plays { heard: listened(had, at(pos), now * 1000), at: at(pos), said: now * 1000, ..Plays::default() };
+        let a = one(&Plays::default(), 10, 1000);
+        let b = one(&a, 20, 1010);
+        assert_eq!((a.heard, b.heard), (10_000, 20_000));
+        // A jump to the end, a jump back, and a pause.
+        assert_eq!((one(&b, 170, 1012).heard, one(&b, 0, 1020).heard, one(&b, 20, 1100).heard), (22_000, 20_000, 20_000));
+        assert_eq!(one(&Plays::default(), 90, 1000).heard, 0);
+        assert_eq!((enough(20_000), enough(180_000), enough(900_000), enough(0)), (10_000, 90_000, 240_000, 240_000));
+    }
 }

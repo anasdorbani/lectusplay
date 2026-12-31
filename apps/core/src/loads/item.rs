@@ -37,7 +37,15 @@ pub struct LoadEpisode {
     pub name: String,
 }
 
-/// Which film or episode.
+/// What a list says of a song. The queue does not look into `more`: it is the app's own, and comes back as it was.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoadSong {
+    pub more: String,
+    /// The address of its cover, as records have it.
+    pub picture: String,
+}
+
+/// Which film, episode or song.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LoadOf {
     pub service: u16,
@@ -48,6 +56,8 @@ pub struct LoadOf {
     /// Of the film or the show.
     pub name: String,
     pub year: i32,
+    /// A song of Home: it has no page and no next ones, and never goes by itself.
+    pub song: Option<LoadSong>,
 }
 impl LoadOf {
     /// The same on every start.
@@ -61,7 +71,8 @@ impl LoadOf {
     }
     pub(super) fn json(&self) -> Json {
         let e = self.episode.as_ref().map_or(Json::Null, |e| map([("season", number(e.season)), ("number", number(e.number)), ("id", text(&e.id)), ("name", text(&e.name))]));
-        map([("service", number(self.service)), ("kind", number(self.kind as u8)), ("title", text(&self.title)), ("episode", e), ("name", text(&self.name)), ("year", number(self.year))])
+        let song = self.song.as_ref().map_or(Json::Null, |s| map([("more", text(&s.more)), ("picture", text(&s.picture))]));
+        map([("song", song), ("service", number(self.service)), ("kind", number(self.kind as u8)), ("title", text(&self.title)), ("episode", e), ("name", text(&self.name)), ("year", number(self.year))])
     }
     pub(super) fn read(j: &Json) -> Option<LoadOf> {
         let n = |j: &Json, k: &str| j.int(k).and_then(|n| i32::try_from(n).ok()).unwrap_or(0);
@@ -73,6 +84,7 @@ impl LoadOf {
             episode: e.map(|e| LoadEpisode { season: n(e, "season"), number: n(e, "number"), id: e.str("id").into(), name: e.str("name").into() }),
             name: j.str("name").into(),
             year: n(j, "year"),
+            song: j.get("song").filter(|s| **s != Json::Null).map(|s| LoadSong { more: s.str("more").into(), picture: s.str("picture").into() }),
         })
     }
 }

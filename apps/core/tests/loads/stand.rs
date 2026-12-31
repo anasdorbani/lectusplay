@@ -33,7 +33,7 @@ pub fn mp4(long: usize, seed: i32) -> Vec<u8> {
     b
 }
 pub fn film(service: u16, title: &str, name: &str) -> LoadOf {
-    LoadOf { service, kind: Kind::Movie, title: title.into(), name: name.into(), year: 1994, episode: None }
+    LoadOf { service, kind: Kind::Movie, title: title.into(), name: name.into(), year: 1994, episode: None, song: None }
 }
 pub fn ask(who: &str, of: &LoadOf) -> LoadAsk {
     LoadAsk { who: who.into(), of: of.clone(), ..LoadAsk::default() }

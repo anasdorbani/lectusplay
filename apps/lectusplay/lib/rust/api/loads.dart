@@ -30,6 +30,9 @@ abstract class Downloads implements RustOpaqueInterface {
     required int size,
   });
 
+  /// Songs in this order. Gives how many are wanted now.
+  Future<int> askSongs({required String who, required List<LoadSongIn> songs});
+
   /// Begins to work, once the app has said all it knows.
   Future<void> begin();
 
@@ -99,6 +102,17 @@ abstract class Downloads implements RustOpaqueInterface {
 
   /// How large it would be; one size only where nobody makes smaller ones.
   Future<List<LoadOfferOut>> sizes({required LoadTitle of});
+
+  /// Where they lie, "" for one that is not here.
+  Future<List<String>> songFiles({
+    required List<String> ids,
+    required String who,
+  });
+
+  /// The services that songs are from, whoever wants them.
+  Future<Uint16List> songServices();
+
+  Future<List<LoadSongOut>> songs({required String who});
 
   /// False while it plays.
   Future<bool> takeAway({required String id, required String who});
@@ -486,6 +500,90 @@ class LoadRulesOut {
           size == other.size &&
           seenGo == other.seenGo &&
           days == other.days;
+}
+
+/// A song of Home to take along. `more` is the app's own, and comes back as it was.
+class LoadSongIn {
+  final String key;
+  final String name;
+  final String more;
+
+  /// As records have it, without where Home is.
+  final String picture;
+
+  const LoadSongIn({
+    required this.key,
+    required this.name,
+    required this.more,
+    required this.picture,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^ name.hashCode ^ more.hashCode ^ picture.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoadSongIn &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          name == other.name &&
+          more == other.more &&
+          picture == other.picture;
+}
+
+class LoadSongOut {
+  final String id;
+  final String key;
+  final String more;
+
+  /// As in [`LoadOut`].
+  final int state;
+  final double far;
+  final PlatformInt64 bytes;
+  final String waits;
+  final String words;
+  final String picture;
+
+  const LoadSongOut({
+    required this.id,
+    required this.key,
+    required this.more,
+    required this.state,
+    required this.far,
+    required this.bytes,
+    required this.waits,
+    required this.words,
+    required this.picture,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      key.hashCode ^
+      more.hashCode ^
+      state.hashCode ^
+      far.hashCode ^
+      bytes.hashCode ^
+      waits.hashCode ^
+      words.hashCode ^
+      picture.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoadSongOut &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          key == other.key &&
+          more == other.more &&
+          state == other.state &&
+          far == other.far &&
+          bytes == other.bytes &&
+          waits == other.waits &&
+          words == other.words &&
+          picture == other.picture;
 }
 
 /// A film, or with `episode` one of a show.

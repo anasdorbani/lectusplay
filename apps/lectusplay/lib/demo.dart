@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'browse.dart';
 import 'data.dart';
+import 'demo_channels.dart';
 import 'demo_depth.dart';
 import 'demo_setup.dart';
 import 'demo_sources.dart';
@@ -16,7 +17,7 @@ Item _film(String id, String name, int year, String genre, double rating, int mi
   Item(id: id, kind: Kind.movie, name: name, poster: _p(id), wide: id == 'film-1' ? _p('still-film') : '', year: year, genre: genre, rating: rating, minutes: minutes, plot: plot, cast: cast, versions: v, quality: v.first.name.split(', ').last, languages: v.length > 2 ? 'EN  FR' : 'EN');
 
 /// Sample titles that are free of copyright, for the design pictures and the tests. No service behind it.
-class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources, DemoDepth implements Browse {
+class Demo extends Library with DemoLive, DemoChannels, People, Limits, DemoSetup, DemoSources, DemoDepth implements Browse {
   Demo({this.at, this.empty = false, Downs? downs}) : downs = downs ?? DemoDowns();
   @override
   final Downs downs;
@@ -161,9 +162,16 @@ class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources
   @override
   Future<List<Channel>> channels({String? group}) async => [..._of(group)]..sort((a, b) => byName ? _name(a.name).compareTo(_name(b.name)) : a.number.compareTo(b.number));
   static String _name(String s) => s.toLowerCase().replaceAllMapped(RegExp(r'\d+'), (m) => m[0]!.padLeft(6, '0'));
-  Iterable<Channel> _of(String? group) => group == null || group == 'All channels' ? all : group == 'Favourites' ? all.where((c) => saved(c.id)).toList() : all.where((c) => c.group == group).toList();
+  Iterable<Channel> _of(String? group) => _some(group).where(there).map(dressed);
+  Iterable<Channel> _some(String? group) => group == null || group == 'All channels' ? all : group == 'Favourites' ? all.where((c) => saved(c.id)).toList() : all.where((c) => c.group == group).toList();
   @override
   Future<List<Programme>> guide(Channel c) async {
+    final w = words[c.id], of = w?.guide, by = Duration(minutes: w?.shift ?? 0);
+    if (of == '') return const [];
+    return [for (final p in programmes0(all.firstWhere((x) => x.id == (of ?? c.id)))) Programme(p.name, p.start.add(by), p.end.add(by), p.plot)];
+  }
+  @override
+  List<Programme> programmes0(Channel c) {
     final i = all.indexWhere((x) => x.id == c.id), n = _day[c.id]!, base = DateTime(now.year, now.month, now.day, now.hour).subtract(Duration(minutes: 45 + i * 7 % 20));
     final l = <Programme>[Programme('Earlier today', base.subtract(const Duration(minutes: 45)), base)];
     var t = base;
@@ -225,7 +233,7 @@ class Demo extends Library with DemoLive, People, Limits, DemoSetup, DemoSources
   void use(int service, bool on) {
     for (var i = 0; i < _services.length; i++) {
       final s = _services[i];
-      _services[i] = Service(id: s.id, name: s.name, on: s.id == service ? on : on ? false : s.on, addresses: s.addresses, channels: s.channels, movies: s.movies, shows: s.shows, updated: s.updated);
+      _services[i] = Service(id: s.id, name: s.name, on: s.id == service ? on : s.on, addresses: s.addresses, channels: s.channels, movies: s.movies, shows: s.shows, updated: s.updated);
     }
     notifyListeners();
   }

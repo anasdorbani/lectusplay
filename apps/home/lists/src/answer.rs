@@ -118,6 +118,11 @@ impl From for String {
         if let Json::Text(s) = j { Some(s.clone()) } else { None }
     }
 }
+impl<T: From> From for Option<T> {
+    fn from(j: &Json) -> Option<Option<T>> {
+        if matches!(j, Json::Null) { Some(None) } else { T::from(j).map(Some) }
+    }
+}
 /// More than this many things at once are nothing an app asks for.
 const MOST: usize = 20_000;
 impl<T: From> From for Vec<T> {

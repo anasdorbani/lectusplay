@@ -45,6 +45,9 @@ pub struct Home {
     /// What screens at home may fetch by themselves.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub tickets: media::tickets::Tickets,
+    /// The daily minutes of the TVs that do not count themselves.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub time: media::time::Time,
 }
 impl Home {
     pub fn new(keep: Keep, films: Option<Films>, data: &std::path::Path) -> Home {
@@ -73,6 +76,8 @@ impl Home {
             care,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             tickets: Default::default(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            time: Default::default(),
         }
     }
     /// Whether it has to start anew, with a copy that was put back.
@@ -693,6 +698,10 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if media::live::is_it(&a.path) {
         return media::live::answer(home, a).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if media::time::is_it(&a.path) {
+        return media::time::answer(home, a, &serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))?).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if rooms::is_it(&a.path) {

@@ -52,6 +52,14 @@ pub fn count(home: &Home, who: &str, now: &Zoned) {
     let _ = home.keep.write(&[(k.clone(), map([("min", number(minutes(home, &k) + 1))]))]);
 }
 
+/// So many minutes more from now on. Nothing for somebody whom nothing ends.
+pub fn give(home: &Home, who: &str, min: i64, now: &Zoned) -> Result<(), crate::keep::Why> {
+    let Some(left) = left(home, who, now) else { return Ok(()) };
+    let k = format!("more|{who}|{}", now.date());
+    let over = (-left).max(0).unsigned_abs().div_ceil(60) as i64;
+    home.keep.write(&[(k.clone(), map([("min", number(minutes(home, &k) + min + over))]))])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,6 +101,10 @@ mod tests {
             assert_eq!(left("2027-01-20T23:30:00"), None, "{bad}");
         }
         h.keep.write(&[("limit|7".into(), text("x"))]).unwrap();
+        // Half an hour from now on, however long it has been over.
+        set("limit|7", "{\"until\":\"20:30\"}");
+        give(&h, "7", 30, &at("2027-01-22T21:10:30")).unwrap();
+        assert_eq!(left("2027-01-22T21:10:30"), Some(30 * 60 + 30));
         count(&h, "0", &at("2027-01-16T12:00:00"));
         assert!(h.keep.value(&format!("used|0|2027-01-16|{}", h.keep.id)).is_none(), "the admin is not counted");
         drop(h);

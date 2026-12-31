@@ -63,7 +63,7 @@ pub fn sees(r: &Rights, k: &str, limit: Option<&str>) -> Sees {
     let mine = r.admin || of == r.who;
     let yes = match kind {
         "service" | "chan" => r.admin || services(limit).is_none_or(|l| l.iter().any(|s| s == of)),
-        "seen" | "list" | "love" | "read" | "used" | "more" | "last" | "bell" | "play" | "hide" | "group" | "order" | "episodes" => mine,
+        "seen" | "list" | "love" | "read" | "hear" | "used" | "more" | "last" | "bell" | "play" | "hide" | "group" | "order" | "episodes" => mine,
         // An app shows everybody it could change to, and would take the first of the people for the admin, and nobody's limits for none.
         "person" | "limit" => mine || r.app,
         "rule" => r.admin || r.app,
@@ -88,7 +88,7 @@ pub fn brought(r: &Rights, k: &str, v: Option<&str>, had: Option<&str>) -> Optio
     let (kind, of) = (*p.first()?, *p.get(1)?);
     let mine = r.admin || of == r.who;
     match kind {
-        "seen" | "list" | "love" | "read" | "last" | "bell" | "play" | "hide" | "group" | "order" | "episodes" if mine => same,
+        "seen" | "list" | "love" | "read" | "hear" | "last" | "bell" | "play" | "hide" | "group" | "order" | "episodes" if mine => same,
         // What this device counts itself, and never less than it said before: nobody gets back time that way.
         "used" if mine && p.get(3) == Some(&r.id.as_str()) => {
             let min = |j: Option<&Json>| j.and_then(|j| j.int("min")).unwrap_or(0);

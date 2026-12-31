@@ -209,10 +209,10 @@ pub fn found(q: &Q, x: &Index, may: &May, places: &Places) -> Result<Vec<u32>, N
         Some(l) => l.iter().copied().filter(fits).collect(),
         None if sorted.is_empty() => (0..x.shelf.items.len() as u32).filter(fits).collect(),
         // What depends on the person is put in order afterwards, as there would be too many orders to keep.
-        None if sorted.iter().any(|b| matches!(b.0, By::Played | By::Done | By::Loved)) => (0..x.shelf.items.len() as u32).filter(fits).collect(),
+        None if sorted.iter().any(|b| matches!(b.0, By::Played | By::Done | By::Plays | By::Loved)) => (0..x.shelf.items.len() as u32).filter(fits).collect(),
         None => order(x, &sorted).iter().copied().filter(fits).collect(),
     };
-    if !sorted.is_empty() && (some.is_some() || sorted.iter().any(|b| matches!(b.0, By::Played | By::Done | By::Loved))) {
+    if !sorted.is_empty() && (some.is_some() || sorted.iter().any(|b| matches!(b.0, By::Played | By::Done | By::Plays | By::Loved))) {
         sort(x, places, &sorted, &mut l);
     }
     if !f.words.is_empty() && sorted.is_empty() {
@@ -281,6 +281,7 @@ enum By {
     Random,
     Played,
     Done,
+    Plays,
     Loved,
 }
 
@@ -308,7 +309,8 @@ fn by(q: &Q) -> Vec<(By, bool)> {
             "isfolder" => &[By::Folder],
             "random" => &[By::Random],
             "dateplayed" | "seriesdateplayed" => &[By::Played],
-            "playcount" | "isplayed" => &[By::Done],
+            "playcount" => &[By::Plays],
+            "isplayed" => &[By::Done],
             "isunplayed" => &[By::Done],
             "isfavoriteorliked" => &[By::Loved],
             _ => &[],
@@ -351,6 +353,7 @@ fn value(x: &Index, p: &Places, by: By, n: u32) -> f64 {
         By::Folder => !is_folder(i) as u8 as f64,
         By::Played => p.last(x, i) as f64,
         By::Done => p.done(x, i) as u8 as f64,
+        By::Plays => p.plays(x, i) as f64,
         By::Loved => p.loved.contains_key(&i.id) as u8 as f64,
         By::Random => {
             // The same for an hour, or the second page would have what was on the first.

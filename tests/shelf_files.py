@@ -18,8 +18,8 @@ def pdf(pages):
 def folder(at):
     music(at)
     p = at / 'photos'
-    ff('-f', 'lavfi', '-i', 'testsrc=s=300x500:d=1', '-frames:v', '1', str(p / 'Summer/tower.jpg'))
-    ff('-f', 'lavfi', '-i', 'testsrc=s=320x240:d=2', '-pix_fmt', 'yuv420p', str(p / 'Summer/waves.mp4'))
+    ff('-f', 'lavfi', '-i', 'testsrc=s=300x500:d=1', '-frames:v', '1', str(p / 'Summer/IMG_20210703_120000.jpg'))
+    ff('-f', 'lavfi', '-i', 'testsrc=s=320x240:d=2', '-pix_fmt', 'yuv420p', str(p / 'Summer/VID_20210704_101500.mp4'))
     b = at / 'books'; pics = at / 'pages'; pics.mkdir()
     for n in (1, 2, 3): ff('-f', 'lavfi', '-i', f'color=c={("red", "green", "blue")[n - 1]}:s=200x300:d=1', '-frames:v', '1', str(pics / f'p{n}.png'))
     with zipfile.ZipFile(b / 'Paper Boats.epub', 'w') as z:

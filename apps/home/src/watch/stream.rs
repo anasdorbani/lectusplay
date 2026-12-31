@@ -10,7 +10,7 @@ use super::lists::{self, is_list};
 use super::{Ask, JSON, Watch, held, say, why};
 use crate::keep::{Keep, hash, hex, random};
 use crate::records::{map, number, text};
-use lectusplay_library::convert::Can;
+use lectusplay_library::convert::{Can, Hls, Kind};
 use lectusplay_lists::api::library::PlayOut;
 use lectusplay_lists::core::jellyfin::HOME_PICTURE;
 use lectusplay_lists::core::{Cancel, Guard, Passed, joined, pass, place_of};
@@ -86,6 +86,21 @@ impl Screen {
         let known = l.is_some_and(|l| !l.sound.is_empty());
         (i.picture.is_empty() || has(l.map(|l| &l.video), &i.picture), if known { sound.is_empty() || has(l.map(|l| &l.sound), sound) } else { convert::plays(sound) })
     }
+}
+/// A browser that says which pictures it plays: `?video=h264,hevc`. One that says nothing gets every picture as it is.
+fn browser(query: &str) -> Option<Screen> {
+    let l = query.split('&').find_map(|q| q.strip_prefix("video="))?;
+    let video = l.split(',').filter(|v| (1..12).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric())).take(10).map(String::from).collect::<Vec<_>>();
+    let can = Can { hls: vec![Hls { kind: Kind::Ts, video, sound: vec!["aac".into(), "mp3".into()] }], ..Can::default() };
+    (!can.hls[0].video.is_empty()).then(|| Screen { mime: "video/mp2t".into(), stream: true, can, ..Screen::default() })
+}
+/// What a picture that is made anew becomes. Every browser plays H.264.
+fn wanted(t: &Ticket, c: &Screen) -> Can {
+    let mut can = c.can.clone();
+    if t.screen.is_none() {
+        can.hls.iter_mut().for_each(|h| h.video = vec!["h264".into()]);
+    }
+    can
 }
 /// What was made for a screen.
 pub struct Of {
@@ -407,7 +422,7 @@ pub fn font(s: &mut TcpStream, w: &Watch, name: &str, with: bool) -> io::Result<
     }
 }
 
-/// `ticket/play.ts`, or `ticket/u/address` for a piece of its playlist. `ticket/what` tells what is in it, `ticket/as/<sound>/<ms>` is a film with a sound that every browser plays from there on, and `ticket/live/<sound>` a channel.
+/// `ticket/play.ts`, or `ticket/u/address` for a piece of its playlist. `ticket/what` tells what is in it, `ticket/as/<sound>/<ms>` is a film with a sound that every browser plays from there on, and `ticket/live/<sound>` a channel. `ticket/one` is a channel in lists as one long answer. `?video=` says which pictures a browser plays.
 pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with: bool) -> io::Result<()> {
     let (id, rest) = name.split_once('/').unwrap_or((name, ""));
     let t = held(&w.tickets).get(id).filter(|t| t.device == r.id && t.screen.is_none()).cloned();
@@ -422,6 +437,11 @@ pub fn play(s: &mut TcpStream, w: &Watch, a: &Ask, r: &Rights, name: &str, with:
     }
     t.open.fetch_add(1, Ordering::SeqCst);
     let _less = Less(&t.open);
+    // A channel in lists whose picture this browser does not play: one long answer, with one that it does.
+    if rest == "one" {
+        let Some(c) = browser(&a.query).filter(|_| t.live && convert::there(w).is_some()) else { return sorry(s, 404, "path") };
+        return as_one(s, w, a, (id, &t, &c), with);
+    }
     let (rest, sound) = match rest.strip_prefix("as/").map(|r| r.split_once('/').unwrap_or((r, ""))) {
         Some((n, ms)) => {
             let (ms, turn) = ms.split_once('/').unwrap_or((ms, ""));
@@ -451,7 +471,7 @@ fn as_one(s: &mut TcpStream, w: &Watch, a: &Ask, (id, t, c): (&str, &Ticket, &Sc
         return s.write_all(head.as_bytes());
     }
     let Some(work) = held(&w.works).one(&t.device, id, 0) else { return sorry(s, 409, "later") };
-    let picture = match lists::look(w, t).filter(|(i, _)| !c.takes(i).0).map(|(_, b)| lists::anew(w, &b, &c.can)) {
+    let picture = match lists::look(w, t).filter(|(i, _)| !c.takes(i).0).map(|(_, b)| lists::anew(w, &b, &wanted(t, c))) {
         Some(Err(why)) => return say(s, 503, JSON, "", &map([("why", text("busy")), ("words", text(&why))]).text(), true),
         Some(Ok(p)) => p,
         None => None,
@@ -510,12 +530,12 @@ fn passes(s: &mut TcpStream, w: &Watch, a: &Ask, (id, t): (&str, &Ticket), rest:
             return sorry(s, 502, "stream");
         }
         let n = sound.unwrap_or(0);
-        let ffmpeg = convert::there(w).is_some();
+        let (ffmpeg, asks) = (convert::there(w).is_some(), if t.screen.is_none() { browser(&a.query) } else { None });
         let quiet = t.screen.is_none() && is.as_ref().is_some_and(|i| i.kind == "ts" && !i.picture.is_empty() && i.sounds.first().is_some_and(|s| !convert::plays(&s.codec))) && !ffmpeg;
         let (sees, hears) = match (&t.screen, is.as_ref().filter(|i| i.kind == "ts")) {
             (_, None) => (true, true),
             (Some(c), Some(i)) => c.takes(i),
-            (None, Some(i)) => (true, i.sounds.get(n).is_none_or(|s| n == 0 && convert::plays(&s.codec))),
+            (None, Some(i)) => (asks.as_ref().is_none_or(|c| c.takes(i).0), i.sounds.get(n).is_none_or(|s| n == 0 && convert::plays(&s.codec))),
         };
         let change = ffmpeg && !(sees && hears);
         *held(&t.inside) = is;
@@ -523,9 +543,9 @@ fn passes(s: &mut TcpStream, w: &Watch, a: &Ask, (id, t): (&str, &Ticket), rest:
         if change {
             let Some(work) = held(&w.works).one(&t.device, id, 0) else { return sorry(s, 409, "later") };
             let mut picture = None;
-            if let Some(c) = t.screen.as_ref().filter(|_| !sees) {
+            if let Some(c) = t.screen.as_ref().or(asks.as_ref()).filter(|_| !sees) {
                 lists::more(&mut p, &mut first, lists::BEGIN);
-                match lists::anew(w, &first, &c.can) {
+                match lists::anew(w, &first, &wanted(t, c)) {
                     Ok(p) => picture = p,
                     Err(why) => return say(s, 503, JSON, "", &map([("why", text("busy")), ("words", text(&why))]).text(), true),
                 }

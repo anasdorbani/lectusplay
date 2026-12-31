@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'care.dart' show CareFiles;
 import 'demo.dart';
+import 'demo_music.dart';
 import 'engines/web.dart';
 import 'engines/web_sound.dart';
 import 'faces.dart';
@@ -39,7 +40,7 @@ Future<void> _open() async {
   Outside.open = openTab;
   CareFiles.save = loadFile;
   CareFiles.put = putBytes;
-  if (const bool.fromEnvironment('DEMO')) return runApp(LectusPlay(library: Demo(), start: true));
+  if (const bool.fromEnvironment('DEMO')) { final d = Demo(); demoMusic(d); return runApp(LectusPlay(library: d, start: true)); }
   fetched = fetchBytes;
   LicenseRegistry.addLicense(_licences);
   final me = await FarApi.look(), far = FarApi(me); final mine = Kept.read();

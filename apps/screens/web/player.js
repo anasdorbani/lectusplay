@@ -48,7 +48,7 @@ class Player extends Page {
       this.run(); this.icons();
       if (h.words == null) this.first();
       this.said('');
-    }, e => { if (!this.over && n === this.opens && e.code !== 401) this.oops('Home does not answer. Is it switched on?'); });
+    }, e => { if (e.why === 'time') return Time.over(); if (!this.over && n === this.opens && e.code !== 401) this.oops('Home does not answer. Is it switched on?'); });
   }
   /** The language somebody chose last time, when this movie has it and does not begin with it. True when Home has to be asked again for it. */
   wish() {

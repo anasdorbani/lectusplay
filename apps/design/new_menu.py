@@ -4,7 +4,7 @@ MINE=['metropolis','keeper','friday','general','phantom','steps','charade','gull
 def shelfy(w,z,gap,l,on=None): return shelf([up(k,w,N[k],'',k==on,z) for k in l],gap)
 page('NewMenuTv','The menu, TV, open: six places, then the rest',1920,1080,lit('keeper',.8,1920,1080)+at(156,46,yours('My list',44,True,40),1700)+at(156,160,col(shelfy(250,27,32,MINE[:6])+shelfy(250,27,32,MINE[6:]),44),1764)+tvstrip('Yours',True))
 page('NewYoursTv','Yours, TV: it opens where it was left; right goes along the words, down goes in',1920,1080,lit('metropolis',.8,1920,1080)+tvstrip('Yours')+at(156,46,yours('My list',44,True,40),1700)+at(156,160,col(shelfy(250,27,32,MINE[:6],'metropolis')+shelfy(250,27,32,MINE[6:]),44),1764))
-page('NewMenuDesk','The menu, computer, open',1440,900,lit('keeper',.8)+at(104,40,yours('My list',34),1280)+at(104,126,col(shelfy(180,16,24,MINE[:6])+shelfy(180,16,24,MINE[6:]),30),1300)+strip('Yours',900,True,260))
+page('NewMenuDesk','The menu, computer, open: with room, each has its own place',1440,900,lit('keeper',.8)+at(104,40,t('My list',34,700,tag='h1'),1280)+at(104,126,col(shelfy(180,16,24,MINE[:6])+shelfy(180,16,24,MINE[6:]),30),1300)+strip('My list',900,True,260,DESK))
 page('NewYoursPhone','Yours, phone: the words slide, the chosen one stands first',390,844,yhead('My list')+at(20,126,f'<div style="display: grid; grid-template-columns: repeat(3,110px); gap: 20px 10px">{"".join(up(k,110) for k in MINE)}</div>',350)+tabbar())
 def tabbar_(on,l):
     old=lib.TABS; lib.TABS=[(i,n,n) for i,n in l]

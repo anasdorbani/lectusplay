@@ -10,7 +10,7 @@ use crate::{File, Folder, FolderKind, Item, Layer, Mark, Rest, merge, names};
 use lectusplay_convert::{Inside, Range, What};
 use lectusplay_core::folder::{same, show_ids, split_name};
 use lectusplay_core::{LANGUAGES, language_of_code};
-use lectusplay_know::{Facts, Picture, Sort};
+use lectusplay_know::{Facts, Look, Picture, Sort};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -517,6 +517,10 @@ impl<'a> Builder<'a> {
         }
         if let Some(o) = own {
             p.extend(beside::all(self.tree(first.folder), Path::new(&self.folders[first.folder].path), o, &[Whose::Folder]));
+        }
+        // Of a video of the family nobody else has a picture, so it is one out of itself.
+        if sort == Sort::Video && p.is_empty() && is_video(&first.one.way) {
+            p.push(Picture { look: Look::Poster, at: beside::at(Path::new(&self.folders[first.folder].path), &first.one.way), ..Picture::default() });
         }
         let nfo = l.iter().find_map(|a| self.nfo(a.folder, a.dir(), &[&format!("{}.nfo", a.stem())])).or_else(|| {
             let o = own?;

@@ -284,4 +284,34 @@ fn songs_and_photos() {
     let (head, b) = bytes(&path(&one["url"]), "");
     assert!(head.starts_with("http/1.1 200") && head.contains("image/jpeg") && one["sort"] == "photo", "{head}\n{one}");
     assert_eq!(b, std::fs::read(h.dir.join("films/p.jpg")).unwrap());
+
+    // The device plays them itself: a path only, also when Home has no address in the house, and nothing for screens in the head.
+    let own = |l: Vec<Value>, t: &str| {
+        let b = json!({"own": true, "items": l, "profile": {"DirectPlayProfiles": [{"Type": "Audio", "Container": "mp3", "AudioCodec": "mp3"}]}}).to_string();
+        let (code, all) = raw(h.port, &format!("POST /v1/tickets HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {t}\r\nContent-Length: {}\r\n\r\n{b}", h.port, b.len()));
+        (code, serde_json::from_str::<Value>(all.split_once("\r\n\r\n").unwrap().1).unwrap())
+    };
+    let url = |v: &Value, n: usize| v["items"][n]["url"].as_str().unwrap().to_string();
+    let (song, photo) = (json!({"item": id("Tide")}), json!({"item": id("Pier")}));
+    let (code, two) = own(vec![song.clone(), photo.clone()], &tv);
+    assert!(code == 200 && url(&two, 0).starts_with("/s/") && url(&two, 0).ends_with("/play.m4a"), "{two}");
+    assert!(two["until"].as_i64().unwrap() > crate::keep::now() + 11 * 3_600_000, "a song that waits asks for nothing: {two}");
+    for at in [url(&two, 0), url(&two, 1), two["items"][0]["picture"].as_str().unwrap().into()] {
+        let (head, b) = bytes(&at, "Origin: https://www.gstatic.com\r\ngetCaptionInfo.sec: 1\r\n");
+        assert!(head.starts_with("http/1.1 200") && !b.is_empty() && head.contains("no-store") && head.contains("referrer-policy: no-referrer"), "{head}");
+        assert!(!head.contains("access-control") && !head.contains("dlna") && !head.contains("captioninfo"), "{head}");
+    }
+    assert_eq!(bytes(&url(&two, 0), "Range: bytes=50-149\r\n").1, all[50..150]);
+    assert_eq!(own(vec![song.clone(), json!({"item": id("gate.mkv")})], &tv), (400, json!({"why": "own"})), "a film among them");
+    assert_eq!(own(vec![song.clone(), json!({"sid": "ab", "kind": 0, "id": "1"})], &tv).0, 400, "a channel among them");
+    // A hundred of a device; the oldest go, and those of others stay.
+    let leo = h.home.keep.all().let_in("ffffffffffffffff", "Phone", "phone", "").unwrap();
+    let (_, his) = own(vec![song.clone()], &leo);
+    let first = own(vec![photo.clone(); 50], &tv).1;
+    assert_eq!((bytes(&url(&two, 1), "").0.starts_with("http/1.1 200"), own(vec![photo.clone(); 50], &tv).0), (true, 200));
+    let good = |at: &str| bytes(at, "").0.starts_with("http/1.1 200");
+    assert!(!good(&url(&two, 0)) && good(&url(&first, 49)) && good(&url(&his, 0)));
+    // Whoever is let go loses them in the middle.
+    h.home.keep.all().let_go("ffffffffffffffff").unwrap();
+    assert!(!good(&url(&his, 0)) && good(&url(&first, 49)));
 }

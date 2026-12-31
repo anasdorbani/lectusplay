@@ -30,14 +30,15 @@ class _MusicPageState extends State<MusicPage> {
   List<SongList>? lists;
   List<Artist>? artists;
   List<Album>? fresh;
-  List<Song> loved = const [];
+  List<Song> loved = const [], heard = const [];
+  List<By> genres = const [];
   String? wrong;
   String _seen = '';
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final lib = LibraryOf.of(context), now = '${lib.me.id} ${Lately.of(lib).join(' ')}';
+    final lib = LibraryOf.of(context), now = '${lib.me.id} ${music.away} ${Lately.of(lib).join(' ')}';
     if (now != _seen) { _seen = now; _load(); }
   }
 
@@ -45,22 +46,23 @@ class _MusicPageState extends State<MusicPage> {
     final mine = _seen, last = Lately.of(LibraryOf.read(context));
     void put(VoidCallback f) { if (mounted && mine == _seen) setState(f); }
     try {
-      final (a, l, n, h) = await (music.artists(), music.lists(), music.newest(), music.loved()).wait;
-      put(() { artists = a; lists = l; fresh = n; loved = h; wrong = null; });
+      final (a, l, n, h, m, g) = await (music.artists(), music.lists(), music.newest(), music.loved(), music.heard(), music.genres()).wait;
+      put(() { artists = a; lists = l; fresh = n; loved = h; heard = mostOf(m, count: 50); genres = g; wrong = null; });
       final known = <String, Object>{for (final x in l) x.id: x, for (final x in n) x.id: x}, missing = [for (final id in last) if (!known.containsKey(id)) id];
       for (final x in await music.these(missing)) { known[x.id] = x; }
       put(() => lately = [for (final id in last) ?known[id]]);
     } on ParallelWaitError catch (e) { put(() => wrong = whyNot(_first(e.errors))); } catch (e) { put(() => wrong = whyNot(e)); }
   }
 
-  static Object _first(Object errors) => switch (errors) { (final AsyncError? a, final AsyncError? b, final AsyncError? c, final AsyncError? d) => (a ?? b ?? c ?? d)?.error ?? '', _ => '' };
+  static Object _first(Object errors) => switch (errors) { (final AsyncError? a, final AsyncError? b, final AsyncError? c, final AsyncError? d, final AsyncError? e, final AsyncError? f) => (a ?? b ?? c ?? d ?? e ?? f)?.error ?? '', _ => '' };
 
   @override
   Widget build(BuildContext context) {
     final p = Frame(context), z = p.phone ? 140.0 : (160 * p.k).roundToDouble(), face = p.phone ? 104.0 : (140 * p.k).roundToDouble(), text = p.phone ? 15.0 : 16.0, gap = p.phone ? 12.0 : 20.0;
     Widget album(Album a, Cell c) => Named2(a.name, a.artist, Cover(a.cover, z, name: a.name), width: z, text: text, node: c.node, lit: c.lit, onTap: () => Go.to(context, AlbumScreen(a)));
     Widget list(SongList l, Cell c) => Named2(l.name, countOf(l.songs.length), Four(l.songs, z, name: l.name), width: z, text: text, node: c.node, lit: c.lit, onTap: () async { await Go.to(context, ListScreen(l.name, id: l.id)); await _load(); });
-    final hearts = loved.isEmpty ? 0 : 1, ls = lists ?? const <SongList>[], high = Named2.high(z, text);
+    // Those that make themselves stand first.
+    final own = [if (loved.isNotEmpty) ('Favourites', 'heart', loved, null), if (heard.isNotEmpty) ('Heard most', 'sound', heard, () async => mostOf(await music.heard(), count: 50))], hearts = own.length, ls = lists ?? const <SongList>[], high = Named2.high(z, text);
     if (wrong case final w? when fresh == null) {
       return Column(children: [?widget.above, Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(32), child: Column(mainAxisSize: MainAxisSize.min, spacing: 18, children: [Text(w, textAlign: TextAlign.center, style: type(17, 500, Hue.soft, 24)), MainButton('Try again', _load, icon: 'sync')]))))]);
     }
@@ -68,7 +70,7 @@ class _MusicPageState extends State<MusicPage> {
     return Strands([
       if (lately.isNotEmpty) Strand('Continue', count: lately.length, width: z, height: high, cell: (i, c) => switch (lately[i]) { final Album a => album(a, c), final SongList l => list(l, c), _ => const SizedBox.shrink() }),
       Strand('Playlists', count: waits ? 0 : hearts + ls.length + 1, soon: waits ? 3 : 0, width: z, height: high, cell: (i, c) => i < hearts
-        ? Named2('Favourites', countOf(loved.length), Four(loved, z, name: 'Favourites', icon: 'heart'), width: z, text: text, node: c.node, lit: c.lit, onTap: () async { await Go.to(context, const ListScreen('Favourites')); await _load(); })
+        ? Named2(own[i].$1, countOf(own[i].$3.length), Four(own[i].$3, z, name: own[i].$1, icon: own[i].$2), width: z, text: text, node: c.node, lit: c.lit, onTap: () async { await Go.to(context, ListScreen(own[i].$1, icon: own[i].$2, load: own[i].$4)); await _load(); })
         : i - hearts < ls.length ? list(ls[i - hearts], c)
         : Named2('New playlist', '', Container(width: z, height: z, alignment: Alignment.center, decoration: BoxDecoration(color: Hue.field, borderRadius: BorderRadius.circular(z * .05 + 4)), child: Ic('plus', size: z * .24, color: Hue.soft)), width: z, text: text, node: c.node, lit: c.lit,
             onTap: () async { await newList(context, const []); await _load(); })),
@@ -76,7 +78,8 @@ class _MusicPageState extends State<MusicPage> {
         final a = artists![i];
         return Named2(a.name, '', Cover(a.picture, face, name: a.name, round: true, icon: 'person'), width: face, text: text, middle: true, node: c.node, lit: c.lit, onTap: () => Go.to(context, ArtistScreen(a)));
       }),
-      Strand('New albums', count: fresh?.length ?? 0, soon: waits ? 5 : 0, width: z, height: high, open: () => Go.to(context, const AllMusic(false)), cell: (i, c) => album(fresh![i], c)),
+      Strand(music.away ? 'Albums' : 'New albums', count: fresh?.length ?? 0, soon: waits ? 5 : 0, width: z, height: high, open: () => Go.to(context, const AllMusic(false)), cell: (i, c) => album(fresh![i], c)),
+      if (genres.isNotEmpty) Strand('Genres', count: genres.length, width: face, height: Named2.high(face, text, sub: false), cell: (i, c) => Named2(genres[i].name, '', Cover('', face, name: genres[i].name), width: face, text: text, node: c.node, lit: c.lit, onTap: () => Go.to(context, GenreScreen(genres[i])))),
     ], left: p.left, right: p.right, gap: gap, between: p.phone ? 26 : 36 * p.k, head: p.head, bottom: barSpace2(context), above: widget.above, up: widget.up);
   }
 }

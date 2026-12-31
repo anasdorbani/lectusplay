@@ -1,7 +1,8 @@
-//! Photos that the library cannot open itself, such as HEIC, as JPEG: ffmpeg does that. In HEIC a photo is cut into many small pictures.
+//! Photos that the library cannot open itself, such as HEIC, and a picture out of a video, as JPEG: ffmpeg does that. In HEIC a photo is cut into many small pictures.
 
 use crate::convert::Tools;
 use crate::pictures::look_at;
+use crate::tree::is_video;
 use crate::zip::part;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -22,26 +23,39 @@ const JPEG: [&str; 11] = ["-frames:v", "1", "-an", "-sn", "-c:v", "mjpeg", "-q:v
 
 /// Photos, and nothing that could name other files: a list in a file that is called a photo opens none of them.
 const FILES: &str = "mov,mp4,m4a,3gp,3g2,mj2,image2,tiff_pipe,bmp_pipe,jpeg_pipe,png_pipe,webp_pipe,gif";
-fn input(p: &Path) -> [OsString; 6] {
+const VIDEOS: &str = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,mpegvideo,flv,asf,ogg,rm,dv,mxf";
+fn input(p: &Path, kinds: &str) -> [OsString; 6] {
     let mut f = OsString::from("file:");
     f.push(p);
-    ["-protocol_whitelist".into(), "file,pipe".into(), "-format_whitelist".into(), FILES.into(), "-i".into(), f]
+    ["-protocol_whitelist".into(), "file,pipe".into(), "-format_whitelist".into(), kinds.into(), "-i".into(), f]
+}
+
+/// A good one of the first pictures of a video: not the very first, which is often black or shakes.
+fn frame(t: &Tools, path: &Path) -> Option<Vec<u8>> {
+    ["2", "0"].iter().find_map(|from| {
+        let mut c = Command::new(&t.ffmpeg);
+        c.args(["-v", "error", "-nostdin", "-threads", "2", "-ss", from]).args(input(path, VIDEOS)).args(["-vf", &format!("thumbnail=30,{SCALE}")]).args(JPEG);
+        run(&mut c).filter(|b| look_at(b).is_some()).map(plain)
+    })
 }
 
 pub fn jpeg(t: &Tools, path: &Path) -> Option<Vec<u8>> {
+    if is_video(&path.to_string_lossy()) {
+        return frame(t, path);
+    }
     let size = imagesize::size(path).ok()?;
     let side = size.width.max(size.height).min(SIDE);
     // One of the small pictures is not the photo.
     let whole = |b: &Vec<u8>| look_at(b).is_some_and(|(w, h, _)| w.max(h) as usize * 10 >= side * 9);
     let ffmpeg = |more: &[&str]| {
         let mut c = Command::new(&t.ffmpeg);
-        c.args(["-v", "error", "-nostdin", "-threads", "2"]).args(input(path)).args(more).args(JPEG);
+        c.args(["-v", "error", "-nostdin", "-threads", "2"]).args(input(path, FILES)).args(more).args(JPEG);
         run(&mut c).filter(whole).map(plain)
     };
     // Since version 8 ffmpeg puts them together by itself.
     ffmpeg(&["-vf", SCALE]).or_else(|| {
         let mut c = Command::new(t.ffprobe.as_ref()?);
-        c.args(["-v", "error", "-of", "json", "-show_stream_groups"]).args(input(path));
+        c.args(["-v", "error", "-of", "json", "-show_stream_groups"]).args(input(path, FILES));
         let how = together(&serde_json::from_slice(&run(&mut c)?).ok()?, tilt(path))?;
         ffmpeg(&["-filter_complex", &how, "-map", "[out]"])
     })
@@ -154,8 +168,24 @@ mod tests {
             .status();
         if made.is_ok_and(|s| s.success()) {
             std::fs::write(d.join("b.heic"), "ffconcat version 1.0\nfile a.png\n").unwrap();
-            let opens = |n: &str| run(Command::new("ffmpeg").args(["-v", "error", "-nostdin"]).args(input(&d.join(n))).args(JPEG)).is_some();
+            let opens = |n: &str| run(Command::new("ffmpeg").args(["-v", "error", "-nostdin"]).args(input(&d.join(n), FILES)).args(JPEG)).is_some();
             assert!(opens("a.png") && opens("a.tif") && opens("a.bmp") && !opens("b.heic"));
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn a_picture_out_of_a_video() {
+        let d = std::env::temp_dir().join(format!("lp-frame-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let t = Tools { ffmpeg: "ffmpeg".into(), ffprobe: None, version: String::new() };
+        let make = |n: &str, long: &str| Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("testsrc=s=64x48:d={long}")]).arg(d.join(n)).status();
+        // Shorter than where it looks first, and longer.
+        if make("a.mkv", "0.4").is_ok_and(|s| s.success()) && make("b.mp4", "4").is_ok_and(|s| s.success()) {
+            for n in ["a.mkv", "b.mp4"] {
+                assert_eq!(jpeg(&t, &d.join(n)).and_then(|b| look_at(&b)).map(|x| (x.0, x.1)), Some((64, 48)), "{n}");
+            }
+            std::fs::write(d.join("c.mp4"), "ffconcat version 1.0\nfile b.mp4\n").unwrap();
+            assert!(jpeg(&t, &d.join("c.mp4")).is_none());
         }
         std::fs::remove_dir_all(&d).unwrap();
     }

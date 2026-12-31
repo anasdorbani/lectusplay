@@ -72,7 +72,7 @@ const App = {
   who(again) {
     Home.people().then(l => {
       App.people = l;
-      const ready = w => { Music.stop(); Home.who = w.who; Kept.set('who', w.who); App.root(new Shelf('home')); App.listen(); App.live(); App.kinds(); };
+      const ready = w => { Music.stop(); Home.who = w.who; Kept.set('who', w.who); App.root(new Shelf('home')); App.listen(); App.live(); App.kinds(); Time.start(); };
       if (!l.length) return ready({ who: '0' });
       if (l.length === 1 && !l[0].pin) return ready(l[0]);
       const p = new Who(l, ready);

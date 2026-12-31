@@ -107,6 +107,13 @@ impl MediaServer {
         self.from(self.address())
     }
 
+    /// Of a song only its cover is kept, one file for a whole album.
+    pub(crate) fn load_cover(&self, of: &LoadOf) -> LoadPage {
+        let mut p = LoadPage::default();
+        p.details.picture = of.song.as_ref().map(|s| s.picture.clone()).unwrap_or_default();
+        self.with_address(&mut p);
+        p
+    }
     /// Everything on its page. Of the subtitles only those that lie beside it: the others are in the film, also in one that Home made.
     pub(crate) fn load_page(&self, of: &LoadOf, cancel: &Cancel) -> Result<LoadPage, Problem> {
         let id = of.item();
@@ -123,14 +130,17 @@ impl MediaServer {
         if p.episode.is_none() {
             p.episode = crate::loads::bare(of.episode.as_ref()).episode;
         }
-        // Those of Home stand without its address.
+        self.with_address(&mut p);
+        Ok(p)
+    }
+    /// Those of Home stand without its address.
+    fn with_address(&self, p: &mut LoadPage) {
         let now = self.address();
         p.each(&mut |a| {
             if let Some(rest) = a.strip_prefix(super::HOME_PICTURE) {
                 *a = format!("{now}{rest}");
             }
         });
-        Ok(p)
     }
 
     // ---- places from a time without a connection

@@ -15,8 +15,11 @@ import 'music_words.dart';
 import 'player_line.dart';
 
 /// Opens the page of what plays; [part] is 'words' or 'queue', to begin with them.
-void openNow(BuildContext context, {String part = ''}) => Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
-  settings: const RouteSettings(name: BarRoutes.now), pageBuilder: (_, _, _) => NowScreen(part: part), transitionDuration: const Duration(milliseconds: 260), reverseTransitionDuration: const Duration(milliseconds: 200),
+void openNow(BuildContext context, {String part = ''}) => raise(context, NowScreen(part: part));
+
+/// The page of what sounds comes up from the bottom, in place of the small bar.
+Future<void> raise(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
+  settings: const RouteSettings(name: BarRoutes.now), pageBuilder: (_, _, _) => page, transitionDuration: const Duration(milliseconds: 260), reverseTransitionDuration: const Duration(milliseconds: 200),
   transitionsBuilder: (context, a, _, child) => MediaQuery.disableAnimationsOf(context) ? FadeTransition(opacity: a, child: child)
     : SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)), child: child)));
 

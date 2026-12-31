@@ -260,10 +260,10 @@ class Line extends StatelessWidget {
   ]);
 }
 
-/// A sheet from below on phones, a card in the middle on bigger screens.
-Future<T?> panel<T>(BuildContext context, String title, WidgetBuilder child) {
+/// A sheet from below on phones, a card in the middle on bigger screens. [mark] stands behind the title: whose it is.
+Future<T?> panel<T>(BuildContext context, String title, WidgetBuilder child, {Widget? mark}) {
   Widget body(BuildContext c) => SingleChildScrollView(padding: EdgeInsets.fromLTRB(24, 28, 24, 24 + MediaQuery.paddingOf(c).bottom), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Semantics(header: true, child: Text(title, style: type(24, 700, const Color(0xFFFFFFFF), 30))), const SizedBox(height: 14), child(c)]));
+    Row(children: [Flexible(child: Semantics(header: true, child: Text(title, style: type(24, 700, const Color(0xFFFFFFFF), 30)))), if (mark != null) Padding(padding: const EdgeInsets.only(left: 12), child: mark)]), const SizedBox(height: 14), child(c)]));
   const dark = Color(0x8C000000);
   if (!Room.of(context).big) {
     return showModalBottomSheet<T>(context: context, useRootNavigator: true, isScrollControlled: true, useSafeArea: true, backgroundColor: Hue.sheet, barrierColor: dark, elevation: 0, clipBehavior: Clip.antiAlias, constraints: const BoxConstraints(maxWidth: 560),
@@ -277,8 +277,8 @@ Future<String?> pick(BuildContext context, String title, List<String> all, Strin
 
 /// Something to type: each field with its name, what is in it, and whether it is hidden. [use] gets what was typed and says in one sentence why it can't be, or null.
 /// [gone] is the button that uses an empty one instead.
-Future<void> typed(BuildContext context, String title, List<(String, String, bool)> fields, Future<String?> Function(List<String>) use, {String button = 'Save', String gone = '', String? words, TextInputType keyboard = TextInputType.text, (String, VoidCallback)? other}) =>
-  panel<void>(context, title, (_) => _Typed(fields, use, button, gone, words, keyboard, other));
+Future<void> typed(BuildContext context, String title, List<(String, String, bool)> fields, Future<String?> Function(List<String>) use, {String button = 'Save', String gone = '', String? words, TextInputType keyboard = TextInputType.text, (String, VoidCallback)? other, Widget? mark}) =>
+  panel<void>(context, title, (_) => _Typed(fields, use, button, gone, words, keyboard, other), mark: mark);
 
 class _Typed extends StatefulWidget {
   const _Typed(this.fields, this.use, this.button, this.gone, this.words, this.keyboard, this.other);

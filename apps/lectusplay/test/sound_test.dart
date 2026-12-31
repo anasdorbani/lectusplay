@@ -25,6 +25,41 @@ void main() {
   String queue() => [for (final x in s.queue) x.id].join();
   Future<void> rest() => Future<void>.delayed(Duration.zero);
 
+  test('it says why there is no sound, and stays with the song that was chosen', () async {
+    await s.play(songs, from: 3); await rest();
+    player.onFailed!(Fault.silent);
+    expect((s.song!.id, s.playing, s.problem), ('3', false, 'This device has no sound output.'));
+    s.toggle(); await rest(); await rest(); expect((s.song!.id, s.playing, s.problem), ('3', true, null));
+    // One that cannot be read makes way for the next, and what was heard since is no reason to go back.
+    player.onFailed!(Fault.song); await rest(); await rest(); expect((s.song!.id, s.problem), ('4', null));
+    player.onAt!(const Duration(seconds: 1), Duration.zero);
+    for (var i = 0; i < 3; i++) { player.onFailed!(Fault.song); await rest(); await rest(); }
+    expect((s.song!.id, s.problem), ('4', 'This song cannot be read.'));
+    final t = Sound((_) async => throw const NoSound(Fault.home, 'Home is busy.')); await t.play(songs, from: 5);
+    expect((t.song!.id, t.problem), ('5', 'Home is busy.'));
+  });
+
+  test('a ticket that ended is asked for anew, once', () async {
+    var now = DateTime(2026);
+    final s = Sound((l) async { asked.add([for (final x in l) x.id]); return [for (final x in l) Ticket('http://home/${x.id}/${asked.length}')]; }, clock: () => now);
+    await s.play(songs, from: 6); await rest();
+    expect(asked, [['6'], ['7']]);
+    now = now.add(const Duration(minutes: 5));
+    player.onAt!(const Duration(seconds: 70), Duration.zero); player.onFailed!(Fault.song); await rest(); await rest();
+    expect((s.song!.id, s.problem, player.at.inSeconds, player.cues.first.url), ('6', null, 70, 'http://home/6/3'));
+    player.onFailed!(Fault.song); await rest(); await rest(); expect(s.song!.id, '7');
+  });
+
+  test('a song on this device needs no ticket, and is taken up when it comes meanwhile', () async {
+    final here = {'2', '3'};
+    final s = Sound((l) async { asked.add([for (final x in l) x.id]); return [for (final x in l) Ticket('http://home/${x.id}')]; }, file: (x) => here.contains(x.id) ? 'file:///${x.id}.flac' : '');
+    await s.play(songs, from: 2);
+    expect([for (final c in player.cues.take(3)) c.url], ['file:///2.flac', 'file:///3.flac', 'http://home/4']);
+    expect(asked, [['4', '5', '6']]);
+    here..add('4')..remove('3'); s.moved(); await rest(); await rest();
+    expect([for (final c in player.cues.take(3)) c.url], ['file:///2.flac', 'http://home/3', 'file:///4.flac']);
+  });
+
   test('the next few are ready, and it goes on by itself', () async {
     await s.play(songs, from: 2);
     expect((s.song!.id, s.playing, ready()), ('2', true, '23456'));
@@ -83,7 +118,7 @@ void main() {
     await s.stop();
     final other = [for (var i = 20; i < 28; i++) Song(id: '$i', name: 'x')]; broken = {for (final x in other) x.id};
     await s.play(other); for (var i = 0; i < 9; i++) { await rest(); }
-    expect((s.playing, s.waiting, s.problem), (false, false, 'This cannot be played now.'));
+    expect((s.playing, s.waiting, s.problem), (false, false, Fault.song.words)); expect((s.song!.id, s.place), ('20', 0), reason: 'the one that was chosen');
     broken = {}; s.toggle(); await rest(); await rest();
     expect((s.playing, s.problem), (true, null));
   });

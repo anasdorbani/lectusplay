@@ -44,12 +44,15 @@ class _Beside extends SingleChildLayoutDelegate {
 
 /// The title of a panel and what is below it, which scrolls when there is a lot.
 class PanelList extends StatelessWidget {
-  const PanelList(this.title, this.children, {super.key});
+  const PanelList(this.title, this.children, {super.key, this.mark});
   final String title;
+
+  /// In front of the title.
+  final Widget? mark;
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Padding(padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), child: Semantics(header: true, child: Text(title, style: type(20, 700)))),
+    Padding(padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), child: Row(children: [if (mark != null) Padding(padding: const EdgeInsets.only(right: 14), child: mark), Expanded(child: Semantics(header: true, child: Text(title, style: type(20, 700))))])),
     ...children,
   ]));
 }

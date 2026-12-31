@@ -5,10 +5,14 @@ import '../data.dart';
 import '../go.dart';
 import '../outside.dart';
 import '../parts.dart';
+import '../thing.dart';
 import '../version_pick.dart';
 import 'down.dart' show downMenu, takeAlong;
 import '../record.dart' show plans;
 import 'care_guests.dart' show sharedOf, shareTitle;
+import 'play_on.dart' show canOthers, canSend, playOn;
+import 'remote_now.dart' show openRemote;
+import 'watch_together.dart' show startTogether;
 import 'lib_edit.dart' show changeTitle, changedAt;
 import 'library.dart' show Choice, choose;
 
@@ -25,6 +29,26 @@ Future<void> playItem(BuildContext context, Item item, {Version? version, bool f
     if (fromStart && r?.episode != null) e = r!.episode;
   }
   await Go.play(context, item: item, episode: e, version: version, fromStart: fromStart);
+}
+
+/// The title as it would play now: the episode that is next, and where it was left.
+Future<(Thing, Duration)?> _whatNow(BuildContext context, Item item, Version? version) async {
+  final lib = LibraryOf.read(context);
+  try {
+    final p = await Go.during(context, lib.open(item: item, version: version)), t = Thing.of(lib, item: p.item ?? item, episode: p.episode, version: version ?? p.version);
+    return t == null ? null : (t, p.from);
+  } catch (e) { if (context.mounted) say(context, whyNot(e)); return null; }
+}
+
+/// "Play on": straight from a title to another screen.
+Future<void> sendItem(BuildContext context, Item item, {Version? version}) async {
+  final w = await _whatNow(context, item, version);
+  if (w == null || !context.mounted) return;
+  await playOn(context, w.$1, from: () => w.$2, onPlays: (c) { Navigator.of(c).pop(); if (context.mounted) openRemote(context); });
+}
+Future<void> togetherItem(BuildContext context, Item item, {Version? version}) async {
+  final w = await _whatNow(context, item, version);
+  if (w != null && context.mounted) await startTogether(context, w.$1, at: w.$2);
 }
 
 /// "Continue S1 E3", "Play"
@@ -62,6 +86,8 @@ Future<void> options(BuildContext context, Item item, {VoidCallback? all, String
     (Choice(done ? 'Mark as not watched' : 'Mark as watched', icon: done ? 'eye_off' : 'eye'), () => watched()),
     if (item.versions.length > 1) (const Choice('Versions', icon: 'version'), () => versions()),
     (const Choice('Trailer', icon: 'trailer'), () => Outside.trailer(context, item: item)),
+    if (canSend(lib, item)) (const Choice('Play on another screen', icon: 'cast'), () => sendItem(context, item, version: version)),
+    if (canOthers(lib) && (Thing.of(lib, item: item)?.shared ?? false)) (const Choice('Watch together', icon: 'users'), () => togetherItem(context, item, version: version)),
     if (sharedOf(lib, item) case final shared?) (const Choice('A link for a guest', icon: 'share'), () => shareTitle(context, item, shared)),
     if (changedAt(lib, item) case final id?) (const Choice('Change', icon: 'pencil'), () async { if (await changeTitle(context, item, id)) onChanged?.call(); }),
     if (r != null) (const Choice('Remove from Continue', icon: 'trash'), () => lib.forget(r))

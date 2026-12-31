@@ -9,7 +9,7 @@ use crate::frb_generated::{RustAutoOpaque, StreamSink};
 use flutter_rust_bridge::frb;
 use lectusplay_core as core;
 use lectusplay_core::jellyfin::MediaServer;
-use lectusplay_core::{Cancel, Episode, Kind, LoadAsk, LoadEpisode, LoadFollow, LoadFrom, LoadNet, LoadOf, LoadPage, LoadPlace, LoadRules, LoadSize, LoadUse, LoadWorld, Loads, MovieDetails, Problem};
+use lectusplay_core::{Cancel, Episode, Kind, LoadAsk, LoadEpisode, LoadFollow, LoadFrom, LoadNet, LoadOf, LoadPage, LoadPlace, LoadRules, LoadSize, LoadSong, LoadUse, LoadWorld, Loads, MovieDetails, Problem};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -48,6 +48,27 @@ pub struct LoadOut {
     pub words: String,
     /// It came by itself, as the next of a show.
     pub by_itself: bool,
+    pub picture: String,
+}
+
+/// A song of Home to take along. `more` is the app's own, and comes back as it was.
+pub struct LoadSongIn {
+    pub key: String,
+    pub name: String,
+    pub more: String,
+    /// As records have it, without where Home is.
+    pub picture: String,
+}
+pub struct LoadSongOut {
+    pub id: String,
+    pub key: String,
+    pub more: String,
+    /// As in [`LoadOut`].
+    pub state: u8,
+    pub far: f64,
+    pub bytes: i64,
+    pub waits: String,
+    pub words: String,
     pub picture: String,
 }
 
@@ -238,7 +259,8 @@ impl LoadWorld for World {
         self.with(&of, |c, k| c.episode_list(&k).map(|l| l.to_vec()))
     }
     fn may(&self, who: &str, of: &LoadOf) -> bool {
-        lock(&self.told).may.get(who).is_none_or(|l| l.contains(&key(of)))
+        // Home gives a song only to those who may hear it, and the app takes away what Home does not show them any more.
+        of.song.is_some() || lock(&self.told).may.get(who).is_none_or(|l| l.contains(&key(of)))
     }
     fn place(&self, who: &str, of: &LoadOf) -> Option<LoadPlace> {
         let (season, number) = of.episode.as_ref().map_or((0, 0), |e| (e.season, e.number));
@@ -260,7 +282,7 @@ impl LoadTitle {
         let (service, kind, title) = (p.next()?.parse().ok()?, p.next()?, p.next()?.to_string());
         let kind = [Kind::Movie, Kind::Series].into_iter().find(|k| (*k as u8).to_string() == kind)?;
         let episode = (!self.episode.is_empty()).then_some(LoadEpisode { season: self.season, number: self.number, id: self.episode, name: self.episode_name });
-        Some(LoadOf { service, kind, title, episode, name: self.name, year: self.year })
+        Some(LoadOf { service, kind, title, episode, name: self.name, year: self.year, song: None })
     }
     fn of(o: LoadOf) -> LoadTitle {
         let key = key(&o);
@@ -417,6 +439,30 @@ impl Downloads {
         let of = of.read()?;
         self.seen_by(&who, &of);
         self.loads.ask(LoadAsk { who, of, size: usize::try_from(size).ok().and_then(|n| SIZES.get(n)).copied(), sound: None, subtitle: None })
+    }
+    /// Songs in this order. Gives how many are wanted now.
+    pub fn ask_songs(&self, who: String, songs: Vec<LoadSongIn>) -> u32 {
+        let of = |s: LoadSongIn| {
+            let of = LoadTitle { key: s.key, name: s.name, year: 0, episode: String::new(), season: 0, number: 0, episode_name: String::new() }.read()?;
+            Some(LoadOf { song: Some(LoadSong { more: s.more, picture: s.picture }), ..of })
+        };
+        songs.into_iter().filter_map(of).filter_map(|of| self.loads.ask(LoadAsk { who: who.clone(), of, ..LoadAsk::default() })).count() as u32
+    }
+    pub fn songs(&self, who: String) -> Vec<LoadSongOut> {
+        let one = |l: core::Load| {
+            let key = key(&l.of);
+            let more = l.of.song.map(|s| s.more).unwrap_or_default();
+            LoadSongOut { id: l.id, key, more, state: l.state as u8, far: l.part as f64, bytes: l.bytes as i64, waits: l.waits.into(), words: l.words, picture: file(l.picture) }
+        };
+        self.loads.songs(&who).into_iter().map(one).collect()
+    }
+    /// Where they lie, "" for one that is not here.
+    pub fn song_files(&self, ids: Vec<String>, who: String) -> Vec<String> {
+        self.loads.song_files(&ids, &who)
+    }
+    /// The services that songs are from, whoever wants them.
+    pub fn song_services(&self) -> Vec<u16> {
+        self.loads.song_services().into_iter().collect()
     }
     /// Somebody with limits asks for what stands on their screen.
     fn seen_by(&self, who: &str, of: &LoadOf) {

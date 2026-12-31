@@ -33,6 +33,7 @@ no DELETE /v1/logins/{who}
 own POST /v1/sync
 own GET /v1/wait
 own POST /v1/playing
+own POST /v1/time
 own POST /v1/quick
 no GET /v1/away
 no PUT /v1/away
@@ -77,6 +78,7 @@ own POST /media/Sessions/Playing/Progress
 own POST /media/Sessions/Playing/Stopped
 own POST /media/UserPlayedItems/{id}
 own DELETE /media/UserPlayedItems/{id}
+own POST /media/UserItems/{id}/UserData
 own POST /media/UserFavoriteItems/{id}
 own DELETE /media/UserFavoriteItems/{id}
 may GET /v1/films

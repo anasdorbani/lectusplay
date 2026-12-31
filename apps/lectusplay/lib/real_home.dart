@@ -1,7 +1,7 @@
 part of 'real.dart';
 
 /// What LectusPlay Home (lib/home_sync.dart) needs of the library.
-mixin _Home on Library implements HomeHost {
+mixin _Home on Library implements HomeHost, RuleHost {
   Real get _r => this as Real;
   late final HomeSync _home;
 
@@ -44,6 +44,9 @@ mixin _Home on Library implements HomeHost {
       }).catchError((_) {}));
     }
   }
+
+  @override
+  void homeRules() { _r._rulesCame(); unawaited(_r._ruleAgain().catchError((_) {})); }
 
   @override
   void homeFilms(int number) => _r._films(number);

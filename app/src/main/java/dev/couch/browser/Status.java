@@ -55,7 +55,8 @@ final class Status implements Sync.Progress {
         id = s.id;
         service = s.name.trim().isEmpty() ? "your TV" : s.name;
         steps = s.signs() ? new Step[]{new Step(SIGN, R.drawable.ic_key, 3), new Step("Channels", R.drawable.ic_tv, 12), new Step("Movies", R.drawable.ic_film, 40), new Step("Shows", R.drawable.ic_shows, 20), new Step(READY, R.drawable.ic_layers, 10), new Step(GUIDE, R.drawable.ic_calendar, 15)}
-                : new Step[]{s.folder() ? new Step("Films", R.drawable.ic_film, 65) : new Step("Playlist", R.drawable.ic_link, 65), new Step(READY, R.drawable.ic_layers, 15), new Step(GUIDE, R.drawable.ic_calendar, 20)};
+                : s.folder() ? new Step[]{new Step("Films", R.drawable.ic_film, 80), new Step(READY, R.drawable.ic_layers, 20)}
+                : new Step[]{new Step("Playlist", R.drawable.ic_link, 65), new Step(READY, R.drawable.ic_layers, 15), new Step(GUIDE, R.drawable.ic_calendar, 20)};
     }
 
     /** How much there was the last time, to tell how far it is. Takes a moment with long lists, so not on the screen's thread. */

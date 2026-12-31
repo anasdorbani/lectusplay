@@ -353,9 +353,6 @@ pub fn live_guide_says(core: &Core, key: String, id: String) -> Vec<super::libra
 }
 
 /// Whether this person wants the newest episode of a show first. `show` is its key here.
-pub fn newest_first(core: &Core, show: String, name: String, year: i32) -> bool {
-    core.rules().newest_first(&core.everywhere(&show), &name, year)
-}
 pub fn say_newest_first(core: &Core, show: String, name: String, year: i32, yes: bool) -> Vec<RuleOut> {
     core.rules().say_newest_first(&core.everywhere(&show), &name, year, yes).into_iter().map(|e| RuleOut { key: e.key, value: e.value }).collect()
 }

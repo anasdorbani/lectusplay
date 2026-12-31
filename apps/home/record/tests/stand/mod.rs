@@ -4,14 +4,16 @@
 use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
 use lectusplay_record::*;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering::SeqCst};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::thread::ThreadId;
 use std::time::{Duration, Instant, SystemTime};
 
 pub const MIN: i64 = 60_000;
@@ -25,42 +27,116 @@ const KEY: [u8; 16] = *b"0123456789abcdef";
 const CLIP: i64 = 1_200_000;
 const PIECE: i64 = 2000;
 
-/// A clock that begins somewhere and runs faster; also for another process, as it only looks at the clock of the computer.
+/// A clock that begins somewhere and runs faster. It waits for the recorder: when the computer is busy and one of its threads was not there to look at it, it stands until that thread looks. So a slow computer makes a test slower and changes nothing in it.
 #[derive(Clone)]
-pub struct Time(Arc<Mutex<(i64, i64, f64)>>);
-fn real() -> i64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as i64
+pub struct Time(Arc<Mutex<Hands>>);
+struct Hands {
+    now: f64,
+    real: Instant,
+    speed: f64,
+    /// It does not go past this moment before a test says so.
+    stop: i64,
+    /// What each thread of the recorder that records saw last, and when.
+    seen: HashMap<ThreadId, (f64, Instant)>,
+}
+/// The clock of the computer, which two processes have together.
+fn real() -> f64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis() as f64
+}
+/// So far it runs without a look, in seconds of the computer; twice what the slowest thread waits by itself.
+const STEP: f64 = 0.2;
+/// After so long a thread waits for something else than the computer.
+const GIVEN_UP: Duration = Duration::from_secs(20);
+
+/// Takes a thread out of the clock when it ends.
+struct Left(Vec<Weak<Mutex<Hands>>>);
+impl Drop for Left {
+    fn drop(&mut self) {
+        for h in self.0.iter().filter_map(Weak::upgrade) {
+            h.lock().unwrap().seen.remove(&std::thread::current().id());
+        }
+    }
+}
+thread_local! {
+    static LEFT: RefCell<Left> = const { RefCell::new(Left(vec![])) };
+}
+
+impl Hands {
+    fn turn(&mut self) -> i64 {
+        let (real, most) = (Instant::now(), STEP * 1000. * self.speed);
+        let to = self.now + (real - self.real).as_secs_f64() * 1000. * self.speed;
+        let to = self.seen.values().filter(|x| real - x.1 < GIVEN_UP).map(|x| x.0 + most).fold(to, f64::min).min(self.stop as f64);
+        (self.now, self.real) = (to.max(self.now), real);
+        self.now as i64
+    }
 }
 impl Time {
     pub fn new(at: i64, speed: f64) -> Time {
-        Time(Arc::new(Mutex::new((at, real(), speed))))
+        Time(Arc::new(Mutex::new(Hands { now: at as f64, real: Instant::now(), speed, stop: i64::MAX, seen: HashMap::new() })))
     }
     pub fn now(&self) -> i64 {
-        let t = self.0.lock().unwrap();
-        t.0 + ((real() - t.1) as f64 * t.2) as i64
+        self.0.lock().unwrap().turn()
     }
     pub fn set(&self, at: i64) {
         let mut t = self.0.lock().unwrap();
-        (t.0, t.1) = (at, real());
+        (t.now, t.real) = (at as f64, Instant::now());
+        t.seen.clear();
     }
+    /// Runs to this moment and stands there until [`Time::go`].
+    pub fn to(&self, at: i64) {
+        self.0.lock().unwrap().stop = at;
+        wait("the clock", 60, || self.now() >= at);
+    }
+    /// The same without waiting for it.
+    pub fn not_past(&self, at: i64) {
+        self.0.lock().unwrap().stop = at;
+    }
+    pub fn go(&self) {
+        self.not_past(i64::MAX);
+    }
+    /// Stands as long as this takes.
+    pub fn standing<T>(&self, f: impl FnOnce() -> T) -> T {
+        let had = {
+            let mut t = self.0.lock().unwrap();
+            t.turn();
+            let now = t.now as i64;
+            std::mem::replace(&mut t.stop, now)
+        };
+        let r = f();
+        // What went by meanwhile does not count.
+        let mut t = self.0.lock().unwrap();
+        t.turn();
+        t.stop = had;
+        r
+    }
+    /// For another process, which has a clock of its own then.
     pub fn words(&self) -> String {
-        let t = self.0.lock().unwrap();
-        format!("{} {} {}", t.0, t.1, t.2)
+        let mut t = self.0.lock().unwrap();
+        format!("{} {} {}", t.turn(), real(), t.speed)
     }
     pub fn from_words(s: &str) -> Time {
         let l: Vec<f64> = s.split(' ').map(|x| x.parse().unwrap()).collect();
-        Time(Arc::new(Mutex::new((l[0] as i64, l[1] as i64, l[2]))))
+        Time::new((l[0] + (real() - l[1]) * l[2]) as i64, l[2])
     }
     pub fn clock(&self) -> Clock {
         let t = self.clone();
-        Arc::new(move || t.now())
+        Arc::new(move || {
+            let me = std::thread::current();
+            let mut h = t.0.lock().unwrap();
+            let (now, exact) = (h.turn(), h.now);
+            if matches!(me.name(), Some("record" | "record-feed")) && h.seen.insert(me.id(), (exact, Instant::now())).is_none() {
+                LEFT.with(|l| l.borrow_mut().0.push(Arc::downgrade(&t.0)));
+            }
+            now
+        })
     }
 }
 
+/// `seconds` are those of a computer that has nothing else to do; one that has gets ten times as long.
 pub fn wait(what: &str, seconds: u64, f: impl Fn() -> bool) {
     let t = Instant::now();
     while !f() {
-        assert!(t.elapsed().as_secs() < seconds, "waited too long: {what}");
+        assert!(t.elapsed().as_secs() < seconds * 10, "waited too long: {what}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -571,18 +647,22 @@ impl Case {
     pub fn want(&self, kind: &str, s: &Show, more: Value) -> Value {
         let mut v = json!({"kind": kind, "sid": "aa", "channel": s.channel.to_string(), "start": s.start, "stop": s.stop, "title": s.title});
         v.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
-        let r = self.ask("POST", "", v);
-        assert_eq!(r.0, 200, "{}", r.1);
-        wait("the guide", 20, || self.tv.asked("guide") > 0);
-        std::thread::sleep(Duration::from_millis(150));
-        r.1
+        self.time.standing(|| {
+            let r = self.ask("POST", "", v);
+            assert_eq!(r.0, 200, "{}", r.1);
+            wait("the guide", 20, || self.tv.asked("guide") > 0);
+            std::thread::sleep(Duration::from_millis(150));
+            r.1
+        })
     }
     pub fn guide(&self, f: impl FnOnce(&mut Vec<Show>)) {
-        f(&mut self.tv.guide.lock().unwrap());
-        let n = self.tv.asked("guide");
-        self.r().look();
-        wait("the new guide", 20, || self.tv.asked("guide") > n);
-        std::thread::sleep(Duration::from_millis(150));
+        self.time.standing(|| {
+            f(&mut self.tv.guide.lock().unwrap());
+            let n = self.tv.asked("guide");
+            self.r().look();
+            wait("the new guide", 20, || self.tv.asked("guide") > n);
+            std::thread::sleep(Duration::from_millis(150));
+        });
     }
     pub fn all(&self) -> Vec<Recording> {
         let mut l = self.r().recordings();

@@ -43,7 +43,7 @@ mixin _Live on Library implements LiveLibrary {
 
   List<dynamic> get _last => _own('recent');
   @override
-  Future<List<Channel>> recent() async { final core = await _r._ready; return [for (final k in [..._last]) if (await core.title(key: k as String) case final t?) _r._channel(t)]; }
+  Future<List<Channel>> recent() async { final core = await _r._ready; return [for (final t in await tv.liveShown(core: core, keys: [for (final k in _last) k as String])) _r._channel(t)]; }
   void _seen(Channel c) {
     if (_last.firstOrNull == c.id) return;
     _last..remove(c.id)..insert(0, c.id);

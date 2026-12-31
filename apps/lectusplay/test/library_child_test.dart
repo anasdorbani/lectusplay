@@ -68,7 +68,7 @@ void main() {
     final s = await ServerSocket.bind('127.0.0.1', 0), port = s.port;
     await s.close();
     own.at = '127.0.0.1:$port';
-    home = await Process.start(program!, ['--data', '${dir.path}/data', '--port', '$port', '--films', films], environment: {'HOME_OUTSIDE': 'http://127.0.0.1:9', 'HOME_FOUND_PORT': '0'});
+    home = await Process.start(program!, ['--data', '${dir.path}/data', '--port', '$port', '--films', films], environment: {'HOME_OUTSIDE': 'http://127.0.0.1:9', 'HOME_FOUND_PORT': '0', 'HOME_SCREENS': 'off'});
     unawaited(home.stdout.drain<void>()); unawaited(home.stderr.drain<void>());
     token = '';
     await until(() async { try { return (await ask('GET', '/v1/hello') as Map)['library'] == true; } on SocketException { return false; } }, 'Home does not begin');

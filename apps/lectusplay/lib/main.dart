@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'data.dart';
 import 'demo.dart';
+import 'demo_music.dart';
 import 'engine.dart';
 import 'engines/media3.dart';
 import 'engines/media3_sound.dart';
@@ -27,8 +28,10 @@ import 'rust/frb_generated.dart';
 import 'screens/devices.dart' show HomeFront;
 import 'screens/live_card.dart';
 import 'screens/music_bar.dart';
+import 'screens/remote_now.dart' show ScreenBar;
 import 'screens/settings.dart';
 import 'screens/time_up.dart' show Guard;
+import 'screens/watch_together.dart' show RoomFront;
 import 'start.dart';
 import 'version.dart';
 
@@ -40,7 +43,7 @@ Future<void> main(List<String> args) async {
   args.forEach(Links.take); // Windows and Linux open a lectusplay:// link by starting the app with it
   await readVersion();
   await Faces.one.load();
-  if (const bool.fromEnvironment('DEMO')) return runApp(LectusPlay(library: Demo(), start: true));
+  if (const bool.fromEnvironment('DEMO')) { final d = Demo(); demoMusic(d); return runApp(LectusPlay(library: d, start: true)); }
   Platform.isAndroid ? Media3Engine.start() : MpvEngine.start();
   Platform.isAndroid ? Media3Sounder.start() : MpvSounder.start();
   LicenseRegistry.addLicense(licences);
@@ -111,6 +114,8 @@ class LectusPlay extends StatelessWidget {
       MusicBar(_pages),
       LiveCard(_pages),
       Guard(_pages),
+      ScreenBar(_pages),
+      RoomFront(_pages),
       HomeFront(_pages),
       // The small window of a phone, over other apps, has room for the picture only.
       if (deck.engine case final e? when e.floating) ColoredBox(color: const Color(0xFF000000), child: e.view(fit: BoxFit.contain)),

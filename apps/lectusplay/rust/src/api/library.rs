@@ -601,7 +601,9 @@ impl Core {
         self.wants.lock().unwrap().guides.iter().find(|g| g.service == s.info.id).map(|g| g.link.clone()).filter(|l| !l.is_empty())
     }
     fn read_guide(&self, s: &Service, lists: &[Arc<List>], channels: &HashSet<String>, cancel: &Cancel, on: &(dyn Fn(Progress) + Send + Sync)) -> Result<Vec<core::Programme>, Problem> {
-        let (back, own) = (self.wants.lock().unwrap().guide_days.max(1) as i64, self.own_guide(s));
+        // One after the other: both hold what is wanted.
+        let back = self.wants.lock().unwrap().guide_days.max(1) as i64;
+        let own = self.own_guide(s);
         let (from, to) = (now() - back * 24 * HOUR, now() + LATER);
         Ok(match &s.client {
             Some(c) => c.guide(own, &channels, from, to, cancel, on)?,
@@ -705,12 +707,17 @@ impl Core {
     pub fn groups(&self, of: u8) -> Vec<GroupOut> {
         let c = self.all();
         let k = kind(of);
+        // Without the hidden ones, when there are any.
+        let live = (k == Kind::Live && self.line().is_some()).then(|| self.channels());
         let mut l = vec![];
         for (i, g) in core::GENRES.iter().enumerate() {
             if k != Kind::Live && matches!(*g, "Movies" | "General") {
                 continue;
             }
-            let n = c.list_titles(&Filter { genre: Some(i as u8), ..base(k) }, 0, 0).1;
+            let n = match &live {
+                Some(l) => l.iter().filter(|t| t.genres >> i & 1 == 1).count(),
+                None => c.list_titles(&Filter { genre: Some(i as u8), ..base(k) }, 0, 0).1,
+            };
             if n >= 3 {
                 l.push(GroupOut { name: g.to_string(), code: format!("g{i}"), count: n as u32 });
             }

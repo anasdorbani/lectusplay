@@ -12,16 +12,21 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 
 import 'backup.dart';
 import 'browse.dart';
+import 'channels.dart';
 import 'data.dart';
 import 'engine.dart' show Engine, deck;
 import 'home_sync.dart';
+import 'kept_music.dart';
 import 'limits.dart';
 import 'loading.dart';
 import 'loads_net.dart';
+import 'music.dart';
+import 'sound.dart' show sound;
 import 'pick.dart' show Folders;
 import 'people.dart';
 import 'releases.dart';
 import 'rust/api/browse.dart' as pages;
+import 'rust/api/channels.dart' as tv;
 import 'rust/api/depth.dart' as deep;
 import 'rust/api/discover.dart' as out;
 import 'rust/api/library.dart';
@@ -38,17 +43,19 @@ import 'timeline.dart';
 import 'served.dart';
 import 'version.dart' show version;
 
+part 'real_channels.dart';
 part 'real_depth.dart';
 part 'real_home.dart';
 part 'real_limits.dart';
 part 'real_live.dart';
 part 'real_loads.dart';
 part 'real_setup.dart';
+part 'real_songs.dart';
 part 'real_sources.dart';
 part 'real_told.dart';
 
 /// The library over the Rust core. The core knows the service's lists; what belongs to the person (logins, places, list, choices) is in one file here.
-class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _Sources, _Limits implements Replays, Browse {
+class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Channels, _Home, _Sources, _Limits implements Replays, Browse {
   Real._(this._core, this._file, this._releases, this._standIn);
 
   /// Only for tests: a server in place of all places outside.
@@ -186,7 +193,9 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
 
   // One after the other, so that the last one is right.
   Future<void> _setting = Future.value(), _loading = Future.value();
-  Future<void> _set() { final f = _setting.then((_) async { await _core.setLimits(limits: _limits(), who: me.id); await _core.setWants(wants: _wants()); await _core.setServices(all: _in()); }); _setting = f.catchError((_) {}); return f; }
+  Future<void> _set() { final f = _setting.then((_) async { await _core.setLimits(limits: _limits(), who: me.id); await _core.setWants(wants: _wants()); await _core.setServices(all: _in()); await _ruleNow(); }); _setting = f.catchError((_) {}); return f; }
+  /// Only the rules about channels are others.
+  Future<void> _ruleAgain() { final f = _setting.then((_) => _ruleNow()); _setting = f.catchError((_) {}); return f.then((_) => _again()); }
   Future<void> _tell() async { await _set(); await _again(); }
   Future<void> _again() { final f = _loading.then((_) => _load()); _loading = f.catchError((_) {}); return f; }
 
@@ -195,6 +204,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
 
   Future<void> _load() async {
     await _setting;
+    await _ruled();
     // Another version may only stand for a title because of the limits: what others keep stays as it is.
     if (_limits() == null) await _follow();
     await _lookAdult();
@@ -300,7 +310,8 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
   @override
   Future<List<Channel>> channels({String? group}) async { await _setting; return _channels(group); }
   Future<List<Channel>> _channels(String? group) async {
-    if (group == 'Favourites') return [for (final k in _saved.keys.toList()) if (k.split(':').elementAtOrNull(1) == '0') if (await _core.title(key: k) case final t?) _channel(t)];
+    await _ruleNow();
+    if (group == 'Favourites') return [for (final t in await tv.liveShown(core: _core, keys: [for (final k in _saved.keys) if (k.split(':').elementAtOrNull(1) == '0') k])) _channel(t)];
     return [for (final t in await _core.titles(of: 0, group: _groups['live']?[group] ?? '', order: byName ? 2 : 0, from: 0, most: 100000)) _channel(t)];
   }
 
@@ -540,8 +551,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
 
   @override
   void use(int service, bool on) {
-    final tv = _services.any((s) => s['id'] == service && _Sources._isTv(s)); // one TV service at a time, and the rest beside it
-    for (final s in _services) { s['on'] = s['id'] == service ? on : on && tv && _Sources._isTv(s) ? false : s['on']; }
+    for (final s in _services) { if (s['id'] == service) s['on'] = on; }
     final told = _tell();
     _keep(); notifyListeners(); unawaited(told);
   }
@@ -615,8 +625,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Home, _S
       if (trying) {
         if (identical(_trying, s)) _trying = null;
         final l = _mine['services'] as List, at = _services.indexWhere((x) => x['id'] == id);
-        if (_Sources._isTv(s!)) { for (final x in _services) { if (_Sources._isTv(x)) x['on'] = false; } }
-        at < 0 ? l.add(s) : l[at] = s;
+        at < 0 ? l.add(s!) : l[at] = s!;
       }
       _keep();
       await (trying ? _tell() : _again());

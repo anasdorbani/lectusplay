@@ -63,7 +63,7 @@ void main() {
     expect(await bytes(a.cover).then((b) => (b.$1, b.$2)), (200, 'image/jpeg'), reason: a.cover);
     final l = await music.songs(a.id);
     expect([for (final s in l) '${s.number} ${s.name}, ${s.artist}, ${s.length.inSeconds}'], ['1 First Water, Ida Marsh, 20', '2 Second Water, Ida Marsh, Tom Reed, 20']);
-    expect(lengthOf(l), '2 songs, 0 min');
+    expect(lengthOf(l), '2 songs, 40 s');
     final w = await music.words(l.first);
     expect([for (final x in w) '${x.at!.inMilliseconds} ${x.text}'], ['1500 The water comes', '4000 The water goes']);
     expect(await music.words(l.last), isEmpty);
@@ -87,7 +87,7 @@ void main() {
       expect((code, sort, String.fromCharCodes(b.take(4))), (200, 'audio/flac', 'fLaC'), reason: c.url);
       expect((await bytes(c.picture)).$1, 200);
     }
-    await expectLater(music.tickets([const Song(id: 'ffffffffffffffffffffffffffffffff', name: 'gone')]), throwsA(anything));
+    await expectLater(music.tickets([const Song(id: 'ffffffffffffffffffffffffffffffff', name: 'gone')]), throwsA(isA<NoSound>().having((e) => e.why, 'why', Fault.song)));
   });
 
   test('playlists and hearts', () async {
@@ -112,9 +112,23 @@ void main() {
     await music.plays(l.first, const Duration(seconds: 5), on: true, over: false); await music.plays(l.first, const Duration(seconds: 20), on: false, over: true);
   });
 
+  test('what was heard is counted, and a genre has its songs', () async {
+    expect(await music.heard(), isEmpty);
+    final l = await music.songs((await music.albums()).firstWhere((a) => a.name == 'Low Tide').id);
+    // Heard for a moment only, then as if somebody had listened without Home.
+    await music.plays(l.last, const Duration(seconds: 2), on: true, over: false); await music.plays(l.last, const Duration(seconds: 20), on: false, over: true);
+    expect(await music.heard(), isEmpty);
+    for (final s in [l.first, l.first, l.first, l.last]) { await music.wasHeard(s.id); }
+    expect([for (final s in await music.heard()) '${s.name} ${s.plays}'], ['First Water 3', 'Second Water 1']);
+    final g = await music.genres(); expect(g, isNotEmpty);
+    for (final x in g) { expect(await music.songsOf(x.id), isNotEmpty, reason: x.name); expect(await music.mix(x.id), isNotEmpty, reason: x.name); }
+    expect({for (final x in g) for (final a in await music.albumsOf(x.id)) a.name}, contains('Low Tide'));
+  });
+
   test('a ticket goes the way the device reaches Home', () {
     expect(Music.from('http://100.64.0.2:18444', 'http://192.168.1.9:18444/s/ab/play.flac?x=1'), 'http://100.64.0.2:18444/s/ab/play.flac?x=1');
     expect(Music.from('https://home.example', 'http://192.168.1.9:18444/s/ab/play.flac'), 'https://home.example/s/ab/play.flac');
     expect(Music.from('http://a:1', ''), '');
+    expect(Music.from('https://home.example/play', '/play/s/ab/play.flac'), 'https://home.example/play/s/ab/play.flac');
   });
 }

@@ -73,9 +73,9 @@ def tickets(h, phone, port):
     code, head, l = get(a); assert code == 200 and l.startswith(b'#EXTM3U') and b'http' not in l and PASS.encode() not in l and b'127.0.0.1' not in l, (code, l)
     assert 'access-control' not in head and 'referrer-policy: no-referrer' in head and 'cache-control: no-store' in head, head
     piece = next(x for x in l.decode().split('\n') if x and x[0] != '#'); code, head, b = outside(port, url.rsplit('/', 1)[0] + '/' + piece); assert code == 200 and b[:1] == b'G' and 'access-control' not in head, (code, head)
-    # All that is not this one thing stays at home.
+    # What a screen gets stays at home, and a film has addresses of its own.
     assert ask(own=False)[::2] == (403, dict(why='away')) and ask(token='')[0] == 401
-    assert ask(items=[dict(item='0' * 32)])[::2] == (400, dict(why='own')) and ask(items=[dict(sid=SID, kind=1, id='1')])[::2] == (400, dict(why='own'))
+    assert ask(items=[dict(item='0' * 32)])[0] == 404 and ask(items=[dict(sid=SID, kind=1, id='1')])[::2] == (400, dict(why='own'))
     assert ask(host='strange.example')[0] == 403 and get(a, 'strange.example')[0] == 403
     r = [ask(n=n) for n in (119, 122)]; assert r[0][0] == 200 and r[1][0] == 403, ('not what is not for a child', r)
     # Three of one device; the oldest goes. The service has one line: whoever begins ends the one before.
@@ -110,6 +110,8 @@ def main(a):
         for f in [*(REPO / 'apps/screens/shell').glob('*.*'), *(REPO / 'apps/screens/web' / n for n in ('icons.js', 'base.js', 'tv.js')), *(REPO / 'apps/home/src/page' / f'{n}.woff2' for n in (500, 700))]: shutil.copy(f, app)
         engine = next((w for w in subprocess.run([a[1], '--version'], capture_output=True, text=True).stdout.split() if w[:1].isdigit()), '53.0'); print('Chromium', engine)
         b = Browser(a[1], LG % engine, ['--ignore-certificate-errors', f'--host-resolver-rules=MAP {NAME} 127.0.0.1 , MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', *([] if os.environ.get('DISPLAY') and '--window' in a else ['--headless'])])
+        # Old browsers without a window do not hear the option.
+        b.say('Security.setIgnoreCertificateErrors', ignore=True)
         def inside(most=40): b.there = False; b.until("!!document.querySelector('iframe.on')", 'the frame', most); b.there = True
         frame = lambda code: (setattr(b, 'there', False), b.js(code), setattr(b, 'there', True))[1]
         b.open((app / 'index.html').as_uri()); b.until("document.body.innerText.indexOf('Where is your Home?')>=0"); b.js(f"open('127.0.0.1:{here.port}')"); inside(); b.until("!!document.querySelector('.big')", 'the number')

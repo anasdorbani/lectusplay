@@ -3,13 +3,15 @@ import 'dart:async';
 import 'data.dart';
 import 'engine.dart';
 import 'home_sync.dart';
+import 'kept_music.dart';
 import 'music.dart';
 import 'sound.dart';
 
 /// Joins what sounds with the rest of the app: Home gives the music, a film and a song never play together, and the last albums are remembered.
 void listen(Library lib) {
-  music = Music(lib is HomeHost ? (lib as HomeHost).home : null, () => lib.me.id);
-  sound = Sound((l) => music.tickets(l))..tell = _tell;
+  music = Music(lib is HomeHost ? (lib as HomeHost).home : null, () => lib.me.id, kept: () => lib.downs.songs);
+  KeptMusic.pictureOut = HomeSync.pictureOut;
+  sound = Sound((l) => music.tickets(l), file: (s) => music.kept.file(s))..tell = _tell;
   sound.addListener(_quiet);
   deck.addListener(() { if (deck.playing != null && sound.playing) sound.run(false); });
 }
@@ -25,9 +27,11 @@ void Function(Heard h)? keepPlace;
 
 void _tell(Heard h) {
   if (sound.long) keepPlace?.call(h);
-  // Only for those who look after Home; without an answer the music goes on.
-  unawaited(music.plays(h.song, h.at, on: h.on, over: h.over).catchError((_) {}));
+  final full = _ear.hears('${h.song.id} ${h.song.file}', h.at, h.length, over: h.over) && !sound.long, kept = music.kept;
+  // Home counts what was heard; without its answer that is kept here, and the music goes on.
+  unawaited(music.plays(h.song, h.at, on: h.on, over: h.over).catchError((_) { if (full) kept.heard(h.song); }));
 }
+final _ear = Ear();
 
 /// The albums and lists somebody played last, the newest first, for "Continue". They go with the person to all devices.
 abstract final class Lately {

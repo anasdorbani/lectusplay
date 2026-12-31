@@ -159,7 +159,7 @@ fn a_phone_takes_films_along() {
     });
     let of = |name: &str| {
         let t = l.iter().find(|t| t.name.contains(name)).unwrap_or_else(|| panic!("{l:?}"));
-        LoadOf { service: HOME, kind: Kind::Movie, title: t.id.clone(), name: t.name.clone(), year: t.year, episode: None }
+        LoadOf { service: HOME, kind: Kind::Movie, title: t.id.clone(), name: t.name.clone(), year: t.year, episode: None, song: None }
     };
     let open_queue = || Loads::open(&dir.join("queue"), &dir.join("phone-films"), w.clone()).unwrap();
     let mut q = open_queue();

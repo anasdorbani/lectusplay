@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart' show Uint8List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
+import 'package:lectusplay/library_admin.dart';
 import 'package:lectusplay/limits.dart';
 import 'package:lectusplay/real.dart';
 import 'package:lectusplay/shelf.dart';
@@ -69,7 +70,7 @@ void main() {
     expect(by.keys, hasLength(3), reason: '${by.keys}');
     final boat = l.firstWhere((p) => p.wide == 2400), tower = l.firstWhere((p) => p.high == 500), waves = l.firstWhere((p) => p.video);
     expect((boat.camera, tower.shape, waves.length.inSeconds), ('Box 1', .6, 2));
-    expect(l.every((p) => p.taken != null), isTrue);
+    expect([for (final p in l) p.taken?.day], [4, 3, null]);
     final (w, h) = await size(boat.picture(360)); expect(h, lessThanOrEqualTo(480)); expect(w / h, closeTo(4 / 3, .02));
     expect((await size(boat.large)).$1, greaterThan(1500)); await size(waves.picture(360));
     final a = (await at.albums()).single; expect((a.name, a.count), ('Summer', 3)); await size(a.cover);
@@ -79,7 +80,7 @@ void main() {
     for (final p in [boat, waves]) {
       final (url, name) = await at.file(p.id);
       final (code, _, b) = await bytes(url);
-      expect((code, b), (200, File('${all.path}/files/photos/Summer/$name').readAsBytesSync()));
+      expect(code, 200); expect(b, File('${all.path}/files/photos/Summer/$name').readAsBytesSync());
     }
   });
 
@@ -115,11 +116,12 @@ void main() {
   test('a child has only its folders, by every way', () async {
     final photo = (await at.photos()).$1.first, book = await named('The Fox'), open = await at.open(book.id);
     final folders = {for (final f in (await ada.home.request('GET', '/v1/library') as Map)['folders'] as List) (f as Map)['name']: '${f['id']}'};
-    final sid = [for (var n = 0; n < 40; n++) if (ada.sidOf(n) != '$n') ada.sidOf(n)].first;
+    await until(() async { await ada.home.sync(); return ada.librarySid != null; }, 'the library as a service');
+    final sid = ada.librarySid!;
     ada.setLimit(child, Limit.none.withRule(sid, 1, false, [folders['Photos']!, folders['Books']!])); await ada.home.sync();
     await until(() async => !(await leo.kinds()).contains('photos'), 'the limit');
     expect(await leo.kinds(), {'audiobooks'});
-    expect(((await leo.photos()).$2, (await leo.albums()).length, (await leo.books()).$1.map((b) => b.heard).toList(), (await leo.begun()).length), (0, 0, [true], 0));
+    expect(((await leo.photos()).$2, (await leo.albums()).length, (await leo.books()).$1.map((b) => b.heard).join(), (await leo.begun()).length), (0, 0, 'true', 0));
     for (final f in [() => leo.about(photo.id), () => leo.file(photo.id), () => leo.open(book.id), () => leo.part(book.id, 0), () => leo.file(book.id), () => leo.keep(book.id, const ReadAt(0, 0, 1))]) { await expectLater(f(), throwsA(anything)); }
     // What an admin opened stays open for the admin.
     expect((await bytes(open.page(0, 200))).$1, 200);

@@ -12,7 +12,7 @@ from library_change_test import Line, login, signed_in
 class Device:
     """One that only knows what Home tells it: a line that waits all the time, a clock of its own that is wrong, and a film that runs by itself."""
     def __init__(self, h, token, who, wrong, only=False):
-        self.only = only                                                    # asks for the rooms alone, as the app does
+        self.n = 0; self.only = only                                                    # asks for the rooms alone, as the app does
         self.h, self.token, self.who, self.wrong, self.view, self.over, self.fault = h, token, who, wrong, {}, False, None
         self.ahead = min(self.asked() for _ in range(3))[1]
         self.thread = threading.Thread(target=self.wait, daemon=True); self.thread.start()
@@ -23,7 +23,7 @@ class Device:
     def wait(self):
         try:
             while not self.over:
-                if self.only: self.view = self.h.json(f"/v1/together?mark={self.view.get('mark', 0)}&who={self.who}", self.token); continue
+                if self.only: self.n += 1; self.view = self.h.json(f"/v1/together?mark={self.view.get('mark', 0)}&who={self.who}", self.token); continue
                 a = self.h.json(f"/v1/wait?since=999999&together={self.view.get('mark', 0)}&who={self.who}", self.token)
                 if 'together' in a: self.view = a['together']
         except Exception as e: self.fault = None if self.over else e
@@ -89,7 +89,7 @@ def test(h):
     assert 'together' not in h.json('/v1/wait?since=0', t)
     print('  who may ask')
 
-    tv, phone, page, child = Device(h, t, '0', 3_600_000), Device(h, kim, '8', -45_000), Page(h, bo), Device(h, leo, '7', 0)
+    tv, phone, page, child = Device(h, t, '0', 3_600_000), Device(h, kim, '8', -45_000, only=True), Page(h, bo), Device(h, leo, '7', 0)
     r = tv.say('', dict(title=film, at=60_000, ask=['7', '8', '9', '55']))['room']
     assert r['asked'] == ['8', '9'] and r['people'][0]['name'] == 'Living room' and not r['runs'], r
     id = r['id']
@@ -138,6 +138,7 @@ def test(h):
     # The last one ends it.
     tv.say(f'/{id}/out'); wait(lambda: tv.view['room'] is None, 'it is not over', 5); tv.say(f'/{id}/go', code=404)
     for d in (tv, phone, child): d.over = True; assert d.fault is None, d.fault
+    assert 5 < phone.n < 100, (phone.n, 'it does not wait for news')
     print('  limits, devices that go, and the end')
     h.again(); assert h.json('/v1/together', t)['room'] is None
 

@@ -93,8 +93,9 @@ extension _More on _PlayerScreenState {
       if (!live && playing.episode != null) SideRow('More like this', () => go(() => _open(similar: true)), icon: 'layers'),
       if (e.canFloat) SideRow('Small window', () => go(e.float), icon: 'popup'),
       if (!kIsWeb) SideRow('Play on the TV', () => go(_remote), icon: 'remote'),
+      if (_canAsk && !_together) SideRow('Watch together', () => go(_askAlong), icon: 'users'),
       SideRow('Sleep timer', () => side.open(_sleepPage), icon: 'moon', value: left == null ? 'Off' : spell(left.inMinutes + 1), end: next),
-      if (!live) SideRow('Speed', () => side.open(_speedPage), icon: 'speed', value: '${_plain(e.speed)}×', end: next),
+      if (!live && !_together) SideRow('Speed', () => side.open(_speedPage), icon: 'speed', value: '${_plain(e.speed)}×', end: next),
       SideRow('Picture shape', () => side.open(_shapePage), icon: 'shape', value: e.fit.label, end: next),
       if (e.chapters.length > 1) SideRow('Chapters', () => side.open(_chapterPage), icon: 'layers', value: _chapterAt(at) < 0 ? '' : _named(_chapterAt(at)), end: next),
       if (_sizes) SideRow('Picture', () => side.open(_picturePage), icon: 'film', value: suit.auto ? 'Automatic' : Suit.name(suit.now), end: next)

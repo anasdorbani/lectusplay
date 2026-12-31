@@ -380,6 +380,49 @@ fn the_file_itself_with_its_subtitles() {
 }
 
 #[test]
+fn songs_and_their_covers() {
+    let s = Stand::new();
+    let w = World::new(&s);
+    let d = Dir::new("songs");
+    let q = d.open(&w);
+    q.set_rules(LoadRules { days: 1, size: LoadSize::Small, ..LoadRules::default() });
+    let song = |xid: &str, more: &str| LoadOf { song: Some(LoadSong { more: more.into(), picture: format!("{}/Items/a1/Images/Primary?tag=t1", lectusplay_core::jellyfin::HOME_PICTURE) }), ..film(HOME, xid, "First Water") };
+    let songs = [song("s1", "{\"n\":1}"), song("s2", "")];
+    // An MP3 with its name in front, and one without.
+    let bytes = |x: &str| [x.as_bytes(), &[3, 0, 0, 0], &[7; 90_000]].concat();
+    for (x, b) in [("s1", bytes("ID3")), ("s2", [&[0xff, 0xfb, 0x90][..], &[7; 50_000]].concat())] {
+        s.film(&format!("/media/Items/{x}/Download"), b, "\"a\"");
+    }
+    let ids: Vec<String> = songs.iter().map(|of| q.ask(ask("mia", of)).unwrap()).collect();
+    q.work(&Cancel::new());
+    let l = q.songs("mia");
+    assert!(l.iter().all(|x| x.state == HERE && x.size == LoadSize::Best && fs::read(&x.picture).unwrap() == b"poster"), "{l:?}");
+    assert_eq!(l[0].picture, l[1].picture, "one file for the album");
+    // Home had nothing to make, and films know nothing of it.
+    assert_eq!((s.orders(), q.list("mia").len(), q.titles().len(), q.songs("ben").len(), q.song_services().len()), (0, 0, 0, 0, 1));
+    let files = q.song_files(&[ids[1].clone(), "x".into(), ids[0].clone()], "mia");
+    assert_eq!((fs::read(&files[0]).unwrap().len(), files[1].as_str(), fs::read(&files[2]).unwrap().len()), (50_003, "", 90_007));
+    assert_eq!(q.song_files(&ids, "ben"), ["", ""]);
+    // Heard or old: it stays. After a start it is as it was.
+    w.place("mia", &songs[0], LoadPlace { done: true, at: w.now.load(SeqCst) + 1, ..LoadPlace::default() });
+    w.now.fetch_add(9 * 86_400_000, SeqCst);
+    q.work(&Cancel::new());
+    drop(q);
+    let q = d.open(&w);
+    assert!(q.songs("mia").iter().any(|x| x.of == songs[0] && x.state == HERE));
+    assert!(ids.iter().all(|id| q.take_away(id, "mia")) && q.songs("mia").is_empty() && !Path::new(&files[0]).exists());
+    // One that is not there any more says so, and can be tried again.
+    let gone = song("nobody", "");
+    let id = q.ask(ask("mia", &gone)).unwrap();
+    q.work(&Cancel::new());
+    assert_eq!(state(&q, "mia", &gone).0, LoadState::Failed);
+    s.film("/media/Items/nobody/Download", bytes("ID3"), "");
+    q.first(&id);
+    q.work(&Cancel::new());
+    assert_eq!((state(&q, "mia", &gone).0, s.orders()), (HERE, 0));
+}
+
+#[test]
 fn places_go_home_later() {
     let s = Stand::new();
     let w = World::new(&s);

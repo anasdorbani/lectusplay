@@ -62,6 +62,9 @@ pub(super) fn fits(r: &LoadRules, used: u64, bytes: u64, free: Option<u64>) -> R
 
 /// Whether it is time that this one goes for this person.
 pub(super) fn is_over(r: &LoadRules, o: &One, follow: Option<&LoadFollow>, since: i64, place: Option<LoadPlace>, now: i64) -> bool {
+    if o.of.song.is_some() {
+        return false;
+    }
     if o.here > 0 && r.days > 0 && now - o.here > r.days as i64 * DAY {
         return true;
     }

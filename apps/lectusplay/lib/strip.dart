@@ -33,7 +33,16 @@ class Strip extends StatefulWidget {
   final bool back;
   static const width = 76.0, open = 218.0;
   static const places = [('search', 'Search'), ('home', 'Home'), ('tv', 'Live TV'), ('film', 'Movies'), ('shows', 'Shows'), ('heart', 'My list'), ('clock', 'History'), if (!kIsWeb) ('phone', 'Remote')]; // a page cannot reach a TV
-  static List<(String, String)> of(Library lib) => [for (final p in places) ...[if (p.$1 == 'clock' && lib.downs.there) ('download', 'Downloads'), p]];
+  static List<(String, String)> of(Library lib, [List<String> kinds = const []]) => [for (final p in places) ...[if (p.$1 == 'clock' && lib.downs.there) ('download', 'Downloads'), p, if (p.$1 == 'heart') for (final k in kinds) (Yours.icons[k]!, Yours.names[k]!)]];
+
+  /// How high a row is with [more] places in it.
+  static double _step(BuildContext context, int more) {
+    final h = MediaQuery.sizeOf(context).height;
+    return min(46, (h - MediaQuery.paddingOf(context).vertical - 26 - 22 - (h < 620 ? 35 : 49) - 14) / ((LibraryOf.of(context).downs.there ? 12 : 11) + more));
+  }
+
+  /// Music, photos, books and podcasts with a place of their own here, when there is room. Elsewhere they are words over the page behind the heart.
+  static List<String> kinds(BuildContext context) => Room.of(context).aside(MediaQuery.sizeOf(context)) && Room.of(context) != Room.phone && _step(context, yours.kinds.length) >= 38 ? yours.kinds : const [];
   @override
   State<Strip> createState() => _StripState();
 }
@@ -43,6 +52,9 @@ class _StripState extends State<Strip> {
   Timer? wait;
   final nodes = <String, FocusNode>{};
   FocusNode _node(String i) => nodes[i] ??= FocusNode();
+
+  /// Behind the heart are several places.
+  String get here { final k = widget.here == 'heart' ? LibraryOf.of(context).choice('yours', 'list') : ''; return Strip.kinds(context).contains(k) ? Yours.icons[k]! : widget.here; }
   late final own = FocusScopeNode();
   FocusScopeNode get scope => widget.scope ?? own;
 
@@ -52,10 +64,14 @@ class _StripState extends State<Strip> {
   // Only a pointer that stays opens it, not one that crosses it.
   void _over(bool v) { wait?.cancel(); wait = Timer(Duration(milliseconds: v ? 90 : 160), () { if (mounted) setState(() => over = v); }); }
 
+  void focusHere() => _node(here).requestFocus();
+
   void _go(String icon) {
     setState(() => over = keys = false);
     wait?.cancel();
-    if (icon == widget.here && !widget.back) { widget.leave?.call(); return; }
+    if (icon == here && !widget.back) { widget.leave?.call(); return; }
+    final kinds = Strip.kinds(context), kind = kinds.where((k) => Yours.icons[k] == icon).firstOrNull;
+    if (kind != null || icon == 'heart' && kinds.isNotEmpty) { LibraryOf.read(context).choose('yours', kind ?? 'list'); icon = 'heart'; }
     switch (icon) {
       case 'search': Go.search(context, section: switch (widget.here) { 'tv' => 'live', 'film' => 'movies', 'shows' => 'shows', _ => '' });
       case 'clock': Go.history(context);
@@ -68,7 +84,7 @@ class _StripState extends State<Strip> {
 
   KeyEventResult _key(FocusNode _, KeyEvent k) {
     if (k is KeyUpEvent) return KeyEventResult.ignored;
-    final all = [if (widget.back) 'left', for (final p in Strip.of(LibraryOf.read(context))) p.$1, 'who', 'load', 'gear'], at = all.indexWhere((i) => nodes[i]?.hasFocus ?? false), key = k.logicalKey;
+    final all = [if (widget.back) 'left', for (final p in Strip.of(LibraryOf.read(context), Strip.kinds(context))) p.$1, 'who', 'load', 'gear'], at = all.indexWhere((i) => nodes[i]?.hasFocus ?? false), key = k.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) { _node(all[(at + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, all.length - 1)]).requestFocus(); return KeyEventResult.handled; }
     if (key == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
     if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.escape) { widget.leave?.call(); return KeyEventResult.handled; }
@@ -79,10 +95,10 @@ class _StripState extends State<Strip> {
   Widget build(BuildContext context) {
     final open = (over || keys) && !Room.touch, pad = MediaQuery.paddingOf(context), low = MediaQuery.sizeOf(context).height < 620;
     // The whole menu has to fit on a low window.
-    final step = min(46.0, (MediaQuery.sizeOf(context).height - pad.vertical - 26 - 22 - (low ? 34 : 49) - 14) / (LibraryOf.of(context).downs.there ? 12 : 11));
+    final kinds = Strip.kinds(context), step = Strip._step(context, kinds.length), here = this.here;
     Widget row(String icon, String name, {Widget? mark, VoidCallback? tap}) {
-      if (icon == 'heart') name = yours.name;
-      final on = icon == widget.here, c = on ? const Color(0xFFFFFFFF) : LibraryOf.of(context).downs.alone ? inks(LibraryOf.of(context).downs, icon) : const Color(0xFF9A93A8);
+      if (icon == 'heart' && kinds.isEmpty) name = yours.name;
+      final on = icon == here, c = on ? const Color(0xFFFFFFFF) : LibraryOf.of(context).downs.alone ? inks(LibraryOf.of(context).downs, icon) : const Color(0xFF9A93A8);
       final r = Press(node: _node(icon), label: name, chosen: on, radius: 14, onTap: tap ?? () => _go(icon), child: _Warm(
         always: on && open, child: SizedBox(height: step, child: Row(children: [
           SizedBox(width: 46, child: Center(child: mark ?? Ic(icon, size: 22, color: c))),
@@ -107,7 +123,7 @@ class _StripState extends State<Strip> {
               ? Focus(focusNode: _node('left'), skipTraversal: true, canRequestFocus: false, child: Round('left', 'Back', () => Go.back(context), size: 46, inner: 22, color: const Color(0x00000000)))
               : Padding(padding: const EdgeInsets.only(left: 4), child: Opacity(opacity: open ? 1 : .62, child: NestLogo(height: 27, name: open))))),
             SizedBox(height: low ? 8 : 22),
-            for (final (i, (icon, name)) in Strip.of(LibraryOf.of(context)).indexed) ...[if (i == 6) const SizedBox(height: 14), row(icon, name)],
+            for (final (i, (icon, name)) in Strip.of(LibraryOf.of(context), kinds).indexed) ...[if (i == 6 + kinds.length) const SizedBox(height: 14), row(icon, name)],
             const Spacer(),
             SizedBox(height: step, child: OverflowBox(alignment: Alignment.centerLeft, minWidth: 0, maxWidth: 46, maxHeight: 46, child: Who(node: _node('who'), size: 28, beside: true))), // HOOK start.dart: also for one person, it is the way to add another
             ListenableBuilder(listenable: Loading.one, builder: (_, _) => row('load', LoadMark.words, mark: const LoadMark(), tap: () => LoadMark.show(context))),
@@ -234,7 +250,7 @@ class _BesideState extends State<Beside> {
   }
 
   bool get _strip => Room.of(context).aside(MediaQuery.sizeOf(context)) && Room.of(context) != Room.phone;
-  void _here() { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && menu.hasFocus) _strips.currentState?._node(widget.here).requestFocus(); }); }
+  void _here() { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && menu.hasFocus) _strips.currentState?.focusHere(); }); }
   final _strips = GlobalKey<_StripState>();
 
   @override

@@ -1,3 +1,4 @@
+import 'demo_casts.dart';
 import 'demo_home.dart';
 
 /// Photos and books that LectusPlay Home would have, for the sample app and the tests (lib/shelf.dart). The books are old enough to belong to everybody.
@@ -41,10 +42,12 @@ void demoShelf(DemoHome home, DateTime now, {bool long = false, bool empty = fal
   int letters(List<Map<String, Object?>> l) => l.fold(0, (n, m) => n + ((m['text'] as List?) ?? const []).fold(0, (n, r) => n + ((r as Map)['t'] as String).runes.length));
   final parts = [loomings, bag];
 
+  final casts = demoCasts(home, now, long: long);
   home.media = (method, uri, body) {
+    if (!empty) { if (casts(method, uri, body) case final a?) return a; }
     final p = uri.pathSegments.skip(1).toList(), q = uri.queryParameters, kinds = (q['includeItemTypes'] ?? '').split(',');
     switch (p) {
-      case ['UserViews']: return {'Items': [for (final k in const ['films', 'photos', 'books', 'audiobooks']) {'LectusKind': k, 'LectusCount': empty ? 0 : 9}]};
+      case ['UserViews']: return {'Items': [for (final k in const ['films', 'music', 'photos', 'books', 'audiobooks', 'podcasts']) {'LectusKind': k, 'LectusCount': empty ? 0 : 9}]};
       case ['UserFavoriteItems', final id]: loved[id] = method == 'POST'; return const <String, Object>{};
       case ['Items', 'Filters']: return {'Years': [now.year - 1, now.year - 2, now.year]};
       case ['Items', final id, 'Save']: return {'Url': '/media/Items/$id/Save/x/IMG.jpg', 'Name': 'IMG.jpg', 'Size': 9};

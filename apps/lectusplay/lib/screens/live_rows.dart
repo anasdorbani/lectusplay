@@ -6,6 +6,7 @@ import '../data.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../record.dart';
+import 'channel_own.dart' show GoneRow;
 import 'live_guide.dart';
 
 /// Where the channels stand on a wide page, how wide their names are, how far the programmes beside them are open, and how bright all is.
@@ -55,7 +56,7 @@ double? pixels(ScrollController c) { final p = c.positions.lastOrNull; return p 
 /// Rows are built, and their guides loaded, only when they appear.
 class LiveRows extends StatelessWidget {
   const LiveRows({super.key, required this.channels, required this.guides, required this.frame, required this.span, required this.down, required this.across, required this.chosen, required this.row, required this.time,
-    required this.lit, required this.deep, required this.numbered, required this.onChannel, required this.onProgramme, required this.onMore, required this.onDeep, this.found = const {}, this.bottom = 18});
+    required this.lit, required this.deep, required this.numbered, required this.onChannel, required this.onProgramme, required this.onMore, required this.onDeep, this.gone, this.onUndo, this.found = const {}, this.bottom = 18});
   final List<Channel> channels;
   final Guides guides;
   final Frame frame;
@@ -75,6 +76,10 @@ class LiveRows extends StatelessWidget {
   final void Function(Channel, Programme) onProgramme;
   final void Function(Channel, Programme?, Offset) onMore;
   final VoidCallback onDeep;
+
+  /// The channel that was just hidden, and what brings it back.
+  final String? gone;
+  final ValueChanged<Channel>? onUndo;
   Library get lib => guides.lib;
   double get offset => pixels(across) ?? across.initialScrollOffset;
 
@@ -108,6 +113,7 @@ class LiveRows extends StatelessWidget {
 
   Widget _line(int i, double view) {
     final c = channels[i];
+    if (c.id == gone) return Align(alignment: Alignment.topLeft, child: SizedBox(width: frame.open > 0 ? math.max(420, frame.names) : frame.names, child: GoneRow(c, () => onUndo!(c), high: Span.row - 6, lit: i == row && lit && !deep)));
     return Guided(c, guides, builder: (context, g) {
       final now = lib.now, f = found[c.id], p = f != null && f.end.isAfter(now) ? f : g?.where((p) => p.on(now)).firstOrNull, here = i == row && lit && !deep, on = c.id == chosen, taped = plans.recording(c) != null;
       final line = frame.open > .5 ? (c.number > 0 ? '${c.number}' : '') : p == null ? '' : p.start.isAfter(now) ? '${whenOn(p, now)}, ${p.name}' : p.name, faint = here ? const Color(0xE6FFFFFF) : on ? Hue.soft : Hue.dim;

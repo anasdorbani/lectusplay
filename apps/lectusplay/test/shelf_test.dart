@@ -95,13 +95,28 @@ void main() {
     await shut(t);
   });
 
-  testWidgets('the words: each opens its own, and it stays where it was left', (t) async {
+  testWidgets('a wide window has a place for each in the menu, a low one only words', (t) async {
     final h = House();
     await show(t, const Shell(start: 4), h);
-    expect([for (final n in Yours.names.values) press(n).evaluate().isNotEmpty], [true, false, true, true, false]);
+    expect(t.widget<YoursWords>(find.byType(YoursWords)).all, ['list']); expect(yours.kinds, ['music', 'photos', 'books']);
+    await tap(t, 'Books'); expect(find.text('Continue').hitTestable(), findsOneWidget); expect(h.choice('yours', ''), 'books'); expect(press('Photos'), findsOneWidget);
+    await t.tap(press('Moby-Dick').first); await wait(t); expect(find.byType(BookScreen), findsOneWidget);
+    // From the page of a book to the photos, and with the heart to the list.
+    await tap(t, 'Photos'); expect(find.byType(BookScreen), findsNothing); expect(find.text('Albums').hitTestable(), findsOneWidget);
+    await tap(t, 'My list'); expect(h.choice('yours', ''), 'list');
+    await tap(t, 'Home'); await tap(t, 'Books'); expect(find.text('All books').hitTestable(), findsOneWidget);
+    await shut(t);
+    yours.forget(); await show(t, const Shell(start: 4), House(), size: const Size(1280, 600)); expect(t.widget<YoursWords>(find.byType(YoursWords)).all, ['list', 'music', 'photos', 'books']);
+    await shut(t);
+  });
+
+  testWidgets('the words: each opens its own, and it stays where it was left', (t) async {
+    final h = House(); const tall = Size(820, 1180);
+    await show(t, const Shell(start: 4), h, size: tall);
+    expect([for (final n in Yours.names.values) press(n).evaluate().isNotEmpty], [true, true, true, true, false]);
     await tap(t, 'Books'); expect(find.text('Continue').hitTestable(), findsOneWidget); expect(h.choice('yours', ''), 'books');
     await tap(t, 'Photos'); expect(find.text('Albums').hitTestable(), findsOneWidget);
-    await t.pumpWidget(const SizedBox()); await show(t, const Shell(start: 4), h);
+    await t.pumpWidget(const SizedBox()); await show(t, const Shell(start: 4), h, size: tall);
     expect(find.text('Albums').hitTestable(), findsOneWidget);
     await shut(t);
   });

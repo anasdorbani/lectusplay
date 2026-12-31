@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../aloud.dart';
 import '../data.dart';
 import '../go.dart';
 import '../look.dart';
@@ -9,6 +10,7 @@ import 'books.dart';
 import 'depth_head.dart' show BigName, Frame;
 import 'devices.dart' show homeOf;
 import 'library.dart' show Choice, choose;
+import 'listen.dart';
 import 'music_album.dart' show MusicPageFrame;
 import 'music_parts.dart' show tried;
 import 'read.dart';
@@ -44,6 +46,13 @@ class _BookScreenState extends State<BookScreen> {
   static String _plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
 
   Future<void> _read(Book b) async { await whole(context, ReadScreen(b, home)); if (mounted) await _load(); }
+  Future<void> _hear(Book b) async {
+    // Its chapters and files stand only on the page of the book itself.
+    var full = b;
+    if (b.id != book.id && !await tried(context, () async => full = await home.theBook(b.id)) || !mounted) return;
+    await hear(context, home, Tale.of(full));
+    if (mounted) await _load();
+  }
   Future<void> _love() async { setState(() => book = book.but(loved: !book.loved)); if (!await tried(context, () => home.love(book.id, book.loved)) && mounted) setState(() => book = book.but(loved: !book.loved)); }
 
   Future<void> _more() async {
@@ -58,18 +67,19 @@ class _BookScreenState extends State<BookScreen> {
   @override
   Widget build(BuildContext context) {
     LibraryOf.of(context);
-    final b = book, p = Frame(context), tall = p.size.height > p.size.width, text = b.heard ? twin : b, high = p.tall ? 52.0 : p.button, white = const Color(0xFFFFFFFF);
-    final facts = [if (b.year != null) '${b.year}', if (b.genres.isNotEmpty) b.genres.first.toLowerCase(), if (b.series.isNotEmpty) b.number == null ? b.series : '${b.series} ${b.number}', if (b.kind.isNotEmpty && !b.heard) b.kind.toUpperCase()].join(', ');
-    final far = text == null ? '' : text.done ? 'Read to the end' : farOf(text);
+    final b = book, p = Frame(context), tall = p.size.height > p.size.width, text = b.heard ? twin : b, ear = b.heard ? b : twin, high = p.tall ? 52.0 : p.button, white = const Color(0xFFFFFFFF);
+    final facts = [if (b.year != null) '${b.year}', if (b.genres.isNotEmpty) b.genres.first.toLowerCase(), if (b.series.isNotEmpty) b.number == null ? b.series : '${b.series} ${b.number}', if (b.kind.isNotEmpty && !b.heard) b.kind.toUpperCase(), if (b.heard && b.length > Duration.zero) spell(b.length.inMinutes)].join(', ');
+    final in_ = [b, ?twin].where((x) => x.begun).firstOrNull, far = in_ != null ? farOf(in_) : [?text].any((x) => x.done) ? 'Read to the end' : [?ear].any((x) => x.done) ? 'Heard to the end' : '';
     final heart = Round(b.loved ? 'heart_full' : 'heart', b.loved ? 'Not a favourite any more' : 'Favourite', _love, size: tall ? 44 : high), dots = Round('more', 'More', _more, size: tall ? 44 : high);
     final read = text == null ? null : MainButton(text.begun ? 'Go on' : 'Read', () => _read(text), icon: 'book', height: high);
-    final buttons = [?read];
+    final listen = ear == null ? null : MainButton(ear.begun && !(text?.begun ?? false) ? 'Go on' : 'Listen', () => _hear(ear), icon: 'headphones', height: high);
+    final buttons = [?read, ?listen];
     final words = [
       Semantics(header: true, child: tall ? Text(b.name, textAlign: TextAlign.center, maxLines: 4, overflow: TextOverflow.ellipsis, style: type(b.name.length > 30 ? 25 : 30, 700, white, b.name.length > 30 ? 31 : 37, -.45)) : BigName(b.name, size: p.flat ? 30 : p.z.name, lines: 3)),
       const SizedBox(height: 8),
       if (b.author.isNotEmpty) Text(b.author, textAlign: tall ? TextAlign.center : null, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(tall ? 17 : p.words, 600)),
       if (facts.isNotEmpty) Text(facts, textAlign: tall ? TextAlign.center : null, style: type(tall ? 15 : p.words * .92, 500, Hue.soft)),
-      if (far.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: SizedBox(width: 220, child: Column(crossAxisAlignment: tall ? CrossAxisAlignment.center : CrossAxisAlignment.start, spacing: 8, children: [if (text!.begun) Far(text.part), Text(far, style: type(14, 600, Hue.soft))]))),
+      if (far.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: SizedBox(width: 220, child: Column(crossAxisAlignment: tall ? CrossAxisAlignment.center : CrossAxisAlignment.start, spacing: 8, children: [if (in_ != null) Far(in_.part), Text(far, style: type(14, 600, Hue.soft))]))),
     ];
     final story = b.about.isEmpty ? null : Text(b.about.replaceAll(RegExp(r'\n{2,}'), '\n'), maxLines: 40, overflow: TextOverflow.ellipsis, style: type(p.words, 500, Hue.bright, (p.words * 1.5).roundToDouble()));
     final w = p.phone ? 122.0 : (150 * p.k).roundToDouble(), size = p.phone ? 15.0 : 16.0, cover = tall ? (p.size.width * .46).clamp(150, 300).toDouble() : p.flat ? 130.0 : (300 * p.k).roundToDouble();

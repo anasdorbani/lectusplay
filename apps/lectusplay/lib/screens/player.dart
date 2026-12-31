@@ -15,16 +15,25 @@ import '../live_data.dart' show LiveLibrary;
 import '../look.dart';
 import '../parts.dart';
 import '../record.dart';
+import '../room_play.dart';
+import '../screens_out.dart' show Screens;
 import '../skip.dart';
 import '../subtitles.dart';
 import '../suit.dart';
+import '../thing.dart';
 import '../timeline.dart';
+import '../together.dart';
 import '../version_pick.dart';
+import 'devices.dart' show homeOf;
+import 'play_on.dart';
 import 'player_head.dart';
 import 'player_line.dart';
 import 'player_panel.dart';
 import 'player_strip.dart';
+import 'remote_now.dart' show openRemote;
+import 'watch_together.dart';
 
+part 'player_room.dart';
 part 'player_more.dart';
 part 'player_picture.dart';
 
@@ -92,6 +101,19 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   bool _wasShown = true;
   ({String icon, String text, double x})? mark;
   bool _phone = false, _turned = false;
+
+  // ---- other people and other screens (player_room.dart): the room this player is in, what somebody did a moment ago
+  String? _inRoom;
+  String _saidNow = '';
+  int _seenSaid = 0;
+  Timer? _saidOff;
+  Rooms? _ears;
+  Screens? _list;
+  bool _outside = false, _fetching = false;
+
+  /// It went to another screen: from then on Home writes down where it is.
+  bool _quiet = false;
+  late final _along = RoomPlay(roomsOf(lib), engine: () => e, ready: () => deck.ready && !_fetching && _together);
 
   // ---- one suggestion at a time, top right
   List<Part>? _parts;
@@ -169,6 +191,8 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     _plans.addListener(_onPlans);
     _clock = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
     _life = AppLifecycleListener(onPause: () { _tellWatched(); if (!e.floating) e.pause(); }, onHide: () { if (kIsWeb) _tellWatched(); });
+    _beginOthers();
+    if (_together) asking = false;
     if (asking) _answer.forward();
     _begin();
     wake();
@@ -203,6 +227,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     if (left) return;
     left = true;
     _tellWatched();
+    _endOthers();
     if (full) Engine.fullScreen?.call(false);
     if (touch) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     if (_phone) SystemChrome.setPreferredOrientations([]);
@@ -258,6 +283,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   Playing _from(Playing s, Duration from) => Playing(s.url, title: s.title, note: s.note, live: s.live, from: from, item: s.item, episode: s.episode, channel: s.channel, version: s.version, headers: s.headers, more: s.more);
 
   Future<void> _change({Item? item, Episode? episode, Channel? channel}) async {
+    if (_together) return _roomChange(item: item, episode: episode, channel: channel);
     _tellWatched();
     final p = playing, show = item != null && item.id == p.item?.id, version = show ? this.version : item?.versions.firstOrNull;
     Future<Playing> open(Version? v) => lib.open(item: item, episode: episode, channel: channel, version: v);
@@ -374,12 +400,13 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   void _step(int by) => playing.live ? _channel(by) : _to(by < 0 ? before : next);
 
   void _tellWatched() {
-    if (playing.live || at <= Duration.zero || asking) return;
+    if (playing.live || at <= Duration.zero || asking || _quiet) return;
     // For one episode only: the version of the show stays what it was.
     final p = playing, v = version;
     lib.watched(v == null || p.version == null || v.id == p.version!.id ? p : Playing(p.url, title: p.title, note: p.note, from: p.from, item: p.item, episode: p.episode, channel: p.channel, version: v, headers: p.headers, more: p.more), at, length);
   }
 
+  void _draw() { if (mounted) setState(() {}); }
   final _plans = plans;
   void _onPlans() { if (mounted) setState(() {}); }
 
@@ -418,6 +445,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   // ---- four times a second: what it offers, the place that is remembered, the sleep timer
   void _tick() {
     if (!mounted || left) return;
+    if (_together) _along.tick();
     if (++_ticks % 40 == 0) _tellWatched();
     if (_ticks.isEven) _look();
     if (sleepAt case final t? when DateTime.now().isAfter(t)) { sleepAt = null; PlayerScreen.slept = playing.live; e.pause(); Navigator.of(context).popUntil((r) => r.isFirst || r == ModalRoute.of(context)); _over(); if (playing.live) deck.close(playing); return; }
@@ -479,6 +507,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
 
   /// Many presses in a row are one jump: the first goes at once, the rest when the fingers rest.
   void _seek(Duration to, {bool gather = false}) {
+    if (_together) return _roomSeek(to);
     final d = to < Duration.zero ? Duration.zero : length > Duration.zero && to > length ? length : to, more = gather && _gather != null;
     finished = false; _unseen = true;
     setState(() => at = d);
@@ -495,6 +524,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
 
   void _toggle() {
     if (asking) return _continue();
+    if (_together) return _roomToggle();
     if (e.playing) { e.pause(); } else { if (finished) _seek(Duration.zero); e.play(); }
     setState(() {});
     wake();
@@ -508,7 +538,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   void _faster(int by) {
-    if (playing.live) return;
+    if (playing.live || _together) return;
     final i = speeds.indexWhere((s) => s >= e.speed - .01);
     e.speed = speeds[(i + by).clamp(0, speeds.length - 1)];
     _say('speed', '${_More._plain(e.speed)}×', 0);
@@ -612,7 +642,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     final size = MediaQuery.sizeOf(context), safe = MediaQuery.viewPaddingOf(context), scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final small = size.height < 500, narrow = size.width < 520 + 140 * scale, pad = narrow ? 20.0 : small ? 41.0 : 48.0;
     final edge = EdgeInsets.fromLTRB(math.max(pad, safe.left), math.max(small ? 14 : 30, safe.top + (narrow ? 6 : 0)), math.max(pad, safe.right), math.max(small ? 14 : 24, safe.bottom));
-    final failed = deck.ready && !finished && !_changing ? e.failure : null, waiting = (!deck.ready || e.waiting) && failed == null, on = (shown || strip || failed != null || asking) && !side;
+    final failed = deck.ready && !finished && !_changing ? e.failure : null, waiting = (!deck.ready || e.waiting || _waitsFor.isNotEmpty) && failed == null, on = (shown || strip || failed != null || asking) && !side;
     final about = About.of(playing, now: _now, item: item, episode: episode, asking: coming);
 
     // The middle keeps its place, and the block takes what is left between it and the line.
@@ -652,7 +682,8 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
               height: 72, constraints: const BoxConstraints(minWidth: 72), padding: const EdgeInsets.symmetric(horizontal: 18), decoration: BoxDecoration(color: Hue.shade, borderRadius: BorderRadius.circular(36)),
               child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [Ic(m.icon, size: 34), if (m.text.isNotEmpty) ...[const SizedBox(width: 12), Flexible(child: Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(18, 600)))]])))),
             if (strip) Positioned(left: 0, right: 0, bottom: math.max(small ? 14 : 26, safe.bottom), child: PlayerStrip(playing: playing, side: edge.left, similar: similar, group: group, onGroup: (g) => group = g, onPick: _change)),
-            if (!strip && !side && failed == null && (_nextTip && !_refused || _tip != null && (_tipFor < 10 || shown))) Positioned(right: edge.right, top: edge.top, child: _suggest()),
+            if (_together && !strip && !side && (shown || _saidNow.isNotEmpty || _waitsFor.isNotEmpty)) Positioned(left: edge.left + 40, right: edge.right, top: edge.top, child: Align(alignment: Alignment.topRight, child: AlongSign(_rooms.room!, _waitsFor.isNotEmpty ? _waitsFor : _saidNow, () => _side(whoPage(lib, onMore: (c) { Navigator.of(c).pop(); _askAlong(); }, onOut: _out))))),
+            if (!strip && !side && failed == null && (_nextTip && !_refused || _tip != null && (_tipFor < 10 || shown))) Positioned(right: edge.right, top: edge.top + (_together ? 60 : 0), child: _suggest()),
           ]))))));
   }
 
@@ -685,7 +716,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   ]));
 
   Widget _middle(Size size, double high) {
-    final small = size.width < 600, box = small ? 52.0 : high < 84 ? 62.0 : 72.0, gap = SizedBox(width: small ? 4 : high < 84 ? 22 : 26), glyph = high < 84 ? 56.0 : 64.0, live = playing.live, going = e.playing;
+    final small = size.width < 600, box = small ? 52.0 : high < 84 ? 62.0 : 72.0, gap = SizedBox(width: small ? 4 : high < 84 ? 22 : 26), glyph = high < 84 ? 56.0 : 64.0, live = playing.live, going = _together ? _rooms.room!.want : e.playing;
     final steps = live ? playing.channel != null : playing.episode != null;
     Widget step(String icon, String label, bool on, int by) => AnimatedOpacity(opacity: on ? 1 : .35, duration: const Duration(milliseconds: 140), child: Round(icon, label, on ? () { _step(by); wake(); } : null, size: box, inner: small ? 26 : 30, color: _clear, named: false));
     Widget jump(String icon, String label, int by) => Round(icon, label, () { _jump(by); wake(); }, size: box, inner: small ? 32 : 36, color: _clear, named: false);
@@ -714,6 +745,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
       // None on an iPhone, and none for who may not.
       if (playing.channel case final c? when live) if (_plans.recording(c) case final on?) button('record', 'Stop recording', (_) { _plans.cancel(on); wake(); }, named: false, ink: Hue.bad)
         else if (_plans.canRecord) button('record', 'Record', (_) { _plans.record(c, guide.where((p) => p.on(lib.now)).firstOrNull); _say('record', 'Recording', 0); wake(); }, named: false),
+      if (_canSend) button('cast', 'Play on another screen', (_) => _playOn(), named: true),
       button('more', 'More', (_) => _side(_morePage), named: true),
       if (e.canFloat && !narrow) button('popup', 'Small window', (_) => e.float(), named: true),
       if (!touch) button('full', full ? 'Leave full screen' : 'Full screen', (_) => _screen(), named: false),

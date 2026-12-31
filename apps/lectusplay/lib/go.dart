@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data.dart';
 import 'parts.dart';
 import 'browse.dart' show Ask;
+import 'home_sync.dart' show NoHome;
 import 'screens/add.dart';
 import 'screens/collection.dart';
 import 'screens/devices.dart';
@@ -23,7 +24,7 @@ import 'screens/sign_in.dart';
 import 'screens/title.dart';
 
 /// Why something did not open. The library and the core answer in plain words; anything else is a fault of the app.
-String whyNot(Object e) => switch (e) { String() => e, StateError() => e.message, _ => 'It could not be opened. Try again.' };
+String whyNot(Object e) => switch (e) { String() => e, StateError() => e.message, NoHome() when e.words.isNotEmpty => e.words, _ => 'It could not be opened. Try again.' };
 
 /// Every way from one screen to another, so that screens don't need to know each other.
 abstract final class Go {

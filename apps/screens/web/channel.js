@@ -50,6 +50,7 @@ class LivePlayer extends Page {
       const p = this.v.play(); if (p && p.catch) p.catch(() => {});
     }).catch(e => {
       if (this.over || turn !== this.turns || e.code === 401) return;
+      if (e.why === 'time') return Time.over();
       if (e.code === 403) return this.say(e.why === 'limit' ? 'This channel is not for you' : 'Live TV does not play away from home by this address');
       if (e.code === 503 && e.why === 'ffmpeg') return this.say('Home cannot give channels to a TV yet. Its converter is missing.');
       this.retry();

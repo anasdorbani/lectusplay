@@ -1,8 +1,43 @@
+import 'dart:async';
+
+import 'data.dart';
+import 'kept_music.dart';
+import 'listen.dart';
 import 'music.dart';
+import 'sound.dart';
+
+/// Goes on as if it played, by the clock.
+class DemoSounder extends StillSounder {
+  Timer? _clock;
+  @override
+  void run(bool on) {
+    super.run(on);
+    _clock?.cancel();
+    _clock = !on ? null : Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (cues.isEmpty) return;
+      final long = cues.first.song.length;
+      at += const Duration(milliseconds: 250) * pace;
+      if (at < long) { onAt?.call(at, long); } else { end(); }
+    });
+  }
+}
+
+/// Music in the app that shows sample titles.
+void demoMusic(Library lib) {
+  Sounder.make = DemoSounder.new;
+  listen(lib);
+  music = DemoMusic();
+}
 
 /// Music for drawings and tests: made-up names, and old ones that belong to everybody.
 class DemoMusic extends Music {
   DemoMusic() : super(null, _nobody);
+  @override
+  final DemoKept kept = DemoKept();
+
+  /// Whether Home is not there.
+  @override
+  bool away = false;
   static String _nobody() => 'demo';
   static const by = [By('Ines Calder', 'r1'), By('Marlow Six', 'r2'), By('Erik Satie', 'r3'), By('Little Kite', 'r4'), By('Frédéric Chopin', 'r5'), By('Northline Trio', 'r6')];
   static final all = [
@@ -12,7 +47,7 @@ class DemoMusic extends Music {
   ];
   static const _names = [('Sunset and evening star', 232), ('One clear call', 250), ('No moaning of the bar', 201), ('Too full for sound', 302), ('Twilight and evening bell', 168), ('After that the dark', 277), ('Face to face', 238)];
   static const _lines = ['Sunset and evening star,', 'And one clear call for me!', 'And may there be no moaning of the bar,', 'When I put out to sea,', '', 'But such a tide as moving seems asleep,', 'Too full for sound and foam,', 'When that which drew from out the boundless deep', 'Turns again home.'];
-  static List<Song> of(Album a) => [for (final (i, (n, s)) in _names.indexed) Song(id: '${a.id}-$i', name: n, by: a.by, album: a.name, albumId: a.id, cover: a.cover, length: Duration(seconds: s), number: i + 1, words: i == 0, loved: i == 3)];
+  static List<Song> of(Album a) => [for (final (i, (n, s)) in _names.indexed) Song(id: '${a.id}-$i', name: n, by: a.by, album: a.name, albumId: a.id, cover: a.cover, length: Duration(seconds: s), number: i + 1, words: i == 0, loved: i == 3, plays: const [9, 4, 0, 12, 1, 0, 2][i])];
 
   final own = <SongList>[
     SongList(id: 'l1', name: 'Sunday morning', songs: [for (final i in [3, 1, 5, 0, 2]) ...of(all[i]).take(3)]), SongList(id: 'l2', name: 'Cooking', songs: [for (final i in [2, 5]) ...of(all[i])]), const SongList(id: 'l3', name: 'Falling asleep'),
@@ -25,12 +60,26 @@ class DemoMusic extends Music {
   Future<List<Album>> these(List<String> ids) async => [for (final a in all) if (ids.contains(a.id)) a];
   @override
   Future<List<Album>> albumsBy(String artist) async => [for (final a in all) if (a.by.first.id == artist) a];
+  /// Holds the songs of an album back.
+  Completer<void>? wait;
   @override
-  Future<List<Song>> songs(String album) async => of(all.firstWhere((a) => a.id == album));
+  Future<List<Song>> songs(String album) async { await wait?.future; return of(all.firstWhere((a) => a.id == album)); }
   @override
   Future<List<Song>> songsBy(String artist) async => [for (final a in await albumsBy(artist)) ...of(a)];
   @override
   Future<List<Song>> loved() async => [for (final a in all) of(a)[3]];
+  static const _genres = {'Classical': ['a2', 'a7'], 'Folk': ['a1', 'a4', 'a6'], 'Jazz': ['a3', 'a5']};
+  @override
+  Future<List<By>> genres() async => [for (final g in _genres.keys) By(g, g)];
+  @override
+  Future<List<Album>> albumsOf(String genre) async => [for (final a in all) if (_genres[genre]!.contains(a.id)) a];
+  @override
+  Future<List<Song>> songsOf(String genre) async => [for (final a in await albumsOf(genre)) ...of(a)];
+
+  /// Whether somebody heard something by now.
+  bool played = true;
+  @override
+  Future<List<Song>> heard({int count = 50}) async => played ? mostOf([for (final a in all) ...of(a)], count: count) : const [];
   @override
   Future<List<Artist>> artists() async => [for (final b in by) Artist(id: b.id, name: b.name, picture: all.firstWhere((a) => a.by.first == b).cover)];
   @override
@@ -63,4 +112,34 @@ class DemoMusic extends Music {
   Future<void> plays(Song s, Duration at, {required bool on, required bool over}) async {}
   @override
   Future<List<Ticket>> tickets(List<Song> l) async => [for (final s in l) Ticket('demo:${s.id}')];
+}
+
+/// Songs on this device, for drawings and tests: what is taken waits, until [comes] says how far it is.
+class DemoKept extends KeptMusic {
+  final _all = <String, KeptSong>{};
+  @override
+  bool there = true;
+  @override
+  List<KeptSong> get all => [..._all.values];
+  @override
+  Future<void> want(List<KeptAbout> l) async {
+    for (final a in l) { final h = _all[a.song.id]; _all[a.song.id] = KeptSong(id: 'q${a.song.id}', about: a, song: a.song, state: h?.state ?? DownState.waits, part: h?.part ?? 0, bytes: h?.bytes ?? 0, waits: h?.waits ?? 'wifi'); }
+    notifyListeners();
+  }
+  @override
+  Future<void> away(List<KeptSong> l) async { for (final k in l) { _all.remove(k.song.id); } notifyListeners(); }
+  @override
+  String file(Song s) => _all[s.id]?.here ?? false ? 'file:///songs/${s.id}.flac' : '';
+  final told = <String>[];
+  @override
+  void heard(Song s) => told.add(s.id);
+
+  /// The first [count] are here, and the one after them is on its way.
+  void comes(int count) {
+    for (final (i, k) in all.indexed) {
+      final state = i < count ? DownState.here : i == count ? DownState.coming : DownState.waits;
+      _all[k.song.id] = KeptSong(id: k.id, about: k.about, song: k.song, state: state, part: .4, bytes: 31000000, waits: state == DownState.waits ? 'row' : '');
+    }
+    notifyListeners();
+  }
 }
