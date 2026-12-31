@@ -183,4 +183,6 @@ What is ready up to that point, and waits for a decision, an account or a device
 | A real Chromecast, a DLNA TV of Samsung and of LG, an AirPlay TV | Casting ran against stand-ins only | Yes |
 | Apple's permission `com.apple.developer.networking.multicast` | The iPhone may look for screens itself; without it Home looks | |
 | Films and shows of one's own, to try skipping the intro | Only made episodes were tried | Yes |
+| Any LG (from 2018) or Samsung TV, to open Home's address in its browser once | The app for them ran in browsers as old as theirs, not on a TV. It needs no account | Yes |
+| Reading the terms of OpenSubtitles | Their page refuses automated readers. Before a search there is built, somebody has to read them | Subtitles one brings oneself work |
 | Accounts of LG, Samsung, Apple and Roku | To hand in the apps for these TVs | |
