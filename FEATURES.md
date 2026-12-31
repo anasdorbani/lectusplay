@@ -28,7 +28,7 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 | | TV | Phone and tablet | Computer | In a browser |
 |---|---|---|---|---|
 | Menu | Icons at the left | Bar at the bottom; icons at the left on a wide tablet | Icons at the left | As on a phone or a computer, by its width |
-| Controls | Remote, or a phone | Touch, or a keyboard | Mouse and keyboard, see the [guide](docs/guide.md#with-a-mouse-and-a-keyboard) | Mouse, keyboard or touch |
+| Controls | Remote, or a phone | Touch, or a keyboard | Mouse and keyboard, see the [guide](docs/guide/keys.md#the-player-with-a-mouse-and-a-keyboard) | Mouse, keyboard or touch |
 | Films from | LectusPlay Home | LectusPlay Home | A folder of this computer, or LectusPlay Home | LectusPlay Home |
 | Playlist | Link | Link or file | Link or file | Link |
 | Recording | Yes | Android only, while the app is open | While the app is open | No |
@@ -82,7 +82,7 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Several addresses for one Xtream login | Type or paste them all when you log in, or Settings, TV services, Addresses. On the phone: Set up, More addresses. A dot shows how each one does: orange while it is checked, green when it works, red when it does not. Turned away means the server hung up, which some do to VPN servers: try another one in the VPN app |
 | Goes on when an address stops working | By itself: it looks through your other addresses and uses one that works, for lists, films, channels and recordings. You can also choose one yourself |
 | Uses the fastest address | By itself, when another one answers clearly sooner and nothing is playing. Settings, TV services, Addresses, Use the fastest turns it off; so does choosing one yourself |
-| Several services at once | Add as many as you like: all of them come together in the same lists |
+| Several services at once | Add as many as you like. On a TV all of them come together in the same lists. On phones, computers and in the browser one TV service or playlist is on at a time, with your folders, links and Jellyfin or Emby beside it |
 | Switch a service off and on again, with everything kept | Settings, TV services, Use this service |
 | Your own guide link (XMLTV) | Settings, TV services, Guide link |
 | Type on your phone instead | Scan the QR code next to the login form, or use Set up in the phone remote (see Phone remote) |
@@ -201,7 +201,7 @@ Phone remote in the TV's menu shows a QR code. Scan it with a phone on the same 
 
 All your devices keep the same place, lists, people and services. It needs a home for them: LectusPlay Home, a small free server with Docker or as a program for Linux, Windows and Mac, or any device with LectusPlay on it. Nothing leaves your house. Without it, each device works alone, and you can connect it later: your account, services and places go along.
 
-- **LectusPlay in your browser.** Open the address of LectusPlay Home and it is there, the same as the app: create the account, add services and people, watch. Nothing to install on that computer. A sound that browsers cannot play is changed on the way; for some films you need the app, see the [guide](docs/guide.md#what-a-browser-plays).
+- **LectusPlay in your browser.** Open the address of LectusPlay Home and it is there, the same as the app: create the account, add services and people, watch. Nothing to install on that computer. A sound that browsers cannot play is changed on the way; for some films you need the app, see the [guide](docs/guide/browser.md#what-a-browser-plays).
 - Settings, Your devices, then Connect your devices. It finds LectusPlay Home by itself, or you type its address. An account you made on the device before moves there without typing.
 - Sign in with your name and password, and the device opens as you. Whoever creates the first account is the admin, and gives each other person a password in Settings, People. The password never leaves the device you type it on. On a TV it is easier to type with the phone remote.
 - Or without typing: a new TV shows a QR code. Scan it with a phone that has joined, or press Let it in on any device where LectusPlay is open. The same two digits show on both.

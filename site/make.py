@@ -1,6 +1,6 @@
 """Builds the website and checks it: python3 site/make.py
-The front page, the download page and the page for TVs come from site/src; the guide, the features, what changed and the picture credits come from their Markdown files. Nothing to install."""
-import html, json, pathlib, re, sys
+The front page, the download page and the page for TVs come from site/src; the guide (docs/guide.md says which pages it has, and in which order), the features, what changed and the picture credits come from their Markdown files. Nothing to install."""
+import html, json, pathlib, posixpath, re, sys
 R = pathlib.Path(__file__).resolve().parent
 P = R.parent
 BRAND = P / 'design/brand'
@@ -44,11 +44,15 @@ def fill(s):
     return s.replace('<!--LOGO-->', LOGO).replace('<!--MARK-->', MARK).replace('{VERSION}', VERSION).replace('{FILES}', FILES).replace('{REPO}', REPO).replace('{SITE}', SITE.split('//')[1].rstrip('/'))
 
 # ---- Markdown, the part of it these files use
-LINKS = {'../FEATURES.md': 'features.html', '../CHANGELOG.md': 'changes.html', 'docs/guide.md': 'guide.html', 'CHANGELOG.md': 'changes.html', 'FEATURES.md': 'features.html'}
+LINKS = {'FEATURES.md': 'features.html', 'CHANGELOG.md': 'changes.html', 'docs/guide.md': 'guide.html'}
+FROM = ''                                                     # the folder of the file that is read now
 def link(to):
-    f, _, a = to.replace(SITE, '').partition('#')
-    f = LINKS.get(f, f)
-    if f.startswith('../'): f = REPO + '/blob/main/' + f[3:]
+    """A link of a Markdown file, as it is from the first folder of the website."""
+    if to.startswith(SITE): return to[len(SITE):] or 'index.html'
+    if re.match(r'https?:|mailto:|#', to): return to
+    f, _, a = to.partition('#')
+    f = posixpath.normpath(posixpath.join(FROM, f))
+    f = LINKS.get(f) or (re.sub(r'^docs/(guide/.*)\.md$', r'\1.html', f) if f.startswith('docs/guide/') else REPO + '/blob/main/' + f)
     return f + (('#' + a) if a else '')
 def words(s):
     """The marks inside a line: code, pictures, links and bold."""
@@ -81,13 +85,14 @@ def markdown(text):
             rows = []
             while i < len(lines) and lines[i].startswith('|'): rows.append([c.strip() for c in lines[i].strip()[1:-1].split('|')]); i += 1
             row = lambda r, tag: '<tr>' + ''.join(f'<{tag}>{words(c)}</{tag}>' for c in r) + '</tr>'
-            out.append('<div class="scroll" tabindex="0" role="region" aria-label="Table"><table><thead>' + row(rows[0], 'th') + '</thead><tbody>' + ''.join(row(r, 'td') for r in rows[2:]) + '</tbody></table></div>'); continue
+            out.append('<div class="scroll" tabindex="0" role="region" aria-label="Table"><table>' + ('<thead>' + row(rows[0], 'th') + '</thead>' if any(rows[0]) else '') + '<tbody>' + ''.join(row(r, 'td') for r in rows[2:]) + '</tbody></table></div>'); continue
         m = re.match(r'(-|\d+\.) ', l)
         if m:
             kind, items = ('ul' if m[1] == '-' else 'ol'), []
             while i < len(lines) and re.match(r'(-|\d+\.) ', lines[i]): items.append(re.sub(r'^(-|\d+\.) ', '', lines[i])); i += 1
             if all(re.fullmatch(r'\[[^]]+\]\(#[^)]+\)', x) for x in items): continue        # the page has its own list of contents
-            out.append(f'<{kind}>' + ''.join('<li>' + words(x) + '</li>' for x in items) + f'</{kind}>'); continue
+            from_ = f' start="{m[1][:-1]}"' if kind == 'ol' and m[1] != '1.' else ''             # steps go on after a command between them
+            out.append(f'<{kind}{from_}>' + ''.join('<li>' + words(x) + '</li>' for x in items) + f'</{kind}>'); continue
         part = []
         while i < len(lines) and lines[i].strip() and not re.match(r'#+ |```|\||- |\d+\. ', lines[i]): part.append(lines[i]); i += 1
         p = words(' '.join(part))
@@ -97,11 +102,11 @@ def command(s): return '<div class="cmd"><pre tabindex="0"><code>' + html.escape
 
 # ---- the pages
 # the front page moves, unless somebody asked their device for less of that
-FRONT = '\n<link rel="stylesheet" href="front.css">\n<script>matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.add("on")</script>'
+FRONT = '\n<link rel="stylesheet" href="front.css">\n<script>document.documentElement.classList.add("js"); matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.add("on")</script>'
 NAV = [('features.html', 'Features'), ('guide.html', 'Guide'), ('download.html', 'Download')]
 def page(name, title, about, body, kind='', script=True):
     up = '../' * name.count('/')
-    nav = ''.join(f'<a href="{f}"' + (' aria-current="page"' if f == name else '') + f'>{t}</a>' for f, t in NAV)
+    nav = ''.join(f'<a href="{f}"' + (' aria-current="page"' if f == name else ' aria-current="true"' if f == 'guide.html' and name.startswith('guide/') else '') + f'>{t}</a>' for f, t in NAV)
     here = SITE + re.sub(r'(^|/)index\.html$', r'\1', name)
     s = fill(f'''<!doctype html>
 <html lang="en">
@@ -121,7 +126,7 @@ def page(name, title, about, body, kind='', script=True):
 <meta property="og:image" content="{SITE}pictures/social.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Your own TV, on every screen: a row of film posters in LectusPlay">
+<meta property="og:image:alt" content="Your own movies. Anywhere you are. LectusPlay on a TV and a phone">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/700.woff2" as="font" type="font/woff2" crossorigin>
@@ -138,29 +143,83 @@ def page(name, title, about, body, kind='', script=True):
   <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
   <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="credits.html">Picture credits</a></nav>
   <p>LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin or Emby.</p>
-</footer>''') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
-    if up: s = re.sub(r'(href|src)="(?!https?:|#|data:)', r'\1="' + up, s)
+</footer>''') + ('\n<script src="guide/search.js" defer></script>' if kind.startswith('guide') else '') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
+    if up:
+        s = re.sub(r'(href|src)="(?!https?:|#|data:)', r'\1="' + up, s)
+        s = re.sub(r'srcset="([^"]+)"', lambda m: 'srcset="' + ', '.join(up + x for x in m[1].split(', ')) + '"', s)
     (R / name).parent.mkdir(exist_ok=True)
     (R / name).write_text(s, encoding='utf-8')
 
+def contents(heads): return '<details class="toc" open><summary>On this page<!--ic:down--></summary><nav aria-label="On this page">' + ''.join(f'<a href="#{a}">{t}</a>' for a, t in heads) + '</nav></details>'
+def source_of(f):
+    global FROM
+    FROM = posixpath.dirname(f)
+    return markdown(read(P / f))
 def document(name, title, about, source):
-    body, heads = markdown(read(P / source))
-    toc = '<details class="toc" open><summary>On this page<!--ic:down--></summary><nav aria-label="On this page">' + ''.join(f'<a href="#{a}">{t}</a>' for a, t in heads) + '</nav></details>' if heads else '<div></div>'
-    page(name, title, about, f'<div class="wrap doc">\n{toc}\n<main id="main">\n{body}\n</main>\n</div>')
+    body, heads = source_of(source)
+    page(name, title, about, f'<div class="wrap doc">\n{contents(heads) if heads else "<div></div>"}\n<main id="main">\n{body}\n</main>\n</div>')
+
+# ---- the guide: a page for each question. docs/guide.md is its first page; the lists there are the menu and the order.
+def groups_of():
+    """[(group, [(the Markdown file, the page, its name, what it says)])]"""
+    l = []
+    for x in read(P / 'docs/guide.md').split('\n'):
+        if x.startswith('## '): l.append((x[3:], []))
+        elif m := re.fullmatch(r'- \[([^]]+)\]\(([^)]+)\): (.+)', x):
+            f = posixpath.normpath('docs/' + m[2])
+            l[-1][1].append((f, LINKS.get(f) or f[5:-3] + '.html', m[1], m[3]))
+    return l
+GUIDE = groups_of()
+ORDER = [x for _, l in GUIDE for x in l]
+# Where the parts of the one long guide are now. Old links to guide.html#... are led on by site/app.js; without scripts they are plain links there.
+OLD = [('what-it-is', 'What it is', 'guide/first.html'), ('install-it', 'Install it', 'download.html'), ('start-for-the-first-time', 'Start for the first time', 'guide/first.html'), ('add-what-you-watch', 'Add what you watch', 'guide/first.html'),
+       ('tv-service', 'TV service', 'guide/tv-service.html'), ('playlist', 'Playlist', 'guide/playlist.html'), ('jellyfin-or-emby', 'Jellyfin or Emby', 'guide/jellyfin-emby.html'), ('folder', 'Folder', 'guide/your-films.html'), ('link', 'Link', 'guide/playlist.html#add-one-link'),
+       ('leave-out-what-you-never-watch', 'Leave out what you never watch', 'guide/tv-service.html#leave-out-what-you-never-watch'), ('update-switch-off-remove', 'Update, switch off, remove', 'guide/tv-service.html#update-the-lists'),
+       ('find-your-way-around', 'Find your way around', 'guide/around.html'), ('watch-live-tv', 'Watch live TV', 'guide/live-tv.html'), ('watch-films-and-shows', 'Watch films and shows', 'guide/films-and-shows.html'),
+       ('use-the-player', 'Use the player', 'guide/player.html'), ('with-the-remote', 'With the remote', 'guide/keys.html#the-player-with-the-remote'), ('with-a-finger', 'With a finger', 'guide/keys.html#the-player-with-a-finger'),
+       ('with-a-mouse-and-a-keyboard', 'With a mouse and a keyboard', 'guide/keys.html#the-player-with-a-mouse-and-a-keyboard'), ('good-to-know', 'Good to know', 'guide/player.html'), ('search', 'Search', 'guide/around.html#search'),
+       ('people-and-the-admin', 'People and the admin', 'guide/people.html'), ('keep-your-devices-together', 'Keep your devices together', 'guide/devices.html'), ('set-up-the-server', 'Set up the server', 'guide/home-setup.html'),
+       ('make-your-account', 'Make your account', 'guide/home-setup.html#make-your-account'), ('connect-the-first-device', 'Connect the first device', 'guide/devices.html#sign-in'), ('what-a-browser-plays', 'What a browser plays', 'guide/browser.html#what-a-browser-plays'),
+       ('connect-the-others', 'Connect the others', 'guide/devices.html#sign-in'), ('choose-what-stays-together', 'Choose what stays together', 'guide/devices.html#choose-what-stays-together'), ('films-on-lectusplay-home', 'Films on LectusPlay Home', 'guide/your-films.html'),
+       ('the-apps-from-your-own-server', 'The apps, from your own server', 'guide/devices.html#the-apps-from-your-own-server'), ('away-from-home', 'Away from home', 'guide/away.html'), ('use-your-phone-as-the-remote', 'Use your phone as the remote', 'guide/phone-remote.html'),
+       ('make-it-yours', 'Make it yours', 'guide/settings.html#make-it-yours'), ('add-free-keys', 'Add free keys', 'guide/settings.html#add-free-keys'), ('back-up-and-move', 'Back up and move', 'guide/backup.html'), ('update-lectusplay', 'Update LectusPlay', 'guide/backup.html#update-the-app'),
+       ('when-something-is-wrong', 'When something is wrong', 'guide/wrong-playing.html'), ('the-connection-and-vpn', 'The connection and VPN', 'guide/wrong-devices.html'), ('picture-sound-and-lists', 'Picture, sound and lists', 'guide/wrong-playing.html'),
+       ('something-else', 'Something else', 'guide/wrong-playing.html#something-else'), ('questions', 'Questions', 'guide/questions.html')]
+def find(up=''): return f'<form class="find" role="search" data-up="{up}" hidden><label class="hide" for="find">Search the guide</label><!--ic:search--><input id="find" type="search" placeholder="Search the guide" autocomplete="off" spellcheck="false"><p class="hide" role="status"></p><ul></ul></form>'
+def guide():
+    index = []
+    for i, (f, name, title, about) in enumerate(ORDER):
+        body, heads = source_of(f)
+        index.append([name, title, about, [[a, html.unescape(t)] for a, t in heads if t not in ('What you need', 'Steps', 'It worked when', 'Limits', 'Good to know') and f != 'CHANGELOG.md']])
+        menu = ''.join(f'<h2>{g}</h2><ul>' + ''.join(f'<li><a href="{n}"' + (' aria-current="page"' if n == name else '') + f'>{x}</a></li>' for _, n, x, _ in l) + '</ul>' for g, l in GUIDE)
+        # The contents of the page come after its first words.
+        first = re.search(r'</h1>(\n<p>.*?</p>)?', body).end()
+        body = body[:first] + ('\n' + contents(heads) if len(heads) > 1 else '') + body[first:]
+        turn = ''.join(f'<a class="{c}" href="{ORDER[j][1]}"><span>{w}</span>{ORDER[j][2]}</a>' for j, c, w in ((i - 1, 'back', 'Previous'), (i + 1, 'on', 'Next')) if 0 <= j < len(ORDER))
+        head = {'features.html': 'LectusPlay features', 'changes.html': 'What changed in LectusPlay'}.get(name, f'{title}, LectusPlay guide')
+        page(name, head, html.escape(about), f'<div class="wrap book{" wide" if name == "guide/compare.html" else ""}">\n<div class="side">{find("../" * name.count("/"))}<details class="menu" open><summary>All pages of the guide<!--ic:down--></summary><nav aria-label="The guide"><a href="guide.html">Start of the guide</a>{menu}</nav></details></div>\n<main id="main">\n{body}\n</main>\n<nav class="turn" aria-label="Previous and next page">{turn}</nav>\n</div>', 'guide')
+    (R / 'guide/search.js').write_text('// Made by site/make.py: the pages of the guide and their headings, for the search in site/app.js.\nconst GUIDE = ' + json.dumps(index, ensure_ascii=False, separators=(',', ':')) + ';\n', encoding='utf-8')
+    global FROM
+    FROM = 'docs'
+    text = read(P / 'docs/guide.md')
+    first = markdown(text[:text.index('\n## ')])[0]
+    all_ = ''.join(f'<section><h2>{g}</h2><ul>' + ''.join(f'<li><a href="{n}">{t}</a><span>{a}</span></li>' for _, n, t, a in l) + '</ul></section>' for g, l in GUIDE)
+    moved = '<details class="moved" open><summary>Links to the old guide<!--ic:down--></summary><p>The guide was one long page. Its parts are here now:</p><ul>' + ''.join(f'<li><a id="{a}" href="{to}">{t}</a></li>' for a, t, to in OLD) + '</ul></details>'
+    page('guide.html', 'How to use LectusPlay', 'The guide of LectusPlay: your own films on every device, LectusPlay Home as your private cloud, TV, the player, people, and what to do when something is wrong.', f'<main id="main" class="wrap start">\n{first}\n{find()}\n<div class="groups">{all_}</div>\n{moved}\n</main>', 'guide-start')
 
 def own(name): return read(R / 'src' / name)
 (R / 'icon.svg').write_text(read(BRAND / 'lectusplay-icon.svg'))
-page('index.html', 'LectusPlay, a player for your own TV service', 'A calm, free player for your own TV service, playlist, Jellyfin or Emby server, on Fire TV, Android, iPhone, Windows, Mac and Linux.', own('index.html'), 'front')
+page('index.html', 'LectusPlay: your own movies, anywhere you are', 'Make a computer at home your private cloud for films, and watch them on your TV, phone, computer and in a browser. Free and open source, with live TV from your own service.', own('index.html'), 'front')
 page('download.html', 'Download LectusPlay', 'LectusPlay for Fire TV, Android, Windows, Mac, Linux and iPhone, and LectusPlay Home for a server in your house, with the steps for each.', own('download.html'))
 page('tv/index.html', 'LectusPlay for your TV', 'One button that gets LectusPlay on a Fire TV or Android TV.', own('tv.html'), 'tv-page', False)
-document('guide.html', 'How to use LectusPlay', 'The manual of LectusPlay: the first start, your TV service, live TV, films and shows, the player, people, LectusPlay Home, and what to do when something is wrong.', 'docs/guide.md')
-document('features.html', 'LectusPlay features', 'Every feature of LectusPlay and how to get to it.', 'FEATURES.md')
-document('changes.html', 'What changed in LectusPlay', 'What is new in each version of LectusPlay.', 'CHANGELOG.md')
+guide()
 document('credits.html', 'LectusPlay picture credits', 'Where the pictures of the example films come from.', 'tests/art/CREDITS.md')
 
 # ---- every link leads somewhere, and nothing is asked from another place
 bad = []
-pages = {p.relative_to(R).as_posix(): read(p) for p in [*R.glob('*.html'), *R.glob('*/index.html')] if p.parent.name != 'src'}
+pages = {p.relative_to(R).as_posix(): read(p) for p in [*R.glob('*.html'), *R.glob('*/index.html'), *R.glob('guide/*.html')] if p.parent.name != 'src'}
+for n in sorted({n for n in pages if n.startswith('guide/')} - {x[1] for x in ORDER}): bad.append(f'{n}: an old page, docs/guide.md does not have it')
+for f in sorted({f'docs/guide/{p.name}' for p in (P / 'docs/guide').glob('*.md')} - {x[0] for x in ORDER}): bad.append(f'{f}: docs/guide.md does not lead to it')
 known = set(re.findall(r'`(?:lectusplay-home)?(-?[\w-]+(?:\.\w+)?)`', read(P / 'docs/home.md'))) | {'LectusPlay-Linux.deb'}
 ids = {n: re.findall(r' id="([^"]+)"', s) for n, s in pages.items()}
 for n, s in pages.items():
@@ -176,8 +235,9 @@ for n, s in pages.items():
         if to.is_dir(): to = to / 'index.html'
         if a and a not in ids.get(to.relative_to(R).as_posix(), []): bad.append(f'{n}: no place called {ref}')
 if re.search(r'url\((?!fonts/)', read(R / 'style.css') + read(R / 'front.css')): bad.append('style.css asks for something else than its fonts')
-for f in ('README.md', 'FEATURES.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/guide.md'):
+for f in ('README.md', 'FEATURES.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'apps/home/README.md', 'docs/guide.md', *(x[0] for x in ORDER if x[0].startswith('docs/'))):
     t = read(P / f)
+    if f.startswith('docs/') and '\u2013' in t: bad.append(f'{f}: an en dash')
     if '\u2014' in t: bad.append(f'{f}: an em dash')
     for ref in re.findall(r'\]\(([^)]+)\)|(?:src|href|srcset)="([^"]+)"', t):
         ref = ref[0] or ref[1]

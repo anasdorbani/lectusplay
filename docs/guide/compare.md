@@ -1,0 +1,78 @@
+# Compare
+
+LectusPlay beside other good programs, so that you can choose the right one. Looked up on 31 December 2026. Prices are for the United States, in dollars. The sources are below each table. Things change: tell us if a line is no longer true.
+
+## Who is better served elsewhere
+
+- **You want posters and music without work, or have many kinds of device:** Jellyfin, Emby or Plex. They have done this for years. LectusPlay is new.
+- **Your devices are weak or your internet is slow:** also one of these. They convert the picture, LectusPlay does not.
+- **You want an easy way in from outside, without a VPN:** Emby, or Plex with a paid pass.
+- **You have only Android TV and only live TV:** look at TiviMate too.
+- **You have an iPhone or an Apple TV:** UHF, or the apps of Jellyfin, Emby and Plex.
+- **You love to change everything, on one computer beside the TV:** Kodi.
+
+LectusPlay fits when you want your own films and your live TV in one calm app, on TV, Android and computers, with your place kept at home. It also works as the player for a Jellyfin or Emby server.
+
+## Media servers
+
+| | LectusPlay 0.3.0 | Jellyfin 12.4 | Emby 4.10 | Plex |
+|---|---|---|---|---|
+| Films and shows from your disk | Yes | Yes | Yes | Yes |
+| Several libraries | No, one folder | Yes | Yes | Yes |
+| Posters found for you | No. Only pictures beside the file, in a folder on a computer | Yes | Yes | Yes |
+| Converts the picture | No. Only sound, for browsers | Yes | Yes. With the graphics chip: Premiere | Yes. With the graphics chip: Plex Pass |
+| Downloads for offline | No | In other makers' apps. In its own: not confirmed | Premiere | Plex Pass |
+| Away from home | Free, over Tailscale | Free, over a VPN or proxy you set up | Yes, with Emby Connect | Plex Pass or Remote Watch Pass |
+| Music | No | Yes | Yes | Yes |
+| Photos | No | Yes | Not confirmed | In an app of their own |
+| Skip intro | From chapters, or marked by you | With a plug-in | Premiere | Plex Pass |
+| People | Up to 6 | Yes | Yes | Yes |
+| Limits for children | Yes | Yes | Yes | Plex Pass |
+| Watch together | No | Yes | Not official | In the web app |
+| Plug-ins | No | Yes | Yes | No longer |
+| Live TV from a playlist | Yes | Yes | Premiere | Not confirmed |
+| Recording | While the app is open | On the server | Premiere | Plex Pass |
+| Fire TV, Android TV | Yes | Yes | Yes, up to 5 TVs without Premiere | Yes |
+| Fire TV with Vega OS | No | Not confirmed | Yes | Yes, with fewer functions |
+| Android phone | Yes, not in Google Play yet | Yes | One minute a video without Premiere or a paid unlock | Yes |
+| iPhone in the App Store | Not yet | Yes | One minute a video without Premiere or a paid unlock | Yes |
+| Apple TV | No | Yes, marked beta | Yes | Yes |
+| LG and Samsung TVs | No | Yes. Samsung from about 2021 | Yes | Yes |
+| Roku | No | Yes | Yes | Yes |
+| Open source | Yes | Yes | No | No |
+| Price | Free | Free | Free. Premiere: 4.99 a month, 54 a year, 119 once | Free. Plex Pass: 6.99 a month, 69.99 a year, 749.99 once. Remote Watch Pass: 2.99 a month |
+
+**Sources**
+
+- LectusPlay: [every feature](../../FEATURES.md) and [what changed](../../CHANGELOG.md).
+- Jellyfin: [release 12.0](https://jellyfin.org/posts/jellyfin-release-12.0/), [versions](https://www.videohelp.com/software/Jellyfin/version-history), [apps](https://jellyfin.org/downloads/clients/all), [live TV](https://jellyfin.org/docs/general/server/live-tv/), [converting](https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/), [network](https://jellyfin.org/docs/general/post-install/networking/), [plug-ins](https://jellyfin.org/docs/general/server/plugins/), [parts to skip](https://jellyfin.org/docs/general/server/metadata/media-segments/), [Samsung](https://www.androidauthority.com/jellyfin-samsung-tvs-3637724/), [offline](https://forum.jellyfin.org/t-offline-downloads).
+- Emby: [prices](https://emby.media/premiere.html), [what needs Premiere](https://emby.media/support/articles/Premiere-Feature-Matrix.html), [libraries](https://emby.media/support/articles/Library-Setup.html), [playlists](https://emby.media/support/articles/M3U-Tuners.html), [version](https://emby.media/community/topic/151090-new-emby-server-41030-released/), [Vega OS](https://emby.media/community/topic/142946-emby-on-vegaos/page/2/).
+- Plex: [free and paid](https://support.plex.tv/articles/202526943-plex-free-vs-paid/), [plans](https://www.plex.tv/plans/), [limits for children](https://support.plex.tv/articles/201751006-plex-pass-feature-overview/), [converting](https://support.plex.tv/articles/201774043-what-kind-of-cpu-do-i-need-for-my-server/), [several libraries](https://forums.plex.tv/t/how-do-i-get-more-than-1-library-for-e-g-tv/677370), [price for life](https://forums.plex.tv/t/new-lifetime-plex-pass-pricing/938910), [month and year](https://notebookcheck.net/plex-lifetime-pass-price-triples-to-750-as-monthly-subscriptions-cost-unchanged.1303078.0.html), [away from home](https://support.plex.tv/articles/requirements-for-remote-playback-of-personal-media/), [end of plug-ins](https://forums.plex.tv/t/discontinuation-of-plugins-watch-later-recommended-and-cloud-sync/312312), [watch together](https://forums.plex.tv/t/an-important-watch-together-change/906796/1), [Vega OS](https://www.aftvnews.com/plex-for-vega-os-on-the-fire-tv-stick-4k-select-is-severely-limited-and-a-poor-experience/).
+
+We could not confirm the exact version of Plex Media Server, so it is not in the table.
+
+## Players
+
+| | LectusPlay 0.3.0 | TiviMate 6.0 | UHF 2.14 | Kodi 21.3 |
+|---|---|---|---|---|
+| Your own film files | Yes | Not stated | Not stated | Yes |
+| Jellyfin and Emby | Yes | Not stated | Yes, and Plex | Jellyfin, with an add-on |
+| Runs on | Fire TV, Android TV, Android, Windows, Mac, Linux, browser | Android TV, Google TV, Fire TV | iPhone, iPad, Apple TV, newer Macs | Android, computers and more |
+| Xtream login and M3U | Yes | Yes, also Stalker | Yes | With an add-on |
+| Past programmes | Yes | Paid | Yes | If the source has them |
+| Recording | While the app is open | Paid | With UHF Server on a computer | Needs a TV server |
+| Channels at once | Up to 4 | Yes | Up to 4 | Not stated |
+| Same place on every device | Yes, with LectusPlay Home | Not found. Backup to Google Drive | Paid | Not confirmed |
+| People and limits | Up to 6, with age and time | Lock, paid | PIN and profiles | Not checked |
+| Open source | Yes | No | No | Yes |
+| Price | Free | Free. Paid parts: 9.99 a year or 33.99 once, says a review | Free. Paid parts: 1.99 a month, 17.99 a year, 49.99 once | Free |
+
+**Sources**
+
+- TiviMate: [Google Play](https://play.google.com/store/apps/details?id=ar.tvplayer.tv), [version 6](https://troypoint.com/tivimate-6-update/), [price once](https://troypoint.com/tivimate/), [price a year](https://troypoint.com/the-best-iptv-players-1/), [several devices](https://iptvexplained.com/articles/how-to-organize-favorites-and-groups-in-tivimate-for-iptv-3).
+- UHF: [App Store](https://apps.apple.com/us/app/uhf-love-your-iptv/id6443751726), [its website](https://www.getuhf.com/).
+- Kodi: [versions](https://github.com/xbmc/xbmc/releases), [IPTV Simple](https://github.com/kodi-pvr/pvr.iptvsimple), [Jellyfin in Kodi](https://jellyfin.org/docs/general/clients/kodi/).
+
+## How we wrote this
+
+"Not stated" and "Not confirmed" mean that we found no page that says it, not that it is missing. We used the makers' own pages where we could, and reviews or forums where we could not. The names belong to their owners, and none of them is connected to LectusPlay.
