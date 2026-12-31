@@ -204,10 +204,12 @@ class _TitleScreenState extends State<TitleScreen> {
   // Words at the left, the poster at the right, or a wide picture behind both.
   Widget _wide(Size size, EdgeInsets pad, Sizes z, double left, double right, bool side, bool flat) {
     final pw = flat ? 128.0 : z.tall, cinema = picture.isNotEmpty, words = flat ? 15.0 : z.words, button = flat ? 44.0 : 50 * z.k.clamp(.92, 1.2).toDouble(), e = over;
-    final high = flat ? 0.0 : (show ? 372.0 : 400.0) * z.k, room = min(700 * max(1.0, z.k), size.width - left - right - (cinema ? 20 : pw + 40));
+    final top = flat ? 16.0 : z.picture * (side ? 1.0 : 1.3);
+    // What follows begins below the poster: its button on the right lay over it.
+    final high = flat ? 0.0 : max((show ? 372.0 : 400.0) * z.k, cinema ? 0.0 : pad.top + top + pw * 1.5), room = min(700 * max(1.0, z.k), size.width - left - right - (cinema ? 20 : pw + 40));
     return Stack(clipBehavior: Clip.none, children: [
       if (cinema) Positioned(right: 0, top: 0, width: size.width * .82, height: flat ? size.height : 520 * z.k, child: Cinema(picture))
-      else Positioned(right: right, top: pad.top + (flat ? 16.0 : z.picture * (side ? 1.0 : 1.3)), child: ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: pw, height: pw * 1.5, child: Pic(item.poster, width: pw, label: item.name, other: ColoredBox(color: tone(item.name)))))),
+      else Positioned(right: right, top: pad.top + top, child: ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: pw, height: pw * 1.5, child: Pic(item.poster, width: pw, label: item.name, other: ColoredBox(color: tone(item.name)))))),
       ConstrainedBox(constraints: BoxConstraints(minHeight: high, minWidth: size.width), child: Padding(
         padding: EdgeInsets.fromLTRB(left, pad.top + (side ? z.top - 12 * z.k - (show ? 26 * z.k : 0) : 14), 0, flat ? 22 : 30 * z.k),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

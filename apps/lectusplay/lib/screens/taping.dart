@@ -7,6 +7,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../record.dart';
 import '../tapes.dart';
+import 'lib_parts.dart' show many;
 import 'live_guide.dart';
 import 'live_more.dart';
 import 'player.dart';
@@ -197,7 +198,7 @@ Future<void> _tuners(BuildContext context) async {
   await panel<void>(context, label: 'Tuners', build: (_) => PanelList('Tuners', [
     const _About('Choose one to add its channels'),
     for (final m in l) Deed('live', '${m['name'] ?? ''}'.isEmpty ? 'Tuner' : '${m['name']}', () => _tuner(context, lib, '${m['url']}'),
-      note: '${(m['channels'] as List?)?.length ?? 0} channels', on: true),
+      note: many((m['channels'] as List?)?.length ?? 0, 'channel'), on: true),
   ]));
 }
 

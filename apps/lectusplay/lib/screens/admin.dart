@@ -13,6 +13,7 @@ import '../shell.dart';
 import '../strip.dart';
 import 'care_guests.dart';
 import 'care_parts.dart' show Further, askFirst, careWhy;
+import 'lib_parts.dart' show many;
 import 'devices.dart' show homeOf;
 import 'kinds.dart';
 import 'login.dart' show LoginNames;
@@ -423,7 +424,7 @@ class ServicesSeen extends StatelessWidget {
     final l = LibraryOf.of(context);
     if (l is! Limits || l.people.length < 2 || l.services.isEmpty) return const ServicesPane();
     final phone = Room.of(context) == Room.phone;
-    String facts(Service s) => !s.on ? 'Off' : [if (s.channels > 0) '${thousands(s.channels)} channels', if (s.movies > 0) '${thousands(s.movies)} films', if (s.shows > 0) '${thousands(s.shows)} shows'].join(', ');
+    String facts(Service s) => !s.on ? 'Off' : [if (s.channels > 0) many(s.channels, 'channel'), if (s.movies > 0) many(s.movies, 'film'), if (s.shows > 0) many(s.shows, 'show')].join(', ');
     return Padding(padding: EdgeInsets.symmetric(horizontal: phone ? 4 : 0), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
       for (final s in l.services) Row(children: [
         Expanded(child: _Row(Ic(s.icon, size: 28), s.name, under: facts(s).isEmpty ? s.what : facts(s), high: 78, said: '${s.name}, seen by ${[for (final p in l.people) if (l.limitOf(p.id).uses(l.sidOf(s.id))) p.name].join(', ')}',
