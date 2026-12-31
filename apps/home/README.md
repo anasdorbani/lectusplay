@@ -39,7 +39,7 @@ Open `http://<its address>:18333` in any browser, on a phone or a laptop. That i
 
 Then install LectusPlay on your other devices and sign in with the same name and password: everything is there.
 
-Forgot your password? Press "Forgot it?" and let the browser in from a device that is signed in, or make a new one on the computer itself: `lectusplay-home password NAME` (in Docker `docker exec -it lectusplay-home /lectusplay-home password NAME`).
+Forgot your password? The admin sets a new one for somebody else in Settings. For the admin: make a new one on the computer itself: `lectusplay-home password NAME` (in Docker `docker exec -it lectusplay-home /lectusplay-home password NAME`).
 
 ## Get the apps
 
@@ -75,6 +75,6 @@ A subtitle file next to a film counts when it has the same name: `Nosferatu.mkv`
 - Everything is in one file, `home.jsonl`, in the folder for its data. The logins of your TV services are in it, so only this program may read it. Copy it to keep a copy.
 - It never gets your password, only something to check it with.
 - It only answers devices of your home network and Tailscale. Don't open its port to the internet: it speaks plain HTTP.
-- In a browser some films have a sound that browsers cannot play. The Docker image converts it by itself. Elsewhere Home does when `ffmpeg` is installed on the computer. More in the [guide](../../docs/guide.md#what-a-browser-plays).
+- In a browser some films have a sound that browsers cannot play. The Docker image converts it by itself. Elsewhere Home does when `ffmpeg` is installed on the computer. More in the [guide](../../docs/guide/browser.md#what-a-browser-plays).
 - To build it yourself: `cargo build --release` in this folder, or `docker compose up -d --build`. Run `../pack/web.sh` first, or it has no web app.
 - How devices talk to it is in [docs/home.md](../../docs/home.md).

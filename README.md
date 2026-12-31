@@ -1,6 +1,6 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="design/brand/lectusplay-logo-light.svg"><img src="design/brand/lectusplay-logo-dark.svg" alt="LectusPlay" width="340"></picture></p>
 
-<p align="center">A calm player for your own TV service, playlist, Jellyfin or Emby server, folders and links.<br>On Fire TV, Android, Windows, Mac and Linux, in your browser, and later on iPhone. Free, and nothing to sign up for.</p>
+<p align="center"><b>Your own movies, anywhere you are.</b><br>A computer at home becomes your private cloud, and LectusPlay plays your films from it on every screen you own. Your TV service, playlist, Jellyfin or Emby server stand beside them.<br>On Fire TV, Android, Windows, Mac and Linux, in your browser, and later on iPhone. Free, and nothing to sign up for.</p>
 
 <p align="center"><a href="https://anasdorbani.github.io/lectusplay/"><b>Website</b></a>, <a href="https://anasdorbani.github.io/lectusplay/download.html"><b>download</b></a>, <a href="docs/guide.md"><b>how to use it</b></a>, <a href="FEATURES.md"><b>every feature</b></a>, <a href="CHANGELOG.md"><b>what changed</b></a></p>
 
