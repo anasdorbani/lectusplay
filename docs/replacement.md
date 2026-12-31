@@ -139,6 +139,20 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 |---|---|---|---|---|---|
 | Several TV services and playlists at once | Yes | Yes | On the TV together in the same lists; on phones, computers and in the browser only one at a time (`use` in `lib/real.dart`, and where one is added) | Together everywhere, each switched on and off by itself | |
 
+## Everything in depth
+
+What the page of a film has, with marks from several places and well-drawn details, for everything else too. Asked for by the owner. A mark is only shown when it really exists; none is made up or worked out in silence.
+
+| Feature | J | E | LectusPlay 0.3.0 | To build | Now |
+|---|---|---|---|---|---|
+| Films: marks of several places, critics, reviews, people | One or two marks | One or two marks | Yes | Awards, facts and numbers beside it | |
+| Shows | One mark | One mark | The same marks as films | Marks of each season as a line, so that one sees where it is good | |
+| Seasons | No | No | A list of episodes | A page of its own: story, marks, people, the best episodes | |
+| Episodes | One mark | One mark | Picture, name, story | A page of its own: marks from TVmaze, TMDB, IMDb (OMDb key) and Trakt, guests, who wrote and directed it, pictures, reviews | |
+| People | Name, picture, story | Name, picture, story | Their films | Life, awards, best known for, what is here and what is not | |
+| Channels and programmes | No | No | Story of the programme | A film or show on now gets the same marks and people | |
+| Albums, books | No | No | None | Marks where open ones exist, people, story | |
+
 ## Live TV
 
 What people expect of an app for TV channels, and what neither app here had. Jellyfin and Emby are servers first; "?" was not looked up.
