@@ -26,6 +26,7 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | Extras and trailers beside a film | Yes | Yes | Left out | On the title's page | |
 | Home videos | Yes | Yes | As films, by file name | A kind of folder of its own, never looked up outside | |
 | Theme music | Yes | Yes | No | Plays softly on a title's page when it is there, off at first | |
+| A short film before the film | plug-in | paid | No | From a folder the owner names, off at first | |
 | What is in a file: sizes, sounds, subtitles | Yes | Yes | When a browser plays it | Kept for every file | |
 | Who may see which folder | Yes | Yes | The folder of Home is one service | For each folder and each person | |
 | Highest age | Yes | Yes | For services with ages | From the library's own ages, at the server | |
@@ -56,6 +57,7 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | By the speed of the connection | At the start | At the start | No | At the start and while it plays | |
 | Limits: how many, how large away from home | Yes | Yes | 12 sounds at once | Yes | |
 | Subtitles from outside, kept beside the film | plug-in | Yes | In the player of the TV; not kept | Kept on Home | |
+| Chosen sound and subtitles stay for the next episode | Often lost | Yes | In the apps | The same on every device, for each person and show | |
 
 ## 4. Without a connection
 
@@ -73,6 +75,8 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | Whole series, only new ones | Yes | paid | No | Yes, with how many to keep | |
 | Two at once, too few screens | Yes | paid | No | Says which one loses, and other times | |
 | Space | Partly | Partly | No | A limit, the oldest seen go first | |
+| Goes on after the connection breaks | Often not | ? | On the device | Yes, in one file, and says what is missing | |
+| Adverts in recordings | Needs a plug-in | ? | No | Found as marks, with a button to skip | |
 | Into the library with proper names | Often wrong | Yes | No | Yes | |
 | Tuner at home (HDHomeRun) | Yes | paid | As a playlist link | Found by itself | |
 | Pictures along the timeline | Yes | Yes | No | Yes | |
@@ -90,6 +94,7 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | Photos, by day and folder | Yes | Yes | No | Yes, with a slide show | |
 | Books and comics | Yes | ? | No | EPUB, PDF, CBZ | |
 | Audiobooks | Yes | Yes | No | With chapters, speed and a place for each person | |
+| Podcasts | ? | paid | No | By the address of their feed | |
 
 ## 7. Away from home
 
@@ -112,6 +117,7 @@ What a home with Jellyfin or Emby has, what LectusPlay 0.3.0 had when this began
 | Plug-ins | In the server itself | In the server itself | No | Small programs of their own that only get what they were allowed | |
 | Who watches now, what was watched | Partly | paid | No | Yes | |
 | Backup and restore | Yes | paid | A copy of one file by hand | One press, by itself each week, and before each update | |
+| Going back after an update | No | ? | No | The copy made before the update can be put back | |
 | More than 6 people | Yes | Yes | No | Yes | |
 | Several admins | Yes | Yes | One | Yes | |
 | Guests | A user | A user | No | A link to a film or a folder, for so long | |
