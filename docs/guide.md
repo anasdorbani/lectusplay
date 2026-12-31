@@ -8,6 +8,7 @@ LectusPlay plays your own films and shows on every device you have. LectusPlay H
 
 - [The first ten minutes](guide/first.md): Your films on two devices, step by step.
 - [Fire TV and Android TV](guide/fire-tv.md): Install it on a TV, without a computer.
+- [LG and Samsung TVs](guide/lg-samsung.md): In the browser of the TV, with nothing to install.
 - [Android phone and tablet](guide/android.md): Install it, and what is different there.
 - [Windows, Mac and Linux](guide/computer.md): Install it, and get past the first question of the system.
 - [In a browser](guide/browser.md): Nothing to install. What plays there, and what needs the app.
@@ -18,30 +19,34 @@ LectusPlay plays your own films and shows on every device you have. LectusPlay H
 
 - [What LectusPlay Home is](guide/home.md): Do I need it, what it does, and what it does not do.
 - [Set up LectusPlay Home](guide/home-setup.md): With Docker, or as one program for Linux, Windows and Mac.
-- [Your films](guide/your-films.md): Share a folder, file names, subtitles and pictures.
+- [Your films](guide/your-films.md): Add folders, file names, subtitles, pictures and stories.
+- [Music, photos and books](guide/music-photos-books.md): Also audiobooks and podcasts.
 - [Connect your devices](guide/devices.md): Four ways to sign in, and what stays together.
-- [Away from home](guide/away.md): Your films over Tailscale, without opening a port.
+- [Away from home](guide/away.md): Your films over Tailscale, or at an address of your own.
+- [Look after your server](guide/look-after.md): Copies, converting, who watches, and keys for programs.
 
 ## Jellyfin, Emby or Plex
 
-- [Jellyfin or Emby](guide/jellyfin-emby.md): Keep your server and connect it, or move away from it.
+- [Jellyfin or Emby](guide/jellyfin-emby.md): Keep your server and connect it, or bring everything over.
 - [Coming from Plex](guide/plex.md): The same files, and what is different.
 
 ## TV and other sources
 
 - [TV service](guide/tv-service.md): An Xtream login, several addresses, and what to leave out.
 - [Playlist, TV guide and links](guide/playlist.md): M3U, XMLTV, and one film or channel by its address.
-- [Live TV and recording](guide/live-tv.md): Channels, programmes, past programmes and reminders.
+- [Live TV and recording](guide/live-tv.md): Channels, programmes, reminders, and recording on your server.
 
 ## Watch
 
 - [Films and shows](guide/films-and-shows.md): Find something, choose a version, go on where you stopped.
 - [The player](guide/player.md): Subtitles, sound, speed, skipping and the next episode.
+- [Take films along](guide/downloads.md): On a phone, tablet or computer, without internet.
+- [Watch together and share](guide/together.md): At the same second, with a link for a guest, or on another screen.
 - [Phone as the remote](guide/phone-remote.md): Scan a code on the TV. Nothing to install.
 
 ## People
 
-- [Add people](guide/people.md): Up to six, each with their own lists and places.
+- [Add people](guide/people.md): Everybody with their own lists and places.
 - [Children, limits and PIN](guide/limits.md): Age, time, groups, and what the PIN is for.
 
 ## When something is wrong

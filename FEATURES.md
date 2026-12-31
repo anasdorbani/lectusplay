@@ -12,7 +12,9 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 - [Adding your TV](#adding-your-tv)
 - [Home](#home)
 - [Live TV](#live-tv)
+- [Your own library](#your-own-library)
 - [Movies and shows](#movies-and-shows)
+- [Music, photos and books](#music-photos-and-books)
 - [Player](#player)
 - [Search and history](#search-and-history)
 - [Look](#look)
@@ -30,13 +32,19 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 | Menu | Icons at the left | Bar at the bottom; icons at the left on a wide tablet | Icons at the left | As on a phone or a computer, by its width |
 | Controls | Remote, or a phone | Touch, or a keyboard | Mouse and keyboard, see the [guide](docs/guide/keys.md#the-player-with-a-mouse-and-a-keyboard) | Mouse, keyboard or touch |
 | Films from | LectusPlay Home | LectusPlay Home | A folder of this computer, or LectusPlay Home | LectusPlay Home |
+| Take films along without internet | No | Yes | Yes | No |
+| Music, photos, books, podcasts | Not yet | Yes | Yes | Yes |
+| Watch together | Not yet | Yes | Yes | Yes |
 | Playlist | Link | Link or file | Link or file | Link |
-| Recording | Yes | Android only, while the app is open | While the app is open | No |
+| Recording on LectusPlay Home | Yes | Yes | Yes | Yes |
+| Recording on the device itself | Yes | Android only, while the app is open | While the app is open | No |
 | Small window | No | Android | No | Where the browser has it |
 | Send what plays to the TV | | More, Play on the TV | More, Play on the TV | No |
 | Be the home for the others | Settings, Your devices, Use this TV as the home | The same. On an iPhone or iPad only while LectusPlay is open | The same, while LectusPlay is open | It comes from the home |
 | Websites, voice search, decoder, frame rate, another player | Yes | No | No | No |
 | Backup | A file on your phone | A file | A file | No, everything is on the home |
+
+**LG and Samsung TVs** open LectusPlay in their own browser, at the address of LectusPlay Home with `/tv/` behind it: films, shows, live TV, music and photos. It is new and was not tried on a real TV. More in the [guide](docs/guide/lg-samsung.md).
 
 ## The remote
 
@@ -77,12 +85,12 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Go on where you stopped on another device | By itself, both ways: places and what you have seen go to the server and come from it, for the person who added it |
 | A lower quality, made by the server | In the player, Versions, the lines that begin with Converted. What the TV can't play as it is comes converted by itself |
 | Intro, recap and credits as the server knows them, and subtitles beside the film | By itself, with the skip buttons and in Subtitles |
-| Films in a folder | The same page, Folder. On a computer any folder; films and episodes are known by their names. On the others the folder of LectusPlay Home, which has to be connected first |
+| Films in a folder | The same page, Folder. On a computer any folder; films and episodes are known by their names. The films of LectusPlay Home come by themselves on every device that is connected |
 | One link to a film or a channel | The same page, Link. All of them are together in one service called Links. Hold OK on it, then Remove this link, takes it out again |
 | Several addresses for one Xtream login | Type or paste them all when you log in, or Settings, TV services, Addresses. On the phone: Set up, More addresses. A dot shows how each one does: orange while it is checked, green when it works, red when it does not. Turned away means the server hung up, which some do to VPN servers: try another one in the VPN app |
 | Goes on when an address stops working | By itself: it looks through your other addresses and uses one that works, for lists, films, channels and recordings. You can also choose one yourself |
 | Uses the fastest address | By itself, when another one answers clearly sooner and nothing is playing. Settings, TV services, Addresses, Use the fastest turns it off; so does choosing one yourself |
-| Several services at once | Add as many as you like. On a TV all of them come together in the same lists. On phones, computers and in the browser one TV service or playlist is on at a time, with your folders, links and Jellyfin or Emby beside it |
+| Several services at once | Add as many as you like. All of them come together in the same lists |
 | Switch a service off and on again, with everything kept | Settings, TV services, Use this service |
 | Your own guide link (XMLTV) | Settings, TV services, Guide link |
 | Type on your phone instead | Scan the QR code next to the login form, or use Set up in the phone remote (see Phone remote) |
@@ -117,12 +125,37 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Watch past programmes, or start one again | In the guide, go left to an earlier programme and press OK. In the player: More, Start over. Your service must keep past programmes |
 | Pause and wind back | Play/Pause, or Left and Right. Works on plain channel streams, for as long as there is room on the Fire TV. Turn off in Settings, Channels and guide |
 | Change channel | In the player: Up for the list, the previous and next icons, the channel keys, or type a number |
-| Record | In the guide, hold OK on a programme, also a later one. In the player: the Record icon. The Fire TV must stay plugged in, and protected streams can't be recorded |
+| Record | In the guide, hold OK on a programme, also a later one. In the player: the Record icon. LectusPlay Home records when you have it, otherwise the device itself, which must stay on. Protected streams can't be recorded |
+| Record a whole series, or a time on any channel | The same place. Only new episodes, and how many to keep. LectusPlay Home says when your service has too few screens, and which recording loses. It goes on after the connection breaks |
+| Skip adverts in a recording | A button, when LectusPlay Home has found them |
+| A tuner at home (HDHomeRun) | Found by itself, in the settings of Recordings |
 | Reminder | In the guide, hold OK on a later programme, Remind me |
 | Recordings | Live TV, Recordings |
 | 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens |
 | Keep watching while you browse the guide | In the player: More, Guide |
 | Favourites | Hold OK on a channel, or in the player More, Add to favourites |
+| Hide a channel, or bring it back | Hold OK on it, Hide. For each person |
+| Another name for a channel | Hold OK on it. For the whole home; search finds the old name too |
+| Groups of your own | Live TV, in front of the groups of your service. For each person |
+| The right guide for a channel, or its guide some hours earlier or later | Hold OK on it. For the whole home |
+
+## Your own library
+
+All of this needs LectusPlay Home. The admin finds it in Settings, Library.
+
+| Feature | How to get there |
+|---|---|
+| As many folders as you like: movies, shows, home videos, music, photos, books, audiobooks, podcasts | Settings, Library, Add a folder |
+| New files | By themselves. A file that was moved or renamed keeps your place in it |
+| Posters, stories, cast, ages and marks | By themselves: from NFO files and pictures beside the film, then from open sources, or from TMDB with your key. Newer films rarely have a poster without it |
+| Another name, story or picture | On the title's page, More, Change. What you change stays |
+| Titles that LectusPlay is not sure about | Settings, Library asks for them |
+| Join or separate versions, and films with several cuts | On the title's page |
+| Collections, extras and trailers | By themselves, on pages of their own and on the title's page |
+| Films that a device cannot play | Converted while they play, picture and sound, with the graphics chip if there is one. Tried with Intel chips |
+| A smaller size | In the player, Quality (on a TV, Picture). The admin sets the largest size away from home |
+| Take films, episodes and albums along | On phones, tablets and computers: the arrow on the title's page. Also the next episodes of a show by themselves. Works for Jellyfin, Emby and TV services too, when they allow it |
+| Bring everything from Jellyfin or Emby | Settings, Library, Bring everything from another server. People, what was seen, places, favourites, playlists and collections. Tried with a program that acts like Jellyfin; Emby only in parts |
 
 ## Movies and shows
 
@@ -135,11 +168,23 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Choose a version | On the title's page, or while it plays with the HD button: it goes on from the same place. For a show it holds for all episodes; an episode that version does not have comes from the other one. If a version does not open, the one before plays on |
 | Continue, or from the start | OK on an episode or movie you started. It continues by itself after a few seconds |
 | Next episode by itself | A button at the top right fills up, then the next one starts. Turn off in Settings, Player |
-| Skip intro, recap or credits | A button at the top right, when the file has chapters or your service sends the times. If not, mark them once for each show: player, More, Intro, Recap or Credits |
+| Skip intro, recap or credits | A button at the top right, when the file has chapters, your service sends the times, or LectusPlay Home has found them. If not, mark them once for each show: player, More, Intro, Recap or Credits |
 | Critic marks with logos | On the title's page. Rotten Tomatoes, IMDb, Metacritic and TVmaze need no key, but not every title has them. TMDB and Trakt: key |
 | Reviews | Title's page, Reviews. Critics' words need no key; reviews by viewers: key (TMDB or Trakt) |
 | Trailer | Title's page, Trailer. Opens YouTube |
+| Pages for seasons, episodes and people | OK on them. An episode has its own marks, guests and makers; the end of its story stays hidden until you have seen it |
+| Newest or oldest episode first | On the show's page. For each show and person |
 | Mark as watched | Hold OK on a title or an episode |
+
+## Music, photos and books
+
+On phones, tablets, computers and in the browser, from the folders of LectusPlay Home. They stand beside My list as soon as there are some. On Fire TV and Android TV they are not there yet.
+
+- **Music:** albums, artists, genres, favourites, playlists, a queue, what you heard most, and the words of a song. It goes on while you look around.
+- **Photos:** by year and album, with favourites and a slide show.
+- **Books and comics:** EPUB, PDF and CBZ, with your own place in each.
+- **Audiobooks:** chapters, speed, and a timer.
+- **Podcasts:** by the address of their feed, or from the list of another app (OPML).
 
 ## Player
 
@@ -158,12 +203,23 @@ OK pauses and shows what you watch, with its poster, rating and story, the timel
 | Picture shape | More |
 | Quality, sleep timer, decoder, another player | More |
 | What is loaded already | The lighter stretch on the timeline |
+| Chapters, and small pictures while you move along the timeline | By themselves for films of LectusPlay Home |
 | Download speed and amount | At the top right, only while the connection is too slow. Turn off in Settings, Player |
 | Everything about the network and the picture | More, Network and picture: speed over the last minute, what the film needs, seconds ahead, server, connection, screens in use, stops, frames |
 | Close other connections | More. Closes the other streams of this app. Another device, or an old connection your service still counts, can't be closed from here |
 | A picture that stops while the sound goes on | By itself: opened again, then with the software decoder (not for 4K) |
 | Match the film's frame rate | Settings, Player. Off at first |
 | Goes on after the internet or VPN changes | By itself. A service with 1 screen can count the old connection for 5 minutes and refuse every new one after the VPN reconnects. LectusPlay shows the time left, keeps trying and goes on by itself. OK tries at once |
+
+### Together, and on other screens
+
+These are for films of LectusPlay Home.
+
+| Feature | How to get there |
+|---|---|
+| Watch together, everybody on their own device, at the same second | More choices on a title, Watch together. Not on a TV yet |
+| A link for a guest: one film or show, for some days, without an account | On the title's page, More, A link for a guest. Settings, Home itself takes it back |
+| Send a film to a Chromecast or a DLNA TV | More choices, Play on another screen. At home only. Tried with programs that act like such screens |
 
 ## Search and history
 
@@ -204,28 +260,31 @@ All your devices keep the same place, lists, people and services. It needs a hom
 - **LectusPlay in your browser.** Open the address of LectusPlay Home and it is there, the same as the app: create the account, add services and people, watch. Nothing to install on that computer. A sound that browsers cannot play is changed on the way; for some films you need the app, see the [guide](docs/guide/browser.md#what-a-browser-plays).
 - Settings, Your devices, then Connect your devices. It finds LectusPlay Home by itself, or you type its address. An account you made on the device before moves there without typing.
 - Sign in with your name and password, and the device opens as you. Whoever creates the first account is the admin, and gives each other person a password in Settings, People. The password never leaves the device you type it on. On a TV it is easier to type with the phone remote.
-- Or without typing: a new TV shows a QR code. Scan it with a phone that has joined, or press Let it in on any device where LectusPlay is open. The same two digits show on both.
+- Or without typing: a new TV shows a QR code. Scan it with a phone that has joined, or press Let it in on a device of the admin, or on one that belongs to the whole home. The same two digits show on both.
 - That question is a small notification at the top, never a page in the way: a film goes on under it. On a TV it leaves the remote to the film, and Menu opens the answer. When a new device has joined, the others say so for a few seconds.
 - With LectusPlay in the background, phones and computers show a notification of the system with the same two answers, for as long as the app is still running. Nothing goes through a push service, so an app that is closed hears nothing. A browser shows it in the page and in the title of its tab.
 - A new phone or tablet scans the QR code in Your devices with its camera. Type a code shows six digits instead.
 - At `/get` behind the address of the server is the app for every device, also for a TV.
-- It can share a folder of films with every device.
+- It gives your films, shows, music, photos and books to every device. See [Your own library](#your-own-library).
+- A device belongs to whoever signed in on it. A TV for everybody joins with a code instead of a password.
 - What you watch shows up in Continue on the other devices within seconds. Stop on the TV and go on with the phone.
 - Remove from Continue and Clear history count everywhere.
 - You choose what takes part: progress and history, My list and favourites, TV services with their passwords, and settings, which are off at first.
 - When the computer is off, everything works as before. The TV catches up later.
-- Through a VPN it works when the VPN app allows LAN connections. Away from home it works over Tailscale.
+- Through a VPN it works when the VPN app allows LAN connections. Away from home it works over Tailscale, or at an address of your own behind a reverse proxy: Settings, Away from home shows the next step. A device that has joined finds the right address by itself.
 
 ## People and safety
 
-- Up to 6 people, each with their own picture, lists, favourites, searches and places: the picture in the menu, or Settings, People and PIN.
-- One of them is the admin, who looks after the TV services and the people. "Make admin" hands it over.
-- Settings, People and PIN, People: for each other person the TV services, groups, highest age, time a day and last hour, and whether they may record or change settings. What somebody may not see is nowhere for them, also not in search or on the phone remote. The eye shows the app as they have it.
+- As many people as you like, each with their own picture, lists, favourites, searches and places: the picture in the menu, or Settings, People and PIN.
+- An admin looks after the TV services and the people. With LectusPlay Home there can be several: "Make admin".
+- Settings, People and PIN, People: for each other person the TV services, folders, groups, highest age, time a day and last hour, and whether they may record or change settings. What somebody may not see is nowhere for them, also not in search or on the phone remote. The eye shows the app as they have it.
 - When the time is over it says so, after a note 5 minutes before. The admin's PIN gives 30 minutes more. Websites do not count.
 - Everybody can have their own PIN. It is asked whenever the app is opened as them. The first limit asks the admin to choose one.
 - Kids profiles never see adult titles and start with titles up to 12, without recording and without Settings beyond the look and subtitles.
 - A PIN also guards adult titles, which are hidden at first, and leaving a Kids profile.
 - Backup and restore: Settings, Backup. On a TV, scan the code with your phone; it works only while that code is on the TV. The file holds your passwords.
+- LectusPlay Home makes a copy of its data each week and before a new version: Settings, Home itself, Backup. There you also take one along with a password, or put one back.
+- Settings, Home itself also has: who watches now and what was watched, what happened in plain words, the disks, keys for your own programs, and news to Discord, ntfy, Gotify or your own address.
 - A new version: LectusPlay says so on Home, with what is new. Turn off in Settings, About.
 
 ## Websites
@@ -239,7 +298,7 @@ All are free and optional. The easiest way is your phone: Phone remote in the me
 | Key | What it adds |
 |---|---|
 | OpenSubtitles, SubDL | More subtitles |
-| TMDB | More suggestions, viewers' reviews, trailers, big pictures, cast |
+| TMDB | More suggestions, viewers' reviews, trailers, big pictures, cast. In Settings, Library also posters and stories for your own films |
 | OMDb | IMDb, Rotten Tomatoes and Metacritic marks for more titles |
 | Trakt | Tells Trakt what you watch; adds what others watch and write. It does not read your Trakt history back |
 
@@ -248,9 +307,8 @@ All are free and optional. The easiest way is your phone: Phone remote in the me
 | Left out | Why |
 |---|---|
 | Stalker portals and Plex | The app is for Xtream logins, M3U playlists, Jellyfin, Emby, LectusPlay Home and links. Plex needs an account with its maker |
-| Chromecast | The app already runs on the TV. More, Play on the TV sends a film there |
+| Plug-ins | Programs of your own can use LectusPlay Home with a key instead |
 | Accounts with us | There is nothing to sign up for. Everything stays at home, also names and passwords. Your devices share through LectusPlay Home on your own computer, or use Backup to move it |
 | Simkl | Trakt does this job |
 | Themes | One look, made for the TV |
 | Subtitles made from the sound | Too little memory on the stick. OpenSubtitles does this job |
-| Pictures while you move along the timeline | Not made |

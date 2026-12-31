@@ -5,7 +5,7 @@ At the end you play a film of your own on one device and go on with it on anothe
 ## What you need
 
 - A computer that is on while you watch: a server, a NAS, a Raspberry Pi or a laptop.
-- A folder of films on it.
+- Films on it.
 - A second device in the same home network, such as a TV or a phone.
 
 ## Your films, on every device
@@ -18,7 +18,7 @@ docker run -d --name lectusplay-home --restart unless-stopped --network host -v 
 
 2. **Open it in a browser.** On that computer it is `http://localhost:18333`. On another one it is the address of the computer with `:18333` behind it, such as `http://192.168.1.20:18333`.
 3. **Create your account**, with a name and a password. You are now the admin.
-4. Under **Add what you watch**, choose **Folder**, then the films of LectusPlay Home.
+4. Your films come by themselves, with their names first and pictures after. More folders are in Settings, **Library**.
 5. **Play a film** for a minute, then stop.
 6. **Take the second device.** [Get LectusPlay](https://anasdorbani.github.io/lectusplay/download.html) for it, open it, and choose **Sign in to my home**. Use the same name and password.
 

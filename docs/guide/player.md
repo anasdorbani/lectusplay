@@ -16,7 +16,7 @@ The sound icon has every language of the file. Speed is in More, from 0.5 to 2 t
 
 ## Skip the intro, recap or credits
 
-A button appears at the top right when the file or your service says where they are. If not, mark them once for a show: More, then Intro, Recap or Credits.
+A button appears at the top right when the file, your service or LectusPlay Home knows where they are. LectusPlay Home looks for them by itself in your shows, and does not find all. If not, mark them once for a show: More, then Intro, Recap or Credits.
 
 ## Next episode
 
@@ -30,6 +30,8 @@ The lighter stretch on the line is loaded already. More, **Network and picture**
 
 ## Also in More
 
+- **Quality**, for films of LectusPlay Home, Jellyfin and Emby: as it is, or smaller for a slow connection. On a TV it is under Picture.
+- **Chapters**, when the file has them. Small pictures show where you land on the line.
 - **Picture shape** and **sleep timer**.
 - **Small window**, on Android, keeps the film in a corner while you do something else.
 - **Play on the TV**, on a phone or computer, sends what you watch to your TV.

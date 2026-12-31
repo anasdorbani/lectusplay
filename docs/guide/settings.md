@@ -27,4 +27,4 @@ Everything works without them. They add more, and each is free from its own webs
 
 On a TV it is easiest with the phone: Phone remote, then Set up.
 
-A TMDB key does not add posters to the films in your folder. Trakt does not bring back what you watched before.
+For posters of your own films, the admin types the TMDB key in Settings, **Library** too. Trakt does not bring back what you watched before.

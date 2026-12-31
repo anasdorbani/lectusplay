@@ -19,34 +19,29 @@ You can keep your server and use LectusPlay as its player, or move your films to
 
 ## Move away from it
 
-There is no importer. You share the same files with LectusPlay Home and make the people again. Your films stay where they are, and nothing on the old server is changed.
+LectusPlay Home can bring over your people, what each of them has seen, their places and favourites, and your playlists and collections. Nothing is changed or deleted on the old server.
 
-What you have seen can come along, but only like this:
+**This is new.** We tried it with a program that acts like Jellyfin. With Emby we tried only parts. So keep the old server until you have looked at everything.
 
-1. Connect the old server first, as above. Give LectusPlay some minutes, until your row **Continue** is right.
-2. [Set up LectusPlay Home](home-setup.md) with the folder of your films, and [connect](devices.md) this device to it. Leave **Progress and history** on. Settings, Your devices says when all is up to date: now your places are kept at home. Do not add the folder to LectusPlay yet.
-3. In Settings, TV services, remove the old server.
-4. Add **Folder**, the films of LectusPlay Home.
-5. Open LectusPlay again and look at Continue and at some films you have seen.
+1. [Set up LectusPlay Home](home-setup.md) and give it **the same folders** as the old server.
+2. As the admin, open Settings, **Library**, and choose **Bring everything from another server**.
+3. Choose Jellyfin or Emby, type its address, and sign in as its admin. With Jellyfin a code works too.
+4. Say who is who, and what should come along.
+5. Press **Bring it all**. You can close the page; it goes on by itself.
 
-Keep this order. If the folder is there before the old server goes, an episode you had begun starts from its beginning again.
-
-Do not switch off the old server before you have looked. If something is missing, connect it again.
+**It worked when** the end says what came and what is missing, and your row **Continue** is right. You can do it again later. Nothing comes twice.
 
 ## What comes along, and what does not
 
 | | |
 |---|---|
-| Your place in a film, and what you have seen | Yes, when the name is the same and the year too, or one of the two has no year. It goes by the names of your files |
-| Episodes | The same, by season and number |
-| A title with another name in the folder | No |
-| The places of other people | No. Only of the person who added the server |
-| People, passwords and limits | No. Add them again |
-| Posters and collections | No. See [Pictures](your-films.md#pictures) |
-| Music, photos, books, plug-ins | No. LectusPlay does not have them |
-
-**Without LectusPlay Home nothing comes along.** When you remove the server from a device that is not connected to Home, its lists and your places in them are deleted on that device.
+| People, and limits of children | Yes |
+| Passwords | No. Give everybody a new one in Settings, People |
+| What was seen, places, favourites | Yes, for everybody, when the file is in a folder of LectusPlay Home. Otherwise it is kept until the file is there |
+| Playlists and collections | Yes. Playlists of films have no page in LectusPlay yet, those of songs have |
+| Posters and stories | Those beside the films. The rest is found anew. See [Pictures and stories](your-films.md#pictures-and-stories) |
+| Plug-ins and their settings | No |
 
 ## Who should stay
 
-Stay with Jellyfin or Emby if you need the picture converted for a weak device, posters without work, several libraries, music, or an app for Apple TV, LG or Samsung. LectusPlay can be the player beside it. The [comparison](compare.md) has the details.
+Stay with Jellyfin or Emby if you need plug-ins, an app for Apple TV or Roku, or music on a Fire TV or Android TV. LectusPlay can be the player beside it. The [comparison](compare.md) has the details.

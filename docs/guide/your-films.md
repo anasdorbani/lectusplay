@@ -7,15 +7,15 @@ At the end the films and shows in a folder stand in LectusPlay, with their names
 - **For every device:** the folder of [LectusPlay Home](home.md). Films stay on that computer and play from there.
 - **For one computer:** a folder on it, opened by the app. No server is needed.
 
-## Share a folder with every device
+## Share folders with every device
 
-1. Give the folder to LectusPlay Home. With Docker, put `-v /your/films:/films:ro -e HOME_FILMS=/films` into the command, before the name of the image. The program takes it at the end: `install --films /your/films`.
-2. In LectusPlay, open **Add what you watch** and choose **Folder**. Later this page is in Settings, TV services, with the plus.
-3. Choose the films of LectusPlay Home.
+1. Give a folder to LectusPlay Home. With Docker, put `-v /your/films:/films:ro -e HOME_FILMS=/films` into the command, before the name of the image. The program takes it at the end: `install --films /your/films`.
+2. Open LectusPlay as the admin. The films come by themselves, also on your other devices once they are [connected](devices.md).
+3. **More folders:** Settings, **Library**, **Add a folder**. Choose the folder and what is in it: movies, shows, both, home videos, music, photos, books, audiobooks or podcasts.
 
-Your other devices get it by themselves once they are [connected](devices.md).
+With Docker, LectusPlay Home sees only the folders that the container has: one `-v` for each.
 
-Home takes one folder, but looks through the folders in it. With Docker you can put several disks into one: `-v /disk1/films:/films/one:ro -v /disk2/films:/films/two:ro`.
+New files show up by themselves, mostly within half a minute. A file that you move or rename keeps your place in it.
 
 ## Open a folder on a computer
 
@@ -34,21 +34,26 @@ Films and episodes are known by the names of their files. The year helps.
 
 Names with dots and marks such as `1080p` work too. LectusPlay takes them out and shows the quality as a version. Home gives these kinds of file: mkv, mp4, m4v, mov, webm, avi, ts, m2ts, mpg, mpeg and wmv.
 
-## Pictures
+## Pictures and stories
 
-Be ready for a plain list. LectusPlay does not fetch posters for the films in a folder.
+**From LectusPlay Home.** It looks in this order:
 
-- **A folder on a computer:** a picture beside the film is used. Call it `poster.jpg`, `folder.jpg` or `cover.jpg`, or give it the name of the film.
-- **The folder of LectusPlay Home:** pictures do not come along yet. A film shows its name on a colour.
+1. **What lies beside the film:** NFO files, and pictures such as `poster.jpg`, `fanart.jpg` or `folder.jpg`. Files from Jellyfin, Emby or Kodi are read as they are.
+2. **Open sources**, without a key: Wikipedia, Wikimedia Commons, Wikidata and TVmaze. Shows and old films are found well. **Newer films rarely have a poster there.** A large library takes a while the first time.
+3. **TMDB**, with a [free key](settings.md#add-free-keys) of your own in Settings, Library. It brings the most.
+
+Not right? Open the film, **More**, **Change**: another name, story or picture. What you change stays. If LectusPlay is not sure which film it is, it asks in Settings, Library.
+
+**From a folder on a computer**, without LectusPlay Home: only a picture beside the film. Call it `poster.jpg`, `folder.jpg` or `cover.jpg`, or give it the name of the film.
 
 ## It worked when
 
 The films are in **Movies** and the episodes in **Shows**.
 
-## Limits
+## When a device cannot play a film
 
-- Films play from the server. They cannot be saved on a device for a trip without internet.
-- Home sends a film as it is. If a browser cannot play it, [the app often can](browser.md#what-a-browser-plays).
-- No music, photos or books.
+LectusPlay Home converts it while it plays, picture and sound. In the player, **Quality** makes it smaller. A film goes out as it is when the device can play it.
+
+You can also [take films along](downloads.md) and watch without internet.
 
 Something is missing? See [My films or lists do not come](wrong-lists.md).

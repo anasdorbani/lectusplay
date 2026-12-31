@@ -4,10 +4,10 @@ Look for what you see. Settings, TV services shows each step of an update, and H
 
 ## LectusPlay Home has no films
 
-- Did you give it a folder? See [Your films](your-films.md#share-a-folder-with-every-device).
+- Did you give it a folder? Settings, **Library** shows all of them, and whether their disk is there. See [Your films](your-films.md#share-folders-with-every-device).
 - With Docker, `HOME_FILMS` must be the path **inside** the container, such as `/films`, the same as behind the colon in `-v`.
 - Is the kind of file one of those that Home gives? They are listed under [Names that are understood](your-films.md#names-that-are-understood).
-- New files show up after a minute at the earliest. Then choose **Update now** in Settings, TV services.
+- New files show up by themselves. To look at once: Settings, Library, **Look through everything again**.
 
 ## A film or an episode is missing or has a wrong name
 
@@ -27,4 +27,4 @@ Your service may refuse that VPN server. Try another place in the VPN app.
 
 ## Films have no posters
 
-That is how it is for a folder today. See [Pictures](your-films.md#pictures).
+Newer films rarely have one without a TMDB key. The first time it can also take a while. See [Pictures and stories](your-films.md#pictures-and-stories).
