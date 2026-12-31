@@ -124,7 +124,25 @@ impl Session {
         let from = bounds.at(from.min(1 << 40) as i64 * CLOCK / 1000);
         let sizes = Mutex::new(vec![None; smaller.len()]);
         let state = Mutex::new(State { touched: Some(Instant::now()), asked: from, ..State::default() });
-        Session { key, source, inside, asked_for: plan.clone(), plan, ways: OnceLock::new(), owner: Arc::downgrade(owner), folder, bounds, step, shared: Shared::default(), from, state, bell: Condvar::new(), smaller, sizes, lines: Mutex::default() }
+        Session {
+            key,
+            source,
+            inside,
+            asked_for: plan.clone(),
+            plan,
+            ways: OnceLock::new(),
+            owner: Arc::downgrade(owner),
+            folder,
+            bounds,
+            step,
+            shared: Shared::default(),
+            from,
+            state,
+            bell: Condvar::new(),
+            smaller,
+            sizes,
+            lines: Mutex::default(),
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -197,7 +215,10 @@ impl Session {
         self.list(o, if self.plan.kind == Kind::Ts { "ts" } else { "m4s" }, after)
     }
     fn top(&self, version: u8) -> String {
-        format!("#EXTM3U\n#EXT-X-VERSION:{version}\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n", (self.bounds.longest() + CLOCK - 1) / CLOCK)
+        format!(
+            "#EXTM3U\n#EXT-X-VERSION:{version}\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n",
+            (self.bounds.longest() + CLOCK - 1) / CLOCK
+        )
     }
     fn list(&self, mut o: String, kind: &str, after: &str) -> String {
         for n in 0..self.bounds.count() {
@@ -219,7 +240,8 @@ impl Session {
         let mut l = self.sizes.lock().unwrap_or_else(|e| e.into_inner());
         if l[n - 1].is_none() {
             let owner = self.owner.upgrade()?;
-            let mut s = Session::new(&owner, format!("{}/{n}", self.key), self.source.clone(), self.inside.clone(), plan.clone(), self.folder.with_extension(n.to_string()), self.bounds.clone(), self.step, 0);
+            let mut s =
+                Session::new(&owner, format!("{}/{n}", self.key), self.source.clone(), self.inside.clone(), plan.clone(), self.folder.with_extension(n.to_string()), self.bounds.clone(), self.step, 0);
             s.smaller.clear();
             s.from = self.lock().asked;
             s.lock().asked = s.from;
@@ -304,10 +326,10 @@ impl Session {
         let near = |r: &Run| !r.over && n >= r.next && self.bounds.start(n) - self.bounds.start(r.next) <= REACH;
         if !s.run.as_ref().is_some_and(near) {
             // What went wrong a moment ago goes wrong again.
-            if let Some((at, why)) = &s.failed {
-                if at.elapsed() < Duration::from_secs(5) {
-                    return Err(why.clone());
-                }
+            if let Some((at, why)) = &s.failed
+                && at.elapsed() < Duration::from_secs(5)
+            {
+                return Err(why.clone());
             }
             self.start(&mut s, n)?;
         }
@@ -562,7 +584,15 @@ impl Session {
             return None;
         }
         let whole = self.bounds.start(self.bounds.count()).max(1);
-        let mut g = Going { key: self.key.clone(), speed: 0., fps: 0., percent: (self.bounds.start(s.asked) as f32 / whole as f32 * 100.).min(100.), hardware: String::new(), plan: self.plan.clone(), words: None };
+        let mut g = Going {
+            key: self.key.clone(),
+            speed: 0.,
+            fps: 0.,
+            percent: (self.bounds.start(s.asked) as f32 / whole as f32 * 100.).min(100.),
+            hardware: String::new(),
+            plan: self.plan.clone(),
+            words: None,
+        };
         if let Some(r) = &s.run {
             g.speed = r.speed(&self.bounds);
             g.fps = g.speed * self.inside.picture().map_or(0., |p| p.fps);

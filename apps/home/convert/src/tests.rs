@@ -46,7 +46,7 @@ fn film(d: &Dir, name: &str, seconds: u32, more: &str) -> PathBuf {
     to
 }
 fn converter(d: &Dir, s: Settings) -> Arc<Converter> {
-    Converter::open(d.0.join("work"), s)
+    Converter::open(d.0.join("work"), d.0.join("tools"), s)
 }
 fn off() -> Settings {
     Settings { hardware: Hardware::Off, software_threads: 4, ..Settings::default() }
@@ -74,14 +74,18 @@ fn wild(n: u32) -> Vec<u32> {
 }
 /// When each picture is seen, in milliseconds, in order.
 fn times(p: &Path, stream: &str) -> Vec<f64> {
-    let mut l: Vec<f64> = lines("ffprobe", &format!("-v error -select_streams {stream} -show_entries packet=pts_time -of csv=p=0 {}", p.display())).iter().filter_map(|l| l.trim_end_matches(',').parse::<f64>().ok()).map(|x| x * 1000.).collect();
+    let mut l: Vec<f64> = lines("ffprobe", &format!("-v error -select_streams {stream} -show_entries packet=pts_time -of csv=p=0 {}", p.display()))
+        .iter()
+        .filter_map(|l| l.trim_end_matches(',').parse::<f64>().ok())
+        .map(|x| x * 1000.)
+        .collect();
     l.sort_by(f64::total_cmp);
     l
 }
 /// The largest break in a tone of 440 Hz: 0 is a clean one.
 fn clicks(p: &Path) -> f64 {
     let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(p).args(["-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "f32le", "-"]).output().unwrap();
-    let l: Vec<f64> = o.stdout.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap()) as f64).collect();
+    let l: Vec<f64> = o.stdout.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b) as f64).collect();
     let l = &l[4800..l.len() - 4800];
     let top = l.iter().fold(0f64, |a, x| a.max(x.abs()));
     let k = 2. * (std::f64::consts::TAU * 440. / 48000.).cos();
@@ -108,6 +112,13 @@ fn converted_pieces_fit() {
     let f = film(&d, "a.mkv", 31, "-g 100");
     let i = probe(&tools(), &f).unwrap();
     assert_eq!((i.container.as_str(), i.streams.len(), i.streams[1].channels, i.streams[2].language.as_str()), ("matroska", 4, 1, "fre"));
+    // ffmpeg alone says nearly the same.
+    let j = probe(&Tools { ffprobe: None, ..tools() }, &f).unwrap();
+    assert_eq!(
+        (&j.container, j.streams.len(), j.streams[2].language.as_str(), j.picture().map(|p| (p.wide, p.high, p.bits, p.codec.clone()))),
+        (&i.container, 4, "fre", i.picture().map(|p| (p.wide, p.high, p.bits, p.codec.clone())))
+    );
+    assert!(j.ms.abs_diff(i.ms) <= 10);
     let can = Can { video: vec![Video { codec: "h264".into(), high: 240, ..Video::default() }], ..Can::browser(false) };
     let plan = decide(&i, &can, &Want::default(), &off());
     assert_eq!(plan.how, How::Converted);
@@ -145,7 +156,13 @@ fn converted_pieces_fit() {
 #[test]
 fn packed_pieces_are_the_film_itself() {
     let d = dir("packed");
-    let crc = |p: &Path| -> Vec<String> { lines("ffmpeg", &format!("-v error -i {} -map 0:v -c copy -copyts -f framecrc -", p.display())).iter().filter(|l| !l.starts_with('#')).map(|l| l.split(',').skip(4).take(2).collect::<String>()).collect() };
+    let crc = |p: &Path| -> Vec<String> {
+        lines("ffmpeg", &format!("-v error -i {} -map 0:v -c copy -copyts -f framecrc -", p.display()))
+            .iter()
+            .filter(|l| !l.starts_with('#'))
+            .map(|l| l.split(',').skip(4).take(2).collect::<String>())
+            .collect()
+    };
     // Closed and open groups of pictures, and the index of both kinds of file.
     for (name, more) in [("a.mkv", "-g 60"), ("b.mp4", "-g 60 -c:s mov_text -movflags +faststart"), ("c.mkv", "-x264-params keyint=50:open-gop=1:bframes=3")] {
         let f = film(&d, name, 40, more);
@@ -215,7 +232,12 @@ fn sound_alone() {
 
 fn running(d: &Dir) -> usize {
     let own = d.0.to_string_lossy().into_owned();
-    fs::read_dir("/proc").into_iter().flatten().flatten().filter(|p| fs::read(p.path().join("cmdline")).is_ok_and(|c| String::from_utf8_lossy(&c).contains(&own) && c.windows(6).any(|w| w == b"ffmpeg"))).count()
+    fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|p| fs::read(p.path().join("cmdline")).is_ok_and(|c| String::from_utf8_lossy(&c).contains(&own) && c.windows(6).any(|w| w == b"ffmpeg")))
+        .count()
 }
 fn until(what: &str, mut f: impl FnMut() -> bool) {
     let end = Instant::now() + Duration::from_secs(20);
@@ -232,12 +254,15 @@ fn it_waits_sleeps_and_ends() {
     let i = probe(&tools(), &f).unwrap();
     let can = Can { video: vec![Video { codec: "h264".into(), high: 120, ..Video::default() }], ..Can::browser(false) };
     let plan = decide(&i, &can, &Want::default(), &off());
-    let c = Converter::open_with(d.0.join("work"), Settings { most_at_once: 1, ..off() }, Duration::from_secs(3));
+    let c = Converter::open_with(d.0.join("work"), d.0.join("tools"), Settings { most_at_once: 1, ..off() }, Duration::from_secs(3));
     let s = c.session("a", &f, &i, &plan, &Want::default()).unwrap();
     s.piece(0).unwrap();
     // It stops about a minute ahead, long before the end.
     let count = || fs::read_dir(d.0.join("work/0")).map_or(0, |l| l.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "m4s")).count());
-    until("ahead", || count() >= 20);
+    until("ahead", || {
+        s.touch();
+        count() >= 20
+    });
     std::thread::sleep(Duration::from_millis(700));
     s.touch();
     assert!((20..=23).contains(&count()), "{}", count());
@@ -320,13 +345,23 @@ fn the_chip_or_a_word_about_it() {
         make("sd.mkv", &format!("-f lavfi -i testsrc2=s=720x576:r=25:d=7 {l} -vf setsar=16/15,setfield=tff -flags +ilme+ildct -c:v mpeg2video -c:a ac3")),
         make("odd.mkv", &format!("-f lavfi -i testsrc2=s=1279x533:r=30:d=7 {l} -pix_fmt yuv444p -c:v libx264 -preset ultrafast -c:a flac")),
         make("vp9.webm", &format!("-f lavfi -i testsrc2=s=1280x720:r=60:d=7 {l} -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus")),
-        make("hlg.mkv", &format!("-f lavfi -i testsrc2=s=1920x1080:r=25:d=7 {l} -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast -x265-params log-level=error -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -c:a ac3")),
+        make(
+            "hlg.mkv",
+            &format!(
+                "-f lavfi -i testsrc2=s=1920x1080:r=25:d=7 {l} -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast -x265-params log-level=error -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -c:a ac3"
+            ),
+        ),
     ];
     for hardware in [Hardware::Qsv, Hardware::Vaapi, Hardware::Off] {
         let c = converter(&d, Settings { hardware, ..Settings::default() });
         for f in &films {
             let i = probe(&tools(), f).unwrap();
-            let can = Can { files: vec![], hls: vec![Hls { kind: Kind::Fmp4, video: vec!["h264".into()], sound: vec!["aac".into()] }], video: vec![Video { codec: "h264".into(), bits: 8, high: 480, ranges: vec![Range::Sdr], ..Video::default() }], ..Can::default() };
+            let can = Can {
+                files: vec![],
+                hls: vec![Hls { kind: Kind::Fmp4, video: vec!["h264".into()], sound: vec!["aac".into()] }],
+                video: vec![Video { codec: "h264".into(), bits: 8, high: 480, ranges: vec![Range::Sdr], ..Video::default() }],
+                ..Can::default()
+            };
             let s = c.session("k", f, &i, &decide(&i, &can, &Want::default(), &c.settings()), &Want::default()).unwrap();
             let b = d.0.join("out.mp4");
             together(&s, &[2, 0, 1], &b);
@@ -346,7 +381,12 @@ fn the_chip_or_a_word_about_it() {
 }
 
 fn mean(p: &Path, at: &str, area: &str) -> [f64; 3] {
-    let o = Command::new("ffmpeg").args(["-v", "error", "-ss", at, "-i"]).arg(p).args(["-frames:v", "1", "-vf", &format!("{area},scale=1:1:flags=area,format=rgb24"), "-f", "rawvideo", "-"]).output().unwrap();
+    let o = Command::new("ffmpeg")
+        .args(["-v", "error", "-ss", at, "-i"])
+        .arg(p)
+        .args(["-frames:v", "1", "-vf", &format!("{area},scale=1:1:flags=area,format=rgb24"), "-f", "rawvideo", "-"])
+        .output()
+        .unwrap();
     let b = o.stdout;
     assert_eq!(b.len(), 3, "{}", String::from_utf8_lossy(&o.stderr));
     [b[0] as f64, b[1] as f64, b[2] as f64]
@@ -482,7 +522,7 @@ fn words_that_are_pictures() {
     fs::write(&sup, pgs()).unwrap();
     let f = d.0.join("a.mkv");
     // Cut to a wide picture: words that stand below it on the disc have to be seen all the same.
-    ff(&format!("-f lavfi -i color=c=black:s=960x400:r=25:d=12 -i {} -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy {}", sup.display(), f.display()));
+    ff(&format!("-f lavfi -i color=c=black:s=960x400:r=25:d=12 -copyts -i {} -map 0 -map 1 -c:v libx264 -preset ultrafast -c:s copy {}", sup.display(), f.display()));
     let i = probe(&tools(), &f).unwrap();
     for hardware in [Hardware::Auto, Hardware::Off] {
         let c = converter(&d, Settings { hardware, ..Settings::default() });
@@ -498,4 +538,87 @@ fn words_that_are_pictures() {
     }
     subtitle(&tools(), &f, 1, "sup", &d.0.join("out.sup")).unwrap();
     assert!(subtitle(&tools(), &f, 1, "srt", &d.0.join("out.srt")).is_err() && !d.0.join("out.srt").exists());
+}
+
+/// A weak computer goes on with less care, another chip takes over: the device was told of the first encoder only.
+#[test]
+fn another_encoder_goes_on() {
+    let d = dir("other");
+    let f = d.0.join("a.mkv");
+    ff(&format!("-f lavfi -i testsrc2=s=640x360:r=25:d=90 -c:v mpeg4 -q:v 5 {}", f.display()));
+    let i = probe(&tools(), &f).unwrap();
+    let c = converter(&d, off());
+    let s = c.session("k", &f, &i, &decide(&i, &Can::browser(false), &Want::default(), &off()), &Want::default()).unwrap();
+    let mut b = fs::read(s.piece(0).unwrap()).unwrap();
+    b.splice(0..0, fs::read(s.first().unwrap()).unwrap());
+    assert!(c.faster() && c.faster() && !c.faster());
+    // ffmpeg begins again there, as it waits long before.
+    b.extend(fs::read(s.piece(28).unwrap()).unwrap());
+    let to = d.0.join("out.mp4");
+    fs::write(&to, b).unwrap();
+    let o = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&to).args(["-fps_mode", "passthrough", "-f", "framecrc", "-"]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stderr), "");
+    assert_eq!(String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.starts_with('#')).count(), 150);
+}
+
+#[test]
+fn how_it_plays() {
+    let v = |codec: &str, high: u32| Stream { index: 0, codec: codec.into(), wide: high * 16 / 9, high, fps: 24., bits: 8, shape: 1., bitrate: 8_000_000, ..Stream::default() };
+    let a = |index: u32, codec: &str, channels: u8| Stream { index, what: What::Audio, codec: codec.into(), channels, rate: 48_000, bitrate: 640_000, ..Stream::default() };
+    let t = |index: u32, codec: &str| Stream { index, what: What::Subtitle, codec: codec.into(), ..Stream::default() };
+    let film = |container: &str, l: Vec<Stream>| Inside { container: container.into(), ms: 7_200_000, bitrate: 9_000_000, streams: l, ..Inside::default() };
+    let set = Settings::default();
+    let go = |i: &Inside, c: &Can, w: Want| decide(i, c, &w, &set);
+    let web = Can::browser(false);
+    let hdr = Stream { range: Range::Hdr10, bits: 10, ..v("hevc", 2160) };
+
+    // A player that takes everything gets everything as it is.
+    let i = film("matroska", vec![hdr.clone(), a(1, "truehd", 8), t(2, "hdmv_pgs_subtitle")]);
+    let p = go(&i, &Can::all(), Want { subtitle: Some(Sub::Inside(2)), ..Want::default() });
+    assert!(p.how == How::AsItIs && p.subtitles == SubDo::Inside(2) && p.why.is_empty());
+    // Until the line is too slow: then it is smaller, with the sound changed and the words beside it.
+    let p = go(&i, &Can::all(), Want { most: Some(4_000_000), subtitle: Some(Sub::Inside(2)), ..Want::default() });
+    let VideoDo::To(to) = &p.video else { panic!() };
+    assert!(p.how == How::Converted && p.bits <= 4_000_000 && to.high <= 1080 && to.tone_map && p.subtitles == SubDo::Beside(Sub::Inside(2), "hdmv_pgs_subtitle".into()), "{p:?}");
+
+    // Only the file and the sound are in the way.
+    let i = film("matroska", vec![v("h264", 1080), a(1, "dts", 6), a(2, "aac", 2)]);
+    let p = go(&i, &web, Want::default());
+    assert_eq!((p.how, &p.video, p.why.as_slice()), (How::Packed, &VideoDo::Copy, &["ContainerNotSupported", "AudioCodecNotSupported"][..]));
+    assert_eq!(p.sound, SoundDo::To { index: 1, codec: "aac".into(), channels: 2, bits: 192_000 });
+    // A browser cannot choose the second sound of a file.
+    let i = film("mp4", vec![v("h264", 1080), a(1, "aac", 2), a(2, "aac", 2)]);
+    assert_eq!(go(&i, &web, Want::default()).how, How::AsItIs);
+    let p = go(&i, &web, Want { sound: Some(2), ..Want::default() });
+    assert_eq!((p.how, p.sound, p.why.as_slice()), (How::Packed, SoundDo::Copy { index: 2 }, &["SecondaryAudioNotSupported"][..]));
+
+    // HDR stays when the device shows it and HEVC may be made.
+    let tv = Can {
+        files: vec![File { container: vec!["mp4".into()], ..File::default() }],
+        video: vec![Video { codec: "hevc".into(), bits: 10, ranges: vec![Range::Sdr, Range::Hdr10], level: 153, ..Video::default() }],
+        hls: vec![Hls { kind: Kind::Fmp4, video: vec!["h264".into(), "hevc".into()], sound: vec!["aac".into(), "ac3".into()] }],
+        ..Can::default()
+    };
+    let i = film("matroska", vec![hdr.clone(), a(1, "dts", 6)]);
+    let p = go(&i, &tv, Want::default());
+    assert!(p.how == How::Packed && matches!(&p.sound, SoundDo::To { codec, channels: 6, .. } if codec == "ac3"), "{p:?}");
+    let p = decide(&i, &tv, &Want { high: Some(1080), ..Want::default() }, &Settings { hevc: true, ..Settings::default() });
+    assert!(matches!(&p.video, VideoDo::To(v) if v.ten && !v.tone_map && v.codec == "hevc" && v.high == 1080));
+    // Dolby Vision 8 plays as HDR10, 5 has colours that nothing else understands.
+    let dolby = |n: u8| film("matroska", vec![Stream { range: Range::Dolby, dolby: n, ..hdr.clone() }]);
+    assert_eq!(go(&dolby(8), &tv, Want::default()).how, How::Packed);
+    let p = go(&dolby(5), &tv, Want::default());
+    assert!(matches!(&p.video, VideoDo::To(v) if v.tone_map) && p.why.contains(&"VideoRangeTypeNotSupported"));
+
+    // Sideways, wide points, odd sizes: always even, never larger than it was.
+    let i = film("avi", vec![Stream { turn: 90, ..v("mjpeg", 1081) }]);
+    assert!(matches!(&go(&i, &web, Want::default()).video, VideoDo::To(v) if v.wide < v.high && v.wide % 2 == 0 && v.high % 2 == 0));
+    let i = film("avi", vec![Stream { wide: 720, shape: 64. / 45., ..v("mpeg4", 576) }]);
+    assert!(matches!(&go(&i, &web, Want::default()).video, VideoDo::To(v) if (v.wide, v.high) == (1024, 576)));
+    // Whatever stands in a file, there is a plan.
+    let i = film("", vec![Stream { wide: 0, high: 0, fps: f32::NAN, shape: f32::NAN, ..v("?", 1) }, a(1, "", 0), t(1, "")]);
+    for high in [0, 1, u32::MAX / 16] {
+        let _ = go(&i, &web, Want { high: Some(high), most: Some(high as u64), subtitle: Some(Sub::Inside(1)), sound: Some(9), ..Want::default() });
+    }
+    assert!(p.why.iter().all(|w| plainly(w).ends_with('.')));
 }

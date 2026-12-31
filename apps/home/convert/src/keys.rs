@@ -41,7 +41,7 @@ fn apart(l: &[i64], end: i64) -> i64 {
 }
 
 /// What ffmpeg takes for the begin of the file.
-fn begins(t: &Tools, path: &Path) -> Option<i64> {
+pub(crate) fn begins(t: &Tools, path: &Path) -> Option<i64> {
     let limit = Duration::from_secs(20);
     let s: f64 = match &t.ffprobe {
         Some(p) => {
@@ -290,7 +290,7 @@ fn table(path: &Path) -> Option<Vec<i64>> {
     let Some(marks) = find(s, &[b"stss"]) else {
         // Every picture is one: one a second is enough. A file in fragments has no list at all.
         let end: i64 = times.iter().map(|x| x.0 * x.1).sum();
-        return (end > 0).then(|| vec![]);
+        return (end > 0).then(std::vec::Vec::new);
     };
     let marks: Vec<i64> = (0..n32(marks, 4)? as usize).map_while(|n| n32(marks, 8 + n * 4)).map(|n| n - 1).collect();
     let mut l = vec![];
@@ -325,7 +325,12 @@ mod tests {
         let d = std::env::temp_dir().join(format!("keys-{}", std::process::id()));
         let mut x = 7u32;
         for n in 0..300 {
-            let mut b: Vec<u8> = (0..400).map(|_| { x = x.wrapping_mul(1_103_515_245).wrapping_add(12345); (x >> 16) as u8 }).collect();
+            let mut b: Vec<u8> = (0..400)
+                .map(|_| {
+                    x = x.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                    (x >> 16) as u8
+                })
+                .collect();
             if n % 2 == 0 {
                 b[..4].copy_from_slice(&[0x1a, 0x45, 0xdf, 0xa3]);
                 b[4] = 0x80;

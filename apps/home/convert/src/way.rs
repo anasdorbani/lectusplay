@@ -247,7 +247,12 @@ impl Chain<'_> {
                 }
                 pass(&mut l);
                 let own = map && self.way.tone == Tone::Chip;
-                l.push(format!("vpp_qsv=w={wide}:h={high}:format={}{}{}", if own { out } else { between }, if self.to.deinterlace { ":deinterlace=2" } else { "" }, if own { ":tonemap=1" } else { "" }));
+                l.push(format!(
+                    "vpp_qsv=w={wide}:h={high}:format={}{}{}",
+                    if own { out } else { between },
+                    if self.to.deinterlace { ":deinterlace=2" } else { "" },
+                    if own { ":tonemap=1" } else { "" }
+                ));
                 if map && !own {
                     l.push(format!("hwdownload,format=p010le,hwupload=derive_device=opencl,tonemap_opencl=format=nv12:{bt709}:{better},hwdownload,format=nv12,hwupload"));
                 }
@@ -289,7 +294,6 @@ impl Chain<'_> {
         }
         l
     }
-
 }
 
 /// The one of Jellyfin is several times faster and knows Dolby Vision 5; the others are in every full ffmpeg.

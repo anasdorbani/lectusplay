@@ -104,7 +104,11 @@ fn stream(v: &Value) -> Option<Stream> {
         _ => return None,
     };
     let title = tag(v, &["title", "handler_name"]);
-    let title = if ["VideoHandler", "SoundHandler", "SubtitleHandler", "Core Media Audio", "Core Media Video", "GPAC ISO Video Handler", "GPAC ISO Audio Handler"].contains(&title.as_str()) { String::new() } else { title };
+    let title = if ["VideoHandler", "SoundHandler", "SubtitleHandler", "Core Media Audio", "Core Media Video", "GPAC ISO Video Handler", "GPAC ISO Audio Handler"].contains(&title.as_str()) {
+        String::new()
+    } else {
+        title
+    };
     let low = title.to_lowercase();
     let language = tag(v, &["language"]).to_lowercase();
     let mut s = Stream {
@@ -212,7 +216,9 @@ fn words(s: &str) -> Inside {
                 _ if last_is_chapter && k == "title" => i.chapters.last_mut().map(|c| c.name = x.into()).unwrap_or(()),
                 Some(s) if k == "title" => s.title = x.into(),
                 Some(s) if k == "filename" && s.what == What::Attachment => s.title = x.into(),
-                Some(s) if k == "displaymatrix" => s.turn = x.split("rotation of ").nth(1).and_then(|r| r.split(' ').next()?.parse::<f32>().ok()).map_or(0, |r| ((360 - (r as i32).rem_euclid(360)) % 360 / 90 * 90) as u16),
+                Some(s) if k == "displaymatrix" => {
+                    s.turn = x.split("rotation of ").nth(1).and_then(|r| r.split(' ').next()?.parse::<f32>().ok()).map_or(0, |r| ((360 - (r as i32).rem_euclid(360)) % 360 / 90 * 90) as u16)
+                }
                 None if !k.is_empty() && !k.contains(' ') && i.container.is_empty().eq(&false) && k != "Metadata" => i.tags.push((k.to_lowercase(), x.into())),
                 _ => {}
             }
@@ -249,7 +255,19 @@ fn line(r: &str) -> Option<Stream> {
     let first = parts[0].trim();
     let codec = first.split(' ').next()?.to_string();
     let profile = first.split_once('(').map(|x| x.1.split(')').next().unwrap_or("").to_string()).filter(|p| !p.contains('/')).unwrap_or_default();
-    let mut s = Stream { index, what, codec, profile, language, default: is("(default)"), forced: is("(forced)"), sounds: is("(hearing impaired)"), comment: is("(comment)") || is("(visual impaired)"), shape: 1., ..Stream::default() };
+    let mut s = Stream {
+        index,
+        what,
+        codec,
+        profile,
+        language,
+        default: is("(default)"),
+        forced: is("(forced)"),
+        sounds: is("(hearing impaired)"),
+        comment: is("(comment)") || is("(visual impaired)"),
+        shape: 1.,
+        ..Stream::default()
+    };
     if first.contains(" / 0x") {
         s.tag = first.rsplit_once('(').map(|x| x.1.split(' ').next().unwrap_or("").to_string()).filter(|t| !t.starts_with('[')).unwrap_or_default();
     }
@@ -267,7 +285,13 @@ fn line(r: &str) -> Option<Stream> {
         } else if what == What::Video && s.points.is_empty() && (head.starts_with("yuv") || head.starts_with("p0") || head.starts_with("nv") || head.starts_with("gb")) {
             s.points = head.split('(').next().unwrap_or("").into();
             s.bits = depth(&s.points, 0);
-            s.range = if p.contains("smpte2084") { Range::Hdr10 } else if p.contains("arib-std-b67") { Range::Hlg } else { Range::Sdr };
+            s.range = if p.contains("smpte2084") {
+                Range::Hdr10
+            } else if p.contains("arib-std-b67") {
+                Range::Hlg
+            } else {
+                Range::Sdr
+            };
             s.interlaced = p.contains("top first") || p.contains("bottom first") || p.contains("top coded") || p.contains("bottom coded");
         } else if what == What::Audio && s.channels == 0 && s.rate > 0 {
             s.layout = head.into();

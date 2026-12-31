@@ -12,7 +12,6 @@
 !apps/core/src
 !apps/lectusplay/rust/src/api
 !apps/pack/musl.sh
-!apps/pack/ffmpeg_home.sh
 !app/src/main/assets/known.txt
 apps/home/lists/target
 apps/home/library/target

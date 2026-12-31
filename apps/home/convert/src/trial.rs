@@ -82,7 +82,17 @@ pub(crate) fn test(t: &Tools, has: &Has, set: &Settings, dir: &Path) -> Report {
     let kinds: [(&str, &str, &str, &[&str]); 5] = [
         ("h264", "libx264", "yuv420p", &["-preset", "ultrafast"]),
         ("hevc", "libx265", "yuv420p", &["-preset", "ultrafast", "-x265-params", "log-level=error"]),
-        ("hevc10", "libx265", "yuv420p10le", &["-preset", "ultrafast", "-x265-params", "log-level=error:hdr10=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400"]),
+        (
+            "hevc10",
+            "libx265",
+            "yuv420p10le",
+            &[
+                "-preset",
+                "ultrafast",
+                "-x265-params",
+                "log-level=error:hdr10=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400",
+            ],
+        ),
         ("av1", "libsvtav1", "yuv420p", &["-preset", "12"]),
         ("vp9", "libvpx-vp9", "yuv420p", &["-deadline", "realtime", "-cpu-used", "8"]),
     ];
@@ -218,14 +228,19 @@ fn reason(c: Chip, words: &str, device: &str) -> String {
             }
             "The graphics chip is there, but its driver does not begin. It may be too new or too old for this ffmpeg; the processor does the work.".into()
         }
-        Chip::Nvenc if words.contains("Cannot load") || words.contains("libcuda") => "The NVIDIA card is there, but parts of its driver are missing. In a container it needs \"NVIDIA_DRIVER_CAPABILITIES=all\".".into(),
+        Chip::Nvenc if words.contains("Cannot load") || words.contains("libcuda") => {
+            "The NVIDIA card is there, but parts of its driver are missing. In a container it needs \"NVIDIA_DRIVER_CAPABILITIES=all\".".into()
+        }
         Chip::Nvenc if words.contains("driver") => "The driver of the NVIDIA card is too old for this ffmpeg. A newer one helps.".into(),
-        _ => format!("{} does not work here, so the processor does the work.", match c {
-            Chip::Nvenc => "The NVIDIA card",
-            Chip::VideoToolbox => "The chip of this Mac",
-            Chip::Amf => "The AMD card",
-            _ => "The graphics chip",
-        }),
+        _ => format!(
+            "{} does not work here, so the processor does the work.",
+            match c {
+                Chip::Nvenc => "The NVIDIA card",
+                Chip::VideoToolbox => "The chip of this Mac",
+                Chip::Amf => "The AMD card",
+                _ => "The graphics chip",
+            }
+        ),
     }
 }
 
@@ -236,7 +251,11 @@ fn refused(device: &str) -> String {
     let gid = m.gid();
     let groups = fs::read_to_string("/etc/group").unwrap_or_default();
     let name = groups.lines().map(|l| l.split(':').collect::<Vec<_>>()).find(|l| l.get(2) == Some(&gid.to_string().as_str())).map(|l| format!("'{}' ", l[0])).unwrap_or_else(|| "'render' ".into());
-    let how = if Path::new("/.dockerenv").exists() { format!("Add its group {name}({gid}) to the container (group_add: [\"{gid}\"]).") } else { format!("Add the user that Home runs as to the group {name}({gid}).") };
+    let how = if Path::new("/.dockerenv").exists() {
+        format!("Add its group {name}({gid}) to the container (group_add: [\"{gid}\"]).")
+    } else {
+        format!("Add the user that Home runs as to the group {name}({gid}).")
+    };
     format!("The graphics chip is there, but Home may not use it. {how}")
 }
 #[cfg(not(unix))]

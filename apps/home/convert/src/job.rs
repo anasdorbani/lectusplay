@@ -66,11 +66,12 @@ impl Job<'_> {
         }
         // The times stay those of the film, counted from its begin.
         c.args(["-copyts", "-start_at_zero"]).args(input(self.source));
-        if let SubDo::Burn(Sub::Beside(p)) = &self.plan.subtitles {
-            if self.words.is_none() {
-                // Its first words may come late: that is no begin to count from.
-                c.arg("-copyts").args(input(p));
-            }
+        if let SubDo::Burn(Sub::Beside(p)) = &self.plan.subtitles
+            && self.words.is_none()
+        {
+            // Its first words may come late: what is taken off as its begin is put on again.
+            let late = crate::keys::begins(self.tools, p).unwrap_or(0);
+            c.args(["-itsoffset", &seconds(late)]).args(input(p));
         }
         c
     }
@@ -133,7 +134,16 @@ impl Job<'_> {
                     c.args(["-map", &format!("0:{index}"), &format!("-c:a:{n}"), "copy"]);
                 }
                 SoundDo::To { index, codec, channels, bits } => {
-                    c.args(["-map", &format!("0:{index}"), &format!("-c:a:{n}"), codec, &format!("-b:a:{n}"), &bits.to_string(), &format!("-filter:a:{n}"), &heard(self.stream(*index), 48_000, *channels, None)]);
+                    c.args([
+                        "-map",
+                        &format!("0:{index}"),
+                        &format!("-c:a:{n}"),
+                        codec,
+                        &format!("-b:a:{n}"),
+                        &bits.to_string(),
+                        &format!("-filter:a:{n}"),
+                        &heard(self.stream(*index), 48_000, *channels, None),
+                    ]);
                 }
             }
         }
@@ -156,7 +166,9 @@ fn heard(s: Option<&Stream>, rate: u32, channels: u8, first: Option<i64>) -> Str
     let first = first.map_or(String::new(), |f| format!(":first_pts={f}"));
     let base = format!("aresample={rate}:async=1{first}");
     match channels {
-        1 | 2 if had > 2 => format!("{base}:center_mix_level=1:surround_mix_level=0.5:lfe_mix_level=0.1,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=1.5,alimiter=limit=0.95:level=false:latency=true"),
+        1 | 2 if had > 2 => {
+            format!("{base}:center_mix_level=1:surround_mix_level=0.5:lfe_mix_level=0.1,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=1.5,alimiter=limit=0.95:level=false:latency=true")
+        }
         1 => format!("{base},aformat=sample_fmts=fltp:channel_layouts=mono"),
         2 => format!("{base},aformat=sample_fmts=fltp:channel_layouts=stereo"),
         _ => format!("{base},aformat=sample_fmts=fltp:channel_layouts=5.1"),
@@ -194,7 +206,8 @@ pub(crate) fn words_out(t: &Tools, source: &Path, i: &Inside, sub: &Sub, folder:
 
 /// The names in the film are not used: they could lead anywhere.
 fn fonts_out(t: &Tools, source: &Path, i: &Inside, to: &Path) {
-    let l: Vec<&Stream> = i.of(What::Attachment).filter(|s| matches!(s.codec.as_str(), "ttf" | "otf" | "") || s.title.to_lowercase().ends_with("tf") || s.title.to_lowercase().ends_with(".ttc")).take(200).collect();
+    let l: Vec<&Stream> =
+        i.of(What::Attachment).filter(|s| matches!(s.codec.as_str(), "ttf" | "otf" | "") || s.title.to_lowercase().ends_with("tf") || s.title.to_lowercase().ends_with(".ttc")).take(200).collect();
     if l.is_empty() {
         return;
     }

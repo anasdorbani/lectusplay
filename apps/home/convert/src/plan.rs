@@ -378,7 +378,11 @@ fn paint(i: &Inside, p: &Stream, can: &Can, want: &Want, set: &Settings, hls: &H
     let limit = |c: &str| can.video.iter().find(|v| v.codec == c);
     let hdr = p.range != Range::Sdr;
     // Profile 5 has colours of its own and is always mapped.
-    let keeps = hdr && p.dolby != 5 && p.bits >= 10 && limit("hevc").is_none_or(|v| (v.bits == 0 || v.bits >= 10) && (v.ranges.is_empty() || shows(v, &Stream { range: if p.range == Range::Hlg { Range::Hlg } else { Range::Hdr10 }, ..Default::default() })));
+    let keeps = hdr
+        && p.dolby != 5
+        && p.bits >= 10
+        && limit("hevc")
+            .is_none_or(|v| (v.bits == 0 || v.bits >= 10) && (v.ranges.is_empty() || shows(v, &Stream { range: if p.range == Range::Hlg { Range::Hlg } else { Range::Hdr10 }, ..Default::default() })));
     let hevc = has(&hls.video, "hevc") && !hls.video.is_empty() && (set.hevc || !has(&hls.video, "h264"));
     let codec = if hevc { "hevc" } else { "h264" };
     let ten = hevc && keeps;

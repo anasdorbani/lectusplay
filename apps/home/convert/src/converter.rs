@@ -36,6 +36,7 @@ type Place = (PathBuf, u64, Option<SystemTime>);
 
 pub struct Converter {
     dir: PathBuf,
+    tools: PathBuf,
     set: Mutex<Settings>,
     program: Mutex<Option<Option<Program>>>,
     report: Mutex<Option<Report>>,
@@ -59,17 +60,18 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Converter {
-    /// `dir` is emptied. Beside it lie `ffmpeg/`, for one that Home gets itself, and `convert.json`, what the last test found.
-    pub fn open(dir: PathBuf, s: Settings) -> Arc<Converter> {
-        Converter::open_with(dir, s, IDLE)
+    /// `dir` is emptied. Beside it lies `convert.json`, what the last test found. `tools` is where an ffmpeg lies that Home got itself.
+    pub fn open(dir: PathBuf, tools: PathBuf, s: Settings) -> Arc<Converter> {
+        Converter::open_with(dir, tools, s, IDLE)
     }
-    pub(crate) fn open_with(dir: PathBuf, s: Settings, idle: Duration) -> Arc<Converter> {
+    pub(crate) fn open_with(dir: PathBuf, tools: PathBuf, s: Settings, idle: Duration) -> Arc<Converter> {
         for f in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let p = f.path();
             let _ = if f.file_type().is_ok_and(|t| t.is_dir()) { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
         }
         let c = Arc::new(Converter {
             dir,
+            tools,
             set: s.into(),
             program: Mutex::default(),
             report: Mutex::default(),
@@ -98,7 +100,7 @@ impl Converter {
 
     /// Where [`fetch_tools`] may put an ffmpeg.
     pub fn tools_dir(&self) -> PathBuf {
-        self.dir.with_file_name("ffmpeg")
+        self.tools.clone()
     }
     pub(crate) fn program(&self) -> Option<Program> {
         lock(&self.program)
@@ -178,7 +180,11 @@ impl Converter {
             }
             let tones: Vec<Tone> = if map {
                 let plain = p.range != Range::Hlg && p.dolby != 5;
-                trial::tones(chip, &has).into_iter().filter(|t| (plain || *t != Tone::Chip || matches!(chip, Chip::Nvenc | Chip::VideoToolbox)) && works("tone map", &trial::tone_name(chip, *t))).chain([Tone::Software]).collect()
+                trial::tones(chip, &has)
+                    .into_iter()
+                    .filter(|t| (plain || *t != Tone::Chip || matches!(chip, Chip::Nvenc | Chip::VideoToolbox)) && works("tone map", &trial::tone_name(chip, *t)))
+                    .chain([Tone::Software])
+                    .collect()
             } else {
                 vec![Tone::Software]
             };
@@ -192,6 +198,8 @@ impl Converter {
         }
         let bad = lock(&self.bad);
         l.retain(|w| !bad.contains(&(*w, kind(i))));
+        // Mapping HDR is by far the most work: another chip that does it comes before the processor.
+        l.sort_by_key(|w| map && w.tone == Tone::Software);
         l.truncate(6);
         l.push(NOTHING);
         l
@@ -225,7 +233,11 @@ impl Converter {
         let n = others.iter().filter(|o| o.family().iter().any(|f| f.awake())).count();
         let most = self.most();
         if n >= most {
-            return Err(if most == 1 { "This computer is already converting a film, and more than one is too much for it.".into() } else { format!("This computer is already converting {n} films, and more are too much for it.") });
+            return Err(if most == 1 {
+                "This computer is already converting a film, and more than one is too much for it.".into()
+            } else {
+                format!("This computer is already converting {n} films, and more are too much for it.")
+            });
         }
         Ok(())
     }

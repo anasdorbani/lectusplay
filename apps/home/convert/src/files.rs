@@ -38,7 +38,19 @@ pub fn whole(t: &Tools, source: &Path, i: &Inside, plan: &Plan, to: &Path, on: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn whole_by(t: &Tools, has: &Has, ways: &[Way], set: &Settings, threads: u32, source: &Path, i: &Inside, plan: &Plan, to: &Path, on: &dyn Fn(f32), cancel: &dyn Fn() -> bool) -> Result<(), String> {
+pub(crate) fn whole_by(
+    t: &Tools,
+    has: &Has,
+    ways: &[Way],
+    set: &Settings,
+    threads: u32,
+    source: &Path,
+    i: &Inside,
+    plan: &Plan,
+    to: &Path,
+    on: &dyn Fn(f32),
+    cancel: &dyn Fn() -> bool,
+) -> Result<(), String> {
     let folder = to.parent().ok_or("There is no such folder.")?;
     // The sound that was chosen comes first, so that it plays by itself.
     let chosen = match &plan.sound {
@@ -79,11 +91,11 @@ pub(crate) fn whole_by(t: &Tools, has: &Has, ways: &[Way], set: &Settings, threa
         let mut seen = Seen::default();
         let r = pour(&mut c, DAY, cancel, &mut |b| {
             f.write_all(b).map_err(|e| no_room(&e))?;
-            if let Some(ms) = seen.feed(b) {
-                if ms > at.get() {
-                    at.set(ms);
-                    on((ms as f32 / long).min(1.) * 0.97);
-                }
+            if let Some(ms) = seen.feed(b)
+                && ms > at.get()
+            {
+                at.set(ms);
+                on((ms as f32 / long).min(1.) * 0.97);
             }
             Ok(())
         });
@@ -160,7 +172,23 @@ pub fn still(t: &Tools, path: &Path, ms: u64, wide: u32, to: &Path) -> Result<()
     let one = |at: u64| {
         let mut c = ffmpeg(t, true);
         c.args(["-ss", &format!("{:.3}", at as f64 / 1000.)]).args(input(path));
-        c.args(["-map", "0:V:0", "-frames:v", "1", "-an", "-sn", "-vf", &format!("scale=w='trunc(min({wide},iw*sar)/2)*2':h=-2,setsar=1{tone},format=yuvj420p"), "-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1"]);
+        c.args([
+            "-map",
+            "0:V:0",
+            "-frames:v",
+            "1",
+            "-an",
+            "-sn",
+            "-vf",
+            &format!("scale=w='trunc(min({wide},iw*sar)/2)*2':h=-2,setsar=1{tone},format=yuvj420p"),
+            "-c:v",
+            "mjpeg",
+            "-q:v",
+            "3",
+            "-f",
+            "image2pipe",
+            "pipe:1",
+        ]);
         run(&mut c, Duration::from_secs(40), 64 << 20, &|| false).map(|o| o.out).and_then(|b| if b.len() > 100 { Ok(b) } else { Err("There is no picture at this place.".into()) })
     };
     // Beyond the end, or in a broken part, the begin will do.
@@ -213,7 +241,13 @@ pub fn timeline(t: &Tools, path: &Path, i: &Inside, every_ms: u64, wide: u32, co
     let device = Path::new("/dev/dri/renderD128");
     let mut ways = vec![(vec!["-threads", "2"], format!("scale={sw}:{sh}:flags=area,{rest}"))];
     if cfg!(target_os = "linux") && fs::OpenOptions::new().read(true).write(true).open(device).is_ok() && has.filter("scale_vaapi") && p.wide >= 1280 {
-        ways.insert(0, (vec!["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "/dev/dri/renderD128"], format!("scale_vaapi=w={sw}:h={sh}:format={},hwdownload,format={memory},{rest}", &memory[..4])));
+        ways.insert(
+            0,
+            (
+                vec!["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "/dev/dri/renderD128"],
+                format!("scale_vaapi=w={sw}:h={sh}:format={},hwdownload,format={memory},{rest}", &memory[..4]),
+            ),
+        );
     } else if cfg!(target_os = "macos") {
         ways.insert(0, (vec!["-hwaccel", "videotoolbox"], format!("scale={sw}:{sh}:flags=area,{rest}")));
     }
@@ -262,7 +296,8 @@ pub fn subtitle(t: &Tools, path: &Path, index: u32, to_format: &str, to: &Path) 
         run(&mut c, Duration::from_secs(1200), 256 << 20, &|| false).map(|o| o.out)
     };
     // Old files beside a film are often not in UTF-8.
-    let old = fs::metadata(path).is_ok_and(|m| m.len() < 8 << 20) && fs::read(path).is_ok_and(|b| std::str::from_utf8(&b).is_err() && !b.starts_with(&[0xff, 0xfe]) && !b.starts_with(&[0xfe, 0xff]) && !b.contains(&0));
+    let old = fs::metadata(path).is_ok_and(|m| m.len() < 8 << 20)
+        && fs::read(path).is_ok_and(|b| std::str::from_utf8(&b).is_err() && !b.starts_with(&[0xff, 0xfe]) && !b.starts_with(&[0xfe, 0xff]) && !b.contains(&0));
     let b = read(old.then_some("WINDOWS-1252"))?;
     write(to, &b)
 }

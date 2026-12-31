@@ -9,8 +9,16 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # The graphics chip, which converts films many times faster than the processor: take the # away. The numbers are the groups that own the chip here; this says which:
+    #   stat -c %g /dev/dri/renderD128
+    # devices: [/dev/dri:/dev/dri]
+    # group_add: ["105"]
+    # An NVIDIA card instead (needs the NVIDIA Container Toolkit): gpus: all, and under environment NVIDIA_DRIVER_CAPABILITIES: all
+    tmpfs: [/tmp]
     volumes:
       - data:/data
+      # Films that are converted lie in pieces in /data/library/work for a moment, up to 400 MB for each. To spare the disk they can stay in memory (with data of an older Home: start it once without this line first):
+      # - { type: tmpfs, target: /data/library/work, tmpfs: { size: 2g, mode: 0o1777 } }
       # Films to watch from this computer: take the # away here and below, and put your folder in.
       # - /path/to/films:/films:ro
     environment:

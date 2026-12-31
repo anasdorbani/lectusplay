@@ -46,8 +46,8 @@ fn go(dir: &Path, url: &str, kind: &str, sum: &str, on: &dyn Fn(f32), cancel: &d
         }
     }
     let _gone = Gone(&half);
-    // Every step on the way there has to be https.
-    let may: Guard = std::sync::Arc::new(|url, _| url.starts_with("https://"));
+    // Every step on the way has to be a safe line to GitHub.
+    let may: Guard = std::sync::Arc::new(|host, at| at.port() == 443 && ["github.com", "githubusercontent.com"].iter().any(|h| host == *h || host.ends_with(&format!(".{h}"))));
     let mut r = pass(url, "LectusPlay Home", &[], "", &may, &Cancel::new()).map_err(|_| "GitHub, where ffmpeg is kept, does not answer.")?;
     if r.code != 200 {
         return Err(format!("GitHub, where ffmpeg is kept, said {}.", r.code));
@@ -74,8 +74,17 @@ fn go(dir: &Path, url: &str, kind: &str, sum: &str, on: &dyn Fn(f32), cancel: &d
     if h.finalize().iter().map(|x| format!("{x:02x}")).collect::<String>() != sum {
         return Err("What came is not the ffmpeg that was looked at, so it was thrown away.".into());
     }
-    if kind == "zip" { unzip(&half, dir)? } else { untar(&half, dir)? }
-    let _ = std::fs::write(dir.join("licence.txt"), format!("ffmpeg {VERSION} of the Jellyfin project, under the GNU General Public License 3: https://www.gnu.org/licenses/gpl-3.0.txt\nFrom {url}\nIts source: https://github.com/jellyfin/jellyfin-ffmpeg/tree/v{VERSION}\n"));
+    if kind == "zip" {
+        unzip(&half, dir)?
+    } else {
+        untar(&half, dir)?
+    }
+    let _ = std::fs::write(
+        dir.join("licence.txt"),
+        format!(
+            "ffmpeg {VERSION} of the Jellyfin project, under the GNU General Public License 3: https://www.gnu.org/licenses/gpl-3.0.txt\nFrom {url}\nIts source: https://github.com/jellyfin/jellyfin-ffmpeg/tree/v{VERSION}\n"
+        ),
+    );
     on(1.);
     crate::tools::look(&dir.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX))).ok_or("ffmpeg came, but does not start on this system.".into())
 }

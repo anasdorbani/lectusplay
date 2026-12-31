@@ -1,4 +1,4 @@
-//! What this computer can do with a film: `measure test [HARDWARE]`, `measure FILM [HARDWARE] [HEIGHT]`, `measure timeline FILM FOLDER`, `measure whole FILM TO [HARDWARE] [HEIGHT]`.
+//! What this computer can do with a film: `measure test [HARDWARE]`, `measure FILM [HARDWARE] [HEIGHT]`, `measure fetch FOLDER`, `measure timeline FILM FOLDER`, `measure whole FILM TO [HARDWARE] [HEIGHT]`.
 
 use lectusplay_convert::*;
 use std::path::Path;
@@ -9,12 +9,16 @@ fn main() {
     let get = |n: usize| a.get(n).map_or("", |s| s.as_str());
     let hardware = |s: &str| serde_json::from_value(serde_json::Value::String(if s.is_empty() { "auto" } else { s }.into())).expect("no such hardware");
     let dir = std::env::temp_dir().join(format!("measure-{}", std::process::id())).join("work");
-    let open = |h: &str| Converter::open(dir.clone(), Settings { hardware: hardware(h), ..Settings::default() });
+    let open = |h: &str| Converter::open(dir.clone(), dir.with_file_name("tools"), Settings { hardware: hardware(h), ..Settings::default() });
     let plan_of = |i: &Inside, high: &str| decide(i, &Can::browser(false), &Want { high: Some(high.parse().unwrap_or(1080)), ..Want::default() }, &Settings::default());
     match get(0) {
         "test" => {
             let began = Instant::now();
             println!("{}\n{:.1} s", serde_json::to_string_pretty(&open(get(1)).test()).unwrap(), began.elapsed().as_secs_f32());
+        }
+        "fetch" => {
+            let began = Instant::now();
+            println!("{:?} in {:.1} s", fetch_tools(Path::new(get(1)), &|x| eprint!("\r{:.0} %  ", x * 100.), &|| false), began.elapsed().as_secs_f32());
         }
         "timeline" => {
             let (c, f) = (open(""), Path::new(get(1)));

@@ -230,13 +230,13 @@ impl<'a> Cutter<'a> {
         let mut own = vec![];
         let mut video = video;
         // Another encoder than at the begin: what it needs goes in front of each key frame, as the device only knows the first one.
-        if let (Some(v), Some(f), Kind::Fmp4) = (v, first.iter().find(|t| t.video), self.kind) {
-            if v.setup != f.setup {
-                let head: Vec<u8> = boxes::heads(v).iter().flat_map(|h| (h.len() as u32).to_be_bytes().into_iter().chain(h.iter().copied()).collect::<Vec<u8>>()).collect();
-                own = video.to_vec();
-                own.iter_mut().filter(|s| s.key).for_each(|s| s.data = [&head[..], &s.data].concat());
-                video = &own;
-            }
+        if let (Some(v), Some(f), Kind::Fmp4) = (v, first.iter().find(|t| t.video), self.kind)
+            && v.setup != f.setup
+        {
+            let head: Vec<u8> = boxes::heads(v).iter().flat_map(|h| (h.len() as u32).to_be_bytes().into_iter().chain(h.iter().copied()).collect::<Vec<u8>>()).collect();
+            own = video.to_vec();
+            own.iter_mut().filter(|s| s.key).for_each(|s| s.data = [&head[..], &s.data].concat());
+            video = &own;
         }
         match self.kind {
             Kind::Fmp4 => {
