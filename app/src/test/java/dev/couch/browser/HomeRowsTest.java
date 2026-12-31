@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -566,6 +567,30 @@ public class HomeRowsTest {
         Catalog old = app.tv.catalog;
         app.tv.add(TvTest.service("tongues", "x"), (x, why) -> { });
         until("from the new lists", () -> app.tv.catalog != old && app.tv.doing == null && app.screen() instanceof HomeScreen && app.discover.rowsOfHome.now() != null && app.discover.rowsOfHome.now().of == app.tv.catalog && whole());
+    }
+
+    /** The lists are read once more while Home is made from the ones before: that one is not shown, so another has to follow without anybody asking. */
+    @Test public void newListsWhileHomeIsMade() throws Exception {
+        open(false);
+        java.lang.reflect.Field movies = Catalog.class.getDeclaredField("movies");
+        movies.setAccessible(true);
+        final Catalog old = app.tv.catalog;
+        final java.util.concurrent.CountDownLatch made = new java.util.concurrent.CountDownLatch(1), go = new java.util.concurrent.CountDownLatch(1);
+        // Stops the one that makes Home at its last look at these lists.
+        movies.set(old, new ArrayList<Item>(old.movies) { @Override public boolean isEmpty() {
+            if (Looper.myLooper() == null && made.getCount() > 0) { made.countDown(); try { go.await(20, TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); } }
+            return super.isEmpty();
+        } });
+        HomeRows had = app.discover.rowsOfHome.now();
+        had.stamp = "";
+        HomeRows.Kept.quiet = -5000;
+        app.showHome();
+        until("it is made", () -> made.getCount() == 0);
+        app.tv.reload();
+        until("other lists", () -> app.tv.catalog != old);
+        idle(1000);
+        go.countDown();
+        until("made from the new lists", () -> app.discover.rowsOfHome.now() != null && home().count(HomeRows.FILMS) > 0);
     }
 
     @Test public void oneSourceThatFailsTakesNothingElseAway() throws Exception {

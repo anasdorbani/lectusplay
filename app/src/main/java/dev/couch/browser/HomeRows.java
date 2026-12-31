@@ -100,6 +100,8 @@ final class HomeRows {
                 } finally { synchronized (this) { making.remove(who); } }
             };
             final Tv.Then<HomeRows> done = (r, why) -> {
+                // The lists were read again meanwhile: this one is not shown, and nobody else asks for another.
+                if (r != null && tv.who() == who && now() == null) { refresh(watched, then); return; }
                 if (r != null && (had == null || !had.stamp.startsWith(is) || had.poor())) then.run();
                 if (r != null && !r.poor()) tries = 0;
                 else if (tries++ < 3) tv.main.postDelayed(() -> { if (tv.who() == who) refresh(watched, then); }, Math.max(quiet * 3, 5500) * tries);      // whatever did not answer may do so in a moment
