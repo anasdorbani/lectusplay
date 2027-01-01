@@ -9,6 +9,7 @@ import 'care_parts.dart' show Further, On;
 import 'channel_own.dart';
 import 'channel_page.dart';
 import 'live_guide.dart' show Guides;
+import 'pin.dart';
 import 'own_groups.dart';
 
 /// Settings, "Channels and guide": what only this person made of the channels, and what counts for everybody here.
@@ -44,7 +45,7 @@ class _OwnChannelsPaneState extends State<OwnChannelsPane> {
     int of(bool Function(ChannelSaid) f) => all.where(f).length;
     return Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Whose('Only you', myFace(lib, 26), pad: 0),
-      On('eye_off', 'Hidden channels', value: '${own.hiddenCount}', () => Further.to(context, 'Hidden channels', const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: HiddenPane()))),
+      On('eye_off', 'Hidden channels', value: '${own.hiddenCount}', () async { if (hiddenLocked(lib) && !await askPin(context) || !context.mounted) return; Further.to(context, 'Hidden channels', const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: HiddenPane())); }),
       On('layers', 'Your groups', value: '${own.ownGroups.length}', () => Go.to(context, const OwnGroupsScreen())),
       On('heart', 'Favourites', value: loved == null ? '' : '$loved', () => Further.to(context, 'Favourites', const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: LovedPane()))),
       if (mayName(lib)) ...[

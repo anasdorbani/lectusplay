@@ -113,6 +113,14 @@ class Tapes extends ChangeNotifier {
   int get left => limit > 0 ? (limit - used).clamp(0, free) : free;
 
   /// Changes something, and reads what came of it.
+  /// Several at once. What could not be deleted stays, and the reason comes after the others are gone.
+  Future<void> deleteAll(Iterable<Tape> l) async {
+    Object? wrong;
+    for (final t in l.toList()) { try { await _home!.request('DELETE', _way('/${t.id}')); } catch (e) { wrong = e; } }
+    try { await load(); } on NoHome { /* the news say it again */ }
+    if (wrong != null) throw wrong;
+  }
+
   Future<Object?> send(String method, String path, [Object? body]) async {
     final a = await _home!.request(method, _way(path), body);
     try { await load(); } on NoHome { /* the news say it again */ }

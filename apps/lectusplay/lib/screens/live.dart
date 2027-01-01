@@ -27,6 +27,7 @@ import 'player.dart';
 import 'player_panel.dart';
 import 'recordings.dart';
 import 'regions.dart';
+import 'pin.dart';
 import 'taping.dart';
 
 part 'live_wide.dart';
@@ -34,6 +35,8 @@ part 'live_wide.dart';
 /// Live TV. What is on melts into the page and lights it; pressing it lets the same picture grow over the whole screen.
 /// On a wide window there are three levels from left to right, as on the TV: groups, channels, programmes. See live_wide.dart.
 class LiveScreen extends StatefulWidget {
+  /// Live TV was opened since the app began: only the first time may start the last channel.
+  static bool begun = false;
   const LiveScreen({super.key});
   @override
   State<LiveScreen> createState() => _LiveScreenState();
@@ -103,7 +106,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (_begun && _byName != lib.byName) { _byName = lib.byName; _load(); }
     if (_region != lib.region) { _region = lib.region; _sift(); if (searching) _typed(field.text); _show(); }
     final seen = TickerMode.valuesOf(context).enabled;
-    if (!_begun) { _begun = true; _seen = seen; _load(first: true); if (seen && !_startedFull) { _startedFull = true; if (lib.choice('startwith', 'home') == 'channel') unawaited(_lastOne()); } return; }
+    if (!_begun) { _begun = true; _seen = seen; _load(first: true); if (seen && !LiveScreen.begun) { LiveScreen.begun = true; if (lib.choice('startwith', 'home') == 'channel') unawaited(_lastOne()); } return; }
     if (seen == _seen) return;
     _seen = seen;
     // The sound of a channel stops when you go elsewhere, and comes back with you.
@@ -268,7 +271,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (!searching) _show(glided: true);
     try {
       final s = await lib.open(channel: c);
-      if (mounted && _seen && identical(_want, c)) deck.play(s);
+      if (mounted && _seen && identical(_want, c)) { deck.play(s); if (_whole) { _whole = false; unawaited(fill()); } }
     } catch (e) {
       // The library and the core answer in plain words; anything else is a fault of the app.
       if (mounted && identical(_want, c)) { if (deck.playing?.live == true) deck.close(); setState(() => trouble = switch (e) { String() => e, StateError() => e.message, _ => 'It could not be opened.' }); }
@@ -316,13 +319,15 @@ class _LiveScreenState extends State<LiveScreen> {
   void _earlier(Channel c) => _broad(context) ? _past(c) : _programmes(c);
 
   /// The app begins with the channel that was watched last, on the whole screen. Only once: coming back to Live TV later does not.
-  static bool _startedFull = false;
+  bool _whole = false;
   Future<void> _lastOne() async {
     try {
       final c = (await (lib as LiveLibrary).recent()).firstOrNull;
       if (c == null || !mounted || !_seen) return;
+      // The page opens a channel by itself at the same time. Whichever is there first takes the whole screen.
+      if (deck.playing?.live == true && _want == null) return await fill();
+      _whole = true;
       await _play(c);
-      if (mounted && _seen) await fill();
     } catch (_) { /* then the channels are there */ }
   }
 
@@ -359,6 +364,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   Future<void> _door(Place p) async {
     var id = '';
+    if (p == Place.hidden && hiddenLocked(lib) && !await askPin(context) || !mounted) return;
     if (p == Place.newGroup) { id = await newGroup(context, lib, const []) ?? ''; if (id.isEmpty || !mounted) return; }
     _push(p == Place.recordings ? const RecordingsScreen() : p == Place.sport ? const MatchesScreen() : p == Place.hidden ? const HiddenScreen() : _wideGroups ? OwnGroupsScreen(open: id) : OwnGroupScreen(id));
   }

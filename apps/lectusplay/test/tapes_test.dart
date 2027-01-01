@@ -55,6 +55,15 @@ void main() {
   for (final (n, s) in sizes) {
     testWidgets('the page on $n', (t) async { final h = House(); tapes.look(h, h.home); await look(t, 'tapes-$n', s, library: h, home: const RecordingsScreen()); await shut(t); });
   }
+  for (final (n, s) in sizes) {
+    testWidgets('several chosen, on $n', (t) async {
+      final h = House(); h.tapes_.done.add(DemoTapes.tape('m7', 'A short one', at.subtract(const Duration(days: 7)), item: 'x7', bytes: 200000000)); tapes.look(h, h.home);
+      await look(t, 'tapes-chosen-$n', s, library: h, home: const RecordingsScreen(), then: () async {
+        await t.dragUntilVisible(find.text('Select'), find.byType(ListView).last, const Offset(0, -80)); await wait(t); await t.tap(find.text('Select')); await wait(t); await t.dragUntilVisible(find.byWidgetPredicate((w) => w is Press && (w.label ?? '').startsWith('The Tide')), find.byType(ListView).last, const Offset(0, -60)); await wait(t); await tap(t, 'The Tide Report');
+      });
+      await shut(t);
+    });
+  }
   testWidgets('its sheets', (t) async {
     for (final (n, what) in const [('clash', 'Options of The Lighthouse Keeper'), ('one', 'Options of The Tide Report'), ('settings', 'Settings, Room')]) {
       final h = House(); tapes.forget(); tapes.look(h, h.home);
@@ -62,6 +71,33 @@ void main() {
       await shut(t);
     }
   });
+
+  for (final (n, s) in const [('phone', Size(390, 844)), ('computer', computer)]) {
+    testWidgets('several are chosen and deleted at once, $n', (t) async {
+      final h = House();
+      for (final (i, name, mb) in const [(7, 'A short one', 200), (8, 'Zebra crossing', 9000)]) {
+        h.tapes_.done.add(DemoTapes.tape('m$i', name, at.subtract(Duration(days: i)), item: 'x$i', bytes: mb * 1000000));
+        h.home.answers['DELETE /v1/recordings/m$i'] = (_) { h.tapes_.done.removeWhere((t) => t['id'] == 'm$i'); return const <String, Object>{}; };
+      }
+      await show(t, const RecordingsScreen(), h, size: s);
+      List<String> names() => [for (final e in find.byType(Press).evaluate()) if ((e.widget as Press).label case final l? when l.startsWith('A short') || l.startsWith('Zebra')) l.split(',').first];
+      await t.dragUntilVisible(find.text('Select'), find.byType(ListView).last, const Offset(0, -80)); await wait(t);
+      await t.tap(find.text('Newest first')); await wait(t);
+      await t.tap(find.text('Largest first').last); await wait(t);
+      expect(h.choice('tapeorder', ''), 'size');
+      await t.tap(find.text('Select')); await wait(t);
+      expect(find.text('None selected'), findsOneWidget);
+      await tap(t, 'Zebra crossing'); await tap(t, 'A short one');
+      expect(find.text('2 selected, 9.2 GB'), findsOneWidget);
+      await tap(t, 'A short one'); await tap(t, 'A short one');
+      await t.tap(find.text('Delete').hitTestable()); await wait(t);
+      expect(find.text('Delete 2 recordings?'), findsOneWidget);
+      await t.tap(find.text('Delete').last); await wait(t);
+      expect(names(), isEmpty);
+      expect([for (final d in h.tapes_.done) d['id']], isNot(contains('m8')));
+      await shut(t);
+    });
+  }
 
   testWidgets('too much at once: another time is taken', (t) async {
     final h = House();

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../channels.dart';
 import '../data.dart';
 import '../faces.dart';
+import '../go.dart';
 import '../look.dart';
 import '../parts.dart';
 import 'care_parts.dart' show Tick, careWhite, careWhy;
@@ -10,7 +11,8 @@ import 'lib_parts.dart' show many;
 import 'live_guide.dart';
 import 'own_groups.dart';
 import 'player_panel.dart' as side;
-import 'services.dart' show typed;
+import 'pin.dart';
+import 'services.dart' show Line, typed;
 
 // What one person makes of the channels carries their face, what counts for the whole home a house.
 
@@ -142,7 +144,10 @@ class HiddenScreen extends StatelessWidget {
   Widget build(BuildContext context) => OwnPage('Hidden', face: myFace(LibraryOf.of(context), 44), child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(10, 0, 10, 24 + MediaQuery.paddingOf(context).bottom), child: const Align(alignment: Alignment.topLeft, child: SizedBox(width: 640, child: HiddenPane()))));
 }
 
-/// What this person hid. "Show again" brings it back.
+/// Whether what this person hid opens only with the PIN.
+bool hiddenLocked(Library lib) => lib.hasPin && lib.choice('hiddenpin', '').isNotEmpty;
+
+/// What this person hid. Pressing a channel plays it, "Show again" brings it back.
 class HiddenPane extends StatefulWidget {
   const HiddenPane({super.key});
   @override
@@ -160,6 +165,13 @@ class _HiddenPaneState extends State<HiddenPane> {
     LibraryOf.of(context);
     if (ownOf(lib) case final o? when o.channelTurn != turn) { turn = o.channelTurn; _load(o); }
   }
+  /// Without a PIN one is made first. Turning it off asks for it too.
+  Future<void> _lock() async {
+    final on = hiddenLocked(lib);
+    if (!await (lib.hasPin ? askPin(context) : makePin(context)) || !mounted) return;
+    lib.choose('hiddenpin', on ? '' : '1');
+    setState(() {});
+  }
   Future<void> _load(OwnChannels o) async { try { final l = await o.hidden(); if (mounted) setState(() => all = l); } catch (_) {} }
 
   @override
@@ -169,13 +181,14 @@ class _HiddenPaneState extends State<HiddenPane> {
     if (l.count == 0) return Text('You see all channels.', style: type(16, 500, Hue.soft));
     Widget again(String name, VoidCallback tap) => Semantics(label: 'Show $name again', button: true, excludeSemantics: true, onTap: tap, child: Pill('Show again', tap));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (lib.me.admin || lib.hasPin) Line('lock', 'Ask for the PIN', said: 'Ask for the PIN, ${hiddenLocked(lib) ? 'on' : 'off'}', value: hiddenLocked(lib) ? 'On' : 'Off', onTap: _lock),
       for (final g in l.groups) SizedBox(height: ChannelLine.high, child: Row(children: [
         Container(width: 46, height: 46, alignment: Alignment.center, decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(12)), child: const Ic('layers', size: 24)), const SizedBox(width: 16),
         Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(17, 600, careWhite, 22)), Text(many(g.count, 'channel'), style: type(15, 500, Hue.soft, 20))])),
         const SizedBox(width: 12), again(g.name, () => did(context, own.hideGroup(g.code, false))),
       ])),
-      for (final c in l.channels) ChannelLine(c, guides, button: again(c.name, () => did(context, own.hide([c.id], false)))),
+      for (final c in l.channels) ChannelLine(c, guides, onTap: () => Go.play(context, channel: c), button: again(c.name, () => did(context, own.hide([c.id], false)))),
     ]);
   }
 }

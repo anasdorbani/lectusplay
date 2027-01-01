@@ -6,17 +6,35 @@ import 'package:flutter_test/flutter_test.dart' hide Fake;
 import 'package:lectusplay/channels.dart';
 import 'package:lectusplay/data.dart';
 import 'package:lectusplay/engine.dart';
+import 'package:lectusplay/parts.dart';
 import 'package:lectusplay/screens/channel_page.dart';
 import 'package:lectusplay/screens/channel_own.dart';
+import 'package:lectusplay/screens/live.dart';
 import 'package:lectusplay/screens/live_groups.dart';
 import 'package:lectusplay/screens/live_rows.dart';
 import 'package:lectusplay/screens/own_groups.dart';
+import 'package:lectusplay/screens/pin.dart';
+import 'package:lectusplay/screens/player.dart';
 import 'package:lectusplay/screens/service_groups.dart';
 import 'package:lectusplay/screens/settings.dart';
 import 'package:lectusplay/shell.dart';
 
 import 'look.dart';
 import 'watch_test.dart' show Fake, Full, app, label, settle;
+
+/// A house with a PIN.
+class Locked extends Full {
+  String? pin;
+  bool open_ = false;
+  @override
+  bool get hasPin => pin != null;
+  @override
+  bool get unlocked => open_;
+  @override
+  void setPin(String? digits) { pin = digits; open_ = true; }
+  @override
+  bool unlock(String digits) => open_ = digits == pin;
+}
 
 /// Two groups, a hidden channel and a hidden category, and one channel that everybody sees with another name and guide.
 Full made() => Full()
@@ -210,6 +228,36 @@ void main() {
     expect([l.words['c5']!.guide, find.text('This channel has no programme times.').evaluate().length], ['', 1]);
     await t.tap(label('As the service says')); await settle(t, 8);
     expect(l.words, isEmpty);
+  });
+
+  testWidgets('a hidden channel plays from its page, and the page asks for the PIN when told to', (t) async {
+    final l = Locked()..gone.add('c9');
+    await app(t, const HiddenScreen(), size: phone, lib: l);
+    await t.tap(label(RegExp('^Ask for the PIN'))); await settle(t, 8);
+    for (var i = 0; i < 2; i++) { for (final d in '2468'.split('')) { await t.tap(find.text(d).last); await settle(t, 2); } await settle(t, 6); }
+    expect((l.pin, l.choice('hiddenpin', ''), hiddenLocked(l)), ('2468', '1', true));
+    final row = find.byType(ChannelLine).first;
+    await t.tap(find.descendant(of: row, matching: find.byType(Press)).first); await settle(t, 8);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    await t.pumpWidget(const SizedBox()); await settle(t, 20);
+    l.open_ = false;
+    await app(t, const Shell(start: 1), size: phone, lib: l);
+    await t.tap(label(RegExp('choose a group'))); await settle(t, 8);
+    final to = label(RegExp('^Hidden, ')); await t.dragUntilVisible(to, find.byType(ListView).last, const Offset(0, -80)); await settle(t); await t.tap(to.last); await settle(t, 8);
+    expect((find.byType(HiddenScreen).evaluate().length, find.byType(PinPage).evaluate().length), (0, 1));
+    for (final d in '2468'.split('')) { await t.tap(find.text(d).last); await settle(t, 2); }
+    await settle(t, 10);
+    expect(find.byType(HiddenScreen), findsOneWidget);
+    await t.pumpWidget(const SizedBox()); await settle(t, 20);
+  });
+
+  testWidgets('the last channel plays at once when it is what the app starts with', (t) async {
+    LiveScreen.begun = false;
+    final l = Full()..choose('startwith', 'channel');
+    l.last.add((await l.channels())[3]);
+    await app(t, const Shell(start: 1), size: phone, lib: l); await settle(t, 12);
+    expect((find.byType(PlayerScreen).evaluate().length, deck.playing?.channel?.id), (1, l.last.first.id));
+    await t.pumpWidget(const SizedBox()); await settle(t, 20);
   });
 
   testWidgets('the keyboard goes through the groups and brings a hidden channel back', (t) async {
