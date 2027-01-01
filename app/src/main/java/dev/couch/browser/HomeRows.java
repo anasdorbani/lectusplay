@@ -17,9 +17,9 @@ import java.util.Set;
  */
 final class HomeRows {
     static final String CONTINUE = "Continue", CHANNELS = "Channels you watch", TOP = "Top 10 this week", FILMS = "Films for you", SHOWS = "Shows for you", CINEMAS = "Soon in cinemas", NOW = "On now", TONIGHT = "Films on TV tonight",
-            NEW = "New films", EPISODES = "New episodes", APPS = "Streaming services", AWARDS = "Award winners", SHORT = "Short enough for tonight", SEEN_FILMS = "Films you watched", SEEN_SHOWS = "Shows you watched";
+            SPORT = "Sport today", NEW = "New films", EPISODES = "New episodes", APPS = "Streaming services", AWARDS = "Award winners", SHORT = "Short enough for tonight", SEEN_FILMS = "Films you watched", SEEN_SHOWS = "Shows you watched";
     /** From top to bottom. The other app has the same rows in the same order. What fits the time of year stands before "Soon in cinemas". */
-    static final List<String> ORDER = java.util.Arrays.asList(CONTINUE, CHANNELS, TOP, FILMS, SHOWS, "Christmas movies", "Scary movies", CINEMAS, NOW, TONIGHT, NEW, EPISODES, APPS, AWARDS, SHORT, SEEN_FILMS, SEEN_SHOWS);
+    static final List<String> ORDER = java.util.Arrays.asList(CONTINUE, CHANNELS, TOP, FILMS, SHOWS, "Christmas movies", "Scary movies", CINEMAS, NOW, SPORT, TONIGHT, NEW, EPISODES, APPS, AWARDS, SHORT, SEEN_FILMS, SEEN_SHOWS);
 
     /** One tile, whatever it stands for. What it does is found out when it is pressed, so one that is kept holds on to no page. */
     static final class Entry {
@@ -132,7 +132,7 @@ final class HomeRows {
         /** Changes with everything but what this person watched. */
         private String stamp() {
             StringBuilder b = new StringBuilder();
-            b.append(tv.catalog.mark()).append('/').append(d.homeMark()).append('/').append(tv.own.mark()).append('/').append(d.on()).append(tv.me().kids).append(d.soon.mark()).append('/').append(tv.set("region:home:" + tv.who(), "")).append('/').append((System.currentTimeMillis() + java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) - 4 * 3600000L) / 86400000L);
+            b.append(tv.catalog.mark()).append('/').append(d.homeMark()).append('/').append(tv.own.mark()).append('/').append(tv.set("teams:" + tv.who(), "").hashCode()).append('/').append(d.on()).append(tv.me().kids).append(d.soon.mark()).append('/').append(tv.set("region:home:" + tv.who(), "")).append('/').append((System.currentTimeMillis() + java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) - 4 * 3600000L) / 86400000L);
             for (TvDb.Service s : tv.services) b.append(',').append(tv.set("guide:" + s.id, ""));
             return b.append('|').toString();
         }
@@ -195,6 +195,11 @@ final class HomeRows {
             put(CINEMAS, null, HomeTile.SOON, l, 3);
         }, CINEMAS);
         part(had, () -> put(NOW, null, HomeTile.CHANNEL, channels(tv, kids, Regions.chosen(tv, "home")), 1), NOW);
+        if (!kids) part(had, () -> {
+            List<Entry> l = new ArrayList<>();
+            for (Games.Game g : tv.games.today()) if (l.size() < 24) l.add(entry(g));
+            put(SPORT, null, HomeTile.MATCH, l, 1);
+        }, SPORT);
         if (!kids) part(had, () -> {
             List<Entry> l = new ArrayList<>();
             for (Soon.Airing a : d.soon.tonight(of)) if (l.size() < 24) l.add(entry(a));
@@ -409,6 +414,26 @@ final class HomeRows {
         e.badge = Tv.clock(a.show.start) + ", " + a.channel.name;
         e.logo = tv.db.more(a.channel.id)[0];
         return e;
+    }
+
+    /** A match: its two sides are in `label` and `note`, the sport or league in `sub`, and the first place that shows it in `airing`. */
+    private static Entry entry(Games.Game g) {
+        Entry e = new Entry();
+        Soon.Airing b = g.best(System.currentTimeMillis()), a = new Soon.Airing();
+        a.channel = b.channel; a.show = new TvDb.Show();
+        a.show.start = g.start; a.show.stop = g.stop; a.show.title = g.name(); a.show.text = b.show.text;
+        e.airing = a; e.kind = Item.LIVE; e.key = "match/" + g.start + "/" + g.name();
+        e.name = g.name(); e.label = g.home; e.note = g.away; e.sub = g.league.isEmpty() ? g.sport : g.league;
+        e.story = a.show.text == null ? "" : a.show.text;
+        e.tone = Games.colour(g.home);
+        e.badge = (e.sub.isEmpty() ? "" : e.sub + ", ") + a.channel.name + (g.on.size() > 1 ? " and " + (g.on.size() - 1) + " more" : "");
+        return e;
+    }
+    /** "Since 19:45, Harbour Sport and 2 more". */
+    static String when(Entry e, long now) {
+        TvDb.Show s = e.airing.show;
+        String on = e.sub.isEmpty() ? e.badge : e.badge.substring(e.sub.length() + 2);
+        return s.start == 0 ? on : (s.at(now) ? "Since " : "") + Tv.clock(s.start) + ", " + on;
     }
 
     // ---------------------------------------------------------------- channels

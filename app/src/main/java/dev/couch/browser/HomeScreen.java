@@ -360,6 +360,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     private void press(Entry e) {
         if (e.press != null) e.press.run();
         else if (e.film != null) soon(e);
+        else if (e.key.startsWith("match/")) new Matches(app, this::again).open(e.key, e.name);
         else if (e.airing != null) tonight(e);
         else if (e.app != null) { BrowseScreen.service(e.kind, e.icon); app.showBrowse(e.kind); }
         else if (e.item != null) { app.openTitle(e.item); if (e.fresh != null && app.screen() instanceof TitleScreen) ((TitleScreen) app.screen()).aim(tv.news.of(e.fresh)); }

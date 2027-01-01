@@ -1546,6 +1546,40 @@ public class SimulatorTest {
         assertEquals(MainActivity.class.getName(), all.getNextStartedActivity().getComponent().getClassName());
     }
 
+    /** The same titles as in apps/core/src/events.rs. */
+    @Test public void readsMatches() {
+        String[][] l = {{"Harbour City v Northgate", "Harbour City", "Northgate", "", ""}, {"Live: Premier League: Harbour City vs. Northgate \u1d38\u1da6\u1d5b\u1d49", "Harbour City", "Northgate", "Premier League", "Football"},
+                {"Premier League - Harbour City v Northgate (Live)", "Harbour City", "Northgate", "Premier League", "Football"}, {"NBA Basketball: Lakeside @ Eastferry", "Lakeside", "Eastferry", "NBA Basketball", "Basketball"},
+                {"Lakeside vs Eastferry, NHL", "Lakeside", "Eastferry", "NHL", "Ice hockey"}, {"Fussball: Hafenstadt - Nordtor", "Hafenstadt", "Nordtor", "Fussball", "Football"},
+                {"\u00c9toile du Port v Saint-Aubin \u2013 Ligue 1", "\u00c9toile du Port", "Saint-Aubin", "Ligue 1", "Football"}, {"Formula 1: Harbour Grand Prix", "Formula 1: Harbour Grand Prix", "", "", "Racing"}, {"EVENT 04: Redmoor vs Vale 20:00", "Redmoor", "Vale", "EVENT 04", ""}};
+        for (String[] x : l) { Games.Game g = Games.read(x[0], "", true); assertNotNull(x[0], g); assertEquals(x[0], java.util.Arrays.asList(x).subList(1, 5), java.util.Arrays.asList(g.home, g.away, g.league, g.sport)); }
+        for (String t : new String[]{"Harbour City v Northgate Highlights", "Classic Match: Redmoor v Vale", "Sports Tonight", "Racing Today - The Studio", "v", "A v B", "Redmoor v Redmoor", "Football - The Weekend"}) assertNull(t, Games.read(t, "", true));
+        assertNull(Games.read("Kramer vs. Kramer", "A film", false));
+        assertNotNull(Games.read("Boxing: Hale vs Brook", "", false));
+        assertEquals(Games.key("Harbour City FC"), Games.key("harbour city"));
+    }
+
+    @Test public void matchesOfToday() throws Exception {
+        HomeRows.Kept.quiet = 0;
+        service();
+        until(() -> !app.tv.games.week().isEmpty());
+        Games.Game g = app.tv.games.week().get(0);
+        assertEquals("Harbour City v Northgate", g.name());
+        until(() -> { HomeRows r = app.discover.rowsOfHome.now(); return r != null && r.rows.containsKey("Sport today"); });
+        for (int i = 0; i < 20 && !label(focus()).startsWith("Harbour City v"); i++) press(DOWN);
+        picture("tv-sport");
+        press(OK); until(() -> app.panel != null);
+        picture("tv-sport-match");
+        choose("Follow Northgate"); idle();
+        until(() -> app.tv.games.follows("northgate fc"));
+        until(() -> app.tv.db.todos().stream().anyMatch(t -> !t.record));
+        int n = app.tv.db.todos().size();
+        assertEquals("only once", 0, app.tv.games.tell(app));
+        assertEquals(n, app.tv.db.todos().size());
+        new Matches(app, () -> { }).week(); until(() -> app.panel != null && shows("Your teams"));
+        picture("tv-sport-week");
+    }
+
     /** Lists of Trakt, MDBList and Simkl are rows of Home; what was seen there comes along, and they hear what plays and how it was. */
     @Test public void yourListsFromTraktAndTheOthers() throws Exception {
         service();

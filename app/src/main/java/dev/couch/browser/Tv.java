@@ -47,6 +47,7 @@ final class Tv {
     final News news = new News(this);
     final OwnLists own = new OwnLists(this);
     final Online online = new Online(this);
+    final Games games = new Games(this);
     /** What was watched, kept the same on the user's own server. */
     final Marks marks = new Marks(this);
     /** Set by the app: where days and names come from that the service leaves out. */

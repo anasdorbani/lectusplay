@@ -17,9 +17,9 @@ import android.widget.TextView;
 /** A card on Home. It grows and gains a white ring when highlighted. */
 @SuppressLint("ViewConstructor")
 final class HomeTile extends FrameLayout {
-    static final int ICON = 0, WIDE = 1, POSTER = 2, CHANNEL = 3, TOP = 4, SOON = 5, TONIGHT = 6, APP = 7;
+    static final int ICON = 0, WIDE = 1, POSTER = 2, CHANNEL = 3, TOP = 4, SOON = 5, TONIGHT = 6, APP = 7, MATCH = 8;
     /** How large each is, on the 1920 canvas. */
-    static final int[] W = {176, 312, 213, 312, 337, 403, 403, 213}, H = {200, 176, 317, 176, 317, 302, 138, 120};
+    static final int[] W = {176, 312, 213, 312, 337, 403, 403, 213, 403}, H = {200, 176, 317, 176, 317, 302, 138, 120, 302};
     private static final int FACE = 227;
 
     private final MainActivity app;
@@ -52,7 +52,7 @@ final class HomeTile extends FrameLayout {
         ring.setAlpha(0);                                            // always there: adding it on focus would lay the row out again
         face = new FrameLayout(app);
         face.setClipToOutline(true);
-        boolean apart = type == TOP || type == SOON;                 // the ring is around the picture alone
+        boolean apart = type == TOP || type == SOON || type == MATCH;                 // the ring is around the picture alone
         card = apart ? new FrameLayout(app) : this;
         if (type == TOP) addView(number = new Number(ui), new LayoutParams(ui.px(200), ui.px(H[TOP]) + 2 * g));
         if (apart) {
@@ -65,6 +65,7 @@ final class HomeTile extends FrameLayout {
             case ICON: icon(); break;
             case CHANNEL: channel(); break;
             case SOON: soon(); break;
+            case MATCH: match(); break;
             case TONIGHT: tonight(); break;
             case APP: app(); break;
             default: poster();
@@ -143,6 +144,41 @@ final class HomeTile extends FrameLayout {
     }
 
     /** The picture of a trailer, with the day and the bell below it. */
+    private void match() {
+        line = new Line(app);
+        LayoutParams p = new LayoutParams(-1, ui.px(6), Gravity.BOTTOM);
+        p.setMargins(ui.px(18), 0, ui.px(18), ui.px(16));
+        face.addView(line, p);
+        bell = new FrameLayout(app);
+        bell.setBackground(ui.round(0x73000000, 24));
+        bell.addView(ui.icon(R.drawable.ic_heart_full, Color.WHITE), new LayoutParams(ui.px(24), ui.px(24), Gravity.CENTER));
+        p = new LayoutParams(ui.px(48), ui.px(48), Gravity.END);
+        p.setMargins(0, ui.px(12), ui.px(12), 0);
+        face.addView(bell, p);
+        name = ui.text("", 25, 600, Color.WHITE);
+        Ui.oneLine(name);
+        p = new LayoutParams(-1, -2);
+        p.setMargins(ui.px(Poster.GAP), ui.px(FACE + Poster.GAP + 17), ui.px(Poster.GAP), 0);
+        addView(name, p);
+        more = ui.text("", 22, 500, Ui.SOFT);
+        Ui.oneLine(more);
+        p = new LayoutParams(-1, -2);
+        p.setMargins(ui.px(Poster.GAP), ui.px(FACE + Poster.GAP + 48), ui.px(Poster.GAP), 0);
+        addView(more, p);
+    }
+
+    /** Whose letters stand there comes from the name: the page may be older than the guide. */
+    private void setMatch() {
+        final long now = System.currentTimeMillis();
+        face.setBackground(new Games.Duel(ui, e.label, e.note, ui.px(18)));
+        name.setText(e.name);
+        boolean on = e.airing.show.start > 0 && e.airing.show.at(now), mine = app.tv.games.follows(e.label) || !e.note.isEmpty() && app.tv.games.follows(e.note);
+        more.setText(HomeRows.when(e, now));
+        line.part(on ? Math.max(.01f, (float) (now - e.airing.show.start) / (e.airing.show.stop - e.airing.show.start)) : 0);
+        Ui.gone(bell, !mine);
+        setContentDescription(e.name + ", " + more.getText() + (mine ? ", your team" : ""));
+    }
+
     private void soon() {
         picture = image(ImageView.ScaleType.CENTER_CROP);
         face.addView(picture, new LayoutParams(-1, -1));
@@ -200,6 +236,7 @@ final class HomeTile extends FrameLayout {
             case ICON: setIcon(); break;
             case CHANNEL: setChannel(); break;
             case SOON: setSoon(); break;
+            case MATCH: setMatch(); break;
             case TONIGHT: setTonight(); break;
             case APP: setApp(); break;
             default: setPoster();
