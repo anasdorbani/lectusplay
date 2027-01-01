@@ -376,8 +376,8 @@ final class Games {
             c.drawPath(all, p);
             p.setShader(null);
             if (symbol != null) { int z = Math.round(h * .25f), y = Math.round(h * .52f); symbol.setBounds(Math.round(x) - z, y - z, Math.round(x) + z, y + z); symbol.draw(c); }
-            crest(c, a, !two ? x : w * (apart ? .2f : .25f), h);
-            crest(c, b, w * (apart ? .8f : .75f), h);
+            crest(c, a, !two ? x : w * (apart ? .18f : .25f), h);
+            crest(c, b, w * (apart ? .82f : .75f), h);
             c.restore();
         }
         /** A shield with the letters: no marks of clubs, those belong to them. */

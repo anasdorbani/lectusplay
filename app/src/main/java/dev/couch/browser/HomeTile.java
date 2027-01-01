@@ -165,7 +165,7 @@ final class HomeTile extends FrameLayout {
         score = ui.text("", 40, 800, Color.WHITE);
         score.setShadowLayer(ui.px(8), 0, ui.px(1), 0x80000000);
         q = new LayoutParams(-2, -2, Gravity.CENTER);
-        q.bottomMargin = ui.px(16);
+        q.topMargin = ui.px(7);                                       // as high as the letters beside it
         face.addView(score, q);
         place = ui.text("", 19, 600, Color.WHITE);
         place.setPadding(ui.px(10), ui.px(4), ui.px(10), ui.px(5));

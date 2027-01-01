@@ -366,12 +366,14 @@ final class HomeScreen extends Page implements MainActivity.Shows {
                 if (!told && line == -1) { for (Rail r : rails) away(r); rails.clear(); arrange(); stand(); line = -3; shift(-1); }
                 told = true;
                 again(rails);
-                if (at != null && match(at)) detail(at);
+                if (at != null && match(at)) { detail(at); light(at); ground(at.tone); }
             }
             postDelayed(scored, 60000);
         });
     }
     private void again(List<Rail> l) { for (Rail r : l) if (r.type == HomeTile.MATCH && r.list != null) for (int i = 0; i < r.list.getChildCount(); i++) ((HomeTile) r.list.getChildAt(i)).again(); }
+    /** The page in the colour of the first side; the score may know a better one. */
+    private void light(Entry e) { e.tone = tv.sportArt.look(e.label, e.note, e.sport, score(e)).one; }
     private static boolean match(Entry e) { return e.airing != null && e.key.startsWith("match/"); }
 
     /** The new titles, with what can be done with them. */
@@ -1038,7 +1040,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         live.setAlpha(0);
         app.livePreview(e.url, live);
 
-        if (match) e.tone = tv.sportArt.look(e.label, e.note, e.sport, score(e)).one;
+        if (match) light(e);
         if (panel || e.picture == null && e.card == null && e.scene == null) { removeCallbacks(paint); noPicture(); ground(tone); return; }
         // While the highlight is moving only the words change; the picture follows once it rests.
         removeCallbacks(paint);
