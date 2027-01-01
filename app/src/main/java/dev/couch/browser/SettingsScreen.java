@@ -398,7 +398,6 @@ final class SettingsScreen extends Page {
         toggle(R.drawable.ic_corner, "Show channels while browsing", "The highlighted channel plays beside the list", "preview", true);
         toggle(R.drawable.ic_calendar, "Live events first", "Live TV opens with what is on in sport", "livefirst", true);
         toggle(R.drawable.ic_timer, "Live scores", "From ESPN's scoreboard", "scores", true);
-        toggle(R.drawable.ic_image, "Team badges", "Looked up by name at TheSportsDB", "sportart", true);
         toggle(R.drawable.ic_channel, "Start on the last channel", "Opens it as soon as the app starts", "startlast", false);
         pick(R.drawable.ic_order, "Order of channels", null, "chorder", "name", new String[]{"name", "number"}, new String[]{"By name", "By number"}, null);
         pick(R.drawable.ic_calendar, "Keep the guide for", "For programmes your service still has", "guideback", "3", new String[]{"1", "3", "7"}, new String[]{"1 day back", "3 days back", "7 days back"}, () -> { for (TvDb.Service s : tv.services) tv.updateNow(s); });

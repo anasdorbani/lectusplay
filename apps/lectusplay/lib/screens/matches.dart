@@ -43,21 +43,14 @@ class Duel extends StatelessWidget {
   final double width, height, radius;
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([sportArt, scores]), builder: (_, _) {
-    final m = match, z = height * .22, told = height < 90 ? null : scores.of(m), score = told != null && told.begun ? '${told.home} - ${told.away}' : '', k = sportArt.look(m), duel = m.away.isNotEmpty, a = Color(k.one ?? teamColor(m.home).toARGB32()), b = Color(k.two ?? teamColor(m.away).toARGB32());
-    // Without badges, two players have the picture of their sport too, rather than letters.
-    final scene = k.back.isNotEmpty && (!duel || k.home.isEmpty && k.away.isEmpty);
-    Widget side(String name, String badge) {
-      // Who has no badge gets a shield with the letters, so that every card looks alike.
-      final letters = CustomPaint(painter: const _Crest(), child: SizedBox(width: height * .5, height: height * .56, child: Padding(padding: EdgeInsets.only(bottom: height * .05), child: Center(child: Text(teamLetters(name), maxLines: 1, textScaler: TextScaler.noScaling, style: type(z, 700, const Color(0xFFFFFFFF), z * 1.1))))));
-      return Expanded(child: Center(child: badge.isNotEmpty ? SizedBox(width: height * .54, height: height * .54, child: Pic(badge, width: height * .54, clear: true, wait: const SizedBox.shrink(), other: Center(child: letters)))
-        : scene ? const SizedBox.shrink() : letters));
-    }
+    final m = match, told = height < 90 ? null : scores.of(m), score = told != null && told.begun ? '${told.home} - ${told.away}' : '', k = sportArt.look(m), duel = m.away.isNotEmpty, a = Color(k.one ?? teamColor(m.home).toARGB32()), b = Color(k.two ?? teamColor(m.away).toARGB32());
+    Widget side(String name) => Expanded(child: Center(child: duel ? TeamSign(name, height * .48) : Ic(SportArt.symbol(m.sport), size: height * .46)));
     return ExcludeSemantics(child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: SizedBox(width: width, height: height, child: Stack(fit: StackFit.expand, children: [
       // Two of one colour would be one field.
       CustomPaint(painter: _Blend(a, !duel ? null : near(a, b) ? Color.lerp(b, const Color(0xFF000000), .5)! : b)),
-      if (scene) Pic(k.back, width: width),
       const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x14FFFFFF), Color(0x00000000), Color(0x66000000)]))),
-      if (!bare) Row(children: [side(m.home, k.home), if (duel && score.isNotEmpty) Text(score, maxLines: 1, textScaler: TextScaler.noScaling, style: type(score.length > 6 ? height * .15 : height * .2, 800, const Color(0xFFFFFFFF))), if (duel) side(m.away, k.away)]),
+      // Below the hour in the corner.
+      if (!bare) Padding(padding: EdgeInsets.only(top: height * .08), child: Row(children: [side(m.home), if (duel && score.isNotEmpty) Text(score, maxLines: 1, textScaler: TextScaler.noScaling, style: type(score.length > 6 ? height * .15 : height * .2, 800, const Color(0xFFFFFFFF))), if (duel) side(m.away)])),
     ]))));
   });
   static bool near(Color a, Color b) => (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() < .24;
@@ -72,6 +65,15 @@ class LiveMark extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(listenable: scores, builder: (_, _) { final s = scores.of(match), on = s?.live ?? match.start != null && match.now(now);      // a channel's name alone does not tell whether it is on
        return ExcludeSemantics(child: DecoratedBox(decoration: BoxDecoration(color: on ? const Color(0xFFE5263A) : const Color(0x99000000), borderRadius: BorderRadius.circular(7)),
     child: Padding(padding: const EdgeInsets.fromLTRB(8, 2, 8, 3), child: Text(s != null && s.minute.isNotEmpty ? s.minute : on ? 'LIVE' : match.start == null ? 'Event' : clock(match.start!), textScaler: TextScaler.noScaling, style: type(13, 700, const Color(0xFFFFFFFF), 18))))); });
+}
+
+/// A shield with the letters of a team: no marks of clubs, those belong to them.
+class TeamSign extends StatelessWidget {
+  const TeamSign(this.name, this.high, {super.key});
+  final String name;
+  final double high;
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: const _Crest(), child: SizedBox(width: high * .9, height: high, child: Padding(padding: EdgeInsets.only(bottom: high * .09), child: Center(child: Text(teamLetters(name), maxLines: 1, textScaler: TextScaler.noScaling, style: type(high * .39, 700, const Color(0xFFFFFFFF), high * .43))))));
 }
 
 class _Crest extends CustomPainter {
@@ -279,7 +281,6 @@ class _MatchesState extends State<MatchesScreen> {
     if (!mounted) return;
     setState(() => all = l);
     _stand();
-    sportArt.want(l.take(60), allowed: LibraryOf.read(context).choice('sportart', 'true') == 'true');
   }
 
   @override
@@ -301,9 +302,9 @@ class _MatchesState extends State<MatchesScreen> {
     Widget name(String s) => Padding(padding: EdgeInsets.fromLTRB(left, 26, right, 12), child: Semantics(header: true, child: Text(s, style: type(20, 600))));
     // As on a board of results: when or which minute, the two sides with their signs, and how it stands.
     Widget row(Game m) => Builder(builder: (at) {
-      final s = scores.of(m), k = sportArt.look(m), when = m.start == null ? '' : clock(m.start!), where = matchPlace(m), told = m.on.any((a) => plans.reminded(a.channel, a.programme));
-      Widget side(String n, String sign, String points, bool lost) => SizedBox(height: 26, child: Row(children: [
-        SizedBox(width: 22, height: 22, child: sign.isEmpty ? DecoratedBox(decoration: BoxDecoration(color: teamColor(n), borderRadius: BorderRadius.circular(6)), child: Center(child: Text(teamLetters(n), textScaler: TextScaler.noScaling, style: type(9, 700)))) : Pic(sign, width: 22, clear: true, wait: const SizedBox.shrink())),
+      final s = scores.of(m), when = m.start == null ? '' : clock(m.start!), where = matchPlace(m), told = m.on.any((a) => plans.reminded(a.channel, a.programme));
+      Widget side(String n, String points, bool lost) => SizedBox(height: 26, child: Row(children: [
+        SizedBox(width: 22, height: 22, child: m.away.isEmpty ? Ic(SportArt.symbol(m.sport), size: 22) : DecoratedBox(decoration: BoxDecoration(color: teamColor(n), borderRadius: BorderRadius.circular(6)), child: Center(child: Text(teamLetters(n), textScaler: TextScaler.noScaling, style: type(9, 700))))),
         const SizedBox(width: 11), Expanded(child: Text(n, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600, lost ? Hue.soft : const Color(0xFFFFFFFF)))),
         if (points.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 10), child: Text(points, style: type(17, 700, lost ? Hue.soft : const Color(0xFFFFFFFF)))),
       ]));
@@ -312,7 +313,7 @@ class _MatchesState extends State<MatchesScreen> {
         constraints: const BoxConstraints(minHeight: 84), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Row(children: [
           SizedBox(width: 58, child: Text(begun ? s.minute : when, maxLines: 2, style: type(15, 600, s != null && s.live ? const Color(0xFFFF5D6C) : Hue.soft))),
           Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            side(m.home, k.home, begun ? s.home : '', over && a < b), if (m.away.isNotEmpty) side(m.away, k.away, begun ? s.away : '', over && b < a),
+            side(m.home, begun ? s.home : '', over && a < b), if (m.away.isNotEmpty) side(m.away, begun ? s.away : '', over && b < a),
             Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(13, 500, Hue.soft)),
           ])),
           if (told) const Padding(padding: EdgeInsets.only(left: 14), child: Ic('bell', size: 20, color: Hue.soft)), if (mine(m)) const Padding(padding: EdgeInsets.only(left: 14), child: Ic('heart_full', size: 20)),
@@ -358,11 +359,11 @@ class LiveHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = match, now = LibraryOf.of(context).now, on = m.now(now);
     return ListenableBuilder(listenable: Listenable.merge([sportArt, scores]), builder: (_, _) => LayoutBuilder(builder: (_, b) {
-      final s = scores.of(m), k = sportArt.look(m), back = k.back, wide = b.maxWidth > 900, z = high * (wide ? .4 : .26);
+      final s = scores.of(m), wide = b.maxWidth > 900, z = high * (wide ? .4 : .2);
       return ClipRRect(borderRadius: BorderRadius.circular(20), child: SizedBox(height: high, child: Stack(fit: StackFit.expand, children: [
-        if (back.isEmpty) Duel(m, width: b.maxWidth, height: high, radius: 0, bare: true) else Pic(back, width: b.maxWidth),
+        Duel(m, width: b.maxWidth, height: high, radius: 0, bare: true),
         const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.2, 1], colors: [Color(0x00000000), Color(0xE6000000)]))),
-        if (k.home.isNotEmpty || k.away.isNotEmpty) Positioned(right: wide ? 56 : 20, top: wide ? (high - z) / 2 : 18, child: ExcludeSemantics(child: Row(children: [for (final x in [k.home, k.away]) if (x.isNotEmpty) Padding(padding: EdgeInsets.only(left: z * .28), child: SizedBox(width: z, height: z, child: Pic(x, width: z, clear: true, other: const SizedBox.shrink())))]))),
+        Positioned(right: wide ? 56 : 20, top: wide ? (high - z) / 2 : 18, child: ExcludeSemantics(child: Row(children: m.away.isEmpty ? [Ic(SportArt.symbol(m.sport), size: z)] : [for (final x in [m.home, m.away]) Padding(padding: EdgeInsets.only(left: z * .28), child: TeamSign(x, z))]))),
         Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
           LiveMark(m, now), const SizedBox(height: 10),
           Text(m.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(high > 300 ? 40 : 26, 700)),

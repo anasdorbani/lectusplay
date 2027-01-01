@@ -35,8 +35,7 @@ final class HomeTile extends FrameLayout {
     private Line line;
     private Number number;
     private FrameLayout bell;
-    /** A match: the badges of its sides, and where the card says that it is live. */
-    private ImageView one, two;
+    /** A match: where the card says that it is live, and how it stands. */
     private TextView pill, place, score;
     private HomeRows.Entry e;
 
@@ -156,17 +155,8 @@ final class HomeTile extends FrameLayout {
         face.addView(line = new Line(app), p);
     }
 
-    /** The picture of a trailer, with the day and the bell below it. */
+    /** The colours of two sides, and how it stands. */
     private void match() {
-        picture = image(ImageView.ScaleType.CENTER_CROP);
-        face.addView(picture, new LayoutParams(-1, -1));
-        shade = new View(app);
-        shade.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x40000000, 0x26000000, 0xB3000000}));
-        face.addView(shade, new LayoutParams(-1, -1));
-        one = image(ImageView.ScaleType.FIT_CENTER);
-        two = image(ImageView.ScaleType.FIT_CENTER);
-        face.addView(one, new LayoutParams(ui.px(112), ui.px(112), Gravity.CENTER));
-        face.addView(two, new LayoutParams(ui.px(112), ui.px(112), Gravity.CENTER));
         pill = ui.text("", 20, 700, Color.WHITE);
         pill.setPadding(ui.px(11), ui.px(3), ui.px(11), ui.px(4));
         LayoutParams q = new LayoutParams(-2, -2);
@@ -212,27 +202,13 @@ final class HomeTile extends FrameLayout {
         final long now = System.currentTimeMillis();
         final boolean duel = !e.note.isEmpty(), on = e.airing.show.start > 0 && e.airing.show.at(now);      // a channel's name alone does not tell whether it is on
         final Scores.Score s = app.tv.scores.of(e.label, e.note, e.sport, e.airing.show.start);
-        final SportArt.Look k = app.tv.sportArt.look(e.label, e.note, e.sub, e.sport, s);
-        face.setBackground(new Games.Duel(ui, e.label, e.note, k, ui.px(18)));
-        // Two sides stand on their colours; an evening of sport has the picture of its series.
-        // Without badges, two players have the picture of their sport too, rather than letters.
-        final boolean scene = k.back != null && (!duel || k.home == null && k.away == null);
-        badge(picture, scene ? k.back : null, ui.px(W[type]));
-        Ui.gone(shade, !scene);
-        badge(one, k.home, ui.px(116));
-        badge(two, duel ? k.away : null, ui.px(116));
-        float side = ui.px(W[type]) / 4f;
-        one.setTranslationX(duel ? -side : 0);
-        one.setTranslationY(ui.px(-8));
-        two.setTranslationY(ui.px(-8));
-        two.setTranslationX(side);
+        score.setText(s == null ? "" : s.says());
+        final boolean shows = score.length() > 0;
+        score.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(score.length() > 6 ? 31 : 40));
+        face.setBackground(new Games.Duel(ui, e.label, e.note, app.tv.sportArt.look(e.label, e.note, e.sport, s), duel ? null : app.getDrawable(SportArt.symbol(e.sport)), shows, ui.px(18)));
         final boolean red = s == null ? on : s.live();
         pill.setText(s != null && !s.minute.isEmpty() ? s.minute : red ? "LIVE" : e.airing.show.start == 0 ? "Event" : Tv.clock(e.airing.show.start));
         pill.setBackground(ui.round(red ? 0xFFE5263A : 0x99000000, 8));
-        score.setText(s == null ? "" : s.says());
-        boolean shows = score.length() > 0;
-        score.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(score.length() > 6 ? 31 : 40));
-        for (ImageView v : new ImageView[]{one, two}) { v.setScaleX(shows ? .84f : 1); v.setScaleY(shows ? .84f : 1); v.setTranslationX((v == one ? -1 : 1) * (!duel ? 0 : shows ? side * 1.2f : side)); }
         Ui.gone(place, true);                                         // the line below says it
         name.setText(e.name);
         boolean mine = app.tv.games.follows(e.label) || !e.note.isEmpty() && app.tv.games.follows(e.note);
@@ -242,11 +218,6 @@ final class HomeTile extends FrameLayout {
         setContentDescription(e.name + ", " + (score.length() > 0 ? score.getText() + ", " : "") + more.getText() + (mine ? ", your team" : ""));
     }
 
-    private void badge(ImageView v, String url, int width) {
-        Ui.gone(v, url == null);
-        if (url == null) { v.setTag(R.id.picture, null); v.setImageDrawable(null); } else app.pics.into(v, url, width, null);
-    }
-    /** A badge came in since it was drawn. */
     private void setPill() {
         boolean on = e.part > 0;
         android.text.SpannableString s = new android.text.SpannableString(e.name + "  " + e.label);
@@ -256,6 +227,7 @@ final class HomeTile extends FrameLayout {
         face.setBackground(ui.round(on ? Color.WHITE : Ui.GLASS, 32));
         setContentDescription(e.name + ", " + e.label + (on ? ", chosen" : ""));
     }
+    /** A score came in since it was drawn. */
     void again() { if (type == MATCH && e != null) setMatch(); }
 
     private void soon() {

@@ -1,7 +1,7 @@
 # Pictures in the manual
 
 The films, shows and channels in LectusPlay's own pictures are examples. The films are old ones; the shows and channels do not exist.
-The moving app at the top of the website was drawn for it, with its films, teams and badges (`docs/pictures/studio.py`).
+The moving app at the top of the website was drawn for it, with its films and teams (`docs/pictures/studio.py`).
 LectusPlay comes with none of them. Posters, paintings and scenes come from Wikimedia Commons, where each is marked as in the public domain
 (some only in the United States). They are cropped and made smaller here.
 

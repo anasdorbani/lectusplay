@@ -1,5 +1,5 @@
 """Makes the pictures for Google Play and the App Store in out/store-pictures: python3 docs/store/make.py [app] [tv] [brand]
-Screens of the app itself with films, teams and badges that docs/pictures/studio.py draws, so that nothing in them belongs to anybody else. Needs Pillow and numpy."""
+Screens of the app itself with made-up teams, and films that docs/pictures/studio.py draws, so that nothing in them belongs to anybody else. Needs Pillow and numpy."""
 import os, pathlib, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFont
@@ -45,6 +45,6 @@ def brand():
         save(im, name + '.png', (w, h))
 
 if __name__ == '__main__':
-    if not (STUDIO / 'badge-vale.png').exists(): subprocess.run([sys.executable, str(P / 'docs/pictures/studio.py'), str(STUDIO)], env=dict(os.environ, TITLE='150'), check=True)
+    if not (STUDIO / 'tide.jpg').exists(): subprocess.run([sys.executable, str(P / 'docs/pictures/studio.py'), str(STUDIO)], env=dict(os.environ, TITLE='150'), check=True)
     for n, f in (('brand', brand), ('app', app), ('tv', tv)):
         if n in want: f()

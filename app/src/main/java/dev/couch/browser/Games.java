@@ -332,17 +332,19 @@ final class Games {
         return w.isEmpty() ? "" : (w.size() > 1 ? w.get(0).substring(0, 1) + w.get(1).substring(0, 1) : w.get(0).substring(0, Math.min(2, w.get(0).length()))).toUpperCase(Locale.ROOT);
     }
 
-    /** Two sides of one picture, cut on a slant, each with the letters of its team. A race has one side. */
+    /** Two sides of one picture, cut on a slant, each with the letters of its team. A race has one side, with the symbol of its sport. */
     static final class Duel extends android.graphics.drawable.Drawable {
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final String a, b;
         private final int left, right;
         private final float round;
-        private final boolean two;
-        Duel(Ui ui, String home, String away, SportArt.Look k, float round) {
+        private final boolean two, apart;
+        private final android.graphics.drawable.Drawable symbol;
+        /** `apart`: how it stands is written between the two. */
+        Duel(Ui ui, String home, String away, SportArt.Look k, android.graphics.drawable.Drawable symbol, boolean apart, float round) {
             two = !away.isEmpty();
-            a = k.home == null ? letters(home) : ""; b = k.away == null ? letters(away) : ""; left = k.one; right = two ? k.two : k.one;
-            this.round = round;
+            a = symbol == null ? letters(home) : ""; b = two ? letters(away) : ""; left = k.one; right = two ? k.two : k.one;
+            this.round = round; this.symbol = symbol; this.apart = apart;
             p.setTypeface(ui.title("", 20).getTypeface());
             p.setTextAlign(android.graphics.Paint.Align.CENTER);
         }
@@ -373,17 +375,18 @@ final class Games {
             p.setShader(new android.graphics.LinearGradient(0, 0, 0, h, new int[]{0x14FFFFFF, 0, 0x66000000}, null, android.graphics.Shader.TileMode.CLAMP));
             c.drawPath(all, p);
             p.setShader(null);
-            crest(c, a, two ? w / 4 : x, h);
-            crest(c, b, w * 3 / 4, h);
+            if (symbol != null) { int z = Math.round(h * .25f), y = Math.round(h * .52f); symbol.setBounds(Math.round(x) - z, y - z, Math.round(x) + z, y + z); symbol.draw(c); }
+            crest(c, a, !two ? x : w * (apart ? .2f : .25f), h);
+            crest(c, b, w * (apart ? .8f : .75f), h);
             c.restore();
         }
-        /** Who has no badge gets a shield with the letters, so that every card looks alike. */
+        /** A shield with the letters: no marks of clubs, those belong to them. */
         private void crest(android.graphics.Canvas c, String s, float x, float h) {
             if (s.isEmpty()) return;
-            float r = h * .25f, top = h * .2f, low = h * .76f;
+            float r = h * .21f, top = h * .29f, low = h * .78f;                // below the hour in the corner
             android.graphics.Path q = new android.graphics.Path();
-            q.moveTo(x - r, top); q.quadTo(x, top - h * .05f, x + r, top);
-            q.lineTo(x + r, h * .5f); q.cubicTo(x + r, h * .64f, x + r * .45f, h * .71f, x, low); q.cubicTo(x - r * .45f, h * .71f, x - r, h * .64f, x - r, h * .5f); q.close();
+            q.moveTo(x - r, top); q.quadTo(x, top - h * .04f, x + r, top);
+            q.lineTo(x + r, h * .55f); q.cubicTo(x + r, h * .67f, x + r * .45f, h * .735f, x, low); q.cubicTo(x - r * .45f, h * .735f, x - r, h * .67f, x - r, h * .55f); q.close();
             p.setColor(0x33FFFFFF);
             c.drawPath(q, p);
             p.setColor(0xFFFFFFFF);
@@ -391,8 +394,8 @@ final class Games {
             p.setStrokeWidth(h * .016f);
             c.drawPath(q, p);
             p.setStyle(android.graphics.Paint.Style.FILL);
-            p.setTextSize(h * (s.length() > 2 ? .17f : .22f));
-            c.drawText(s, x, h * .46f - (p.ascent() + p.descent()) / 2, p);
+            p.setTextSize(h * (s.length() > 2 ? .15f : .19f));
+            c.drawText(s, x, h * .515f - (p.ascent() + p.descent()) / 2, p);
         }
         @Override public void setAlpha(int a) { }
         @Override public void setColorFilter(android.graphics.ColorFilter f) { }

@@ -18,7 +18,7 @@ The app plays more kinds of film as they are, takes films along, and can use the
 
 - Requests to your own service or server.
 - Titles, to look up stories, pictures, marks and subtitles at the [sources named in the README](../../README.md#licences-and-sources).
-- Names of teams, to look up their badges at TheSportsDB, and names of sports, to read the scores at ESPN. Settings, Channels and guide turns both off.
+- Names of sports, to read the scores at ESPN. Settings, Channels and guide turns it off.
 - Once a day a question to GitHub about a new version.
 - If you sign in to Trakt, Simkl or MDBList, what you watch and how you rate it.
 

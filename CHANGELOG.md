@@ -1,5 +1,10 @@
 # Changes
 
+## Next
+
+- **No logos of clubs and leagues any more**, and no photos of events. Each team stands on its colours with a shield and its letters; a race, a fight night or a tournament has the symbol of its sport.
+- **TheSportsDB is not asked any more**, so no name of a team leaves your device. The switch for it in Settings is gone.
+
 ## 0.5.1
 
 Live TV begins with what is live, and there is one new player for everything.

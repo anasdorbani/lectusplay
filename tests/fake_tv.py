@@ -69,7 +69,7 @@ FILMS = [('Night of the Living Dead', 1968, 'HORROR', 'A group of strangers barr
  ("Gulliver's Travels", 1939, 'FAMILY', 'An animated sailor washes ashore among tiny people.', 'Jessica Dragonette', 6.6),
  ('Santa Fe Trail', 1940, 'WESTERN', 'Cavalry officers face unrest on the frontier.', 'Errol Flynn', 6.2),
  ('Detour', 1945, 'CRIME', 'A hitchhiker takes a dead man\'s identity.', 'Tom Neal, Ann Savage', 7.3)]
-STUDIO = os.environ.get('STUDIO')                         # the made-up films and badges of docs/pictures/studio.py, for the pictures in the stores
+STUDIO = os.environ.get('STUDIO')                         # the made-up films of docs/pictures/studio.py, for the pictures in the stores
 if STUDIO:
     m = [
         ('The Far Tide', 2026, 'THRILLER', 'Two sisters row the length of a drowned coast.', 'Ada Marsh, Ines Vale', 7.9, 'tide'), ('Copper Valley', 2024, 'WESTERN', 'A surveyor finds a town that is on no map.', 'Tom Reed', 7.4, 'valley'),
@@ -78,9 +78,7 @@ if STUDIO:
         ('Red Orchard', 2022, 'ROMANCE', 'Three brothers and one apple tree.', 'Jon Hale', 7.1, 'orchard'), ('The Long Summer', 2026, 'COMEDY', 'Nothing happens, and then it does.', 'Ada Marsh', 7.8, 'summer')]
     FILMS = [x[:6] for x in m]
     DRAWN = {**{1000 + k: x[6] for k, x in enumerate(m)}, **{1100 + k: x[6] for k, x in enumerate(m)}, **{1200 + k: x[6] for k, x in enumerate(m)}, 500: 'keeper', 501: 'rain', 502: 'dawn'}
-def sign(n):
-    w = n.lower().split()
-    return f"http://HOST/studio/badge-{'saintalba' if w[0] == 'saint' else 'eastferry' if w[0] == 'ferry' else w[0]}.png" if STUDIO else f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'
+def sign(n): return f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'        # a scoreboard has them; the apps don't look
 LCATS = [('EN | NEWS', [('UK: Harbour News HD', 'harbour'), ('UK: Northline FHD', 'northline')]), ('EN | SPORTS', [('UK: Pitch One 4K', 'pitch'), ('UK: Pitch One HD', 'pitch'), ('UK: Court Two HD', 'court')]),
  ('EN | MOVIES', [('UK: Kino Classics HD', 'kino')]), ('EN | KIDS', [('UK: Little Kite', 'kite')]), ('EN | DOCUMENTARY', [('UK: Atlas Docs HD', 'atlas')]), ('EN | MUSIC', [('UK: Quiet Jazz', 'jazz')]),
  ('FR | GENERALISTES', [('FR - Canal du Port HD', 'port'), ('FR - Rive Gauche', 'rive')]), ('FR | SPORT', [('FR - Stade Un FHD', 'stade')]), ('AR | اخبار', [('AR: قناة الميناء', 'mina')]), ('XXX | ADULTS', [('Late Night', '')])]
@@ -270,9 +268,6 @@ class H(BaseHTTPRequestHandler):
             h = '#EXTM3U url-tvg="http://HOST/xmltv.php?username=m3u&password=x"\n'
             return self.reply(h + ''.join(f'#EXTINF:-1 tvg-id="{c["epg_channel_id"] or ""}" tvg-logo="{c["stream_icon"] or ""}" group-title="{LCATS[int(c["category_id"])-1][0]}",{c["name"]}\nhttp://HOST/live/m3u/x/{c["stream_id"]}.ts\n' for c in live())
                 + '#EXTINF:-1 group-title="EN | HORROR",EN - Nosferatu (1922)\nhttp://HOST/movie/m3u/x/1003.mkv\n' + "".join(f'#EXTINF:-1 group-title="EN | DRAMA",The Tidemark S01E{e:02d}\nhttp://HOST/series/m3u/x/{e}.mp4\n' for e in (1, 2, 3)), 'audio/x-mpegurl')
-        if p.endswith('/searchteams.php'):                                                       # badges of teams, as TheSportsDB has them
-            t = q.get('t', ''); c = {'Harbour City': '#C8102E', 'Northgate': '#034694'}.get(t)
-            return self.reply({'teams': [dict(strTeam=t + ' Ladies', strSport='Soccer'), dict(strTeam=t, strSport='Soccer', strBadge=f'http://HOST/icon/{sum(map(ord, t)) % 90}.png', strFanart1=f'http://HOST/poster/{sum(map(ord, t)) % 90}.jpg', strColour1=c, strColour2='#FFFFFF')] if c else None})
         if p.startswith('/scores/'):                                                             # a scoreboard as ESPN has it
             at = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() - 3600)); later = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() + 3600))
             side = lambda n, k, where, c: dict(homeAway=where, score=k, team=dict(displayName=n, shortDisplayName=n.split()[0], name=n, location=n, color=c, logo=sign(n)))

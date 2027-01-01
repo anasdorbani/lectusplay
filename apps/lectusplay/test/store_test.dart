@@ -25,9 +25,9 @@ void main() {
     Demo.showsAll.setAll(0, [for (final (i, (id, name, plot)) in const [('keeper', 'The Keeper’s Log', 'Alone on a rock with a lamp and a radio, a keeper writes down everything the sea brings.'), ('rain', 'A House of Rain', 'A town learns what the river took.'), ('dawn', 'First Light', 'A harbour town before dawn.')].indexed)
       Item(id: Demo.showsAll[i].id, kind: Kind.show, name: name, poster: at('$id.jpg'), wide: at('$id-wide.jpg'), year: 2024 + i, genre: 'drama', seasons: 2 - i % 2, rating: const [8.2, 7.8, 7.5][i], plot: plot, versions: const [Version('a', 'English, Full HD')])]);
     sportArt.told.addAll({
-      'Harbour City v Northgate': SportLook(home: at('badge-harbour.png'), away: at('badge-northgate.png'), back: at('pitch-wide.jpg'), one: 0xFF123A7A, two: 0xFF8A6611), 'Redmoor v Saint Alba': SportLook(home: at('badge-redmoor.png'), away: at('badge-saintalba.png'), one: 0xFF7A1428, two: 0xFF1F5A3E),
-      'Lakeside v Eastferry': SportLook(home: at('badge-lakeside.png'), away: at('badge-eastferry.png'), one: 0xFF4A2A7A, two: 0xFF9A4A18), 'Harbour Grand Prix': SportLook(back: at('race-wide.jpg')),
-      'Northgate v Redmoor': SportLook(home: at('badge-northgate.png'), away: at('badge-redmoor.png')), 'Calder v Harbour City': SportLook(home: at('badge-calder.png'), away: at('badge-harbour.png')), 'Saint Alba v Lakeside': SportLook(home: at('badge-saintalba.png'), away: at('badge-lakeside.png')), 'Vale v Calder': SportLook(home: at('badge-vale.png'), away: at('badge-calder.png'))});
+      'Harbour City v Northgate': SportLook(one: 0xFF123A7A, two: 0xFF8A6611), 'Redmoor v Saint Alba': SportLook(one: 0xFF7A1428, two: 0xFF1F5A3E),
+      'Lakeside v Eastferry': SportLook(one: 0xFF4A2A7A, two: 0xFF9A4A18),
+      });
     scores.told.addAll({'Harbour City v Northgate': const Score(state: 'in', minute: "67'", league: 'Premier Division', home: '2', away: '1'), 'Redmoor v Saint Alba': const Score(state: 'in', minute: "21'", league: 'League', home: '0', away: '0')});
     return Demo(at: DateTime(2026, 12, 28, 20, 59))..choose('livefirst', 'true');
   }

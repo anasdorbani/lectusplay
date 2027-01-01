@@ -28,7 +28,8 @@ The TV app contains the audio decoder of the Jellyfin project under GPL 3.0. Goo
 
 - Done: the page about privacy, `docs/privacy.md` and [on the website](https://anasdorbani.github.io/lectusplay/privacy.html).
 - Done: the texts, `docs/store/texts.md`, each within the length the stores allow.
-- Done: the pictures, `python3 docs/store/make.py`, in the sizes the stores ask for. All films, teams and badges in them are drawn by `docs/pictures/studio.py`.
-- To decide: the live scores and the badges of real teams. ESPN's scoreboard is no documented service and its terms do not speak of apps like this one, and the badges belong to the clubs. They only name who plays, but for the first version in the stores it is the careful way to leave both off.
+- Done: the pictures, `python3 docs/store/make.py`, in the sizes the stores ask for. All films and teams in them are made up, and the pictures drawn by `docs/pictures/studio.py`.
+- Done: no badges or logos of real teams and leagues, and no photos of events.
+- To decide: the live scores. ESPN's scoreboard is no documented service and its terms do not speak of apps like this one. Settings turns them off; for the first version in the stores it is the careful way to leave them off.
 - A server for the people who check, with a few free films, for as long as they need it.
 - Done: the updates the app finds by itself are off in the copies for both stores.

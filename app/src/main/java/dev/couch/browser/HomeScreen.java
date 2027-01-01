@@ -187,9 +187,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
             app.discover.rowsOfHome.refresh(watched, () -> { View s = app.screen(); if (s instanceof HomeScreen) ((HomeScreen) s).weave(false); else if (s instanceof WhoScreen) ((WhoScreen) s).weave(); });
         }
         stand();
-        if (!apart) postDelayed(crests, 1200);
     }
-    private final Runnable crests = () -> { Rail r = rail(HomeRows.SPORT); if (r != null && !closed) badges(r.all); };
 
     /** What was begun or watched, also a moment ago: the rows may be from before that, and it is not suggested any more. */
     private final Works.Once begun = new Works.Once();
@@ -283,7 +281,6 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (featured.isEmpty() && !events.isEmpty()) featured.add(events.get(0));
         slide = 0;
         feature();
-        badges(events);
         post(scored);
     }
     /** What a sport has to show: the one that is live, otherwise the next. */
@@ -369,21 +366,12 @@ final class HomeScreen extends Page implements MainActivity.Shows {
                 if (!told && line == -1) { for (Rail r : rails) away(r); rails.clear(); arrange(); stand(); line = -3; shift(-1); }
                 told = true;
                 again(rails);
-                if (at != null && match(at)) { detail(at); if (at.picture == null && look(at)) paint(); }
+                if (at != null && match(at)) detail(at);
             }
             postDelayed(scored, 60000);
         });
     }
     private void again(List<Rail> l) { for (Rail r : l) if (r.type == HomeTile.MATCH && r.list != null) for (int i = 0; i < r.list.getChildCount(); i++) ((HomeTile) r.list.getChildAt(i)).again(); }
-    /** Badges that are not known yet come in one after the other. */
-    private void badges(List<Entry> l) {
-        tv.sportArt.want(l, () -> {
-            if (closed) return;
-            again(rails);
-            if (at != null && at.airing != null && at.key.startsWith("match/") && at.picture == null) { Entry e = at; if (look(e)) paint(); }
-        });
-    }
-    private boolean look(Entry e) { e.picture = tv.sportArt.look(e.label, e.note, e.sub, e.sport, score(e)).back; return e.picture != null; }
     private static boolean match(Entry e) { return e.airing != null && e.key.startsWith("match/"); }
 
     /** The new titles, with what can be done with them. */
@@ -1036,8 +1024,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (e.fresh != null) tv.news.want(e.fresh, x -> { if (at == e && !closed) detail.setText(x.words() + (x.dates().isEmpty() ? "" : ". " + x.dates())); });
 
         final boolean match = match(e);
-        if (match) look(e);
-        back.plain = match;                                          // a match has a wide picture, or none
+        if (match) e.picture = null;                                 // none is shown, also not one that was kept from before
         boolean panel = !match && (e.url != null || e.preview != null);
         final int tone = HomeTile.tone(ui, e);
         art.setVisibility(panel ? VISIBLE : INVISIBLE);
@@ -1051,7 +1038,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         live.setAlpha(0);
         app.livePreview(e.url, live);
 
-        if (match && e.picture == null) e.tone = tv.sportArt.look(e.label, e.note, e.sub, e.sport, score(e)).one;
+        if (match) e.tone = tv.sportArt.look(e.label, e.note, e.sport, score(e)).one;
         if (panel || e.picture == null && e.card == null && e.scene == null) { removeCallbacks(paint); noPicture(); ground(tone); return; }
         // While the highlight is moving only the words change; the picture follows once it rests.
         removeCallbacks(paint);

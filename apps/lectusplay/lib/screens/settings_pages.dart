@@ -123,7 +123,6 @@ class ChannelsPane extends StatelessWidget {
       _pick(context, 'play', 'Start with', 'startwith', 'home', const {'home': 'Home', 'live': 'Live TV', 'channel': 'The last channel'}),
       _flip(context, 'trophy', 'Live TV opens with live events', 'livefirst', on: 'On', off: 'Off'),
       if (!kIsWeb) _flip(context, 'clock', 'Live scores from ESPN', 'scores', on: 'On', off: 'Off'),
-      if (!kIsWeb) _flip(context, 'image', 'Team badges from TheSportsDB', 'sportart', on: 'On', off: 'Off'),
       if (lib.groups('live').length > 3) Line('layers', 'Groups', onTap: () => Go.to(context, const GroupsScreen())),
       _pick(context, 'calendar', 'Keep the guide for', 'guideback', '3', const {'1': '1 day back', '3': '3 days back', '7': '7 days back'}),
       if (!kIsWeb || tapes.on) Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),

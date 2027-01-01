@@ -10,13 +10,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * How it stands, in which minute and in which competition, with the signs of both sides. Read from the scoreboard that ESPN's own pages use: it needs no key,
+ * How it stands, in which minute and in which competition, with the colours of both sides. Read from the scoreboard that ESPN's own pages use: it needs no key,
  * but nobody promises that it stays, so everything works without it. It is asked for a sport and never for a team. Settings, Live TV turns it off.
  */
 final class Scores {
     static final class Score {
         /** "pre", "in" or "post". */
-        String state = "", minute = "", league = "", home = "", away = "", homeSign, awaySign;
+        String state = "", minute = "", league = "", home = "", away = "";
         int one, two;
         long start;
         private String[] homeNames, awayNames;
@@ -29,7 +29,7 @@ final class Scores {
         String says() { return state.equals("pre") || home.isEmpty() || away.isEmpty() ? "" : home + " - " + away; }
         private Score turned() {
             Score s = new Score();
-            s.of = this; s.state = state; s.minute = minute; s.league = league; s.start = start; s.home = away; s.away = home; s.homeSign = awaySign; s.awaySign = homeSign; s.one = two; s.two = one;
+            s.of = this; s.state = state; s.minute = minute; s.league = league; s.start = start; s.home = away; s.away = home; s.one = two; s.two = one;
             return s;
         }
     }
@@ -131,7 +131,6 @@ final class Scores {
             if (s.minute.length() > 14) s.minute = "";
             s.league = league == null ? c.optString("altGameNote").split(",")[0] : league;
             s.home = points(a); s.away = points(b);
-            s.homeSign = sign(a); s.awaySign = sign(b);
             s.one = colour(a); s.two = colour(b);
             out.add(s);
         }
@@ -153,14 +152,6 @@ final class Scores {
         for (int i = 0; i < sets.length(); i++) if (sets.optJSONObject(i) != null && sets.optJSONObject(i).optBoolean("winner")) n++;
         return "" + n;
     }
-    /** The badge of a team, or the flag of a player, no larger than a card needs it. */
-    private static String sign(JSONObject side) {
-        JSONObject t = side.optJSONObject("team"), p = side.optJSONObject("athlete"), flag = p == null ? null : p.optJSONObject("flag");
-        String s = t != null ? t.optString("logo") : flag != null ? flag.optString("href") : "";
-        String at = "https://a.espncdn.com/i/";
-        return s.startsWith(at) ? small(s.substring(at.length())) : s.startsWith("http") ? s : null;
-    }
-    static String small(String picture) { return "https://a.espncdn.com/combiner/i?img=/i/" + picture + "&w=200&h=200"; }
     private static int colour(JSONObject side) {
         JSONObject t = side.optJSONObject("team");
         if (t != null) for (String k : new String[]{"color", "alternateColor"}) { int c = SportArt.tone("#" + t.optString(k)); if (c != 0) return c; }

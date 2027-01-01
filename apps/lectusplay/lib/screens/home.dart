@@ -18,7 +18,6 @@ import '../start.dart' show Who;
 import '../strip.dart';
 import 'down_home.dart';
 import 'front.dart';
-import '../sport_art.dart';
 import 'matches.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -76,7 +75,7 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
     episodes = Feed(lib, Kind.show, const Ask(all: true, sort: 1), _again);
     for (final k in Kind.values) { lib.pages.shelves(k).then((l) { if (mounted && source == s) setState(() => shelves[k] = l); }, onError: (_) {}); }
     _channels();
-    matchesOf(lib)?.matches().then((l) { if (mounted && source == s) { setState(() => matches = l); sportArt.want(l.take(24), allowed: lib.choice('sportart', 'true') == 'true'); unawaited(tellTeams(lib)); } }, onError: (_) {});
+    matchesOf(lib)?.matches().then((l) { if (mounted && source == s) { setState(() => matches = l); unawaited(tellTeams(lib)); } }, onError: (_) {});
   }
 
   /// Rows of plug-ins, again after as long as Home keeps them itself.

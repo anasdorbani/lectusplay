@@ -10,7 +10,7 @@ import 'sport_art.dart';
 
 /// How a match stands, in which minute and in which competition, with the signs of both sides.
 class Score {
-  const Score({this.state = '', this.minute = '', this.league = '', this.home = '', this.away = '', this.homeSign = '', this.awaySign = '', this.one, this.two, this.start, this.names = const ([], []), this.of});
+  const Score({this.state = '', this.minute = '', this.league = '', this.home = '', this.away = '', this.one, this.two, this.start, this.names = const ([], []), this.of});
 
   /// The same match the other way round.
   final Score? of;
@@ -20,14 +20,14 @@ class Score {
 
   /// "pre", "in" or "post".
   final String state;
-  final String minute, league, home, away, homeSign, awaySign;
+  final String minute, league, home, away;
   final int? one, two;
   final DateTime? start;
   final (List<String>, List<String>) names;
   bool get live => state == 'in';
   bool get over => state == 'post';
   bool get begun => state != 'pre' && home.isNotEmpty && away.isNotEmpty;
-  Score get turned => Score(state: state, minute: minute, league: league, home: away, away: home, homeSign: awaySign, awaySign: homeSign, one: two, two: one, start: start, names: (names.$2, names.$1), of: this);
+  Score get turned => Score(state: state, minute: minute, league: league, home: away, away: home, one: two, two: one, start: start, names: (names.$2, names.$1), of: this);
 }
 
 /// Read from the scoreboard that ESPN's own pages use: it needs no key, but nobody promises that it stays, so everything works without it.
@@ -97,7 +97,7 @@ class Scores extends ChangeNotifier {
         if (names.$1.isEmpty || names.$2.isEmpty) continue;
         var minute = state == 'post' ? 'Ended' : state == 'in' ? '${type['shortDetail'] ?? ''}'.replaceFirstMapped(RegExp(r'^(.*) - (.*)$'), (m) => '${m[2]} ${m[1]}') : '';
         if (minute.length > 14) minute = '';
-        out.add(Score(state: state, minute: minute, league: league, start: start, names: names, home: _points(a), away: _points(b), homeSign: _sign(a), awaySign: _sign(b), one: _tone(a), two: _tone(b)));
+        out.add(Score(state: state, minute: minute, league: league, start: start, names: names, home: _points(a), away: _points(b), one: _tone(a), two: _tone(b)));
       }
     }
     return out;
@@ -114,13 +114,6 @@ class Scores extends ChangeNotifier {
     return sets is List ? '${sets.where((s) => s is Map && s['winner'] == true).length}' : '';
   }
 
-  /// The badge of a team, or the flag of a player, no larger than a card needs it.
-  static String _sign(Map<String, dynamic> side) {
-    const at = 'https://a.espncdn.com/i/';
-    final t = side['team'], p = side['athlete'], flag = p is Map ? p['flag'] : null, s = '${(t is Map ? t['logo'] : flag is Map ? flag['href'] : null) ?? ''}';
-    return s.startsWith(at) ? small(s.substring(at.length)) : s.startsWith('http') ? s : '';
-  }
-  static String small(String picture) => 'https://a.espncdn.com/combiner/i?img=/i/$picture&w=200&h=200';
   static int? _tone(Map<String, dynamic> side) { final t = side['team']; return t is! Map ? null : SportArt.tone('#${t['color']}') ?? SportArt.tone('#${t['alternateColor']}'); }
 }
 

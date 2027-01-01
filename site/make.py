@@ -63,16 +63,18 @@ def table():
 MOCK = [('tide', 'The Far Tide', '2026, drama, 1 h 52 min', 'Two sisters row the length of a drowned coast.', '#1c6a70'), ('valley', 'Copper Valley', '2024, western, 2 h 4 min', 'A surveyor finds a town that is on no map.', '#7a3420'),
         ('north', 'Northlight', '2025, adventure, 1 h 47 min', 'A night flight loses its way above the ice.', '#12605a'), ('city', 'Night Harbour', '2026, thriller, 1 h 58 min', 'One ship too many is moored in the port.', '#43246b')]
 MORE = ['moons', 'dunes', 'ice', 'train', 'orchard', 'summer']
-EVENTS = [('pitch', 'Harbour City v Northgate', 'Cup, quarter-final. Since 20:00 on Pitch One', '#1d4a4a', ('harbour', '#123a7a', 'northgate', '#8a6611')), ('race', 'Harbour Grand Prix', 'Racing. Since 19:30 on Track Three', '#5b2033', None), ('ring', 'Title fight: Hale v Brook', 'Boxing. Since 20:45 on Ring Two', '#353a6b', None)]
-LATER = [('lakeside', '#3f1d72', 'eastferry', '#8a3c16', 'Lakeside v Eastferry', '21:15'), ('redmoor', '#6d1020', 'saintalba', '#124a33', 'Redmoor v Saint Alba', '21:30')]
+EVENTS = [('pitch', 'Harbour City v Northgate', 'Cup, quarter-final. Since 20:00 on Pitch One', '#1d4a4a', ('HC', '#123a7a', 'NO', '#8a6611')), ('race', 'Harbour Grand Prix', 'Racing. Since 19:30 on Track Three', '#5b2033', 'racing'), ('ring', 'Title fight: Hale v Brook', 'Boxing. Since 20:45 on Ring Two', '#353a6b', 'fighting')]
+LATER = [('LA', '#3f1d72', 'EA', '#8a3c16', 'Lakeside v Eastferry', '21:15'), ('RE', '#6d1020', 'SA', '#124a33', 'Redmoor v Saint Alba', '21:30')]
 def mock():
     art = lambda n, more='': (lambda z: f'<img src="pictures/mock-{n}.webp" width="{z[0]}" height="{z[1]}" alt=""{more}>')(size('mock-' + n))
     now = lambda i: ' class="now"' if not i else ''
-    duel = lambda a, ca, b, cb: f'<span class="duel2" style="--a:{ca};--b:{cb}">{art("badge-" + a)}{art("badge-" + b)}</span>'
+    sign = lambda s: f'<svg viewBox="0 0 54 60"><path d="M2 5Q27-1 52 5V31C52 47 39 54 27 58C15 54 2 47 2 31Z" fill="#fff3" stroke="#fff" stroke-width="2"/><text x="27" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#fff">{s}</text></svg>'
+    duel = lambda a, ca, b, cb: f'<span class="duel2" style="--a:{ca};--b:{cb}">{sign(a)}{sign(b)}</span>'
+    solo = lambda sport, c: f'<span class="duel2" style="--a:{c};--b:{c}">{icon("sport_" + sport)}</span>'
     words = lambda l: '<div class="words">' + ''.join(f'<div{now(i)}>{x}</div>' for i, x in enumerate(l)) + '</div>'
     rail = ''.join(f'<i>{icon(n)}</i>' for n in ('search', 'home', 'tv', 'film', 'shows', 'heart'))
     key = lambda s: f'<span class="key">{icon("play")}{s}</span>'
-    cards = [(duel(*e[4]) if e[4] else art(e[0] + '-wide'), e[1], 'LIVE') for e in EVENTS] + [(duel(*l[:4]), l[4], l[5]) for l in LATER]
+    cards = [(duel(*e[4]) if isinstance(e[4], tuple) else solo(e[4], e[3]), e[1], 'LIVE') for e in EVENTS] + [(duel(*l[:4]), l[4], l[5]) for l in LATER]
     return ('<div class="demo" role="img" aria-label="LectusPlay in use: somebody looks through films, plays one, and goes to live sport" data-page="home">'
         + '<div class="walls">' + ''.join(art(n + '-wide', ' fetchpriority="high" class="now"' if not i else '') for i, n in enumerate([m[0] for m in MOCK] + [e[0] for e in EVENTS])) + '</div>'
         + f'<div class="rail">{MARK}{rail}</div>'

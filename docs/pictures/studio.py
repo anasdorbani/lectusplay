@@ -1,5 +1,5 @@
-"""Draws the made-up films, shows, matches and badges that the moving app on the website shows: python3 docs/pictures/studio.py FOLDER
-Everything here is drawn from noise and simple shapes by this file. No photo, no poster, no name or badge of anybody else."""
+"""Draws the made-up films, shows and matches that the moving app on the website shows: python3 docs/pictures/studio.py FOLDER
+Everything here is drawn from noise and simple shapes by this file. No photo, no poster, no name or mark of anybody else."""
 import math, os, pathlib, sys
 from multiprocessing import Pool
 import numpy as np
@@ -185,22 +185,6 @@ def one(i):
     for l in lines: d.text((54, y), l, 'white', font); y += int(z * .92)
     im.save(OUT / (k + '.jpg'), quality=92); return k
 
-def badge(name, a, b, kind):
-    n = 512; im = Image.new('RGBA', (n, n)); d = ImageDraw.Draw(im); m = Image.new('L', (n, n)); q = ImageDraw.Draw(m)
-    side = [(256 + 190 * math.cos(t) ** .6 if math.cos(t) > 0 else 256, 190 + 290 * math.sin(t)) for t in np.linspace(0, math.pi / 2, 40)]
-    shape = {'shield': [(66, 50), (446, 50)] + side + [(512 - x, y) for x, y in side[::-1]], 'hex': [(256, 16), (466, 136), (466, 376), (256, 496), (46, 376), (46, 136)]}.get(kind)
-    q.polygon(shape, 255) if shape else q.ellipse((26, 26, 486, 486), 255)
-    f = Image.new('RGBA', (n, n), a); g = ImageDraw.Draw(f)
-    if name in ('harbour', 'lakeside'):
-        for i in range(3): g.line([(x, 320 + i * 58 + 18 * math.sin(x / 32 + i)) for x in range(0, 513, 4)], b, 26)
-        g.polygon([(256, 90), (256, 275), (360, 275)], b); g.polygon([(240, 130), (240, 275), (170, 275)], b)
-    elif name in ('northgate', 'vale'): g.polygon([(256, 110), (420, 400), (338, 400), (256, 255), (174, 400), (92, 400)], b); g.ellipse((228, 70, 284, 126), b)
-    elif name in ('redmoor', 'eastferry'): g.rectangle((226, 0, 286, 512), b); g.rectangle((0, 206, 512, 266), b); g.ellipse((176, 156, 336, 316), a); g.ellipse((200, 180, 312, 292), b)
-    else: g.polygon([(256 + (165 if i % 2 == 0 else 70) * math.sin(i * math.pi / 5), 250 - (165 if i % 2 == 0 else 70) * math.cos(i * math.pi / 5)) for i in range(10)], b)
-    im.paste(f, mask=m); edge = ImageChops.subtract(m, m.filter(ImageFilter.MinFilter(25))); im.paste(Image.new('RGBA', (n, n), '#ffffff'), mask=edge)
-    im.resize((256, 256), Image.LANCZOS).save(OUT / f'badge-{name}.png')
-
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     with Pool(8) as p: print(*p.map(one, range(len(SCENES)), 1))
-    for x in [('harbour', '#123a7a', '#ffffff', 'shield'), ('northgate', '#d8a21c', '#1b1b22', 'hex'), ('redmoor', '#a3182f', '#ffffff', 'round'), ('saintalba', '#1c6b4a', '#f5e9c8', 'shield'), ('lakeside', '#5b2aa0', '#ffd34d', 'round'), ('eastferry', '#e0662a', '#10202c', 'hex'), ('calder', '#0f7f8f', '#ffffff', 'hex'), ('vale', '#2e7d32', '#ffffff', 'shield')]: badge(*x)

@@ -21,7 +21,6 @@ If you run LectusPlay Home, your devices keep this together on your own computer
 | The services you added | Your login there, and what you open | When you use them |
 | Wikidata, Wikipedia, Wikimedia Commons, TVmaze | The name of a film or show | Stories, pictures and marks. Settings, Suggestions and reviews turns it off |
 | ESPN's public scoreboard | The name of a sport | Live scores. Settings, Channels and guide turns it off |
-| TheSportsDB | The name of a team | Badges in sport. Settings, Channels and guide turns it off |
 | The OpenSubtitles and Cinemeta add-ons run by Stremio | The name or the number of a title | When you look for subtitles |
 | TMDB, OMDb, OpenSubtitles, SubDL | The name or the number of a title, and your key | Only with a key of your own |
 | Trakt, Simkl, MDBList | What you watch and how you rate it | Only when you sign in there |

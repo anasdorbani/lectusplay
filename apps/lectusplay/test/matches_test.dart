@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart' hide Fake;
 import 'package:lectusplay/demo.dart';
+import 'package:lectusplay/icons.dart';
 import 'package:lectusplay/live_data.dart';
 import 'package:lectusplay/record.dart';
 import 'package:lectusplay/screens/matches.dart';
@@ -75,9 +76,8 @@ void main() {
     plans.dispose();
   });
   testWidgets('Live TV opens with what is live', (t) async {
-    final lp = Platform.environment['STUDIO'];      // the made-up badges and pictures of docs/pictures/studio.py, to look at
-    String at(String x) => lp == null ? '' : 'file:$lp/$x';
-    if (lp != null) sportArt.told.addAll({'Harbour City v Northgate': SportLook(home: at('badge-harbour.png'), away: at('badge-northgate.png'), back: at('pitch-wide.jpg'), one: 0xFF123A7A, two: 0xFF8A6611), 'Redmoor v Saint Alba': SportLook(home: at('badge-redmoor.png'), away: at('badge-saintalba.png'), one: 0xFF6D1020, two: 0xFF124A33), 'Lakeside v Eastferry': SportLook(home: at('badge-lakeside.png'), away: at('badge-eastferry.png'), one: 0xFF3F1D72, two: 0xFF8A3C16), 'Harbour Grand Prix': SportLook(back: at('race-wide.jpg'))});
+    final lp = Platform.environment['STUDIO'];      // to look at the pictures
+    if (lp != null) sportArt.told.addAll({'Harbour City v Northgate': SportLook(one: 0xFF123A7A, two: 0xFF8A6611), 'Redmoor v Saint Alba': SportLook(one: 0xFF6D1020, two: 0xFF124A33), 'Lakeside v Eastferry': SportLook(one: 0xFF3F1D72, two: 0xFF8A3C16)});
     addTearDown(sportArt.told.clear);
     // How they stand, as the scoreboard says it.
     scores.told.addAll({'Harbour City v Northgate': const Score(state: 'in', minute: "67'", league: 'Premier Division', home: '2', away: '1'), 'Redmoor v Saint Alba': const Score(state: 'in', minute: "21'", league: 'League', home: '0', away: '0')});
@@ -107,14 +107,12 @@ void main() {
     }
   });
 
-  test('a badge only for the team that is meant', () {
-    Map<String, dynamic> o(String n, String s, [String other = '']) => {'strTeam': n, 'strSport': s, 'strTeamAlternate': other};
-    final l = [o('Harbour City Ladies', 'Soccer'), o('Harbour City', 'Basketball'), o('Harbour City FC', 'Soccer', 'The Ships')];
-    expect(SportArt.pick(l, 'Harbour City', 'Soccer'), l[2]);
-    expect(SportArt.pick(l, 'The Ships', 'Soccer'), l[2]);
-    expect(SportArt.pick(l, 'Harbour City', 'Ice Hockey'), isNull);
-    expect(SportArt.pick(l, 'Harbour City', ''), l[2]);
+  test('a colour that white words stand on, and a symbol for every sport', () {
     expect([SportArt.tone('#FFFFFF'), SportArt.tone(null), SportArt.tone('#123A7A') != null], [null, null, true]);
+    for (final m in const ['Racing', 'Fighting', 'Tennis', 'Golf', 'Cycling', 'Something new', '']) { expect(icons[SportArt.symbol(m)], isNotNull); }
+  });
+  test('what the apps carry names no badge and no photo', () {
+    expect(File('assets/sport/teams.json').readAsStringSync(), isNot(matches(RegExp(r'http|\.png|\.jpg|logo'))));
   });
 
   test('reads a scoreboard', () {
@@ -126,7 +124,7 @@ void main() {
         for (final (n, won) in const [('Ada Reed', true), ('Mia Vale', false)]) {'athlete': {'displayName': n, 'flag': {'href': 'https://a.espncdn.com/i/teamlogos/countries/500/x.png'}}, 'linescores': [{'value': 6, 'winner': won}, {'value': 6, 'winner': won}]}]}]}]},
     ]}, true);
     expect([for (final x in l) '${x.home} - ${x.away}, ${x.minute}, ${x.league}'], ["2 - 1, 67', Premier Division", '2 - 0, Ended, Harbour Open']);
-    expect(l[0].homeSign, 'https://a.espncdn.com/combiner/i?img=/i/teamlogos/x/1.png&w=200&h=200');
+    expect(l[0].one, SportArt.tone('#123A7A'));
     scores.by['soccer/all'] = l;
     addTearDown(scores.by.clear);
     expect(scores.of(Game('Northgate', 'Harbour City', sport: 'Football', start: at))?.home, '1');
