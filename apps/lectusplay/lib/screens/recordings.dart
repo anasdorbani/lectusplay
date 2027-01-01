@@ -147,7 +147,7 @@ class _RecordingsState extends State<RecordingsScreen> {
     return ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: DecoratedBox(
       decoration: BoxDecoration(color: const Color(0xFF1C1823), borderRadius: BorderRadius.circular(22), boxShadow: const [BoxShadow(color: Color(0xCC000000), blurRadius: 30)]),
       child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 12, 12), child: Row(children: [
-        Expanded(child: Text(n == 0 ? 'None selected' : bytes > 0 ? '$n selected, ${amountOf(bytes)}' : '$n selected', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(17, 600, n == 0 ? Hue.soft : Hue.bright))),
+        Expanded(child: Text(n == 0 ? 'None selected' : bytes > 0 ? '$n selected, ${amountOf(bytes)}' : '$n selected', maxLines: 2, overflow: TextOverflow.ellipsis, style: type(17, 600, n == 0 ? Hue.soft : Hue.bright))),
         Pill('Done', () => setState(() => chosen = null)), const SizedBox(width: 10),
         Opacity(opacity: n == 0 ? .45 : 1, child: Press(label: 'Delete', onTap: n == 0 ? null : _deleteMarked, radius: 22, child: Container(
           height: 44, padding: const EdgeInsets.symmetric(horizontal: 18), alignment: Alignment.center, decoration: BoxDecoration(color: Hue.purple, borderRadius: BorderRadius.circular(22)),
