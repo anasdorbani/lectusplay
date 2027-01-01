@@ -478,6 +478,10 @@ public class HomeTest {
         assertTrue(shows(ask.getString("match")) && shows("The same number is on the computer"));
         assertNull("a banner, no panel", app.panel());
         assertEquals("Let it in", label(focus()));
+        // It came up this very moment: here the clock runs to the end of whatever moves on the page, which may be longer than such an OK is held back.
+        java.lang.reflect.Field opened = JoinBanner.class.getDeclaredField("opened");
+        opened.setAccessible(true);
+        opened.setLong(app.news().banner(), android.os.SystemClock.uptimeMillis());
         press(OK);
         assertTrue("an OK that was for something else does not count", shows("MacBook wants to join"));
         android.os.SystemClock.sleep(800);
