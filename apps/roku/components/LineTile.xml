@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="LineTile" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="draw" />
+        <field id="width" type="float" onChange="draw" />
+        <field id="height" type="float" onChange="draw" />
+        <field id="focusPercent" type="float" onChange="light" />
+        <field id="itemHasFocus" type="boolean" onChange="light" />
+        <field id="listHasFocus" type="boolean" onChange="light" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/LineTile.brs" />
+</component>

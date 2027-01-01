@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Digits" extends="Page">
+    <script type="text/brightscript" uri="pkg:/components/Digits.brs" />
+</component>

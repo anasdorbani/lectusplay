@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Card" extends="ContentNode">
+    <interface>
+        <field id="sort" type="string" />
+        <field id="named" type="string" />
+        <field id="pic" type="string" />
+        <field id="under" type="string" />
+        <field id="low" type="string" />
+        <field id="part" type="float" />
+        <field id="seen" type="boolean" />
+        <field id="picked" type="boolean" />
+        <field id="item" type="assocarray" />
+    </interface>
+</component>

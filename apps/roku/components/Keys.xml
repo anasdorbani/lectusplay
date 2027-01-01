@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Keys" extends="Group">
+    <interface>
+        <field id="sort" type="string" onChange="build" />
+        <field id="press" type="string" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Keys.brs" />
+</component>

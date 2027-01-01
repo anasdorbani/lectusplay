@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Slow" extends="Task">
+    <interface>
+        <field id="want" type="assocarray" />
+        <field id="done" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/secret.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Slow.brs" />
+</component>

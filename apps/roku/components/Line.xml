@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Line" extends="Task">
+    <interface>
+        <field id="ask" type="node" alwaysNotify="true" />
+        <field id="ready" type="boolean" />
+        <field id="gone" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/Line.brs" />
+</component>

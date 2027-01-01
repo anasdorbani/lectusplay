@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Page" extends="Group">
+    <interface>
+        <field id="args" type="assocarray" />
+        <field id="shown" type="boolean" alwaysNotify="true" />
+        <field id="closed" type="boolean" alwaysNotify="true" />
+        <field id="heard" type="assocarray" alwaysNotify="true" />
+        <field id="again" type="boolean" alwaysNotify="true" />
+        <field id="go" type="assocarray" alwaysNotify="true" />
+        <field id="told" type="assocarray" alwaysNotify="true" />
+        <field id="place" type="string" />
+        <field id="menu" type="boolean" />
+        <field id="above" type="boolean" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/lib/home.brs" />
+</component>

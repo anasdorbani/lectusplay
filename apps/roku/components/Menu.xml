@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Menu" extends="Group">
+    <interface>
+        <field id="on" type="boolean" onChange="turn" />
+        <field id="here" type="string" onChange="light" />
+        <field id="live" type="boolean" onChange="build" />
+        <field id="pick" type="string" alwaysNotify="true" />
+        <field id="close" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Menu.brs" />
+</component>
