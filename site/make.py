@@ -35,7 +35,32 @@ def size(name):
     return (int.from_bytes(b[26:28], 'little') & 0x3fff, int.from_bytes(b[28:30], 'little') & 0x3fff)
 APPS = ('LectusPlay', 'Plex', 'Jellyfin', 'Emby', 'Kodi', 'TiviMate', 'UHF')
 def app(name): return f'<img class="app" src="pictures/app-{name}.webp" width="144" height="144" alt="">'      # the icon each has in the store, beside its name
+ICONS['no'] = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>'
+# The one table of the front page, in the order of APPS: y has it, free and built in; n has not; ? nobody says. Where each answer comes from is in docs/guide/compare.md.
+TABLE = [
+    ('Your own files', [
+        ('Films and shows', 'y y y y y n Through_a_server'), ('Music', 'y y y y y n n'), ('Books to read', 'y n y y Add-on n n'),
+        ('Skip the intro', 'y Paid Plug-in Paid Add-on ? ?'), ('Downloads to watch offline', 'y Paid Other_apps Paid ? ? y')]),
+    ('Live TV', [
+        ('Playlist and Xtream login', 'y Extra_tool Playlist_only Paid Add-on y y'), ('Programmes you missed', 'y n Plug-in n Add-on Paid y'),
+        ('Recording', 'y Paid y Paid Extra_server Paid y'), ('Several channels at once', 'y ? n n n y y')]),
+    ('For everyone at home', [
+        ('Limits for children', 'y Paid y y ? Paid y'), ('Watch together from two homes', 'y y y n n n ?'), ('Go on where you stopped, on any device', 'y y y y ? ? Paid')]),
+    ('Where it runs', [
+        ('Fire TV and Android', 'y y y y y TVs_only n'), ('Computers', 'y y y y y n Mac_only'),
+        ('App Store and Google Play', 'n y y y Google_Play Google_Play App_Store'), ('Apple TV and Roku', 'n y y y Apple_TV n Apple_TV')]),
+    ('What it costs', [('Open source', 'y n y n y n n'), ('Every feature is free', 'y n y n y n n'), ('Plug-ins', 'n n y y y n n')])]
+def table():
+    rows, k = [v.split() for _, l in TABLE for _, v in l], len(APPS)
+    assert all(len(r) == k for r in rows)
+    us = lambda i: ' class="us"' if not i else ''
+    say = {'y': icon('check') + '<span class="hide">Yes</span>', 'n': icon('no') + '<span class="hide">No</span>', '?': 'Not stated'}
+    cell = lambda v, i: f'<td{us(i)} data-is="{v if v in "yn?" else "part"}">{say.get(v, v.replace("_", " "))}</td>'
+    head = '<thead><tr><td></td>' + ''.join(f'<th scope="col"{us(i)}>{app(a.lower())}{a}</th>' for i, a in enumerate(APPS)) + '</tr></thead>'
+    sums = f'<tbody class="sum"><tr><th scope="row">Built in and free<small>of the {len(rows)} lines below</small></th>' + ''.join(f'<td{us(i)}>{sum(r[i] == "y" for r in rows)}</td>' for i in range(k)) + '</tr></tbody>'
+    return f'<table>{head}{sums}' + ''.join(f'<tbody><tr class="part"><th scope="rowgroup">{g}</th><td class="us"></td><td colspan="{k - 1}"></td></tr>' + ''.join(f'<tr><th scope="row">{n}</th>' + ''.join(cell(x, i) for i, x in enumerate(v.split())) + '</tr>' for n, v in l) + '</tbody>' for g, l in TABLE) + '</table>'
 def fill(s):
+    s = s.replace('<!--TABLE-->', table() if '<!--TABLE-->' in s else '')
     s = re.sub(r'<!--app:(\w+)-->', lambda m: app(m[1]), s)
     s = re.sub(r'<!--pic:(.*?)-->', pic, s, flags=re.S)
     s = re.sub(r'<!--ic:(\w+)-->', lambda m: icon(m[1]), s)

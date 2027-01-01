@@ -13,6 +13,15 @@ LectusPlay beside other good programs, so that you can choose the right one. Loo
 
 LectusPlay fits when you want your own films and your live TV in one calm app, on TV, Android and computers, with everything kept at home and nothing to pay. It also works as the player for a Jellyfin or Emby server.
 
+## The table on the front page
+
+It says for 19 things whether an app has them built in and free. "Paid" means that the paid version has it. "Plug-in", "Add-on" and "Extra" mean that you add something first. A check can still have limits: the two tables below say which. What is only in that table:
+
+- **Plex:** playlists [need a tool such as Threadfin between them](https://forums.plex.tv/t/plex-iptv-2024/885602). We found no page that says whether it shows several channels at once.
+- **Jellyfin:** Xtream logins and programmes you missed come with [a plug-in](https://github.com/Kevinjil/Jellyfin.Xtream).
+- **Emby:** [books](https://github.com/MediaBrowser/Emby.Releases/releases) open in the browser. Programmes you missed are [not supported, say its users](https://emby.media/community/topic/140327-does-emby-support-iptv-catch-up-from-m3u-or-is-there-a-workaround/).
+- **Kodi:** skipping the intro comes with [an add-on](https://kodi.wiki/view/Add-on:Skiptro).
+
 ## Media servers
 
 | | LectusPlay 0.4.0 | Jellyfin 12.4 | Emby 4.10 | Plex |
@@ -75,4 +84,4 @@ We could not confirm the exact version of Plex Media Server, so it is not in the
 
 ## How we wrote this
 
-"Not stated" and "Not confirmed" mean that we found no page that says it, not that it is missing. We used the makers' own pages where we could, and reviews or forums where we could not. The names belong to their owners, and none of them is connected to LectusPlay.
+"Not stated" and "Not confirmed" mean that we found no page that says it, not that it is missing. We used the makers' own pages where we could, and reviews or forums where we could not. The names and logos belong to their owners, and none of them is connected to LectusPlay.
