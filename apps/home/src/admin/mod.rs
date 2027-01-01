@@ -37,6 +37,9 @@ pub(super) fn answer(home: &Home, admin: bool, by: &str, method: &str, path: &st
     if let Some(rest) = path.strip_prefix("/v1/care").filter(|r| r.is_empty() || r.starts_with('/')) {
         return super::care::answer(home, admin, by, method, rest, query, body);
     }
+    if let Some(rest) = path.strip_prefix("/v1/plugins").filter(|r| r.is_empty() || r.starts_with('/')) {
+        return home.care.plugins.answer(home, method, &rest.split('/').filter(|x| !x.is_empty()).collect::<Vec<_>>(), body);
+    }
     let stock = home.library.get().ok_or((404, "path"))?;
     if let Some(rest) = path.strip_prefix("/v1/converter") {
         let v = stock.convert()?;

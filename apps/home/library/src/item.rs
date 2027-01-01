@@ -42,6 +42,8 @@ pub struct Layers {
     pub hand: Layer,
     pub nfo: Layer,
     pub outside: Layer,
+    /// What a plug-in of the admin knew when nobody else did (plugged.rs).
+    pub plug: Layer,
     pub name: Layer,
 }
 

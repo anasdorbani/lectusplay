@@ -102,6 +102,15 @@ class Hook {
   final DateTime? last;
 }
 
+/// A small program beside Home (docs/plugins.md). [can] is what it asks for, [may] what it was given.
+class PluginOf {
+  PluginOf(Answer m) : id = _s(m['id']), name = _s(m['name']), version = _s(m['version']), about = _s(m['about']), to = _s(m['to']), can = _words(m['can']), may = _words(m['may']).toSet(), on = m['on'] == true, paused = m['paused'] == true, good = (m['last'] as Map?)?['ok'] != false, words = _s((m['last'] as Map?)?['words']);
+  final String id, name, version, about, to, words;
+  final List<String> can;
+  final Set<String> may;
+  final bool on, paused, good;
+}
+
 class KeyOf {
   KeyOf(Answer m) : id = _s(m['id']), name = _s(m['name']), rights = _words(m['rights']).toSet(), made = _t(m['made']), used = _t(m['used']);
   final String id, name;
@@ -219,6 +228,17 @@ class Care {
 
   /// Null when it arrived, else why not.
   Future<String?> testHook(Hook h) async { final m = await _do('POST', '/v1/care/hooks/${_in(h.id)}/test'); return m['ok'] == true ? null : _s(m['words']); }
+
+  // ---- plug-ins
+
+  Future<(List<PluginOf>, List<(String, String)>)> plugins() async { final m = await _get('/v1/plugins'); return ([for (final p in _list(m['plugins'])) PluginOf(p)], [for (final r in _list(m['rights'])) (_s(r['id']), _s(r['words']))]); }
+
+  /// It is asked what it is, and is off until somebody agrees. The secret is shown only now.
+  Future<(PluginOf, String)> addPlugin(String url) async { final m = await _do('POST', '/v1/plugins', {'url': url}); return (PluginOf(m), _s(m['secret'])); }
+  Future<PluginOf> changePlugin(PluginOf p, Map<String, Object> to) async => PluginOf(await _do('PUT', '/v1/plugins/${_in(p.id)}', to));
+  Future<PluginOf> againPlugin(PluginOf p) async => PluginOf(await _do('POST', '/v1/plugins/${_in(p.id)}/again'));
+  Future<String> newPluginSecret(PluginOf p) async => _s((await _do('POST', '/v1/plugins/${_in(p.id)}/secret'))['secret']);
+  Future<void> dropPlugin(PluginOf p) => _do('DELETE', '/v1/plugins/${_in(p.id)}');
 
   // ---- guests
 

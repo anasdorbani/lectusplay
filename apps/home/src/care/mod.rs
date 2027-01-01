@@ -8,7 +8,7 @@ pub mod guests;
 #[cfg(test)]
 mod guests_tests;
 mod help;
-mod hooks;
+pub(in crate::web) mod hooks;
 pub mod keys;
 mod pack;
 mod page;
@@ -17,10 +17,12 @@ mod tend;
 mod tests;
 pub mod watched;
 
+use super::plugins::{self, Plugins};
 use super::{Ask, Home, No, map, say, text, why, word};
 use crate::keep::{hash, hex, now, random};
 use crate::lock;
 use copies::Set;
+pub use copies::write_whole;
 use diary::Diary;
 use hooks::Hooks;
 use pack::Bad;
@@ -69,6 +71,7 @@ pub struct Care {
     pub watched: Watched,
     diary: Diary,
     hooks: Hooks,
+    pub plugins: Plugins,
     disks: Mutex<disks::Said>,
     pub keys: keys::Keys,
     pub guests: guests::Guests,
@@ -149,6 +152,7 @@ impl Care {
             watched: Watched::open(data),
             diary: Diary::open(data),
             hooks: Hooks::open(data),
+            plugins: Plugins::open(data),
             disks: Mutex::default(),
             keys: keys::Keys::open(data),
             guests: guests::Guests::open(data),
@@ -166,6 +170,7 @@ impl Care {
         *held(&self.over) = true;
         self.bell.notify_all();
         self.hooks.end();
+        self.plugins.end();
         self.watched.end();
         // What was on its way comes to nothing.
         for (_, t) in held(&self.tickets).drain() {
@@ -184,6 +189,7 @@ impl Care {
             }
         }
         self.diary.add(what, &with);
+        self.plugins.tell(what, &with);
         if let Some(event) = hooks::event_of(what) {
             let words = diary::say(what, &with);
             self.hooks.tell(hooks::Message { id: hex(&random::<8>()), event: event.into(), at: now(), home: self.name.clone(), words, with });
@@ -547,6 +553,7 @@ pub fn begin(home: &Arc<Home>, port: u16) {
     let _ = std::thread::Builder::new().name("tends".into()).spawn(move || tend::run(&h, eyes));
     let h = home.clone();
     let _ = std::thread::Builder::new().name("hooks".into()).spawn(move || h.care.hooks.run(&|name, error| h.care.happened("hook_failed", json!({"name": name, "error": error}))));
+    plugins::begin(home);
     let h = Arc::downgrade(home);
     let r = std::thread::Builder::new().name("care".into()).spawn(move || run(&h, port));
     if let Err(e) = r {

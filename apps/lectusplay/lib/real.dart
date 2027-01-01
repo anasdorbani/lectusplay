@@ -26,6 +26,7 @@ import 'sound.dart' show sound;
 import 'pick.dart' show Folders;
 import 'own_lists.dart';
 import 'people.dart';
+import 'plug_rows.dart';
 import 'releases.dart';
 import 'rust/api/browse.dart' as pages;
 import 'rust/api/channels.dart' as tv;

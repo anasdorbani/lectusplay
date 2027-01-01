@@ -5,6 +5,7 @@ use super::{Care, diary, disks, guests, held, watched};
 use crate::keep::now;
 use crate::records::Json;
 use crate::web::Home;
+use crate::web::screens::left::{Does, left};
 use lectusplay_library::know::Sort;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -32,6 +33,8 @@ pub struct Eyes {
     away: BTreeSet<String>,
     far: Option<Instant>,
     day: i64,
+    /// Whose time of the day is used up, and on which one that was.
+    over: BTreeMap<String, i64>,
 }
 
 fn people(home: &Home) -> BTreeMap<String, String> {
@@ -57,16 +60,17 @@ impl Eyes {
         });
         let people = people(home);
         held(&home.care.names).clone_from(&people);
-        Eyes { rev, people, admins: home.keep.admins(), devices: devices(home), asks: HashSet::new(), wrong: 0, away: BTreeSet::new(), far: None, day: 0 }
+        Eyes { rev, people, admins: home.keep.admins(), devices: devices(home), asks: HashSet::new(), wrong: 0, away: BTreeSet::new(), far: None, day: 0, over: BTreeMap::new() }
     }
 
     fn look(&mut self, home: &Home) {
         let (c, t) = (&home.care, now());
-        let (mut began, mut others) = (vec![], false);
+        let (mut began, mut others, mut used) = (vec![], false, BTreeSet::new());
         self.rev = home.keep.newer(self.rev, &mut |k, when, v| {
             if k.starts_with("seen|") {
                 began.extend(c.watched.place(k, when, v, t));
             }
+            used.extend(k.strip_prefix("used|").and_then(|k| k.split('|').next()).map(String::from));
             others |= k.starts_with("person|") || k.starts_with("rule|");
         });
         // Before those who play: somebody may be new.
@@ -75,6 +79,7 @@ impl Eyes {
         }
         began.iter().for_each(|p| c.plays_or_stops("plays", p, ""));
         c.watched.look(t).iter().for_each(|p| c.plays_or_stops("stops", p, ""));
+        self.limits(home, used);
         self.devices(home);
         self.new_titles(c, home);
         guests::tidy(home);
@@ -88,6 +93,17 @@ impl Eyes {
         if self.day != t / 86_400_000 {
             self.day = t / 86_400_000;
             c.watched.tidy(&self.people.keys().cloned().chain(home.keep.admins()).chain(c.guests.people()).collect(), t);
+        }
+    }
+
+    /// Once a day for each of them, when the last minute was counted.
+    fn limits(&mut self, home: &Home, used: BTreeSet<String>) {
+        let (now, c) = (jiff::Zoned::now(), &home.care);
+        let day = i64::from(now.date().day_of_year());
+        for w in used.iter().filter(|w| left(home, w, &now, Does::Watches).is_some_and(|l| l <= 0)) {
+            if self.over.insert(w.clone(), day) != Some(day) {
+                c.happened("limit_over", json!({"person": self.people.get(w).cloned().unwrap_or_default(), "who": w}));
+            }
         }
     }
 

@@ -90,6 +90,7 @@ may GET /v1/live/guide
 may GET /v1/live/picture/{name}
 own POST /v1/live/heart
 own POST /v1/live/last
+may POST /v1/shared
 may POST /v1/tickets
 own DELETE /v1/tickets/{ticket}
 may POST /v1/downloads/sizes
@@ -175,6 +176,13 @@ no POST /v1/care/hooks
 no PUT /v1/care/hooks/{id}
 no DELETE /v1/care/hooks/{id}
 no POST /v1/care/hooks/{id}/test
+no GET /v1/plugins
+no POST /v1/plugins
+no PUT /v1/plugins/{id}
+no DELETE /v1/plugins/{id}
+no POST /v1/plugins/{id}/again
+no POST /v1/plugins/{id}/secret
+own GET /v1/rows
 no GET /v1/care/keys
 no POST /v1/care/keys
 no PUT /v1/care/keys/{id}

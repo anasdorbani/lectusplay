@@ -26,6 +26,7 @@ mod nfo;
 mod pages;
 mod photos;
 mod pictures;
+mod plugged;
 mod podcasts;
 mod reach;
 pub mod reading;
@@ -50,6 +51,7 @@ pub use leaves::{Leaves, fit, leaf, leaves};
 pub use lectusplay_convert as convert;
 pub use lectusplay_know as know;
 pub use names::order as sort_name;
+pub use plugged::Lacks;
 pub use types::*;
 pub use words::{Said, Words};
 

@@ -556,6 +556,7 @@ impl<'a> Builder<'a> {
                 || matches!(i.sort, Sort::Season | Sort::Episode) && (o.season, o.number, o.last) == (name.season, name.number, name.last)
             {
                 i.layers.outside = w.item.layers.outside.clone();
+                i.layers.plug = w.item.layers.plug.clone();
                 i.sure = w.item.sure;
             } else {
                 (k.asked, k.level, k.source) = Default::default();

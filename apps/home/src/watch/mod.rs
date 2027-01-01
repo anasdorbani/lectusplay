@@ -651,6 +651,11 @@ impl Speaker<'_> {
                     let me = super::media::Me::browser(&self.r.id, &self.r.who, self.r.admin);
                     return super::media::ask(self.home, me, &who, word(0), word(1), &b, self.to).map(|j| j.to_string()).map_err(plainly);
                 }
+                // Rows of plug-ins, as whoever watches here.
+                if super::plugins::is_it(word(1).split('?').next().unwrap_or("")) {
+                    let who = held(&self.who).clone();
+                    return if word(0) == "GET" { Ok(self.home.care.plugins.rows_for(self.home, &who).to_string()) } else { Err("method".into()) };
+                }
                 // Recordings are for everybody, as whoever watches here.
                 let path = word(1).split('?').next().unwrap_or("");
                 if super::media::tickets::is_it(path) {

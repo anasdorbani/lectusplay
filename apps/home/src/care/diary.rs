@@ -59,11 +59,13 @@ fn words(what: &str) -> Option<(&'static str, bool, &'static str, &'static str)>
         "disk_full" => ("disk", true, "The disk with the {place} is full: {free} left.", "Make room now, otherwise nothing more can be recorded or saved."),
         "disk_good" => ("disk", false, "The disk with the {place} has room again: {free} left.", ""),
         "hook_failed" => ("news", true, "A message to {name} did not arrive: {error}", "Look at its address under News from Home, and send a test."),
+        "plugin_paused" => ("news", true, "The plug-in {name} was paused, it failed too often: {error}", "See whether it runs, and switch it on again under Plug-ins."),
         "key_made" => ("access", false, "A key was made for {name}.", ""),
         "key_gone" => ("access", false, "The key for {name} was taken back.", ""),
         "guest_made" => ("access", false, "A link for a guest was made: {name}", ""),
         "guest_gone" => ("access", false, "The link for a guest was taken back: {name}", ""),
-        // Only for messages (hooks.rs), never in the list.
+        // Only for messages (hooks.rs) and plug-ins, never in the list.
+        "limit_over" => ("", false, "The time of {person} is used up for today.", ""),
         "plays" => ("", false, "{person} plays {name}.", ""),
         "stops" => ("", false, "{person} stopped {name}.", ""),
         "test" => ("", false, "This is a test. Messages from LectusPlay Home arrive here.", ""),

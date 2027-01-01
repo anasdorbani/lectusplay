@@ -62,7 +62,7 @@ Future<void> show(WidgetTester t, Widget home, House lib, {Size size = phone, do
 /// Every timer of a page ends with it.
 Future<void> shut(WidgetTester t) async { await t.pumpWidget(const SizedBox()); await t.pump(const Duration(seconds: 6)); }
 
-const rows = [('copies', 'Backup'), ('disks', 'Disks'), ('guests', 'Links for guests'), ('keys', 'Keys for programs'), ('news', 'News to other programs'), ('log', 'What happened'), ('watched', 'The last 7 days')];
+const rows = [('copies', 'Backup'), ('disks', 'Disks'), ('guests', 'Links for guests'), ('keys', 'Keys for programs'), ('news', 'News to other programs'), ('plugins', 'Plug-ins'), ('log', 'What happened'), ('watched', 'The last 7 days')];
 
 void main() {
   setUp(() { deck = Deck(); Engine.others.clear(); });

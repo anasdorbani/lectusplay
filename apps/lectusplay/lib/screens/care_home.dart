@@ -14,6 +14,7 @@ import 'care_keys.dart';
 import 'care_log.dart';
 import 'care_news.dart';
 import 'care_parts.dart';
+import 'care_plugins.dart';
 import 'care_watched.dart';
 import 'devices.dart' show HomeFront, homeOf;
 import 'lib_smaller.dart';
@@ -28,7 +29,7 @@ class HomeItself extends StatefulWidget {
 }
 
 class _All {
-  _All(this.version, this.seen, this.copies, this.disks, this.log, this.hooks, this.keys, this.guests, this.away);
+  _All(this.version, this.seen, this.copies, this.disks, this.log, this.hooks, this.keys, this.guests, this.away, this.plugins);
   final String version;
   final Watching seen;
   final Copies copies;
@@ -38,6 +39,9 @@ class _All {
   final int keys;
   final List<GuestLink> guests;
   final Away? away;
+
+  /// Null when this Home is too old for them.
+  final List<PluginOf>? plugins;
 }
 
 /// Something that wants to be looked at. [seen] is there for what is over by itself.
@@ -52,13 +56,13 @@ class _HomeItselfState extends State<HomeItself> {
     final had = last;
     if (had != null && ++asked % 6 != 0 && !again) {
       final seen = await c.watched();
-      return last = _All(had.version, seen, had.copies, had.disks, had.log, had.hooks, had.keys, had.guests, had.away);
+      return last = _All(had.version, seen, had.copies, had.disks, had.log, had.hooks, had.keys, had.guests, had.away, had.plugins);
     }
     again = false;
     final version = await c.version(); // an older one says here that it cannot do any of it
-    final seen = c.watched(), copies = c.copies(), disks = c.disks(), log = c.log(count: 200), hooks = c.hooks(), keys = c.keys(), guests = c.guests().catchError((_) => const <GuestLink>[]), away = c.away().then<Away?>((a) => a, onError: (_) => null);
+    final seen = c.watched(), copies = c.copies(), disks = c.disks(), log = c.log(count: 200), hooks = c.hooks(), keys = c.keys(), guests = c.guests().catchError((_) => const <GuestLink>[]), away = c.away().then<Away?>((a) => a, onError: (_) => null), plugins = c.plugins().then<List<PluginOf>?>((p) => p.$1, onError: (_) => null);
     await Future.wait([seen, copies, disks, log, hooks, keys]);
-    return last = _All(version, await seen, await copies, await disks, (await log).$1, (await hooks).$1, (await keys).$1.length, await guests, await away);
+    return last = _All(version, await seen, await copies, await disks, (await log).$1, (await hooks).$1, (await keys).$1.length, await guests, await away, await plugins);
   }
   bool again = false;
 
@@ -75,6 +79,7 @@ class _HomeItselfState extends State<HomeItself> {
     else if (a.copies.last == null) { need('save_copy', 'There is no copy yet', 'One press makes it', open: copies); }
     else if (now.difference(a.copies.last!).inDays > 21) { need('save_copy', 'The last copy is old', dayWords(a.copies.last!, now), open: copies); }
     for (final h in a.hooks.where((h) => h.on && !h.good)) { need('send', 'News to ${h.name} does not arrive', h.words, open: () => _open('News to other programs', const NewsPane())); }
+    for (final p in a.plugins ?? const <PluginOf>[]) { if (p.paused) need('unplug', 'The plug-in ${p.name} is paused', p.words, open: () => _open('Plug-ins', const PluginsPane())); }
     if (a.away case final w? when w.on && w.refused.isNotEmpty) need('globe', 'Your own address does not work yet', whyRefused(w), open: () => _open('Away from home', const AwayPane()));
     // What has a place above is not said twice, and what is good again not at all.
     final said = <String>{};
@@ -109,6 +114,7 @@ class _HomeItselfState extends State<HomeItself> {
         On('link', 'Links for guests', () => _open('Links for guests', const GuestsPane()), value: a.guests.isEmpty ? 'None' : '${a.guests.length}'),
         On('key', 'Keys for programs', () => _open('Keys for programs', const KeysPane()), value: a.keys == 0 ? 'None' : '${a.keys}'),
         On('send', 'News to other programs', () => _open('News to other programs', const NewsPane()), value: news.isEmpty ? 'None' : '${news.length}', health: news.isEmpty ? null : news.any((h) => !h.good) ? Health.wait : Health.good),
+        if (a.plugins case final l?) On('unplug', 'Plug-ins', () => _open('Plug-ins', const PluginsPane()), value: l.isEmpty ? 'None' : '${l.length}', health: !l.any((p) => p.on) ? null : l.any((p) => p.on && (p.paused || !p.good)) ? Health.wait : Health.good),
         On('list', 'What happened', () => _open('What happened', const LogPane(), button: const HelpButton()), value: bad == 0 ? 'No problems' : '$bad problem${bad == 1 ? '' : 's'}', health: bad == 0 ? Health.good : Health.wait),
         Padding(padding: const EdgeInsets.only(top: 18), child: Words('${home.name}, version ${a.version}', dim: true)),
       ]),

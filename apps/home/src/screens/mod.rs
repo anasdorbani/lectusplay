@@ -267,6 +267,6 @@ fn play(home: &Home, by: &By, id: &str, b: &Value) -> Result<Value, No> {
 
 /// What a record says of a film of a service: the name, the year and the picture as its list has them.
 fn card(home: &Home, by: &By, t: &Thing) -> Card {
-    let host = For { home: home, device: &by.device, who: by.who.clone() };
+    let host = For { home, device: &by.device, who: by.who.clone() };
     home.watch.title(home, by.port, &t.sid, &t.key, &host).map_or_else(|_| Card::default(), |x| Card { icon: home.watch.picture_behind(&x.picture), name: x.name, year: x.year })
 }

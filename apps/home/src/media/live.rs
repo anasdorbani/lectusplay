@@ -53,7 +53,7 @@ pub fn answer(home: &Home, a: &Ask) -> Result<Value, No> {
 
     let id = |c: &Shown| format!("{}:0:{}", c.sid, c.id);
     let has = |c: &Shown| hearts.contains(&id(c));
-    let host = For { home: home, device: &me.device, who: who.clone() };
+    let host = For { home, device: &me.device, who: who.clone() };
     let one = |c: &Shown| {
         let t = now();
         let mut p = lists.programmes(&l, c, t, t + 12 * HOUR, false).into_iter();

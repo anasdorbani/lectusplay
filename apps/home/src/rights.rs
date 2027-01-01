@@ -41,7 +41,7 @@ pub fn whole(method: &str, path: &str, own: &str) -> bool {
     let path = path.split('?').next().unwrap_or("");
     match (method, path.split('/').filter(|x| !x.is_empty()).skip(1).collect::<Vec<_>>().as_slice()) {
         ("DELETE", ["devices", id]) => *id != own,
-        (_, ["code" | "ask" | "devices" | "away" | "care" | "library" | "converter" | "moving", ..]) => true,
+        (_, ["code" | "ask" | "devices" | "away" | "care" | "plugins" | "library" | "converter" | "moving", ..]) => true,
         _ => false,
     }
 }

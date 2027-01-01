@@ -48,7 +48,8 @@ use places::{Pen, Places};
 pub(super) use places::{icon, sid_of as home_service};
 use serde_json::{Value, json};
 pub use shelf::Stock;
-use shelf::{Index, named};
+use shelf::named;
+pub(super) use shelf::{Index, fold};
 pub(super) use small::from_old;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -57,8 +58,7 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 pub(super) use users::quick;
-use who::May;
-pub(super) use who::{Me, name_of};
+pub(super) use who::{May, Me, name_of};
 
 const JSON: &str = "application/json; charset=utf-8";
 /// The one whose questions these are. Apps look at it to know what they may ask.

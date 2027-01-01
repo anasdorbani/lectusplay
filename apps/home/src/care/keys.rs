@@ -47,7 +47,7 @@ pub fn needs(method: &str, path: &str) -> Needs {
         (["screens" | "tickets", ..], _) | (["film", ..], true) => Needs::Play,
         // A key gives nobody else a way in.
         (["care", "keys", ..], _) => Needs::Never,
-        (["care" | "library" | "converter" | "moving" | "away" | "recordings" | "devices" | "guests", ..] | ["sync"], _) => Needs::All,
+        (["care" | "plugins" | "library" | "converter" | "moving" | "away" | "recordings" | "devices" | "guests", ..] | ["sync"], _) => Needs::All,
         (["admins" | "logins"], true) => Needs::All,
         _ => Needs::Never,
     }

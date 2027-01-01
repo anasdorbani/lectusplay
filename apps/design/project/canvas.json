@@ -2573,6 +2573,38 @@
    "h": 844,
    "title": "Groups: order, names, which are shown; the same name makes two into one",
    "radius": 36
+  },
+  "NewPluginsDesk.dc.html": {
+   "x": 0,
+   "y": 79408,
+   "w": 1440,
+   "h": 900,
+   "title": "Plug-ins: which there are, and how each is",
+   "radius": 24
+  },
+  "NewPluginsAsk.dc.html": {
+   "x": 1520,
+   "y": 79408,
+   "w": 1440,
+   "h": 900,
+   "title": "A new plug-in: it says what it wants, the admin says what it gets",
+   "radius": 24
+  },
+  "NewPluginsPhone.dc.html": {
+   "x": 3040,
+   "y": 79408,
+   "w": 390,
+   "h": 844,
+   "title": "Plug-ins, phone",
+   "radius": 36
+  },
+  "NewPluginPhone.dc.html": {
+   "x": 3510,
+   "y": 79408,
+   "w": 390,
+   "h": 844,
+   "title": "One plug-in, phone",
+   "radius": 36
   }
  },
  "order": [
@@ -2895,7 +2927,11 @@
   "NewShareDesk.dc.html",
   "NewSharePhone.dc.html",
   "NewGroupNamesDesk.dc.html",
-  "NewGroupNamesPhone.dc.html"
+  "NewGroupNamesPhone.dc.html",
+  "NewPluginsDesk.dc.html",
+  "NewPluginsAsk.dc.html",
+  "NewPluginsPhone.dc.html",
+  "NewPluginPhone.dc.html"
  ],
  "notes": {
   "row0": {
@@ -3198,6 +3234,13 @@
    "text": "New, 15: the groups of the service",
    "kind": "title1",
    "maxW": 1910
+  },
+  "row43": {
+   "x": 0,
+   "y": 79178,
+   "text": "New, 16: plug-ins",
+   "kind": "title1",
+   "maxW": 3900
   }
  },
  "designSystems": []

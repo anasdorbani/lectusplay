@@ -80,7 +80,15 @@ pub struct Hooks {
     cancel: Cancel,
 }
 
-fn good_address(url: &str) -> Result<(), No> {
+/// Where nothing is sent, such as the places where computers in the cloud keep their own keys.
+pub fn nowhere(a: std::net::IpAddr) -> bool {
+    match a.to_canonical() {
+        std::net::IpAddr::V4(a) => a.is_link_local() || a.is_unspecified() || a.is_multicast(),
+        std::net::IpAddr::V6(a) => a.is_unicast_link_local() || a.is_unspecified() || a.is_multicast() || a.segments() == [0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254],
+    }
+}
+
+pub fn good_address(url: &str) -> Result<(), No> {
     let bad = |w: &str| Err(sorry("address", w));
     if !(url.starts_with("https://") || url.starts_with("http://")) || url.len() > 2000 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return bad("Write the whole address, beginning with https:// or http://.");
@@ -89,11 +97,6 @@ fn good_address(url: &str) -> Result<(), No> {
     if url.split(['/', '?', '#']).nth(2).is_some_and(|h| h.contains('@')) {
         return bad("Leave out the name and the password before the @.");
     }
-    // Where computers in the cloud keep their own keys.
-    let nowhere = |a: std::net::IpAddr| match a.to_canonical() {
-        std::net::IpAddr::V4(a) => a.is_link_local() || a.is_unspecified() || a.is_multicast(),
-        std::net::IpAddr::V6(a) => a.is_unicast_link_local() || a.is_unspecified() || a.is_multicast() || a.segments() == [0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254],
-    };
     if host.trim_matches(['[', ']']).parse().is_ok_and(nowhere) || host.trim_end_matches('.').eq_ignore_ascii_case("metadata.google.internal") {
         return bad("Nothing can be sent there.");
     }

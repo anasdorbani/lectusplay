@@ -1,7 +1,7 @@
 part of 'real.dart';
 
 /// What LectusPlay Home (lib/home_sync.dart) needs of the library.
-mixin _Home on Library implements HomeHost, RuleHost {
+mixin _Home on Library implements HomeHost, RuleHost, ByKey {
   Real get _r => this as Real;
   late final HomeSync _home;
 
@@ -24,6 +24,12 @@ mixin _Home on Library implements HomeHost, RuleHost {
   Map<String, dynamic> get homeFile => _r._mine;
   @override
   Future<Core> get homeCore => _r._ready;
+
+  @override
+  Future<List<Item>> byKeys(List<String> keys) async {
+    final core = await _r._ready;
+    return [for (final t in await Future.wait([for (final k in keys) core.title(key: k)])) if (t != null) _r._item(t)];
+  }
 
   /// The person's file changed, or the lists of a service.
   void _homeChanged() { if (_hasHome) _home.changed(); }

@@ -170,6 +170,9 @@ pub(crate) mod care;
 #[path = "media/mod.rs"]
 mod media;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[path = "plugins/mod.rs"]
+pub(crate) mod plugins;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[path = "rooms.rs"]
 pub(crate) mod rooms;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -700,7 +703,7 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
         return Err((403, "own").into());
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    if ["/v1/away", "/v1/care", "/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
+    if ["/v1/away", "/v1/care", "/v1/plugins", "/v1/library", "/v1/converter", "/v1/moving"].iter().any(|p| a.path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'))) {
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
         return admin::answer(home, rules, &by, if get { "GET" } else { &a.method }, &format!("{}?{}", a.path, a.query), &b).map(|j| Some(j.to_string()));
     }
@@ -717,6 +720,10 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if media::live::is_it(&a.path) {
         return media::live::answer(home, a).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if plugins::is_it(&a.path) {
+        return plugins::rows(home, a).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if media::time::is_it(&a.path) {

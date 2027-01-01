@@ -6,7 +6,7 @@ use lectusplay_know::Facts;
 /// The first layer that knows something wins, field by field. Numbers elsewhere and pictures are collected from all, the first layer first.
 pub fn merge(l: &Layers) -> Facts {
     let mut f = (*l.hand).clone();
-    for o in [&l.nfo, &l.outside, &l.name] {
+    for o in [&l.nfo, &l.outside, &l.plug, &l.name] {
         macro_rules! first {
             ($($x:ident)*) => { $(if f.$x.is_none() { f.$x.clone_from(&o.$x); })* };
         }
@@ -64,7 +64,7 @@ pub fn later(old: &Facts, new: Facts, levels: (u8, u8)) -> Facts {
 /// Makes `facts` anew, and gives what the item is put in order by.
 pub fn finish(i: &mut Item) -> String {
     let l = &mut i.layers;
-    [&mut l.hand, &mut l.nfo, &mut l.outside, &mut l.name].into_iter().for_each(crate::Layer::tidy);
+    [&mut l.hand, &mut l.nfo, &mut l.outside, &mut l.plug, &mut l.name].into_iter().for_each(crate::Layer::tidy);
     i.facts = merge(l);
     crate::names::order(i.facts.sort.as_deref().unwrap_or(i.name()))
 }
@@ -101,10 +101,12 @@ mod tests {
                 ..Facts::default()
             }
             .into(),
+            plug: Facts { about: s("From a plug-in."), tagline: s("Light."), ..Facts::default() }.into(),
             hand: Facts { name: s("My lamps"), ..Facts::default() }.into(),
         };
         let f = merge(&l);
         assert_eq!((f.name.as_deref(), f.about.as_deref(), f.year, f.rating, f.votes), (Some("My lamps"), Some("From the NFO."), Some(2010), Some(3.0), None));
+        assert_eq!(f.tagline.as_deref(), Some("Light."), "a plug-in only fills what is missing");
         assert_eq!((f.people[0].picture.as_str(), f.ids["tmdb"].as_str(), f.ids.len()), ("x", "2", 2));
         assert_eq!(f.pictures.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(), ["a", "b"]);
     }

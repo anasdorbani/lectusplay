@@ -12,6 +12,7 @@ import '../loading.dart';
 import '../look.dart';
 import '../own_lists.dart' show ownListsOf;
 import '../parts.dart';
+import '../plug_rows.dart';
 import '../shell.dart' show barSpace;
 import '../start.dart' show Who;
 import '../strip.dart';
@@ -52,6 +53,8 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
   final shelves = <Kind, List<Shelf>>{};
   List<Channel> mine = const [], now = const [];
   List<Game> matches = const [];
+  List<PlugRow> plugged = const [];
+  DateTime? _plugged;
   Feed? films, episodes;
   String? source;
 
@@ -64,14 +67,22 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final lib = LibraryOf.of(context), s = '${lib.me.id} ${lib.services.where((s) => s.on).map((s) => '${s.id} ${s.updated} ${s.movies}').join()}';
-    if (s == source) { _channels(); return; }
-    source = s;
+    if (s == source) { _channels(); _plugs(lib, s); return; }
+    source = s; _plugged = null; plugged = const [];
+    _plugs(lib, s);
     films?.gone = true; episodes?.gone = true;
     films = Feed(lib, Kind.movie, const Ask(all: true, sort: 1), _again);
     episodes = Feed(lib, Kind.show, const Ask(all: true, sort: 1), _again);
     for (final k in Kind.values) { lib.pages.shelves(k).then((l) { if (mounted && source == s) setState(() => shelves[k] = l); }, onError: (_) {}); }
     _channels();
     matchesOf(lib)?.matches().then((l) { if (mounted && source == s) { setState(() => matches = l); unawaited(tellTeams(lib)); } }, onError: (_) {});
+  }
+
+  /// Rows of plug-ins, again after as long as Home keeps them itself.
+  void _plugs(Library lib, String s) {
+    if (_plugged case final t? when lib.now.difference(t).inMinutes.abs() < 10) return;
+    _plugged = lib.now;
+    plugRows(lib).then((l) { if (mounted && source == s && (l.isNotEmpty || plugged.isNotEmpty)) setState(() => plugged = l); });
   }
 
   /// Today's, those of one's teams first.
@@ -117,6 +128,7 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
       Lane('top', 'Top 10 this week', cut: Cut.top, slots: items(lib.top.take(10))),
       mineLane('films', 'Films for you', Kind.movie), mineLane('shows', 'Shows for you', Kind.show),
       if (ownListsOf(lib) case final own?) for (final l in own.onHome) Lane('list ${l.key}', l.name, note: l.place, slots: items(own.ownRows[l.key] ?? const [])),
+      for (final p in plugged) Lane('plug ${p.id}', p.name, note: p.from, slots: items(p.items)),
       Lane('soon', 'Soon in cinemas', cut: Cut.soon, slots: [for (final s in lib.soon) Slot(soon: s, trailer: s.trailer)]),
       Lane('now', 'On now', cut: Cut.station, slots: [for (final c in now) Slot(channel: c)], chips: regions.isEmpty ? const [] : ['All', for (final r in regions) r.name], chip: regions.indexWhere((r) => r.name == lib.region) + 1, onChip: (i) => lib.region = i == 0 ? '' : regions[i - 1].name),
       if (!mineToday) sport,

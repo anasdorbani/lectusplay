@@ -17,7 +17,7 @@ const LINE: u64 = 64 << 10;
 const MOST: u64 = 8 << 30;
 
 /// What is in a copy: files, and folders with all that lies right in them and ends so.
-const FILES: [&str; 15] = [
+const FILES: [&str; 16] = [
     "home.jsonl",
     "web-key",
     "own-films",
@@ -30,6 +30,7 @@ const FILES: [&str; 15] = [
     "record/settings.json",
     "away.json",
     "care/hooks.json",
+    "care/plugins.json",
     "care/left-out.json",
     "care/keys.json",
     "care/guests.json",

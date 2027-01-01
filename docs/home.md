@@ -413,6 +413,17 @@ Home can send a message to an address when something happens, up to 20 of them.
 
 `plain` is a `POST` with `{"id","event","at","home","words","with"}`: `words` for people, `with` has the parts (`person`, `device`, `title`, `episode`, `year`, `free`, ...). The header `X-LectusPlay-Signature: t=<seconds>,v1=<hex>` is HMAC-SHA256 with the secret (its text as it is) over `t`, a dot and the body as it came; whoever takes it should refuse one whose `t` is minutes old. More fields may come. Any answer from 200 to 299 is good. With 408, 429, 500 and more, or no answer, Home tries again after 10 seconds, a minute and five minutes; the `id` stays the same. It follows no redirect and shows nothing of an answer but its number.
 
+### Plug-ins
+Small web services that an admin adds by their address. Home asks them and tells them things; nothing of them runs in Home. What a plug-in has to answer is in [plugins.md](plugins.md). 20 at most.
+
+- `GET /v1/plugins` gives `{"plugins": [{"id","name","version","about","to","can","may","on","paused","last": {"at","ok","words"}}], "rights": [{"id","words"}]}`. `can` is what it asks for, `may` what an admin gave it, `to` only the name of its server.
+- `POST /v1/plugins {"url"}` asks `<url>/plugin.json` and adds it, off and with no rights. The answer has its `secret`, which is shown only then. 400 `plugin` with `words` when it does not answer as it should, 400 `address` for an address that is none, or is here already.
+- `PUT /v1/plugins/<id> {"may","on"}`: `may` can only have what is in `can` (400 `bad`). `on` ends a pause, too. `DELETE /v1/plugins/<id>` takes it away, with all it said about titles.
+- `POST /v1/plugins/<id>/again` asks `plugin.json` once more. What it newly wants is in `can` and has to be given first; an answer ends a pause. `POST /v1/plugins/<id>/secret` makes a new secret.
+- `GET /v1/rows?who=` is for every device that is in: `{"rows": [{"id","name","from","items": [{"id","kind"}]}]}`, the rows of plug-ins for one person. `id` is a title of Home's own library that they may see, `kind` is 1 for a film and 2 for a show, `from` the name of the plug-in. In the browser app it goes through `home_ask`.
+
+Plug-ins are in the backup with their secrets (`care/plugins.json`), as messages are.
+
 ### Keys for other programs
 A program at home gets a key of its own, and nobody's password. `docs/api.yaml` describes the calls (OpenAPI 3.1), and every Home gives it at `/v1/openapi` without a token.
 

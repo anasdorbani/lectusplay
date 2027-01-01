@@ -15,6 +15,12 @@ void demoCare(DemoHome home, DateTime now, List<Person> people, {bool calm = fal
   ];
   final keys = <Map<String, Object?>>[{'id': 'k1', 'name': 'Garden screen', 'rights': ['now'], 'made': t(const Duration(days: 30)), 'used': t(const Duration(days: 3))}];
   final hooks = <Map<String, Object?>>[{'id': 'h1', 'name': 'Hallway light', 'form': 'plain', 'to': '192.168.1.40', 'events': ['plays', 'stops'], 'on': true, 'last': {'at': t(const Duration(minutes: 45)), 'ok': calm, 'words': calm ? '' : 'Nobody answers at 192.168.1.40.'}}];
+  Map<String, Object?> plug(String id, String name, String about, String to, List<String> can, List<String> may, {bool on = true, String words = ''}) =>
+    {'id': id, 'name': name, 'version': '1.0', 'about': about, 'to': to, 'can': can, 'may': may, 'on': on, 'paused': words.isNotEmpty, 'last': {'at': t(const Duration(minutes: 12)), 'ok': words.isEmpty, 'words': words}};
+  final plugins = <Map<String, Object?>>[
+    plug('p1', 'Evening films', 'One row of short films for tonight.', '192.168.1.40', ['events', 'people', 'rows', 'about'], ['events', 'rows']),
+    plug('p2', 'Lamps', 'Dims the light when a film starts.', '192.168.1.41', ['events'], ['events'], words: calm ? '' : 'Nobody answers.'),
+  ];
   final guests = <Map<String, Object?>>[
     {'id': 'g1', 'item': 'a1', 'name': 'Metropolis', 'by': people.first.id, 'until': t(const Duration(days: -4)), 'most': 3, 'opened': t(const Duration(hours: 5)), 'seen': 1, 'now': 0},
     {'id': 'g2', 'item': 'a2', 'name': 'The Cabinet of Dr. Caligari', 'by': people.first.id, 'until': t(const Duration(days: -1)), 'most': 1, 'seen': 0, 'now': 0},
@@ -63,6 +69,14 @@ void demoCare(DemoHome home, DateTime now, List<Person> people, {bool calm = fal
     'GET /v1/care/keys': (_) => {'keys': keys, 'rights': [{'id': 'now', 'words': 'See what plays now'}, {'id': 'read', 'words': 'See the library'}, {'id': 'play', 'words': 'Play, stop and change'}, {'id': 'all', 'words': 'Everything, as an admin'}]},
     'POST /v1/care/keys': (b) { keys.add({'id': 'k2', ...(b! as Map).cast<String, Object?>(), 'made': now.millisecondsSinceEpoch}); return {'id': 'k2', 'key': 'lp_7Gk2mXq9Vt4sR8nW3bYz6cHd'}; },
     'DELETE /v1/care/keys/k1': (_) { keys.removeWhere((k) => k['id'] == 'k1'); return <String, Object>{}; },
+    'GET /v1/plugins': (_) => {'plugins': plugins, 'rights': [for (final (id, words) in const [('events', 'Hear what happens'), ('people', 'Know who it was'), ('rows', 'Put rows on Home'), ('about', 'Fill in what is missing')]) {'id': id, 'words': words}]},
+    'POST /v1/plugins': (_) { plugins.add(plug('p3', 'Film notes', 'Writes a few words about old films.', '192.168.1.42', ['people', 'rows', 'about'], [], on: false)); return {...plugins.last, 'secret': 'b7Qm2xVd9'}; },
+    for (final id in const ['p1', 'p2', 'p3']) ...{
+      'PUT /v1/plugins/$id': (b) { final p = plugins.firstWhere((p) => p['id'] == id)..addAll((b! as Map).cast()); if ((b as Map)['on'] != null) p['paused'] = false; return p; },
+      'DELETE /v1/plugins/$id': (_) { plugins.removeWhere((p) => p['id'] == id); return <String, Object>{}; },
+      'POST /v1/plugins/$id/again': (_) => plugins.firstWhere((p) => p['id'] == id)..addAll({'paused': false, 'last': {'at': t(Duration.zero), 'ok': true, 'words': ''}}),
+      'POST /v1/plugins/$id/secret': (_) => {'secret': 'n4Tz8cKw1'},
+    },
     'GET /v1/care/hooks': (_) => {'hooks': hooks, 'events': [for (final (id, words) in const [('plays', 'Somebody starts a movie'), ('stops', 'Somebody stops'), ('new', 'Something new is in the library'), ('recorded', 'A recording is ready'), ('record_failed', 'A recording did not work'), ('asks', 'A device wants to join'), ('disk', 'A disk is nearly full'), ('problem', 'Something went wrong')]) {'id': id, 'words': words}]},
     'POST /v1/care/hooks': (b) { hooks.add({'id': 'h2', ...(b! as Map).cast<String, Object?>()..remove('key')..remove('url'), 'to': '192.168.1.50', 'on': true}); return {'id': 'h2', 'secret': 'q8Zr5tLw'}; },
     'PUT /v1/care/hooks/h1': (b) { hooks.first.addAll((b! as Map).cast()); return <String, Object>{}; },
