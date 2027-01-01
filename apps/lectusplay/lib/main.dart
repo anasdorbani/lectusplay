@@ -32,6 +32,7 @@ import 'screens/remote_now.dart' show ScreenBar;
 import 'screens/settings.dart';
 import 'screens/time_up.dart' show Guard;
 import 'screens/watch_together.dart' show RoomFront;
+import 'small.dart';
 import 'start.dart';
 import 'version.dart';
 
@@ -110,15 +111,15 @@ class LectusPlay extends StatelessWidget {
       textSelectionTheme: const TextSelectionThemeData(cursorColor: Hue.lilac, selectionColor: Hue.here, selectionHandleColor: Hue.lilac)),
     navigatorKey: _pages, navigatorObservers: [BarRoutes()],
     builder: (_, page) => ListenableBuilder(listenable: deck, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!), builder: (_, page) => Stack(fit: StackFit.expand, children: [
-      page!,
+      StaysLarge(child: page!),
       MusicBar(_pages),
       LiveCard(_pages),
       Guard(_pages),
       ScreenBar(_pages),
       RoomFront(_pages),
       HomeFront(_pages),
-      // The small window of a phone, over other apps, has room for the picture only.
-      if (deck.engine case final e? when e.floating) ColoredBox(color: const Color(0xFF000000), child: e.view(fit: BoxFit.contain)),
+      // The small window of a computer or a phone, over other apps, has room for the picture only.
+      if (deck.engine case final e? when e.floating) if (SmallWindow.on.value) SmallFace(e) else ColoredBox(color: const Color(0xFF000000), child: e.view(fit: BoxFit.contain)),
     ])),
     home: home ?? Start(quiet: !start, again: again),
   ));

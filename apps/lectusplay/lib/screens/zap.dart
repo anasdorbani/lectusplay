@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show VerticalDragGestureRecognizer;
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
@@ -8,10 +9,21 @@ import '../data.dart';
 import '../look.dart';
 import 'live_guide.dart';
 
+/// Takes only what goes up where [onlyUp] is said: down is left to the page below.
+class _Swipe extends VerticalDragGestureRecognizer {
+  _Swipe() : super(supportedDevices: const {PointerDeviceKind.touch, PointerDeviceKind.stylus});
+  bool onlyUp = false;
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind kind, double? slop) => super.hasSufficientGlobalDistanceToAccept(kind, slop) && (!onlyUp || globalDistanceMoved < 0);
+}
+
 /// Swiping up or down on a touch screen brings the next channel along with the finger. Let go after a third of the way, or with a throw, it stays.
 class Zap extends StatefulWidget {
-  const Zap({super.key, required this.on, required this.lib, required this.beside, required this.go, required this.onStart, required this.picture, required this.child});
+  const Zap({super.key, required this.on, this.onlyUp = false, required this.lib, required this.beside, required this.go, required this.onStart, required this.picture, required this.child});
   final bool on;
+
+  /// Down does something else here: it brings the page back that the picture came from.
+  final bool onlyUp;
   final Library lib;
 
   /// The channel so many places further on.
@@ -58,7 +70,7 @@ class _ZapState extends State<Zap> with SingleTickerProviderStateMixin {
     if (!held) return;
     final v = at.value + d.primaryDelta! / MediaQuery.sizeOf(context).height;
     // Nothing is there: it gives way only a little.
-    at.value = (near[v < 0 ? 1 : -1] == null ? v.clamp(-.12, .12) : v.clamp(-1.0, 1.0)).toDouble();
+    at.value = widget.onlyUp && v > 0 ? 0 : (near[v < 0 ? 1 : -1] == null ? v.clamp(-.12, .12) : v.clamp(-1.0, 1.0)).toDouble();
   }
 
   Future<void> _end(double speed) async {
@@ -88,7 +100,7 @@ class _ZapState extends State<Zap> with SingleTickerProviderStateMixin {
           if (now[c.id] case final n? when n.isNotEmpty) Text(n, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(17, 500, Hue.soft)),
         ])),
       ]))))),
-    GestureDetector(behavior: HitTestBehavior.translucent, supportedDevices: const {PointerDeviceKind.touch, PointerDeviceKind.stylus},
-      onVerticalDragStart: widget.on ? _start : null, onVerticalDragUpdate: widget.on ? _move : null, onVerticalDragEnd: widget.on ? (d) => _end(d.primaryVelocity ?? 0) : null, onVerticalDragCancel: widget.on ? () => _end(0) : null, child: widget.child),
+    RawGestureDetector(behavior: HitTestBehavior.translucent, gestures: !widget.on ? const {} : {_Swipe: GestureRecognizerFactoryWithHandlers<_Swipe>(_Swipe.new, (s) => s..onlyUp = widget.onlyUp
+      ..onStart = _start..onUpdate = _move..onEnd = ((d) => _end(d.primaryVelocity ?? 0))..onCancel = () => _end(0))}, child: widget.child),
   ]);
 }

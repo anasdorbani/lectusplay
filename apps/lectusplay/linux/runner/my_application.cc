@@ -11,6 +11,49 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// The small window over all others. What it was before is kept, and comes back.
+static gboolean small_on = FALSE;
+static int large_x, large_y, large_w, large_h, small_w = 480, small_h = 270;
+
+static void set_small(GtkWindow* window, gboolean on) {
+  if (on == small_on) return;
+  small_on = on;
+  if (on) {
+    gtk_window_unmaximize(window);
+    gtk_window_get_position(window, &large_x, &large_y);
+    gtk_window_get_size(window, &large_w, &large_h);
+  } else {
+    gtk_window_get_size(window, &small_w, &small_h);
+  }
+  gtk_window_set_decorated(window, !on);
+  gtk_window_set_keep_above(window, on);
+  if (on) {
+    gtk_window_resize(window, small_w, small_h);
+    GdkRectangle room;
+    GdkWindow* at = gtk_widget_get_window(GTK_WIDGET(window));
+    gdk_monitor_get_workarea(gdk_display_get_monitor_at_window(gdk_window_get_display(at), at), &room);
+    gtk_window_move(window, room.x + room.width - small_w - 24, room.y + room.height - small_h - 24);
+  } else {
+    gtk_window_resize(window, large_w, large_h);
+    gtk_window_move(window, large_x, large_y);
+  }
+}
+
+static void small_called(FlMethodChannel* channel, FlMethodCall* call, gpointer data) {
+  GtkWindow* window = GTK_WINDOW(data);
+  const gchar* name = fl_method_call_get_name(call);
+  g_autoptr(FlValue) yes = fl_value_new_bool(TRUE);
+  if (g_str_equal(name, "set")) {
+    set_small(window, fl_value_get_bool(fl_method_call_get_args(call)));
+  } else if (g_str_equal(name, "drag")) {
+    GdkDevice* mouse = gdk_seat_get_pointer(gdk_display_get_default_seat(gtk_widget_get_display(GTK_WIDGET(window))));
+    int x, y;
+    gdk_device_get_position(mouse, nullptr, &x, &y);
+    gtk_window_begin_move_drag(window, 1, x, y, GDK_CURRENT_TIME);
+  }
+  fl_method_call_respond_success(call, yes, nullptr);
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -55,6 +98,10 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  static FlMethodChannel* small = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)), "lectusplay/small", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(small, small_called, window, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

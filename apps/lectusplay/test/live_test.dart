@@ -134,6 +134,22 @@ void main() {
       expect(Fake.log, ['open http://c3']);
     });
 
+    testWidgets('a swipe up on the whole screen goes to the next channel, and the page has it afterwards', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await app(t, const Shell(start: 1), size: phone);
+      final first = deck.playing?.channel?.id;
+      await t.tapAt(place(t).center);
+      await settle(t);
+      final g = await t.startGesture(const Offset(195, 600));
+      for (var i = 0; i < 20; i++) { await g.moveBy(const Offset(0, -20)); await t.pump(const Duration(milliseconds: 16)); }
+      await g.up();
+      await settle(t, 20);
+      final next = deck.playing?.channel?.id;
+      expect((find.byType(PlayerScreen).evaluate().length, next == first), (1, false));
+      await t.binding.handlePopRoute(); await settle(t, 16);
+      expect((find.byType(PlayerScreen).evaluate().length, deck.playing?.channel?.id), (0, next));
+      debugDefaultTargetPlatformOverride = null;
+    });
     testWidgets('a swipe down brings it back, a short one does not', (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       await app(t, const Shell(start: 1), size: phone);

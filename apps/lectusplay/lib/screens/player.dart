@@ -549,6 +549,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   void _screen() { setState(() => full = !full); Engine.fullScreen?.call(full); }
+  void _small() { if (full) _screen(); e.float(); }
   void _open({bool similar = false}) => setState(() { strip = true; this.similar = similar; });
 
   void _onTap(TapUpDetails d, double width) {
@@ -662,7 +663,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
         cursor: shown || strip || side ? MouseCursor.defer : SystemMouseCursors.none, onHover: (d) { if (d.delta != Offset.zero) wake(); },
         child: Listener(
           onPointerSignal: (s) { if (s is PointerScrollEvent && !strip) { wake(); _volume(e.volume - s.scrollDelta.dy.sign * .05); } },
-          child: Zap(on: playing.live && playing.channel != null && !strip && !side && !asking, lib: lib, beside: _beside, go: (c) => _change(channel: c), onStart: () => setState(() => shown = false),
+          child: Zap(on: playing.live && playing.channel != null && !strip && !side && !asking, onlyUp: widget.playing != null && size.height > size.width && const {TargetPlatform.iOS, TargetPlatform.android}.contains(defaultTargetPlatform), lib: lib, beside: _beside, go: (c) => _change(channel: c), onStart: () => setState(() => shown = false),
             picture: closed ? const SizedBox() : RepaintBoundary(child: Covered(strip ? size.height * .5 : on ? low : 0, child: e.picture())),
             child: Stack(fit: StackFit.expand, children: [
             Semantics(label: shown ? 'Hide the controls' : 'Show the controls', child: GestureDetector(behavior: HitTestBehavior.opaque, onTapUp: asking ? null : strip ? (_) => setState(() => strip = false) : (d) => _onTap(d, size.width))),
@@ -752,7 +753,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
         else if (mayTape(c)) button('record', 'Record', (_) { tape(context, c, guide.where((p) => p.on(lib.now)).firstOrNull); wake(); }, named: false),
       if (_canSend) button('cast', 'Play on another screen', (_) => _playOn(), named: true),
       button('more', 'More', (_) => _side(_morePage), named: true),
-      if (e.canFloat && !narrow) button('popup', 'Small window', (_) => e.float(), named: true),
+      if (e.canFloat && !narrow) button('popup', 'Small window', (_) => _small(), named: true),
       if (!touch) button('full', full ? 'Leave full screen' : 'Full screen', (_) => _screen(), named: false),
     ];
     final toLive = Press(label: 'Back to live', onTap: _live, radius: 20, child: SizedBox(height: 40, child: Center(widthFactor: 1, child: Container(

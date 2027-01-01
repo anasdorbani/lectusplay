@@ -91,7 +91,7 @@ extension _More on _PlayerScreenState {
     void go(VoidCallback then) { side.close(); then(); }
     return [
       if (!live && playing.episode != null) SideRow('More like this', () => go(() => _open(similar: true)), icon: 'layers'),
-      if (e.canFloat) SideRow('Small window', () => go(e.float), icon: 'popup'),
+      if (e.canFloat) SideRow('Small window', () => go(_small), icon: 'popup'),
       if (!kIsWeb) SideRow('Play on the TV', () => go(_remote), icon: 'remote'),
       if (_canAsk && !_together) SideRow('Watch together', () => go(_askAlong), icon: 'users'),
       SideRow('Sleep timer', () => side.open(_sleepPage), icon: 'moon', value: left == null ? 'Off' : spell(left.inMinutes + 1), end: next),

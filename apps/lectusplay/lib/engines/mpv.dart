@@ -11,6 +11,7 @@ import 'package:media_kit_video/media_kit_video.dart' show PlatformVideoControll
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../engine.dart';
+import '../small.dart';
 import '../subtitles.dart' show Said;
 import 'steady.dart';
 
@@ -33,6 +34,7 @@ class MpvEngine extends Steady {
     Engine.make = MpvEngine.new;
     _ear.stream.log.listen((l) => _asking?._heard(l));
     if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) Engine.fullScreen = (on) => _window.invokeMethod<void>('Utils.${on ? 'Enter' : 'Exit'}NativeFullscreen');
+    if (_computer) SmallWindow.start();
   }
 
   /// FFmpeg tells what the service answered only to the first mpv of the whole app. This one plays nothing, and is never closed.
@@ -282,6 +284,13 @@ class MpvEngine extends Steady {
   String get pictureCodec => switch (_of('video').where((t) => t.on).firstOrNull) { final t? => codecName(t.codec), _ => '' };
   @override
   String get soundCodec => _sound.isEmpty ? '' : codecName(_of('audio').where((t) => t.on).firstOrNull?.codec ?? _sound);
+
+  @override
+  bool get canFloat => SmallWindow.can;
+  @override
+  bool get floating => SmallWindow.on.value;
+  @override
+  Future<void> float() => SmallWindow.set(true);
 
   @override
   Widget view({BoxFit? fit}) => ListenableBuilder(listenable: this, builder: (_, _) {
