@@ -1722,8 +1722,9 @@ public class SimulatorTest {
         assertEquals("Charade", app.tv.own.here(app.tv.own.onHome().get(1)).get(0).name);
         app.goHome(); idle();
         until(() -> { HomeRows r = app.discover.rowsOfHome.now(); return r != null && r.rows.containsKey("Rainy days") && r.rows.containsKey("Old and good"); });
-        for (int i = 0; i < 12 && with(app.screen(), "Rainy days") == null; i++) press(DOWN);
-        assertTrue(at("Old and good") < at("Rainy days"));
+        until(() -> app.screen() instanceof HomeScreen && ((HomeScreen) app.screen()).lines().containsAll(java.util.Arrays.asList("Rainy days", "Old and good")));
+        java.util.List<String> lines = ((HomeScreen) app.screen()).lines();
+        assertEquals(lines.toString(), lines.indexOf("Old and good") + 1, lines.indexOf("Rainy days"));
         picture("tv-own-rows");
         int[] n = {0};
         app.tv.outside(() -> app.tv.own.bring("trakt"), (x, why) -> n[0] = x == null ? -1 : x);
