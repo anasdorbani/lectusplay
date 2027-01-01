@@ -59,7 +59,31 @@ def table():
     head = '<thead><tr><td></td>' + ''.join(f'<th scope="col"{us(i)}>{app(a.lower())}{a}</th>' for i, a in enumerate(APPS)) + '</tr></thead>'
     sums = f'<tbody class="sum"><tr><th scope="row">Built in and free<small>of the {len(rows)} lines below</small></th>' + ''.join(f'<td{us(i)}>{sum(r[i] == "y" for r in rows)}</td>' for i in range(k)) + '</tr></tbody>'
     return f'<table>{head}{sums}' + ''.join(f'<tbody><tr class="part"><th scope="rowgroup">{g}</th><td class="us"></td><td colspan="{k - 1}"></td></tr>' + ''.join(f'<tr><th scope="row">{n}</th>' + ''.join(cell(x, i) for i, x in enumerate(v.split())) + '</tr>' for n, v in l) + '</tbody>' for g, l in TABLE) + '</table>'
+# The app at the top of the front page, drawn here and moved by front.js. Its films, teams and pictures are made up: docs/pictures/studio.py draws them.
+MOCK = [('tide', 'The Far Tide', '2026, drama, 1 h 52 min', 'Two sisters row the length of a drowned coast.', '#1c6a70'), ('valley', 'Copper Valley', '2024, western, 2 h 4 min', 'A surveyor finds a town that is on no map.', '#7a3420'),
+        ('north', 'Northlight', '2025, adventure, 1 h 47 min', 'A night flight loses its way above the ice.', '#12605a'), ('city', 'Night Harbour', '2026, thriller, 1 h 58 min', 'One ship too many is moored in the port.', '#43246b')]
+MORE = ['moons', 'dunes', 'ice', 'train', 'orchard', 'summer']
+EVENTS = [('pitch', 'Harbour City v Northgate', 'Cup, quarter-final. Since 20:00 on Pitch One', '#1d4a4a', ('harbour', '#123a7a', 'northgate', '#8a6611')), ('race', 'Harbour Grand Prix', 'Racing. Since 19:30 on Track Three', '#5b2033', None), ('ring', 'Title fight: Hale v Brook', 'Boxing. Since 20:45 on Ring Two', '#353a6b', None)]
+LATER = [('lakeside', '#3f1d72', 'eastferry', '#8a3c16', 'Lakeside v Eastferry', '21:15'), ('redmoor', '#6d1020', 'saintalba', '#124a33', 'Redmoor v Saint Alba', '21:30')]
+def mock():
+    art = lambda n, more='': (lambda z: f'<img src="pictures/mock-{n}.webp" width="{z[0]}" height="{z[1]}" alt=""{more}>')(size('mock-' + n))
+    now = lambda i: ' class="now"' if not i else ''
+    duel = lambda a, ca, b, cb: f'<span class="duel2" style="--a:{ca};--b:{cb}">{art("badge-" + a)}{art("badge-" + b)}</span>'
+    words = lambda l: '<div class="words">' + ''.join(f'<div{now(i)}>{x}</div>' for i, x in enumerate(l)) + '</div>'
+    rail = ''.join(f'<i>{icon(n)}</i>' for n in ('search', 'home', 'tv', 'film', 'shows', 'heart'))
+    key = lambda s: f'<span class="key">{icon("play")}{s}</span>'
+    cards = [(duel(*e[4]) if e[4] else art(e[0] + '-wide'), e[1], 'LIVE') for e in EVENTS] + [(duel(*l[:4]), l[4], l[5]) for l in LATER]
+    return ('<div class="demo" role="img" aria-label="LectusPlay in use: somebody looks through films, plays one, and goes to live sport" data-page="home">'
+        + '<div class="walls">' + ''.join(art(n + '-wide', ' fetchpriority="high" class="now"' if not i else '') for i, n in enumerate([m[0] for m in MOCK] + [e[0] for e in EVENTS])) + '</div>'
+        + f'<div class="rail">{MARK}{rail}</div>'
+        + '<div class="films">' + words(f'<b>{t}</b><em>{m}</em><span>{s}</span>' for _, t, m, s, _ in MOCK) + f'<div class="keys">{key("Play")}<span class="dot">{icon("heart")}</span><span class="dot">{icon("more")}</span></div><strong>Your films</strong><div class="row">'
+        + ''.join(art(n, now(i)) for i, n in enumerate([m[0] for m in MOCK] + MORE)) + '</div></div>'
+        + '<div class="sport">' + words(f'<u>LIVE</u><b>{t}</b><em>{m}</em>' for _, t, m, _, _ in EVENTS) + f'<div class="keys">{key("Watch")}<span class="key low">All channels</span></div><strong>Live now</strong><div class="row">'
+        + ''.join(f'<div{now(i)}><p>{p}<u{"" if n == "LIVE" else " class=later"}>{n}</u></p><span>{t}</span></div>' for i, (p, t, n) in enumerate(cards)) + '</div></div>'
+        + f'<div class="runs"><b></b><div><i></i></div><p><span>48:12</span>{icon("pause")}<span>1:03:48 left</span></p></div></div>')
+def glows(): return '<div class="glows" aria-hidden="true">' + ''.join(f'<i{" class=now" if not i else ""} style="--c:{c}"></i>' for i, c in enumerate([m[4] for m in MOCK] + [e[3] for e in EVENTS])) + '</div>'
 def fill(s):
+    s = s.replace('<!--MOCK-->', mock() if '<!--MOCK-->' in s else '').replace('<!--GLOWS-->', glows())
     s = s.replace('<!--TABLE-->', table() if '<!--TABLE-->' in s else '')
     s = re.sub(r'<!--app:(\w+)-->', lambda m: app(m[1]), s)
     s = re.sub(r'<!--pic:(.*?)-->', pic, s, flags=re.S)
@@ -169,7 +193,7 @@ def page(name, title, about, body, kind='', script=True):
 {body}
 <footer class="wrap">
   <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
-  <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="credits.html">Picture credits</a></nav>
+  <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="privacy.html">Privacy</a><a href="credits.html">Picture credits</a></nav>
   <p>LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin, Emby, Plex, Kodi, TiviMate or UHF.</p>
 </footer>''') + ('\n<script src="guide/search.js" defer></script>' if kind.startswith('guide') else '') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
     if up:
@@ -241,6 +265,7 @@ page('index.html', 'LectusPlay: your own streaming service', 'Put your films, sh
 page('download.html', 'Download LectusPlay', 'LectusPlay for Fire TV, Android, Windows, Mac, Linux and iPhone, and LectusPlay Home for a server in your house, with the steps for each.', own('download.html'))
 page('tv/index.html', 'LectusPlay for your TV', 'One button that gets LectusPlay on a Fire TV or Android TV.', own('tv.html'), 'tv-page', False)
 guide()
+document('privacy.html', 'Privacy at LectusPlay', 'What LectusPlay keeps on your device, and whom it asks for stories, pictures and subtitles. Nothing comes to us.', 'docs/privacy.md')
 document('credits.html', 'LectusPlay picture credits', 'Where the pictures of the example films come from.', 'tests/art/CREDITS.md')
 
 # ---- every link leads somewhere, and nothing is asked from another place
