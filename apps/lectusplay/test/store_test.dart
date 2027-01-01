@@ -21,7 +21,7 @@ void main() {
   String at(String n) => 'file:$from/$n';
 
   Library made() {
-    Demo.films.setAll(0, [for (final (i, (id, name, year, genre, plot)) in films.indexed) Item(id: Demo.films[i].id, kind: Kind.movie, name: name, poster: at('$id.jpg'), wide: at('$id-wide.jpg'), year: year, genre: genre, rating: const [7.9, 7.4, 8.1, 7.6, 8.3][i % 5], minutes: 96 + i * 7, plot: plot, versions: Demo.films[i].versions, quality: i.isEven ? '4K' : 'Full HD', languages: 'EN')]);
+    Demo.films.setAll(0, [for (final (i, (id, name, year, genre, plot)) in films.indexed) Item(id: Demo.films[i].id, kind: Kind.movie, name: name, poster: at('$id.jpg'), wide: at('$id-wide.jpg'), year: year, genre: genre, rating: i == 0 ? null : const [7.9, 7.4, 8.1, 7.6, 8.3][i % 5], minutes: 96 + i * 7, plot: plot, versions: Demo.films[i].versions, quality: i.isEven ? '4K' : 'Full HD', languages: 'EN')]);
     Demo.showsAll.setAll(0, [for (final (i, (id, name, plot)) in const [('keeper', 'The Keeper’s Log', 'Alone on a rock with a lamp and a radio, a keeper writes down everything the sea brings.'), ('rain', 'A House of Rain', 'A town learns what the river took.'), ('dawn', 'First Light', 'A harbour town before dawn.')].indexed)
       Item(id: Demo.showsAll[i].id, kind: Kind.show, name: name, poster: at('$id.jpg'), wide: at('$id-wide.jpg'), year: 2024 + i, genre: 'drama', seasons: 2 - i % 2, rating: const [8.2, 7.8, 7.5][i], plot: plot, versions: const [Version('a', 'English, Full HD')])]);
     sportArt.told.addAll({

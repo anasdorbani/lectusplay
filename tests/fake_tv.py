@@ -69,6 +69,18 @@ FILMS = [('Night of the Living Dead', 1968, 'HORROR', 'A group of strangers barr
  ("Gulliver's Travels", 1939, 'FAMILY', 'An animated sailor washes ashore among tiny people.', 'Jessica Dragonette', 6.6),
  ('Santa Fe Trail', 1940, 'WESTERN', 'Cavalry officers face unrest on the frontier.', 'Errol Flynn', 6.2),
  ('Detour', 1945, 'CRIME', 'A hitchhiker takes a dead man\'s identity.', 'Tom Neal, Ann Savage', 7.3)]
+STUDIO = os.environ.get('STUDIO')                         # the made-up films and badges of docs/pictures/studio.py, for the pictures in the stores
+if STUDIO:
+    m = [
+        ('The Far Tide', 2026, 'THRILLER', 'Two sisters row the length of a drowned coast.', 'Ada Marsh, Ines Vale', 7.9, 'tide'), ('Copper Valley', 2024, 'WESTERN', 'A surveyor finds a town that is on no map.', 'Tom Reed', 7.4, 'valley'),
+        ('Northlight', 2025, 'SCI-FI', 'A night flight loses its way above the ice.', 'Mia Frost', 8.1, 'north'), ('Night Harbour', 2026, 'CRIME', 'One ship too many is moored in the port.', 'Ines Vale', 7.6, 'city'), ('Paper Moons', 2025, 'FAMILY', 'A farm on a small world gets a visitor.', 'Ada Marsh', 8.3, 'moons'),
+        ('The Glass Desert', 2023, 'SCI-FI', 'A caravan follows an old map.', 'Tom Reed', 7.2, 'dunes'), ('Under Ice', 2024, 'THRILLER', 'A winter at the edge of a glacier.', 'Mia Frost', 7.5, 'ice'), ('Last Train to Vale', 2025, 'THRILLER', 'Somebody got on and nobody got off.', 'Jon Hale', 8.0, 'train'),
+        ('Red Orchard', 2022, 'ROMANCE', 'Three brothers and one apple tree.', 'Jon Hale', 7.1, 'orchard'), ('The Long Summer', 2026, 'COMEDY', 'Nothing happens, and then it does.', 'Ada Marsh', 7.8, 'summer')]
+    FILMS = [x[:6] for x in m]
+    DRAWN = {**{1000 + k: x[6] for k, x in enumerate(m)}, **{1100 + k: x[6] for k, x in enumerate(m)}, **{1200 + k: x[6] for k, x in enumerate(m)}, 500: 'keeper', 501: 'rain', 502: 'dawn'}
+def sign(n):
+    w = n.lower().split()
+    return f"http://HOST/studio/badge-{'saintalba' if w[0] == 'saint' else 'eastferry' if w[0] == 'ferry' else w[0]}.png" if STUDIO else f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'
 LCATS = [('EN | NEWS', [('UK: Harbour News HD', 'harbour'), ('UK: Northline FHD', 'northline')]), ('EN | SPORTS', [('UK: Pitch One 4K', 'pitch'), ('UK: Pitch One HD', 'pitch'), ('UK: Court Two HD', 'court')]),
  ('EN | MOVIES', [('UK: Kino Classics HD', 'kino')]), ('EN | KIDS', [('UK: Little Kite', 'kite')]), ('EN | DOCUMENTARY', [('UK: Atlas Docs HD', 'atlas')]), ('EN | MUSIC', [('UK: Quiet Jazz', 'jazz')]),
  ('FR | GENERALISTES', [('FR - Canal du Port HD', 'port'), ('FR - Rive Gauche', 'rive')]), ('FR | SPORT', [('FR - Stade Un FHD', 'stade')]), ('AR | اخبار', [('AR: قناة الميناء', 'mina')]), ('XXX | ADULTS', [('Late Night', '')])]
@@ -114,6 +126,7 @@ def on_apps():
 def series(many=False):
     S = [("EN - The Keeper's Log (2024)", 'A new lighthouse keeper finds the last one\'s diary, and an entry for tomorrow.', 'Drama', 200), ('EN - Match of the Week', 'Highlights from the harbour league.', 'Sport', 201), ('FR - Le Port (2021)', 'Une famille de pêcheurs.', 'Drame', 202)]
     if many: S += [(n, 'A trickster is caught by the office that keeps time in order.', 'Fantasy', c) for n, c in (('EN - Loki (2021) FHD', 200), ('|FR| LOKI S01', 202), ('4K-EN - Loki (2021)', 200), ('IT| Loki', 200), ('Loki (MULTI)', 200))]
+    if STUDIO: S = S[:1] + [('EN - A House of Rain (2025)', 'A town learns what the river took.', 'Drama', 200), ('EN - First Light (2026)', 'A harbour town before dawn.', 'Drama', 200)]
     return [dict(num=i + 1, name=n, series_id=500 + i, cover=f'http://HOST/poster/{500+i}.jpg', plot=p, cast='Ada Marsh, Tom Reed', director='', genre=g, releaseDate='2024-02-01', last_modified='1766600000', rating='8.1', rating_5based=4, backdrop_path=[], youtube_trailer='', episode_run_time='1', category_id=str(c)) for i, (n, p, g, c) in enumerate(S)]
 # The login "tongues": invented titles that come once for each language, each time under the name they have there.
 PIC = 'http://HOST/poster/%s/%s.jpg'
@@ -262,11 +275,12 @@ class H(BaseHTTPRequestHandler):
             return self.reply({'teams': [dict(strTeam=t + ' Ladies', strSport='Soccer'), dict(strTeam=t, strSport='Soccer', strBadge=f'http://HOST/icon/{sum(map(ord, t)) % 90}.png', strFanart1=f'http://HOST/poster/{sum(map(ord, t)) % 90}.jpg', strColour1=c, strColour2='#FFFFFF')] if c else None})
         if p.startswith('/scores/'):                                                             # a scoreboard as ESPN has it
             at = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() - 3600)); later = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() + 3600))
-            side = lambda n, k, where, c: dict(homeAway=where, score=k, team=dict(displayName=n, shortDisplayName=n.split()[0], name=n, location=n, color=c, logo=f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'))
+            side = lambda n, k, where, c: dict(homeAway=where, score=k, team=dict(displayName=n, shortDisplayName=n.split()[0], name=n, location=n, color=c, logo=sign(n)))
             game = lambda a, x, b, y, cup, state, say, when: dict(name=f'{b} at {a}', competitions=[dict(date=when, altGameNote=cup, status=dict(type=dict(state=state, shortDetail=say)), competitors=[side(b, y, 'away', '8a6611'), side(a, x, 'home', '123a7a')])])
             on = {'soccer/all': [game('Harbour City', '2', 'Northgate FC', '1', 'Premier Division', 'in', "67'", at), game('Redmoor', '0', 'Saint Alba', '0', 'Premier Division', 'pre', 'Scheduled', later), game('Vale Rovers', '0', 'Eastferry', '0', 'Premier Division', 'pre', 'Scheduled', later)],
                   'basketball/nba': [game('Lakeside Kites', '102', 'Ferry Lights', '98', '', 'in', '4:12 - 4th', at)]}.get(p[len('/scores/apis/site/v2/sports/'):-len('/scoreboard')], [])
             return self.reply({'leagues': [dict(name='National League', abbreviation='NL')], 'events': on})
+        if STUDIO and parts[0] == 'studio': return self.reply(open(f'{STUDIO}/{os.path.basename(p)}', 'rb').read(), 'image/png' if p.endswith('png') else 'image/jpeg')
         if parts[0] in ('icon', 'poster'): return self.picture(parts[-2] if parts[-1] == 'small' else parts[-1], parts[0] == 'icon')
         if p == '/os/api/v1/subtitles': return self.reply({'data': [dict(id=str(k), attributes=dict(language=q.get('languages', 'en'), download_count=9000 // k, hearing_impaired=k == 2, release=f'Release.{k}.1080p', files=[dict(file_id=k, file_name=f'{k}.srt')], feature_details=dict(title='Metropolis', year=1927))) for k in (1, 2, 3)]}, code=200 if self.headers.get('Api-Key') else 403)
         if p.startswith('/tmdb/3/'): return self.tmdb(p[8:], q)
@@ -327,10 +341,11 @@ class H(BaseHTTPRequestHandler):
 
     def vod(self, i):
         f = FILMS[i % 100] if 1000 <= i < 1300 and i % 100 < len(FILMS) else FILMS[1]
-        return {'info': dict(movie_image=f'http://HOST/poster/{i}.jpg', tmdb_id='77', name=f[0], releasedate=f'{f[1]}-01-10', plot=f[3], cast=f[4], director='Fritz Lang' if f[0] == 'Metropolis' else '', genre=f[2].title(), duration_secs=5700 if ART else 180, duration='00:03:00', rating=str(f[5]), youtube_trailer='', backdrop_path=[]), 'movie_data': dict(stream_id=i, container_extension='mkv')} if i < 90000 else {'info': [], 'movie_data': {}}
+        return {'info': dict(movie_image=f'http://HOST/poster/{i}.jpg', tmdb_id='77', name=f[0], releasedate=f'{f[1]}-01-10', plot=f[3], cast=f[4], director='Fritz Lang' if f[0] == 'Metropolis' else '', genre=f[2].title(), duration_secs=5700 if ART or STUDIO else 180, duration='00:03:00', rating=str(f[5]), youtube_trailer='', backdrop_path=[]), 'movie_data': dict(stream_id=i, container_extension='mkv')} if i < 90000 else {'info': [], 'movie_data': {}}
     cache = {}
     def picture(self, name, icon, wide=False):
         i = name.split('.')[0]; i = int(i) if i.isdigit() else sum(map(ord, i)); k = i % 24
+        if STUDIO and not icon: return self.reply(open(f'{STUDIO}/' + (DRAWN[i] if i in DRAWN else ['keeper', 'rain', 'ice', 'dawn', 'north', 'tide'][i % 6] + '-wide') + '.jpg', 'rb').read(), 'image/jpeg')
         if ART:                                                                                # real pictures for the manual, see docs/pictures/make.py
             f = f'{ART}/icon-{i}.png' if icon else f'{ART}/film-{i % 100}.jpg' if 1000 <= i < 1300 else f'{ART}/show-{i}.jpg'
             if os.path.exists(f): return self.reply(open(f, 'rb').read(), 'image/png' if icon else 'image/jpeg')

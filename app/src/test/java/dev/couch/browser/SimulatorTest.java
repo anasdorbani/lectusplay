@@ -2312,6 +2312,30 @@ public class SimulatorTest {
         app.goHome(); idle();
         app.showPhone(null); rest(); picture("m-phone-remote");
     }
+    /** For Google Play: docs/store/make.py runs it. Every title, team and picture is made up. */
+    @org.robolectric.annotation.Config(shadows = Fits.class)
+    @Test public void picturesForTheStores() throws Exception {
+        final String art = System.getenv("STUDIO");
+        org.junit.Assume.assumeTrue(art != null);
+        android.os.SystemClock.setCurrentTimeMillis(System.currentTimeMillis());
+        HomeRows.Kept.quiet = 0;
+        service();
+        app.tv.keep("netline", false);
+        app.tv.keep("test.scores", "http://127.0.0.1:8099/scores"); app.tv.keep("test.sportsdb", "http://127.0.0.1:8099/sportsdb");
+        Item far = null, night = null, train = null, keeper = app.tv.catalog.shows.get(0);
+        for (Item t : app.tv.catalog.shows) if (t.name.startsWith("The Keeper")) keeper = t;
+        for (Item t : app.tv.catalog.movies) { if (t.name.equals("The Far Tide")) far = t; if (t.name.equals("Night Harbour")) night = t; if (t.name.equals("Last Train to Vale")) train = t; }
+        for (TvDb.Watched w : new TvDb.Watched[]{part(night, night.key(), 3300), part(train, train.key(), 2100)}) app.tv.db.watch(app.tv.who(), w);
+        HomeScreen.lastFocused = null;
+        app.showHome(); rest(); press(UP); rest(); picture("s-1-home");
+        app.tv.db.info(SportArt.key("Harbour City", "Football"), "{\"badge\":\"http://127.0.0.1:8099/studio/badge-harbour.png\",\"back\":\"http://127.0.0.1:8099/studio/pitch-wide.jpg\",\"one\":\"#123a7a\"}");
+        java.util.List<HomeRows.Entry> l = new java.util.ArrayList<>();
+        for (Games.Game g : new Games.Game[]{game("Football", "Harbour City", "Northgate", "", -1, 1), game("Basketball", "Lakeside Kites", "Ferry Lights", "", -1, 1), game("Football", "Redmoor", "Saint Alba", "", 1, 3), game("Football", "Vale Rovers", "Eastferry", "", 1, 3)}) l.add(HomeRows.entry(g));
+        app.show(new HomeScreen(app, false, l)); until(() -> shows("102 - 98")); rest(); picture("s-2-live");
+        app.showBrowse(Item.MOVIE); rest(); press(RIGHT); rest(); picture("s-3-movies");
+        app.openTitle(far); rest(); picture("s-4-film");
+        app.openTitle(keeper); rest(); picture("s-5-show");
+    }
     /** Pictures come from the network and fade in. */
     private void rest() throws Exception { for (int i = 0; i < 12; i++) { Thread.sleep(120); idle(); } }
     /** The simulator has no video: a still stands where it would be. */

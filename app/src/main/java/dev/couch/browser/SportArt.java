@@ -37,7 +37,7 @@ final class SportArt {
     SportArt(Tv tv) { this.tv = tv; }
     boolean on() { return tv.on("sportart", true); }
 
-    private static String key(String team, String sport) { return "sport:" + Games.key(team) + "/" + sport; }
+    static String key(String team, String sport) { return "sport:" + Games.key(team) + "/" + sport; }
 
     /** What is known by now, without asking anybody. */
     Look look(String home, String away, String league, String sport) { return look(home, away, league, sport, null); }

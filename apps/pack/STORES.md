@@ -7,7 +7,7 @@ What Google Play and the App Store need, once the features are done. Steps marke
 | | State |
 |---|---|
 | The bundle for phones and tablets | Made by every run of `release.yml`, job "Android for Google Play" |
-| The TV app | Needs a bundle of its own, its banner, and the form factor "Android TV" turned on in the Play Console |
+| The TV app | A bundle of its own (`app.lectusplay.tv`, job "TV" of `release.yml`, or `apps/pack/apk.sh tv-play`): without the right to install apps, and without updates of its own. **owner** turns on the form factor "Android TV" in the Play Console |
 | **owner** A personal account made after 13 November 2023 | [Needs a closed test](https://support.google.com/googleplay/android-developer/answer/14151465) first: at least 12 testers, all of them opted in for 14 days in a row. Then production is asked for. An older account skips this |
 | **owner** Play App Signing | Decide before the first upload. People who installed the file from GitHub can only update from Play when both are signed with the same key |
 | Forms | Data safety, age rating, who it is for, and a login or sample for the people who check it |
@@ -24,7 +24,9 @@ What Google Play and the App Store need, once the features are done. Steps marke
 
 ## For both
 
-- A page about privacy on the website: nothing is collected, and what is asked from TMDB, Trakt or OpenSubtitles when somebody turns it on.
-- Pictures of a phone, a tablet, a TV and a computer with the sample library, never with real channels or posters that belong to others.
+- Done: the page about privacy, `docs/privacy.md` and [on the website](https://anasdorbani.github.io/lectusplay/privacy.html).
+- Done: the texts, `docs/store/texts.md`, each within the length the stores allow.
+- Done: the pictures, `python3 docs/store/make.py`, in the sizes the stores ask for. All films, teams and badges in them are drawn by `docs/pictures/studio.py`.
+- To decide: the live scores and the badges of real teams. ESPN's scoreboard is no documented service and its terms do not speak of apps like this one, and the badges belong to the clubs. They only name who plays, but for the first version in the stores it is the careful way to leave both off.
 - A server for the people who check, with a few free films, for as long as they need it.
-- The updates the app finds by itself must be off in both stores.
+- Done: the updates the app finds by itself are off in the copies for both stores.
