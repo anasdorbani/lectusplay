@@ -1,5 +1,6 @@
 //! Puts it all together: a thread that looks at the clock, one that keeps the guides new, one that finishes what was recorded, and one for each connection.
 
+use crate::ear::{Ear, Heard};
 use crate::feed::{Feed, World};
 use crate::files;
 use crate::guide::Want;
@@ -56,6 +57,33 @@ pub struct Setup {
 impl Setup {
     pub fn new(data: &Path, tools: Option<Tools>) -> Setup {
         Setup { data: data.into(), tools, clock: None, free: None, tick: Duration::from_secs(1) }
+    }
+}
+
+/// So long a screen is waited for that somebody is just leaving.
+const LEAVES: Duration = Duration::from_millis(2500);
+
+/// Why somebody can't watch through Home.
+#[derive(Debug, PartialEq)]
+pub enum Deaf {
+    /// There is no such service.
+    None,
+    /// All its screens are in use, with other channels.
+    Busy,
+}
+pub struct Listening {
+    ear: Arc<Ear>,
+    feed: Arc<Feed>,
+}
+impl Listening {
+    pub fn next(&self, most: Duration) -> Heard {
+        self.ear.next(most)
+    }
+}
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.ear.leave();
+        self.feed.nudge(0);
     }
 }
 
@@ -305,8 +333,9 @@ impl All {
                 warned.insert(p.id.clone());
                 let sid = &p.airing.sid;
                 let watching = self.home.watching(sid);
+                let heard = held(&self.feeds).iter().any(|f| f.0.sid == *sid && f.0.only_heard());
                 let shared = held(&self.feeds).iter().any(|f| f.0.sid == *sid && f.0.channel == p.airing.channel && !f.0.is_over());
-                if watching > 0 && !shared && self.lines(sid) + watching >= self.screens(&self.set(), sid) {
+                if (watching > 0 || heard) && !shared && self.lines(sid) + watching >= self.screens(&self.set(), sid) {
                     self.home.told(Event::Needs {
                         sid: sid.clone(),
                         id: p.id.clone(),
@@ -399,14 +428,55 @@ impl All {
             }
             let there = l.iter().filter(|f| f.0.sid == sid && !f.0.is_over()).count() as u32;
             if there >= self.screens(&self.set(), sid) {
-                // What is only fetched from the past can wait.
-                for f in l.iter().filter(|f| f.0.sid == sid && f.0.past.is_some() && !f.0.is_over()) {
-                    held(&self.again).extend(held(&self.tapes).values().filter(|x| f.0.has(x)).map(|x| x.id.clone()));
-                    f.0.stop();
-                }
+                self.past_waits(&l, sid);
+            }
+            // Who watches was told a minute ago that the recording needs this screen.
+            if self.most(sid).is_some_and(|n| there >= n) {
+                l.iter().filter(|f| f.0.sid == sid && f.0.only_heard()).for_each(|f| f.0.stop());
             }
         }
-        let f = Arc::new(Feed::new(sid, channel, past, t));
+        self.run(&mut l, Arc::new(Feed::new(sid, channel, past, Some(t))));
+    }
+    /// What is only fetched from the past can wait.
+    fn past_waits(&self, l: &[(Arc<Feed>, JoinHandle<()>)], sid: &str) {
+        for f in l.iter().filter(|f| f.0.sid == sid && f.0.past.is_some() && !f.0.is_over()) {
+            held(&self.again).extend(held(&self.tapes).values().filter(|x| f.0.has(x)).map(|x| x.id.clone()));
+            f.0.stop();
+        }
+    }
+    /// How many screens there are, None when nobody says it.
+    fn most(&self, sid: &str) -> Option<u32> {
+        let said = self.source(sid).map_or(0, |s| s.screens());
+        Some(self.set().screens.get(sid).copied().filter(|n| *n > 0).unwrap_or(said)).filter(|n| *n > 0)
+    }
+    /// Somebody watches: with those who have this channel already, or on a screen that is free.
+    fn listen(self: &Arc<Self>, sid: &str, channel: &str) -> Result<Listening, Deaf> {
+        self.source(sid).ok_or(Deaf::None)?;
+        let (most, end) = (self.most(sid), Instant::now() + LEAVES);
+        loop {
+            {
+                let mut l = held(&self.feeds);
+                let same = l.iter().filter(|f| f.0.sid == sid && f.0.channel == channel);
+                if let Some(h) = same.filter_map(|f| f.0.hear().map(|ear| Listening { ear, feed: f.0.clone() })).next() {
+                    return Ok(h);
+                }
+                let lines = l.iter().filter(|f| f.0.sid == sid && !f.0.is_over()).count() as u32;
+                if most.is_none_or(|n| lines < n) {
+                    let feed = Arc::new(Feed::new(sid, channel, None, None));
+                    let ear = feed.hear().ok_or(Deaf::None)?;
+                    self.run(&mut l, feed.clone());
+                    return Ok(Listening { ear, feed });
+                }
+                self.past_waits(&l, sid);
+            }
+            // Whoever goes from one channel to the next leaves the last one in this moment.
+            if Instant::now() > end || self.over.load(SeqCst) {
+                return Err(Deaf::Busy);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    fn run(self: &Arc<Self>, l: &mut Vec<(Arc<Feed>, JoinHandle<()>)>, f: Arc<Feed>) {
         let (g, me) = (f.clone(), self.clone());
         if let Ok(h) = std::thread::Builder::new().name("record-feed".into()).spawn(move || g.run(&*me)) {
             l.push((f, h));
@@ -532,6 +602,19 @@ impl Recorder {
     /// How many screens of this service recordings use now, for whoever wants to watch.
     pub fn busy(&self, sid: &str) -> u32 {
         self.all.lines(sid)
+    }
+    /// Whether the service has this channel. Its list is fetched when it is not here yet: only then it is known for whom a channel is.
+    pub fn knows(&self, sid: &str, channel: &str) -> bool {
+        self.all.source(sid).is_some_and(|s| {
+            if s.channel(channel).is_none() {
+                let _ = s.load(if s.known() { Duration::from_secs(60) } else { Duration::ZERO }, &self.all.cancel);
+            }
+            s.channel(channel).is_some()
+        })
+    }
+    /// A channel as it is sent now, for somebody who watches. It goes on until the answer is dropped.
+    pub fn listen(&self, sid: &str, channel: &str) -> Result<Listening, Deaf> {
+        self.all.listen(sid, channel)
     }
     /// Whether this person may have what was recorded there, by the category its channel has now.
     pub fn may_see(&self, who: &str, a: &Airing) -> bool {

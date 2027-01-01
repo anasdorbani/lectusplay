@@ -1,7 +1,7 @@
 part of 'real.dart';
 
 /// Names, guides, hidden channels, groups and order over the core. The records are kept in the person's file under "channels", by their keys of docs/home.md: they say themselves whose they are.
-mixin _Channels on Library implements OwnChannels {
+mixin _Channels on Library implements OwnChannels, Shares {
   Real get _real => this as Real;
   Map<String, dynamic> get _rules => (_real._mine['channels'] ??= <String, dynamic>{}) as Map<String, dynamic>;
 
@@ -16,6 +16,11 @@ mixin _Channels on Library implements OwnChannels {
   List<OwnGroup> get ownGroups => _groupsOwn;
   @override
   int get hiddenCount => _hiddenThere;
+
+  @override
+  bool shares(String sid) => (_rules['share|$sid'] as Map?)?['on'] == true;
+  @override
+  void share(String sid, bool on) { on ? _rules['share|$sid'] = <String, dynamic>{'on': true} : _rules.remove('share|$sid'); _real._keep(); notifyListeners(); }
 
   /// Records came from Home, or were written here.
   void _rulesCame() => _changes++;

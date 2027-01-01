@@ -324,7 +324,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         else if (path.endsWith(".mpd")) m.setMimeType(MimeTypes.APPLICATION_MPD);
         else if (play.live() && !simple) { ring(url); return; }
         size = play.file == null ? 0 : play.file.length();
-        if (play.past != null) base = play.now().service.xtream() ? ms / 60000 * 60000 : ms;
+        if (play.past != null) base = play.now().service.portal() ? 0 : play.now().service.panel() ? ms / 60000 * 60000 : ms;      // a portal gives the whole programme
         List<MediaItem.SubtitleConfiguration> beside = told != null ? new ArrayList<>(told.subtitles) : play.now() != null ? HomeFilms.subtitles(play.now().service, url) : new ArrayList<>();
         if (play.subtitleFile != null) beside.add(new MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(new File(play.subtitleFile)))
                 .setMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage("und").setLabel("Downloaded").setSelectionFlags(C.SELECTION_FLAG_DEFAULT).setId("downloaded").build());
@@ -424,7 +424,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         if (elsewhere(() -> { })) return;
         if (n == 2 && told != null) { open(0); return; }           // the server closed this channel; it has to open it anew
         if (passing(code)) { hold(code); return; }
-        if (n == 2 && !playlist && play.now() != null && play.now().service.xtream() && !(play.now().url != null && play.now().url.startsWith("http"))) { playlist = true; open(0); return; }
+        if (n == 2 && !playlist && play.now() != null && play.now().service.panel() && !(play.now().url != null && play.now().url.startsWith("http"))) { playlist = true; open(0); return; }
         if (n >= 2) failed(code);
     }
 
@@ -540,7 +540,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         long to = Math.max(0, length() > 0 ? Math.min(ms, length() - 1000) : ms);
         if (play.past != null && !player.isCurrentMediaItemSeekable()) {
             long at = position(), m = to / 60000 * 60000;                      // the service only starts on whole minutes
-            if (play.now().service.xtream() && to > at && m <= at) to = Math.min(m + 60000, length());
+            if (play.now().service.panel() && to > at && m <= at) to = Math.min(m + 60000, length());
             if (to < length()) open(to);
             return;
         }
@@ -705,7 +705,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         Play.Version v = play.now();
         if (!Net.refused(code)) { full = false; return; }
         if (asked == 0) full = true;
-        if (v == null || !v.service.xtream() || asked++ > 2 && asked % 3 != 0) return;
+        if (v == null || !v.service.panel() || asked++ > 2 && asked % 3 != 0) return;
         // Is it really about the number of screens?
         final Play mine = play;
         tv.ask(() -> login(v), (s, why) -> {
@@ -796,7 +796,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         tries++;
         if (play.past != null && !play.pastOther && !started) { play.pastOther = true; open(resumeAt); return; }
         if (cannot && tries >= 2 || code == 404 || code == 410) {
-            if (play.live() && !playlist && play.now() != null && play.now().service.xtream()) { playlist = true; open(0); return; }
+            if (play.live() && !playlist && play.now() != null && play.now().service.panel()) { playlist = true; open(0); return; }
             if (otherVersion()) return;
             if (cannot && !(play.live() && e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)) { trouble("format"); return; }      // an empty answer is no picture, not a strange one
         }
@@ -823,7 +823,7 @@ final class Engine implements Player.Listener, Meter.Owner {
     private void failed(int code) {
         if (!Net.refused(code) && otherVersion()) return;
         Play.Version v = play.now();
-        if (v == null || !v.service.xtream() || code == 404) { trouble("picture"); return; }
+        if (v == null || !v.service.panel() || code == 404) { trouble("picture"); return; }
         // Ask the service whether every screen it allows is taken.
         final Play mine = play;
         tv.ask(() -> login(v), (s, why) -> {
@@ -1015,7 +1015,7 @@ final class Engine implements Player.Listener, Meter.Owner {
     /** Asks the service now and then how many screens it counts, while somebody is looking. */
     private void countScreens() {
         Play.Version v = play.now();
-        if (v == null || !v.service.xtream() || Net.now() - askedScreens < 20000) return;
+        if (v == null || !v.service.panel() || Net.now() - askedScreens < 20000) return;
         askedScreens = Net.now();
         final Play mine = play;
         tv.ask(() -> login(v), (s, why) -> { if (play == mine && s != null) { screens = s.screens > 0 ? s.used + " of " + s.screens + " in use" : s.used + " in use"; many = s.screens > 0 && s.used > s.screens; } });
@@ -1028,7 +1028,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         if (held > 0 || waiting()) retry();
         final Play mine = play;
         Play.Version v = play == null ? null : play.now();
-        if (v == null || !v.service.xtream()) { said.on("Only this one is open now"); return; }
+        if (v == null || !v.service.panel()) { said.on("Only this one is open now"); return; }
         main.postDelayed(() -> tv.ask(() -> login(v), (s, why) -> {
             if (play != mine) return;
             askedScreens = 0;

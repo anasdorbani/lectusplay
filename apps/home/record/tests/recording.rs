@@ -571,3 +571,77 @@ fn a_box_with_tuners() {
     let x = &r.recordings()[0];
     assert!(x.file.ends_with(".ts") && x.length > 50, "without ffmpeg it stays as it came: {x:?}");
 }
+
+/// So many bytes of a channel, or why not.
+fn hear(l: &Listening, least: usize) -> Result<Vec<u8>, u16> {
+    let (mut b, end) = (vec![], std::time::Instant::now() + Duration::from_secs(20));
+    while b.len() < least && std::time::Instant::now() < end {
+        match l.next(Duration::from_secs(1)) {
+            Heard::Part(p) => b.extend_from_slice(&p),
+            Heard::Nothing => {}
+            Heard::Over(n) => return Err(n),
+        }
+    }
+    Ok(b)
+}
+
+#[test]
+fn several_watch_on_one_screen() {
+    let s = show(1, 5, 3, "With them");
+    let c = Case::new("ears", 20., 1, vec![s.clone()]);
+    wait("the services", 20, || !matches!(c.r().listen("aa", "1"), Err(Deaf::None)));
+    assert!(matches!(c.r().listen("zz", "1"), Err(Deaf::None)));
+    let one = c.r().listen("aa", "1").unwrap();
+    let first = hear(&one, 40_000).unwrap();
+    let two = c.r().listen("aa", "1").unwrap();
+    // Who comes later has a picture at once, and can play it.
+    let second = hear(&two, 40_000).unwrap();
+    for b in [&first, &second] {
+        assert!(b.len() % 188 == 0 && b.chunks(188).all(|p| p[0] == 0x47));
+        let p = c.dir.0.join("heard.ts");
+        fs::write(&p, b).unwrap();
+        let (seconds, kinds, _) = look(&p);
+        assert!(seconds > 0.5 && kinds.contains("h264"), "{seconds} {kinds}");
+    }
+    assert_eq!((c.tv.asked("live 1"), c.tv.most.load(SeqCst), c.r().busy("aa")), (1, 1, 1));
+    // The only screen has another channel, until those who watch it go.
+    assert!(matches!(c.r().listen("aa", "2"), Err(Deaf::Busy)));
+    // A recording of the same channel goes with them, and stays when they leave.
+    c.want("once", &s, json!({"before": 0, "after": 0}));
+    wait("the recording", 20, || c.all().iter().any(|r| r.state == State::Now && r.began > 0));
+    drop((one, two));
+    let r = &c.done(1, 40)[0];
+    near(r.length as f64, 180., 12., "the recording");
+    assert_eq!(c.tv.asked("live 1"), 1);
+    // From one channel to the next with the one screen.
+    wait("the end", 10, || c.r().busy("aa") == 0);
+    let (begin, one) = (c.tv.refused.load(SeqCst), c.r().listen("aa", "1").unwrap());
+    hear(&one, 1000).unwrap();
+    drop(one);
+    let two = c.r().listen("aa", "2").unwrap();
+    hear(&two, 1000).unwrap();
+    assert!(c.tv.refused.load(SeqCst) - begin <= 4 && c.tv.most.load(SeqCst) == 1);
+    drop(two);
+    // A service that says no.
+    c.tv.screens.store(0, SeqCst);
+    wait("the end", 10, || c.r().busy("aa") == 0);
+    assert!(hear(&c.r().listen("aa", "1").unwrap(), 1000).is_err_and(|n| n >= 400));
+    wait("the end", 10, || c.r().busy("aa") == 0);
+}
+
+#[test]
+fn a_recording_takes_the_screen_of_who_watches() {
+    let s = show(1, 3, 1, "Needed");
+    let c = Case::new("takes", 20., 1, vec![s.clone()]);
+    wait("the services", 20, || !matches!(c.r().listen("aa", "2"), Err(Deaf::None)));
+    c.want("once", &s, json!({"before": 0, "after": 0}));
+    let other = c.r().listen("aa", "2").unwrap();
+    hear(&other, 1000).unwrap();
+    c.time.to(s.start - 40_000);
+    wait("the question", 30, || c.house.events.lock().unwrap().iter().any(|e| matches!(e, Event::Needs { .. })));
+    c.time.go();
+    assert_eq!(hear(&other, usize::MAX), Err(0));
+    drop(other);
+    let r = &c.done(1, 40)[0];
+    assert!(r.length > 30, "{r:?}");
+}

@@ -259,7 +259,7 @@ fn kind(key: &str) -> &str {
     match key.split('|').next().unwrap_or("") {
         "last" => "seen",
         "bell" | "hide" | "group" | "order" | "episodes" => "list",
-        "chan" => "service",
+        "chan" | "share" => "service",
         k => k,
     }
 }

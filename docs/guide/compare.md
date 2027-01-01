@@ -1,6 +1,6 @@
 # Compare
 
-LectusPlay beside other good programs, so that you can choose the right one. Looked up on 31 December 2026. Prices are for the United States, in dollars. The sources are below each table. Things change: tell us if a line is no longer true.
+LectusPlay beside other good programs, so that you can choose the right one. Looked up on 31 December 2026, and our own column on 1 January 2027. Prices are for the United States, in dollars. The sources are below each table. Things change: tell us if a line is no longer true.
 
 ## Who is better served elsewhere
 
@@ -24,7 +24,7 @@ It says for 19 things whether an app has them built in and free. "Paid" means th
 
 ## Media servers
 
-| | LectusPlay 0.4.0 | Jellyfin 12.4 | Emby 4.10 | Plex |
+| | LectusPlay 0.5.0 | Jellyfin 12.4 | Emby 4.10 | Plex |
 |---|---|---|---|---|
 | Films and shows from your disk | Yes | Yes | Yes | Yes |
 | Several libraries | Yes | Yes | Yes | Yes |
@@ -62,12 +62,12 @@ We could not confirm the exact version of Plex Media Server, so it is not in the
 
 ## Players
 
-| | LectusPlay 0.4.0 | TiviMate 6.0 | UHF 2.14 | Kodi 21.3 |
+| | LectusPlay 0.5.0 | TiviMate 6.0 | UHF 2.14 | Kodi 21.3 |
 |---|---|---|---|---|
 | Your own film files | Yes | Not stated | Not stated | Yes |
 | Jellyfin, Emby and Plex | Yes. Plex: not on TVs yet | Not stated | Yes | Jellyfin, with an add-on |
 | Runs on | Fire TV, Android TV, Android, Windows, Mac, Linux, browser | Android TV, Google TV, Fire TV | iPhone, iPad, Apple TV, newer Macs | Android, computers and more |
-| Xtream login and M3U | Yes, also Stalker, which is not on TVs yet | Yes, also Stalker | Yes | With an add-on |
+| Xtream login and M3U | Yes, also Stalker | Yes, also Stalker | Yes | With an add-on |
 | Past programmes | Yes | Paid | Yes | If the source has them |
 | Recording | On the server, or while the app is open | Paid | With UHF Server on a computer | Needs a TV server |
 | Channels at once | Up to 4 | Yes | Up to 4 | Not stated |

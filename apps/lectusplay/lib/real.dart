@@ -41,6 +41,7 @@ import 'record.dart';
 import 'rust/api/live.dart' as cat;
 import 'screens/live_guide.dart' show Replays;
 import 'setup.dart';
+import 'shares.dart';
 import 'timeline.dart';
 import 'served.dart';
 import 'version.dart' show version;
@@ -131,8 +132,8 @@ class Real extends Library with People, Limits, _Setup, _Own, _Depth, _Live, _Ch
       await _refreshSources();
       // Once a day the fastest of several addresses is looked for, before anything is fetched from it.
       for (final s in services.where((s) => s.on && s.addresses.length > 1 && fastest(s.id) && _due(_measured[s.id], 24)).toList()) { _measured[s.id] = now; await addresses(s.id).catchError((_) => const <Address>[]); }
-      final days = switch (choice('often', 'Every day')) { 'Every week' => 7, 'Off' => 9999, _ => 1 };
-      for (final s in services.where((s) => s.on && (kIsWeb ? s.channels + s.movies + s.shows == 0 : _short(s) || _due(s.updated, days * 24))).toList()) { // a browser has the lists of Home, which keeps them fresh
+      final hours = switch (choice('often', 'Every day')) { 'Every 6 hours' => 6, 'Every 12 hours' => 12, 'Every week' => 7 * 24, 'Off' => 9999 * 24, _ => 24 };
+      for (final s in services.where((s) => s.on && (kIsWeb ? s.channels + s.movies + s.shows == 0 : _short(s) || _due(s.updated, hours))).toList()) { // a browser has the lists of Home, which keeps them fresh
         if (_running.contains(s.id) || !_due(_tried[s.id], 1)) continue;
         _tried[s.id] = now;
         await update(s.id).drain<void>().catchError((_) {});
@@ -463,13 +464,22 @@ class Real extends Library with People, Limits, _Setup, _Own, _Depth, _Live, _Ch
   // ---- playing
 
   Map<String, String> _headers(PlayOut p) => {'User-Agent': p.agent, if (p.referer.isNotEmpty) 'Referer': p.referer, for (final (k, v) in p.more?.headers ?? const <(String, String)>[]) k: v};
+  /// Where Home has this channel for everybody. A browser gets everything by Home anyway, which then does the same by itself.
+  Future<String?> _shared(String id) async {
+    final l = id.split(':'), service = int.tryParse(l.first);
+    return kIsWeb || !_hasHome || service == null || l.length < 3 ? null : Shares.at(this, _home, sidOf(service), l.sublist(2).join(':'));
+  }
   @override
   Future<Playing> open({Item? item, Episode? episode, Channel? channel, Version? version, bool fromStart = false}) async {
     if (item != null) { if (await _downs?.play(item, episode: episode, version: version, fromStart: fromStart) case final p?) return p; }
     if (plans.instead(channel?.id ?? item!.id, channel: channel) case final p?) return p; // a recording has the connection
     if (channel != null && !plans.asking) _seen(channel);
     final core = await _ready;
-    if (channel != null) { final (p, gain) = await (core.play(key: channel.id), _gain(channel.id)).wait; served.watch(); return Playing(p.url, title: channel.name, live: true, channel: channel, gain: gain, headers: _headers(p), more: _extras(p, channel.id)); }
+    if (channel != null) {
+      final (p, gain, by) = await (core.play(key: channel.id), _gain(channel.id), _shared(channel.id)).wait;
+      served.watch();
+      return Playing(by ?? p.url, title: channel.name, live: true, channel: channel, gain: gain, headers: by == null ? _headers(p) : const {}, more: by == null ? _extras(p, channel.id) : null);
+    }
     final id = item!.id, h = _history[id] as Map?;
     final all = item.versions.isEmpty || item.versions.any((v) => v.name.isEmpty) ? _with(item, versions: await _versions(id)) : item;
     if (all.versions.isEmpty) throw StateError('This title is no longer there.');

@@ -37,7 +37,7 @@ async def main(first, second, third, fourth):
             await m.tap('TV services', exact=True)
             await m.snap('services')
             await m.tap('Add a service')
-            await m.tap('Jellyfin')
+            await m.tap('Media server')
             await m.type('Server address', f'127.0.0.1:{jelly}')
             await m.tap('Next', exact=True)
             await m.tap('ada', exact=True)

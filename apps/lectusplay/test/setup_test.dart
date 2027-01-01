@@ -288,10 +288,12 @@ void main() {
       final lib = Demo(at: at);
       await show(t, const ServicesScreen(), lib: lib);
       expect(find.text('Off. Its login, lists and history are kept.'), findsOneWidget);
+      await t.ensureVisible(press('Use Second TV, off')); await t.pump();
       await t.tap(press('Use Second TV, off'));
       await wait(t);
       expect([for (final s in lib.services) s.on], [true, true]);
       expect(find.text('Off. Its login, lists and history are kept.'), findsNothing);
+      await t.ensureVisible(press('Use My TV, on')); await t.pump();
       await t.tap(press('Use My TV, on'));
       await wait(t);
       expect([for (final s in lib.services) s.on], [false, true]);

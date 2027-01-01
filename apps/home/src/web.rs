@@ -45,6 +45,8 @@ pub struct Home {
     /// What screens at home may fetch by themselves.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub tickets: media::tickets::Tickets,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub shared: media::shared::Shared,
     /// The daily minutes of the TVs that do not count themselves.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub time: media::time::Time,
@@ -76,6 +78,8 @@ impl Home {
             care,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             tickets: Default::default(),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            shared: Default::default(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             time: Default::default(),
         }
@@ -481,6 +485,10 @@ fn talk(mut s: TcpStream, home: &Home) -> io::Result<()> {
         return r;
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Some(r) = media::shared::give(&mut s, home, &a) {
+        return r;
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Some(r) = tv::talk(&mut s, &a) {
         return r;
     }
@@ -700,6 +708,11 @@ fn answer(home: &Home, a: &Ask, get: bool) -> Result<Option<String>, No> {
     if media::taped::is_it(&a.path) {
         let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
         return media::taped::answer(home, a, &b).map(|j| Some(j.to_string()));
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if media::shared::is_it(&a.path) {
+        let b = if a.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&a.body).map_err(|_| (400, "bad"))? };
+        return media::shared::answer(home, a, &b).map(|j| Some(j.to_string()));
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if media::live::is_it(&a.path) {

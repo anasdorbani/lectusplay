@@ -40,6 +40,7 @@
 mod adverts;
 mod after;
 mod api;
+mod ear;
 mod feed;
 mod ffmpeg;
 mod files;
@@ -59,9 +60,10 @@ mod tuner;
 mod types;
 mod words;
 
+pub use ear::Heard;
 pub use lectusplay_convert::{Tools, find_tools};
 pub use lectusplay_core::Cancel;
 pub use plan::{Clash, Planned, Will};
-pub use recorder::{Free, Recorder, Setup};
+pub use recorder::{Deaf, Free, Listening, Recorder, Setup};
 pub use tuner::{Station, Tuner, find as find_tuners, look as look_at_tuner};
 pub use types::*;

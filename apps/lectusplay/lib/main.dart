@@ -38,6 +38,7 @@ import 'screens/watch_together.dart' show RoomFront;
 import 'small.dart';
 import 'start.dart';
 import 'version.dart';
+import 'text_size.dart';
 
 /// With --dart-define=DEMO=true it shows sample titles, for designs.
 Future<void> main(List<String> args) async {
@@ -116,7 +117,7 @@ class LectusPlay extends StatelessWidget {
     theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: const Color(0xFF000000), fontFamily: 'Schibsted', colorScheme: const ColorScheme.dark(primary: Hue.purple, surface: Color(0xFF000000)), splashFactory: NoSplash.splashFactory,
       textSelectionTheme: const TextSelectionThemeData(cursorColor: Hue.lilac, selectionColor: Hue.here, selectionHandleColor: Hue.lilac)),
     navigatorKey: _pages, navigatorObservers: [BarRoutes()],
-    builder: (_, page) => ListenableBuilder(listenable: deck, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!), builder: (_, page) => Stack(fit: StackFit.expand, children: [
+    builder: (_, page) => TextSize(child: ListenableBuilder(listenable: deck, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!), builder: (_, page) => Stack(fit: StackFit.expand, children: [
       StaysLarge(child: page!),
       MusicBar(_pages),
       LiveCard(_pages),
@@ -126,7 +127,7 @@ class LectusPlay extends StatelessWidget {
       HomeFront(_pages),
       // The small window of a computer or a phone, over other apps, has room for the picture only.
       if (deck.engine case final e? when e.floating) if (SmallWindow.on.value) SmallFace(e) else ColoredBox(color: const Color(0xFF000000), child: e.view(fit: BoxFit.contain)),
-    ])),
+    ]))),
     home: home ?? Start(quiet: !start, again: again),
   ));
 }

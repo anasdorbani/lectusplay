@@ -68,6 +68,6 @@ def answer(h, q, f):
     return say([])
 
 def test(h, q):
-    if 'forget' in q: KEYS.clear()
+    if 'forget' in q: KEYS.clear(); state['in'].clear()
     if 'lose' in q: state['lose'] = int(q['lose'])
     return h.reply({'asked': state['asked']})

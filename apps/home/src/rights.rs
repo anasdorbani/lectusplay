@@ -62,7 +62,7 @@ pub fn sees(r: &Rights, k: &str, limit: Option<&str>) -> Sees {
     let (Some(kind), Some(of)) = (p.next(), p.next()) else { return Sees::Nothing };
     let mine = r.admin || of == r.who;
     let yes = match kind {
-        "service" | "chan" => r.admin || services(limit).is_none_or(|l| l.iter().any(|s| s == of)),
+        "service" | "chan" | "share" => r.admin || services(limit).is_none_or(|l| l.iter().any(|s| s == of)),
         "seen" | "tracks" | "list" | "love" | "read" | "hear" | "used" | "more" | "last" | "bell" | "play" | "hide" | "group" | "order" | "episodes" => mine,
         // An app shows everybody it could change to, and would take the first of the people for the admin, and nobody's limits for none.
         "person" | "limit" => mine || r.app,
@@ -109,7 +109,7 @@ pub fn brought(r: &Rights, k: &str, v: Option<&str>, had: Option<&str>) -> Optio
         }
         // An app has a place where people choose their own PIN.
         "pin" if r.app && of == r.who => same,
-        "person" | "limit" | "pin" | "more" | "chan" | "service" if r.admin => same,
+        "person" | "limit" | "pin" | "more" | "chan" | "share" | "service" if r.admin => same,
         _ => None,
     }
 }

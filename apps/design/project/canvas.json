@@ -2541,6 +2541,38 @@
    "h": 844,
    "title": "The player while the picture is on another screen",
    "radius": 36
+  },
+  "NewShareDesk.dc.html": {
+   "x": 2930,
+   "y": 76768,
+   "w": 1440,
+   "h": 900,
+   "title": "The same, computer",
+   "radius": 24
+  },
+  "NewSharePhone.dc.html": {
+   "x": 4450,
+   "y": 76768,
+   "w": 390,
+   "h": 844,
+   "title": "A service: one stream for everyone at home, phone",
+   "radius": 36
+  },
+  "NewGroupNamesDesk.dc.html": {
+   "x": 0,
+   "y": 78088,
+   "w": 1440,
+   "h": 900,
+   "title": "The same, computer",
+   "radius": 24
+  },
+  "NewGroupNamesPhone.dc.html": {
+   "x": 1520,
+   "y": 78088,
+   "w": 390,
+   "h": 844,
+   "title": "Groups: order, names, which are shown; the same name makes two into one",
+   "radius": 36
   }
  },
  "order": [
@@ -2859,7 +2891,11 @@
   "NewKeepDesk.dc.html",
   "NewKeepPhone.dc.html",
   "NewKeepWherePhone.dc.html",
-  "NewAirPhone.dc.html"
+  "NewAirPhone.dc.html",
+  "NewShareDesk.dc.html",
+  "NewSharePhone.dc.html",
+  "NewGroupNamesDesk.dc.html",
+  "NewGroupNamesPhone.dc.html"
  ],
  "notes": {
   "row0": {
@@ -3152,9 +3188,16 @@
   "row41": {
    "x": 0,
    "y": 76538,
-   "text": "New, 14: a backup by itself, and AirPlay",
+   "text": "New, 14: a backup by itself, AirPlay, and one stream for everyone",
    "kind": "title1",
-   "maxW": 2850
+   "maxW": 4840
+  },
+  "row42": {
+   "x": 0,
+   "y": 77858,
+   "text": "New, 15: the groups of the service",
+   "kind": "title1",
+   "maxW": 1910
   }
  },
  "designSystems": []

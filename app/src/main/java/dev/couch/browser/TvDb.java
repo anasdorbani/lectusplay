@@ -34,6 +34,10 @@ final class TvDb extends SQLiteOpenHelper {
             return s;
         }
         boolean xtream() { return "xtream".equals(kind); }
+        /** A Stalker portal: a login like the others, with a MAC address as its username. */
+        boolean portal() { return xtream() && Portal.is(user, pass); }
+        /** An Xtream service, which counts its screens and makes its addresses in the one known way. */
+        boolean panel() { return xtream() && !portal(); }
         /** Jellyfin or Emby: "pass" is then the key this TV got when somebody signed in, never a password. */
         boolean jellyfin() { return "jellyfin".equals(kind); }
         /** The films on LectusPlay Home. */

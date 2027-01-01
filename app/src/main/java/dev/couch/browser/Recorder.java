@@ -111,7 +111,12 @@ public final class Recorder extends Service {
     public static final class Alarm extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             Tv tv = Tv.get(c);
-            if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) { restore(c, tv); HomeHere.again(tv); return; }
+            if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) {
+                restore(c, tv); HomeHere.again(tv);
+                // Android 10 and later let only an app with the right to be over others open itself.
+                if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) && tv.on("startboot", false)) try { c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { /* it stays closed */ }
+                return;
+            }
             if (i.getData() == null || i.getData().getLastPathSegment() == null) return;
             TvDb.Todo t = tv.db.todo(Long.parseLong(i.getData().getLastPathSegment()));
             if (t == null || !t.state.equals("wait")) return;
@@ -243,7 +248,7 @@ public final class Recorder extends Service {
             String direct = null;
             try (android.database.Cursor c = tv.db.getReadableDatabase().rawQuery("SELECT url FROM item WHERE service=? AND kind=0 AND xid=?", new String[]{"" + s.id, k[2]})) { if (c.moveToNext()) direct = c.getString(0); }
             Playing own = s.jellyfin() ? Playing.open(s, i.xid, "", true, false, 0) : null;      // the server has to open it first
-            String url = own != null ? own.url : Sync.play(s, i, null, direct, false);
+            String url = own != null ? own.url : Shared.by(s, i, Sync.play(s, i, null, direct, false));
             try (okhttp3.Response r = Http.connect(this, url, 20000)) {
                 if (r.code() >= 400) throw new Http.Refused(r.code(), "");
                 InputStream in = r.body().byteStream();

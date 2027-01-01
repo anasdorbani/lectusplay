@@ -928,8 +928,10 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     private final java.util.Set<Item> tried = new java.util.HashSet<>();
     private void fetchGuide(Item t) {
-        if (closed || !tried.add(t) || !tv.shows(t, System.currentTimeMillis(), System.currentTimeMillis() + 1).isEmpty()) return;
+        if (closed || !tried.add(t)) return;
         TvDb.Service s = tv.service(t.service);
+        // The guide of a portal begins now: what a channel keeps is asked for by itself.
+        if (!(s != null && s.portal() && t.archive > 0) && !tv.shows(t, System.currentTimeMillis(), System.currentTimeMillis() + 1).isEmpty()) return;
         if (s == null || !s.xtream()) return;
         tv.ask(() -> { tv.sync.guideOf(s, t); return true; }, (x, why) -> { if (x != null && !closed) guide.clear(); });
     }

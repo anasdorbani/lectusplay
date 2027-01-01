@@ -37,7 +37,7 @@ The calendar opens the programmes along the time. On a TV, Right from a channel 
 | Watch a channel you hid | Hidden, at the end of the groups. **Ask for the PIN** there keeps it for those who know the PIN |
 | See 2 or 4 channels at once | More choices, then watch 2 or 4 channels. Your service must allow that many screens. **Keep this view** puts it among your groups |
 | See today's matches | Sport today, at the top of the groups. It reads the guide of your channels, so what the guide does not name is missing |
-| Put the groups of your service in order, or leave some out | Settings, Channels and guide, Groups of the service |
+| Put the groups in order, give one another name, or leave some out | Settings, Channels and guide, Groups. Two with the same name become one. **Categories of the service** there does the same for the categories |
 | Begin with Live TV or with the last channel | Settings, Channels and guide, Start with |
 
 ## Record on LectusPlay Home

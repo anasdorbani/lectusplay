@@ -74,7 +74,7 @@ void main() {
       await hold(t, 'Court Two'); await press(t, 'In a group'); }));
     for (final (n, s) in [('phone', phone), ('computer', computer)]) { testWidgets('louder, $n', (t) => look(t, 'OwnLoud-$n', s, library: made(), home: const Shell(start: 1), then: () async {
       await hold(t, 'Pitch One'); await press(t, 'Louder or quieter'); for (var i = 0; i < 3; i++) { await t.tap(label('Sound, more')); await settle(t, 2); } })); }
-    for (final (n, s) in [('phone', phone), ('computer', computer)]) { testWidgets('groups of the service, $n', (t) => look(t, 'OwnService-$n', s, library: made(), home: const GroupsScreen())); }
+    for (final (n, s) in [('phone', phone), ('computer', computer)]) { testWidgets('groups of the service, $n', (t) => look(t, 'OwnService-$n', s, library: made()..choose('groupsnames', '{"Sports":"Games"}')..choose('groupsoff', 'News'), home: const GroupsScreen())); }
     testWidgets('another name, phone', (t) => look(t, 'OwnName', phone, library: made(), home: const Shell(start: 1), then: () async {
       await hold(t, 'Court Two'); await press(t, 'Another name'); }));
     testWidgets('the order of a group, phone', (t) => look(t, 'OwnOrder', phone, library: made(), home: const OwnGroupScreen('g2'), then: () async => t.tap(label('Order of the channels'))));
@@ -184,11 +184,32 @@ void main() {
     t.semantics.customAction(find.semantics.byLabel('Move Sports'), const CustomSemanticsAction(label: 'Move up')); await settle(t, 4);
     expect(groupsInOrder(l)[2], 'Sports');
     await press(t, 'Hide Kids');
-    expect(l.goneGroups, contains('Kids'));
+    expect(groupsInOrder(l), isNot(contains('Kids')));
     await press(t, 'Show Kids');
-    expect(l.goneGroups, isNot(contains('Kids')));
+    expect(groupsInOrder(l), contains('Kids'));
+    await press(t, 'Name of Kids');
+    await t.enterText(find.byType(EditableText), 'Sports'); await t.tap(find.text('Save')); await settle(t, 8);
+    expect(groupsInOrder(l).where((g) => g == 'Kids' || g == 'Sports'), ['Sports'], reason: 'two with one name are one');
+    final both = {for (final g in const ['Kids', 'Sports']) for (final c in await l.channels(group: g)) c.id};
+    expect({for (final c in await channelsIn(l, 'Sports')) c.id}, both);
+    final places = Places(l); addTearDown(places.dispose); await places.load();
+    expect({for (final c in await places.all.firstWhere((p) => p.name == 'Sports').channels(l)) c.id}, both);
     await press(t, 'As the service has them');
     expect(groupsInOrder(l), l.groups('live'));
+  });
+  testWidgets('the categories of the service: another name, two in one, moved and hidden', (t) async {
+    final l = await app(t, const GroupsScreen(inside: true)), all = [for (final c in await l.categories()) c.name];
+    Future<List<String>> shown() async { final p = Places(l); await p.load(); p.turn(Place.categories); final r = [for (final x in p.all) if (x.inside != null) x.name]; p.dispose(); return r; }
+    expect(await shown(), all);
+    for (final g in all.take(2)) { await press(t, 'Name of $g'); await t.enterText(find.byType(EditableText), 'Mine'); await t.tap(find.text('Save')); await settle(t, 8); }
+    expect(await shown(), ['Mine', ...all.skip(2)]);
+    final p = Places(l); addTearDown(p.dispose); await p.load(); p.turn(Place.categories);
+    final mine = p.all.firstWhere((x) => x.name == 'Mine'), n = {for (final c in await l.categories()) c.name: c.count};
+    expect([(await mine.channels(l)).length, mine.count], [n[all[0]]! + n[all[1]]!, n[all[0]]! + n[all[1]]!]);
+    await press(t, 'Hide ${all[2]}');
+    expect(l.goneGroups, contains(all[2]));
+    await press(t, 'As the service has them');
+    expect((await shown()).first, all.first);
   });
 
   testWidgets('another name and the times are for everybody, and only an admin has them', (t) async {

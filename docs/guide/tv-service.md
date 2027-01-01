@@ -14,13 +14,13 @@ An **Xtream login**: a server address, a username and a password. Your service g
 
 ## Your service gave you a portal and a MAC address
 
-This is a **Stalker portal**. On a phone, a tablet, a computer or in the browser:
+This is a **Stalker portal**. On a phone, a tablet, a computer or in the browser (on a Fire TV or Android TV it is called **Portal**, and your phone can type it for you):
 
 1. Choose **TV service**, then **Stalker portal**.
 2. Type the address of the portal and the MAC address that your service has on file for you. LectusPlay does not make one up.
 3. If you also got a username and a password, switch that on and type them.
 
-Channels, films, shows, the guide and past programmes then work as with any other service. The app for Fire TV and Android TV cannot do this yet.
+Channels, films, shows, the guide and past programmes then work as with any other service.
 
 ## It worked when
 

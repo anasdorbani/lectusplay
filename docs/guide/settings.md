@@ -7,6 +7,9 @@ Where to change what you see, and how to add what other sites know about your fi
 | You want to | Go to |
 |---|---|
 | Another colour | Settings, Look |
+| Larger words on a phone, a tablet or a computer | Settings, Look, Text size |
+| A TV that cuts off the edges | Settings, Look, Screen edges, on that TV |
+| The controls to stay longer | Settings, Player, Hide the controls after |
 | Bigger subtitles, or another language | Settings, Subtitles |
 | Jumps longer than 10 seconds | Settings, Player |
 | Channels by number | Settings, Channels and guide |

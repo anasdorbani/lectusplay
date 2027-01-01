@@ -420,6 +420,38 @@ public class HomeTest {
         assertEquals("nothing here is lost", 444, fake == null ? 444 : app.tv.db.one(0, film.key()).pos);
     }
 
+    /** A channel goes through Home when the admin wants that, and plays without it when Home cannot. */
+    @Test public void oneStreamForEverybody() throws Exception {
+        launch(real());
+        service();
+        app.showSettings("Your devices"); idle(); ((SettingsScreen) app.screen()).focusRow(0); press(OK);
+        until("found", () -> shows("Not now")); press(OK);
+        until("an account", () -> shows("Choose a password"));
+        box("Name").setText("Anna"); press(DOWN); box("New password").setText(WORDS); press(DOWN, OK);
+        until("joined", () -> app.tv.home.joined() && app.screen() instanceof SettingsScreen);
+        Tv tv = app.tv;
+        Item t = tv.catalog.channels.get(0);
+        TvDb.Service s = tv.service(t.service);
+        String direct = Sync.play(s, t, null, null, false);
+        assertEquals(direct, Shared.by(s, t, direct));
+        assertTrue(Shared.can(tv, s));
+        Shared.set(tv, s, true);
+        tv.db.wrote.run();
+        String by = Shared.by(s, t, direct);
+        assertTrue(by, Shared.asks(by));
+        String[] at = {""};
+        until("Home gives it", () -> { Thread q = new Thread(() -> { try { at[0] = Shared.real(tv, by); } catch (Exception e) { at[0] = "" + e; } }); q.start(); q.join(20000); return at[0].contains("/shared/"); });
+        Thread q = new Thread(() -> {
+            try (okhttp3.Response r = Http.connect("x", by, 15000)) { at[0] = r.code() + " " + r.body().byteStream().read(); } catch (Exception e) { at[0] = "" + e; }
+        });
+        q.start(); q.join(30000);
+        assertEquals("200 71", at[0]);                               // a transport stream begins with a G
+        real.destroy(); real.waitFor();
+        q = new Thread(() -> { try { at[0] = Shared.real(tv, by); } catch (Exception e) { at[0] = "" + e; } });
+        q.start(); q.join(40000);
+        assertEquals(direct, at[0]);
+    }
+
     @Test public void isLetIn() throws Exception { letIn(fake()); }
     @Test public void isLetInByTheRealOne() throws Exception { letIn(real()); }
 

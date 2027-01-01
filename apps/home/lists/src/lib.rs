@@ -50,6 +50,10 @@ pub trait Host: Sync {
     fn picture(&self, url: &str) -> String;
     /// The same for something to play. `live` for a channel, `service` its number.
     fn play(&self, p: PlayOut, live: bool, service: u16) -> PlayOut;
+    /// Where a channel plays that Home gives to everybody over one connection.
+    fn shared(&self, _service: u16, _channel: &str) -> Option<PlayOut> {
+        None
+    }
 }
 
 /// The number of the service in "service:kind:xid".
@@ -504,7 +508,12 @@ impl View {
                 let key: String = a.next()?;
                 let live = key.split(':').nth(1) == Some("0");
                 let service = number_of(&key);
-                give!(host.play(c().play(key)?, live, service))
+                let p = c().play(key.clone())?;
+                // It is then no screen of its own.
+                match key.splitn(3, ':').nth(2).filter(|_| live).and_then(|id| host.shared(service, id)) {
+                    Some(p) => give!(host.play(p, true, 0)),
+                    None => give!(host.play(p, live, service)),
+                }
             }
             "play_episode" => {
                 let key: String = a.next()?;

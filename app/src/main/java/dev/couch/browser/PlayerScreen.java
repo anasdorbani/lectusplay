@@ -379,10 +379,13 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         unask();
         if (!go) engine.seek(0);
         engine.pause(false);
-        hideAt = android.os.SystemClock.uptimeMillis() + 3000;
+        hideAt = stays();
         focusControls();
         refresh();
     }
+
+    /** When the controls go away again. */
+    private long stays() { return android.os.SystemClock.uptimeMillis() + Long.parseLong(app.tv.set("panelhide", "5")) * 1000; }
 
     private void unask() {
         askedAt = 0;
@@ -811,7 +814,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
 
     private void open(boolean on) {
         if (on) shelf(false);
-        hideAt = android.os.SystemClock.uptimeMillis() + 5000;
+        hideAt = stays();
         if (on == open) { if (on && calm) { calm(false); focusControls(); } return; }
         open = on;
         peek = false;
@@ -828,7 +831,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     void toggle() {
         engine.pause(!engine.paused());
         scrobble(engine.paused() ? "pause" : "start");
-        hideAt = android.os.SystemClock.uptimeMillis() + 5000;
+        hideAt = stays();
         signUntil = android.os.SystemClock.uptimeMillis() + 700;
         removeCallbacks(redraw);
         postDelayed(redraw, 710);
@@ -848,7 +851,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     @Override public boolean key(KeyEvent e) {
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, once = down && e.getRepeatCount() == 0;
-        if (down) hideAt = android.os.SystemClock.uptimeMillis() + 5000;
+        if (down) hideAt = stays();
         if (askedAt > 0) {
             if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY) { if (once) answer(true); return true; }
             return k != KeyEvent.KEYCODE_DPAD_LEFT && k != KeyEvent.KEYCODE_DPAD_RIGHT && k != KeyEvent.KEYCODE_DPAD_CENTER && k != KeyEvent.KEYCODE_ENTER && k != KeyEvent.KEYCODE_BACK;

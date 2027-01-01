@@ -326,10 +326,11 @@ final class Play {
         if (file != null) return Uri.fromFile(file).toString();
         Version v = now();
         if (v == null) return null;
-        if (past != null) return Sync.past(v.service, v.item, v.service.xtream() ? null : v.source, v.url, past.start + skip * 1000 + later(v.item), Math.min(System.currentTimeMillis(), past.stop + 120000 + later(v.item)), pastOther);
+        if (past != null) return Sync.past(v.service, v.item, v.service.xtream() ? null : v.source, v.url, past.start + (v.service.portal() ? 0 : skip * 1000) + later(v.item), Math.min(System.currentTimeMillis(), past.stop + 120000 + later(v.item)), pastOther);
         Episode e = v.episode != null ? v.episode : episode();
         if (e != null) return e.url != null ? e.url : Sync.episode(v.service, e.id, e.ext);
-        return Sync.play(v.service, v.item, v.ext, v.url, playlist);
+        String at = Sync.play(v.service, v.item, v.ext, v.url, playlist);
+        return live() && !playlist ? Shared.by(v.service, v.item, at) : at;
     }
 
     // ---- reading episodes

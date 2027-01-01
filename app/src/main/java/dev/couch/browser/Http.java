@@ -54,7 +54,7 @@ final class Http {
     private static OkHttpClient client;
 
     private static synchronized OkHttpClient client() {
-        if (client == null) client = new OkHttpClient.Builder().addNetworkInterceptor(c -> c.proceed(Keys.sign(c.request()))).readTimeout(20, TimeUnit.SECONDS)
+        if (client == null) client = new OkHttpClient.Builder().addInterceptor(Http::behind).addNetworkInterceptor(c -> c.proceed(Keys.sign(c.request()))).readTimeout(20, TimeUnit.SECONDS)
                 .connectionSpecs(java.util.Arrays.asList(new ConnectionSpec.Builder(ConnectionSpec.COMPATIBLE_TLS).allEnabledCipherSuites().allEnabledTlsVersions().build(), ConnectionSpec.CLEARTEXT))
                 .eventListener(new EventListener() {
                     @Override public void callEnd(Call c) { gone(c); }
@@ -67,6 +67,33 @@ final class Http {
     }
 
     private static void gone(Call c) { live.remove(c); Status s = meter.get(); if (s != null) s.closed(c); }
+
+    /** An address that has to be asked for right before it plays, such as a channel of a portal. Everything that reads a stream comes through here. */
+    private static Response behind(okhttp3.Interceptor.Chain c) throws IOException {
+        Request r = c.request();
+        String url = r.url().toString();
+        boolean portal = Portal.asks(url);
+        Tv tv = Tv.there();
+        if (!portal && !Shared.asks(url) || tv == null) return c.proceed(r);
+        Status was = meter.get();
+        meter.remove();                                              // the questions are not the list that is loading
+        try {
+            for (boolean again = false; ; again = true) {
+                String to = portal ? Portal.real(tv, url) : Shared.real(tv, url);
+                boolean by = portal || Portal.asks(to);
+                if (!portal && by) to = Portal.real(tv, to);
+                if (c.call().isCanceled()) throw new IOException("Canceled");
+                Request.Builder q = r.newBuilder().url(to);
+                if (by) q.header("User-Agent", Portal.AGENT);
+                Response got = c.proceed(q.build());
+                if (!portal || again || got.code() < 400 || !Portal.over(url)) return got;
+                got.close();                                         // the link of a while ago is worth nothing any more
+            }
+        } catch (Refused e) {
+            return new Response.Builder().request(r).protocol(okhttp3.Protocol.HTTP_1_1).code(e.code > 0 ? e.code : 502).message("no link").body(okhttp3.ResponseBody.create(e.body == null ? "" : e.body, null)).build();
+        } catch (IllegalArgumentException e) { throw new IOException("not a usable address", e); }
+        finally { if (was != null) meter.set(was); }
+    }
 
     /** Wait is for the answer and for each piece of it, in ms; 0 for the usual. */
     static Call call(Request r, int wait) {
@@ -125,7 +152,7 @@ final class Http {
             String to = r.header("Location");
             r.close();
             if (to == null) throw new Refused(code, "");
-            URL u = new URL(url), next = new URL(u, to);
+            URL u = r.request().url().url(), next = new URL(u, to);
             if (!next.getHost().equals(u.getHost())) headers = open(headers);     // keys are for the first server only
             url = next.toString();
         }
@@ -193,7 +220,7 @@ final class Http {
         return open(null, url, wait, headers);
     }
 
-    private static InputStream open(Object owner, String url, int wait, String... headers) throws IOException {
+    static InputStream open(Object owner, String url, int wait, String... headers) throws IOException {
         Response r = ask(owner, url, wait, headers);
         Status s = meter.get();
         InputStream in = r.body().byteStream();

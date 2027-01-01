@@ -75,7 +75,7 @@ final class Records {
     /** The name of a service on every device; empty as long as its own server has not said who it is. */
     static String sid(TvDb.Service s) {
         switch (s.kind) {
-            case "xtream": return sid("xtream\n" + s.user + "\n" + s.pass);
+            case "xtream": return sid(s.portal() ? Portal.name(s) : "xtream\n" + s.user + "\n" + s.pass);
             case "m3u": return sid("m3u\n" + s.server);
             case "link": return sid("link");
             case "folder": { String id = s.ids.split("\n")[0]; return id.isEmpty() ? "" : sid("folder\n" + id); }
@@ -144,7 +144,7 @@ final class Records {
             case "list": case "bell": return on[LIST];
             case "person": case "limit": case "pin": case "rule": return true;       // whom the rest belongs to and what they may do: no switch for that
             case "used": case "more": return !old(k);
-            case "service": case "chan": return on[SERVICE];
+            case "service": case "chan": case "share": return on[SERVICE];
             case "hide": case "group": case "order": case "episodes": return on[LIST];
             case "set": return on[SETTING];
             default: return false;

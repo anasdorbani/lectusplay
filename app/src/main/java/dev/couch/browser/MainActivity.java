@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.INK);
         setContentView(root);
+        edges();
         // The keyboard comes only when asked for, not over a QR code when the app comes back.
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         tv = Tv.get(this);
@@ -380,13 +381,36 @@ public class MainActivity extends Activity {
         return super.dispatchKeyEvent(e);
     }
 
+    /** Everything a little smaller, for a TV that cuts off the edges. */
+    void edges() { float k = 1 - Integer.parseInt(Tv.get(this).set("edges", "0")) / 100f; root.setScaleX(k); root.setScaleY(k); }
+
+    /** Since Android 10 an app opens itself only with the right to be over others. A Fire TV has no page to give it. */
+    static boolean canStart(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 29 || android.provider.Settings.canDrawOverlays(c)) return true;
+        android.content.ComponentName at = overlays(c).resolveActivity(c.getPackageManager());
+        return at != null && !at.getClassName().contains("Dummy");
+    }
+    private static Intent overlays(Context c) { return new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + c.getPackageName())); }
+    void mayStart() {
+        if (!tv.on("startboot", false) || android.os.Build.VERSION.SDK_INT < 29 || android.provider.Settings.canDrawOverlays(this)) return;
+        try { startActivity(overlays(this)); } catch (RuntimeException e) { tv.keep("startboot", false); }
+    }
+
+    private void leave() {
+        if (!tv.on("askclose", false)) { super.onBackPressed(); return; }
+        List<SidePanel.Item> l = new ArrayList<>();
+        l.add(new SidePanel.Item("Stay", R.drawable.ic_home, null, this::closePanel));
+        l.add(new SidePanel.Item("Close", R.drawable.ic_off, null, () -> { closePanel(); super.onBackPressed(); }));
+        openPanel("Close LectusPlay?", null, l);
+    }
+
     @Override public void onBackPressed() {
         if (panel != null) { Runnable up = panel.up; if (up != null) up.run(); else closePanel(); return; }
         if (tv.seeing() != null && below.isEmpty() && web == null && screen instanceof HomeScreen && !((HomeScreen) screen).web) { Tv.Person p = tv.seeing(); show(new PeopleScreen(this, p)); return; }
         SideMenu menu = screen instanceof Page ? ((Page) screen).menu : null;
         if (inMenu()) {                                           // one step up: from a page to Home, from Home out
             if (!below.isEmpty() || web != null) menu.leave();
-            else if (screen instanceof HomeScreen && !((HomeScreen) screen).web) super.onBackPressed();
+            else if (screen instanceof HomeScreen && !((HomeScreen) screen).web) leave();
             else goHome();
             return;
         }
@@ -1418,11 +1442,18 @@ public class MainActivity extends Activity {
                 main.post(() -> { if (card != null && card.want == w) w.typed.on(t, send); });
                 return send ? "Sent to the TV." : "";
             }
+            case "portal":
             case "xtream":
             case "m3u": {
                 TvDb.Service s = new TvDb.Service();
                 s.kind = of(f, "what"); s.name = of(f, "name"); s.server = of(f, "server"); s.user = of(f, "user"); s.pass = of(f, "pass"); s.guide = of(f, "guide"); s.more = of(f, "more");
                 if (s.server.isEmpty()) return "Fill in the address first.";
+                if (s.kind.equals("portal")) {
+                    if (Portal.mac(s.user) == null) return "A MAC address has six pairs, such as 00:1A:79:12:34:56.";
+                    s.kind = "xtream";
+                    String name = of(f, "login");
+                    s.pass = name.isEmpty() && s.pass.isEmpty() ? "" : name + ":" + s.pass;
+                }
                 Sync.tidy(s);
                 for (TvDb.Service o : tv.services) if (o.kind.equals(s.kind) && o.user.equals(s.user) && !java.util.Collections.disjoint(Ways.all(o), Ways.all(s))) { s.id = o.id; if (s.xtream()) { s.more += "\n" + String.join("\n", Ways.all(o)); Sync.tidy(s); } }
                 main.post(() -> { if (!(screen instanceof ConnectScreen) || !((ConnectScreen) screen).login(s)) { ConnectScreen c = new ConnectScreen(this, s); show(c); c.login(s); } });

@@ -28,6 +28,7 @@ import 'library.dart' show Choice, choose;
 import 'services.dart';
 import 'sign_in.dart' show Turning;
 import '../tapes.dart';
+import '../text_size.dart';
 
 Widget _rows(List<Widget> l) => Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: l));
 
@@ -59,6 +60,7 @@ class PlayerPane extends StatelessWidget {
     _pick(context, 'languages', 'Language of titles', 'language', 'Any', _same(const ['Any', 'English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese', 'Turkish', 'Arabic'])),
     _pick(context, 'sound', 'Sound language', 'audiolang', '', {'': 'As the film comes', ...Online.languages}),
     if (const {TargetPlatform.linux, TargetPlatform.macOS, TargetPlatform.windows}.contains(defaultTargetPlatform) && !kIsWeb) _flip(context, 'sound', 'Dolby and DTS straight to the amplifier', 'untouched', standard: false, on: 'On', off: 'Off'),
+    _pick(context, 'timer', 'Hide the controls after', 'panelhide', '3', const {'3': '3 seconds', '5': '5 seconds', '10': '10 seconds'}),
     _pick(context, 'shape', 'Picture shape', 'shape', 'Fit', _same([for (final f in Fit.values) f.label])),
     const Rule(8, 8),
     _flip(context, 'copy', 'Hide repeats', 'merge'),
@@ -119,7 +121,7 @@ class ChannelsPane extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_rows([
       Line('order', 'Order of channels', value: lib.byName ? 'By name' : 'By number', onTap: () => lib.byName = !lib.byName),
       _pick(context, 'play', 'Start with', 'startwith', 'home', const {'home': 'Home', 'live': 'Live TV', 'channel': 'The last channel'}),
-      if (lib.groups('live').length > 3) Line('layers', 'Groups of the service', onTap: () => Go.to(context, const GroupsScreen())),
+      if (lib.groups('live').length > 3) Line('layers', 'Groups', onTap: () => Go.to(context, const GroupsScreen())),
       _pick(context, 'calendar', 'Keep the guide for', 'guideback', '3', const {'1': '1 day back', '3': '3 days back', '7': '7 days back'}),
       if (!kIsWeb || tapes.on) Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),
     ]), const OwnChannelsPane()]);
@@ -136,6 +138,7 @@ class LookPane extends StatelessWidget {
       Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 14), child: Wrap(spacing: 16, runSpacing: 16, children: [
         for (final e in Theme8.all.entries) RoundChoice(label: e.key, size: 48, chosen: e.key == now, onTap: () { lib.choose('theme', e.key); Theme8.one.use(e.key); },
           child: (on) => DecoratedBox(decoration: ringed(on, 48) ?? const BoxDecoration(), child: Container(width: 48, height: 48, decoration: BoxDecoration(shape: BoxShape.circle, color: e.value))))])),
+      _pick(context, 'type', 'Text size', 'textsize', '1', TextSize.all),
       _flip(context, 'play', 'Opening', 'intro', on: 'on', off: 'off'),
     ]);
   }

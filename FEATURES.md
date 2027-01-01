@@ -80,7 +80,7 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Feature | How to get there |
 |---|---|
 | Xtream login or playlist (M3U) | At the first start, or Settings, TV services, Add another service |
-| Stalker portal, with the MAC address your service knows | The same page, TV service, Stalker portal. Not on the TV app yet |
+| Stalker portal, with the MAC address your service knows | The same page, TV service, Stalker portal. On a TV: Portal |
 | Your Plex server | The same page, Media server, Plex. You type a code at plex.tv/link, and your places go both ways. Not its live TV and music. Not on the TV app yet |
 | Your Jellyfin or Emby server | The same page, Jellyfin or Emby. Servers at home show up by themselves; you can also type the address. Sign in with a code you confirm on your phone or computer (Quick Connect, Jellyfin only) or with name and password |
 | Films, shows and channels of the server in the same lists as everything else | By itself: with pictures, genres, the guide, search and versions |
@@ -101,7 +101,7 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | See what an update is doing | Settings, TV services: each step, what is being asked for and the time, from the moment it starts |
 | Update the lists | Settings, TV services, Update now. Otherwise your lists stay on the TV as they are, also after a restart. The TV guide renews itself when it is about to run out |
 | Stop or restart an update | Settings, TV services, while it runs. Stopping keeps the lists you had, and it does not begin again by itself |
-| Update on a schedule | Settings, TV services, Update by itself: every week, every day or each time the app starts |
+| Update on a schedule | Settings, TV services, Update by itself: every week, every day, every 12 or 6 hours. On a TV also each time the app starts |
 
 ## Home
 
@@ -133,12 +133,13 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | A tuner at home (HDHomeRun) | Found by itself, in the settings of Recordings |
 | Reminder | In the guide, hold OK on a later programme, Remind me |
 | Recordings | Live TV, Recordings. On phones, tablets and computers in the order you like, and several deleted at once |
+| One stream for everyone | Settings, TV services, a service. Who watches the same channel shares one screen of the service through LectusPlay Home, and a recording of it too. For an Xtream login and a playlist. Another channel still needs a screen of its own |
 | 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens. On phones, tablets and computers, Keep this view puts it among your groups |
 | A channel louder or quieter than the others | Hold OK on it |
 | Correct when earlier programmes start | Hold OK on the channel |
 | Sport today | Phones, tablets, computers and the browser: at the top of the groups. From the guide of your own channels |
 | The next channel by swiping | In the player on a phone or a tablet, up or down |
-| Order of the groups, and which are shown | Phones, tablets and computers: Settings, Channels and guide, Groups of the service |
+| Order and names of the groups and of the service's categories, two put together, and which are shown | Phones, tablets and computers: Settings, Channels and guide, Groups |
 | Start with Home, Live TV or the last channel | Settings, Channels and guide |
 | Keep watching while you browse the guide | In the player: More, Guide |
 | Favourites | Hold OK on a channel, or in the player More, Add to favourites |
@@ -243,6 +244,11 @@ These are for films of LectusPlay Home.
 | Feature | How to get there |
 |---|---|
 | Colour: purple, blue, teal, green, orange, red, pink or white | Settings, Look. The phone remote takes the same colour the next time it is opened |
+| Text size | Phones, tablets and computers: Settings, Look. On top of what the system says |
+| Everything a little smaller, when the TV cuts off the edges | On a TV: Settings, Look, Screen edges |
+| Ask before closing | On a TV: Settings, Look |
+| Start with the TV | Settings, Look, on an Android TV that lets an app do that. A Fire TV does not |
+| How long the controls of the player stay | Settings, Player, Hide the controls after |
 | Opening animation | By itself when the app starts. Any key ends it. Turn off in Settings, Look |
 | Light behind the page | By itself, from the picture of what is highlighted |
 

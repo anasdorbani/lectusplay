@@ -43,6 +43,7 @@ pub struct LinkIn {
 }
 
 /// What a player needs beside the address. The headers have a key in them.
+#[derive(Default)]
 pub struct MoreOut {
     pub headers: Vec<(String, String)>,
     pub subtitles: Vec<BesideOut>,

@@ -459,7 +459,7 @@ fn of_service(home: &Home, me: &Me, who: &str, s: &Screen, b: &Value, id: &str, 
     let kind = ask::int(b, "kind").filter(|k| matches!(k, 0 | 1)).ok_or((400, "bad"))?;
     let (sid, live) = (word(b, "sid").to_string(), kind == 0);
     let key = format!("{kind}:{}", word(b, "id"));
-    let host = For { watch: &home.watch, device: &me.device, who: who.into() };
+    let host = For { home: home, device: &me.device, who: who.into() };
     let t = home.watch.title(home, port, &sid, &key, &host)?;
     let more = if own { QUIET.into() } else { format!("{CORS}{}", dlna(false, live)) };
     // At a screen the path alone is enough; behind a proxy it begins with that of the address.
@@ -611,7 +611,7 @@ fn alive(home: &Home, t: &Ticket) -> Result<(), No> {
     }
     let now = limit(&home.keep, &t.who).0;
     if *held(had) != now {
-        let host = For { watch: &home.watch, device: &t.device, who: t.who.clone() };
+        let host = For { home: home, device: &t.device, who: t.who.clone() };
         home.watch.title(home, t.port, sid, key, &host)?;
         *held(had) = now;
     }

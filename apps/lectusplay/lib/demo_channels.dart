@@ -1,9 +1,15 @@
+import 'shares.dart';
 import 'channels.dart';
 import 'data.dart';
 import 'demo_live.dart';
 
 /// Hidden channels, own groups, names and guides of the sample service.
-mixin DemoChannels on DemoLive implements OwnChannels {
+mixin DemoChannels on DemoLive implements OwnChannels, Shares {
+  final _shared = <String>{};
+  @override
+  bool shares(String sid) => _shared.contains(sid);
+  @override
+  void share(String sid, bool on) { on ? _shared.add(sid) : _shared.remove(sid); notifyListeners(); }
   final gone = <String>{};
   final goneGroups = <String>{};
   final made = <(String, String, List<String>)>[];

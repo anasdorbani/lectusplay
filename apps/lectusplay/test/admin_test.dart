@@ -17,6 +17,7 @@ import 'package:lectusplay/screens/admin.dart';
 import 'package:lectusplay/screens/login.dart';
 import 'package:lectusplay/screens/people.dart';
 import 'package:lectusplay/screens/sign_in.dart' show Entry;
+import 'package:lectusplay/screens/services.dart' show ServicesPane;
 import 'package:lectusplay/screens/settings.dart';
 import 'package:lectusplay/screens/time_up.dart';
 import 'package:lectusplay/setup.dart';
@@ -361,6 +362,17 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       expect(h.me.name, 'Alex');
       await over(t);
+    });
+
+    testWidgets('one stream for everybody is the admin\'s to choose, and only with a Home', (t) async {
+      final lib = House(pin: false), sid = lib.sidOf(1), words = find.text('One stream for everyone');
+      await look(t, 'service-shared-phone', phone, library: lib, home: const Scaffold(body: SingleChildScrollView(child: ServicesPane(only: 1))));
+      await tap(t, words);
+      expect([lib.shares(sid), find.bySemanticsLabel('One stream for everyone, on').evaluate().length], [true, 1]);
+      await tap(t, words);
+      expect(lib.shares(sid), false);
+      final h = DemoHome.one; addTearDown(() => h..joined = true..admin = true);
+      for (final f in [() => h.admin = false, () => h..admin = true..joined = false]) { f(); lib.rename(2, 'Second TV'); await t.pump(); expect(words, findsNothing); }
     });
 
     testWidgets('how somebody signs in to the home: the admin sees everybody, the others change their own', (t) async {

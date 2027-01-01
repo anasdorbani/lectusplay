@@ -77,6 +77,7 @@ final class Sync {
         List<String> all = new ArrayList<>(l.values());
         s.server = all.isEmpty() ? "" : all.remove(0);
         s.more = android.text.TextUtils.join("\n", all);
+        if (s.portal()) s.user = Portal.mac(s.user);                 // always in the same letters: it is the name of the login on every device
     }
 
     private static String web(String a) { a = a.trim(); return a.isEmpty() || a.matches("(?i)https?://.*") ? a : "http://" + a; }
@@ -91,7 +92,7 @@ final class Sync {
         } catch (UnsupportedOperationException ignored) { }
         int q = a.indexOf('?');
         if (q > 0) a = a.substring(0, q);
-        return a.replaceAll("(?i)/(get|player_api|panel_api|xmltv|c|index)(\\.php|\\.html)?/?$", "").replaceAll("/+$", "");
+        return a.replaceAll("(?i)/(get|player_api|panel_api|xmltv|c|index|portal)(\\.php|\\.html)?/?$", "").replaceAll("/+$", "");
     }
 
     private static String api(TvDb.Service s, String action) {
@@ -273,6 +274,12 @@ final class Sync {
     private void sign(TvDb.Service s, Ways.Probe probe) throws Problem {
         String t, at = probe == null ? Ways.now(s) : s.server;
         try {
+            if (s.portal()) {
+                Portal.sign(s, at, probe);
+                Status m = Http.meter.get();
+                if (m != null) m.signed(s);
+                return;
+            }
             t = probe == null ? Http.text(api(s, null)) : Http.probe(probe, api(s, null));
         } catch (Http.Refused e) {
             throw e.code == 401 || e.code == 403 ? new Problem("login", "The server answered, but not to this username and password. Check capital letters.")
@@ -338,19 +345,23 @@ final class Sync {
                 String[][] parts = {{"get_live_categories", "get_live_streams", "Channels"}, {"get_vod_categories", "get_vod_streams", "Movies"}, {"get_series_categories", "get_series", "Shows"}};
                 int failed = 0;
                 IOException why = null;
+                final Portal portal = s.portal() ? new Portal(this, s) : null;
+                if (portal != null) got = "";                        // shows can lie among its films
                 for (byte k = 0; k < 3; k++) {
                     p.at(parts[k][2]);
                     if (got.indexOf('0' + k) >= 0 && old[k] > 0) { keep[k] = true; p.count(old[k]); continue; }
                     final byte kind = k;
                     boolean half = false;
                     try {
-                        rows(api(s, parts[k][0]), WANT_CAT, r -> w.cat(kind, r.get("category_id"), r.get("category_name")));
+                        if (portal != null) portal.cats(kind, w);
+                        else rows(api(s, parts[k][0]), WANT_CAT, r -> w.cat(kind, r.get("category_id"), r.get("category_name")));
                     } catch (IOException e) {                          // the titles still load, with the categories known from before
                         for (TvDb.Cat c : db.cats()) if (c.service == s.id && c.kind == k) w.known(c);
                     }
                     try {
                         final int from = w.count;
-                        rows(api(s, parts[k][1]), WANT, r -> { w.item(kind, r); p.count(w.count - from); }, turn -> p.say("The connection was cut, trying again (" + turn + " of 3)"));
+                        if (portal != null) { if (!portal.list(kind, w, () -> p.count(w.count - from))) throw new java.io.EOFException("some pages never came"); }
+                        else rows(api(s, parts[k][1]), WANT, r -> { w.item(kind, r); p.count(w.count - from); }, turn -> p.say("The connection was cut, trying again (" + turn + " of 3)"));
                     } catch (IOException e) {
                         Tv.log(parts[k][2] + " cut after " + w.n[k], e);
                         why = e;
@@ -746,6 +757,7 @@ final class Sync {
         if (!s.guide.isEmpty()) return s.guide;
         if (s.jellyfin()) return s.server + "/LiveTv/Programs";
         if (s.link() || s.folder()) return "";
+        if (s.portal()) return s.server + "/portal.php";
         if (s.xtream()) return s.server + "/xmltv.php?username=" + Http.enc(s.user) + "&password=" + Http.enc(s.pass);
         return s.foundGuide;
     }
@@ -767,7 +779,11 @@ final class Sync {
         List<Object[]> rows = new ArrayList<>();
         SQLiteStatement st = d.compileStatement("INSERT INTO prog(service,epg,start,stop,title,text) VALUES(" + (-s.id) + ",?,?,?,?,?)");
         try {
-            if (s.jellyfin() && s.guide.isEmpty()) {
+            if (s.portal() && s.guide.isEmpty()) {
+                final int[] k = {0};
+                new Portal(this, s).guide((epg, start, stop, title, text) -> { rows.add(new Object[]{epg, start, stop, title, text}); p.count(++k[0]); if (rows.size() >= 1000) flush(d, st, rows); }, from, to);
+                n = k[0];
+            } else if (s.jellyfin() && s.guide.isEmpty()) {
                 final int[] k = {0};
                 if (!mine.isEmpty()) Jellyfin.guide(s, new ArrayList<>(mine), from, to, (epg, start, stop, title, text) -> { rows.add(new Object[]{epg, start, stop, title, text}); p.count(++k[0]); if (rows.size() >= 1000) flush(d, st, rows); });
                 n = k[0];
@@ -867,6 +883,7 @@ final class Sync {
     /** One channel's programmes, for services without a full guide. */
     void guideOf(TvDb.Service s, Item t) throws IOException, JSONException {
         if (!s.xtream()) return;
+        if (s.portal()) { pages(s, t, new Portal(this, s).guideOf(t)); return; }
         JSONArray l = null;
         try { l = new JSONObject(text(s, "get_simple_data_table&stream_id=" + Http.enc(t.xid))).optJSONArray("epg_listings"); } catch (IOException | JSONException ignored) { }
         if (l == null || l.length() == 0) l = new JSONObject(text(s, "get_short_epg&limit=12&stream_id=" + Http.enc(t.xid))).optJSONArray("epg_listings");
@@ -887,6 +904,19 @@ final class Sync {
         } finally {
             d.endTransaction();
         }
+    }
+
+    /** What a portal knows of one channel goes where its guide already is. */
+    private void pages(TvDb.Service s, Item t, List<Object[]> l) {
+        if (l.isEmpty()) return;
+        String epg = t.epg == null || t.chosen ? "#" + t.xid : t.epg;
+        SQLiteDatabase d = db.getWritableDatabase();
+        d.beginTransactionNonExclusive();
+        try {
+            d.delete("prog", "service=? AND epg=? AND start<=?", new String[]{"" + s.id, epg, "" + l.get(l.size() - 1)[1]});
+            for (Object[] p : l) d.execSQL("INSERT INTO prog(service,epg,start,stop,title,text) VALUES(?,?,?,?,?,?)", new Object[]{s.id, epg, p[1], p[2], p[3], p[4]});
+            d.setTransactionSuccessful();
+        } finally { d.endTransaction(); }
     }
 
     private static String b64(String s) {
@@ -914,6 +944,7 @@ final class Sync {
         final TvDb.Service one = HomeFilms.as(s);
         String had = db.info(HomeFilms.card(one, t), age(t));
         if (s.speaks()) return had != null ? new JSONObject(had) : Jellyfin.info(one, t);
+        if (s.portal()) { String[] m = db.more(t.id); return had != null ? new JSONObject(had) : new Portal(this, s).info(t, m[2], m[3]); }
         JSONObject o = new JSONObject(had != null ? had : text(s, "get_series_info&series_id=" + Http.enc(t.xid)));
         if (o.has("user_info") && !o.has("episodes")) throw new IOException("not the episodes");
         return o;
@@ -930,6 +961,12 @@ final class Sync {
                 String all = o.toString();
                 if (all.length() < 600000) db.info(key, all);
                 if (t.kind == Item.SERIES && s.jellyfin()) marks.show(s, t, o);
+                return o;
+            }
+            if (s.portal()) {
+                String[] m = db.more(t.id);
+                JSONObject o = new Portal(this, s).info(t, m[2], m[3]);
+                if (t.kind == Item.SERIES) db.info(key, o.toString());
                 return o;
             }
             String got = text(s, t.kind == Item.SERIES ? "get_series_info&series_id=" + Http.enc(t.xid) : "get_vod_info&vod_id=" + Http.enc(t.xid));
@@ -953,6 +990,7 @@ final class Sync {
         if (s.speaks()) return HomeFilms.by(s, Jellyfin.base(s) + "/Videos/" + Jellyfin.film(s, t.xid) + "/stream?static=true" + (Jellyfin.file(s, t.xid).isEmpty() ? "" : "&mediaSourceId=" + Jellyfin.file(s, t.xid)));      // Playing asks for the real one
         if (s.folder()) return s.server + url;
         if (!s.xtream()) return url;
+        if (s.portal()) return Portal.play(s, t, url);
         if (url != null && url.startsWith("http")) return url;
         String who = "/" + Http.enc(s.user) + "/" + Http.enc(s.pass) + "/" + t.xid;
         if (t.kind == Item.LIVE) return s.server + "/live" + who + (hls || s.hls ? ".m3u8" : ".ts");
@@ -961,11 +999,13 @@ final class Sync {
 
     static String episode(TvDb.Service s, String id, String ext) {
         if (s.speaks()) return HomeFilms.by(s, Jellyfin.base(s) + "/Videos/" + id + "/stream?static=true");
+        if (s.portal()) return Portal.episode(s, id, ext);
         return s.server + "/series/" + Http.enc(s.user) + "/" + Http.enc(s.pass) + "/" + id + "." + (ext == null || ext.isEmpty() ? "mp4" : ext);
     }
 
     /** A programme that already started or ended, from the service's own archive. The clock is the server's. */
     static String past(TvDb.Service s, Item t, String source, String url, long start, long stop, boolean other) {
+        if (s.portal()) return Portal.past(s, t, url, start, stop, other);
         long minutes = Math.max(1, (stop - start + 59999) / 60000);
         if (!s.xtream()) {
             if (source == null || source.isEmpty()) return url + (url.contains("?") ? "&" : "?") + "utc=" + start / 1000 + "&lutc=" + System.currentTimeMillis() / 1000;

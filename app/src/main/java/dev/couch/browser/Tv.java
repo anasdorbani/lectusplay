@@ -29,8 +29,10 @@ final class Tv {
 
     private static Tv one;
     static synchronized Tv get(Context c) { if (one == null) one = new Tv(c.getApplicationContext()); return one; }
+    /** The one that is there, or null. */
+    static Tv there() { return one; }
     /** Tests start afresh each time. */
-    static synchronized void reset() { one = null; ChannelsScreen.forget(); HomeFilms.forget(); }
+    static synchronized void reset() { one = null; ChannelsScreen.forget(); HomeFilms.forget(); Portal.forget(); Shared.forget(); }
 
     final Context c;
     final TvDb db;
@@ -113,6 +115,7 @@ final class Tv {
             Sync.clean(db.getWritableDatabase());                   // left by an update that was cut off
             refreshOld();
         });
+        main.postDelayed(new Runnable() { @Override public void run() { if (watching == null || !watching.getAsBoolean()) slow.execute(Tv.this::refreshOld); main.postDelayed(this, 3600000L); } }, 3600000L);
     }
 
     // ---- settings
@@ -263,15 +266,19 @@ final class Tv {
     }
     private final java.util.Set<String> fetched = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
-    /** At the start. The lists stay as they are until somebody asks for new ones, unless they chose otherwise in Settings or the first loading was cut off. */
+    private boolean lookedOnce;
+    private static int hours(String every) { return every.equals("week") ? 7 * 24 : every.equals("12h") ? 12 : every.equals("6h") ? 6 : 24; }
+
+    /** At the start, and every hour. The lists stay as they are until somebody asks for new ones, unless they chose otherwise in Settings or the first loading was cut off. */
     private void refreshOld() {
         String every = set("refresh", "never");
         for (TvDb.Service s : services) {
             if (off(s.id)) continue;
             long age = System.currentTimeMillis() - s.updated;
-            if (s.updated == 0 && !on("held:" + s.id, false) || !every.equals("never") && (every.equals("start") ? age > 600000 : age > (every.equals("week") ? 7 : 1) * 86400000L)) update(s, false, s.updated == 0, null);
+            if (s.updated == 0 && !on("held:" + s.id, false) || !every.equals("never") && (every.equals("start") ? !lookedOnce && age > 600000 : age > hours(every) * 3600000L)) update(s, false, s.updated == 0, null);
             else if (s.updated > 0 && guideDue(s)) { Status t = status = Status.guide(s); guide(s, t); t.end(null); changed(); }
         }
+        lookedOnce = true;
     }
 
     /** A guide only covers some days. A new one is fetched when it has nearly run out, and not again and again from a service without one. */

@@ -1,18 +1,19 @@
 # Changes
 
-## Next
+## 0.5.0
 
-Not in a release yet.
+More places to bring your films and channels from, and more that stays yours.
+
+Please update LectusPlay Home first, then the apps.
 
 ### What you can add
 
+- **Stalker portals**, with the MAC address your service has on file for you. On every device, also on the TV.
 - **Your Plex server**: type a short code at plex.tv/link, and its films and shows stand with everything else. Where you stopped goes both ways.
-- **Stalker portals**, with the MAC address your service has on file for you.
-
 - **Your lists from Trakt, MDBList and Simkl** as rows of Home, in your order, and public lists by their link.
 - **What you have seen** at Trakt or Simkl, brought over with one tap. What you watch and how you rate it goes back.
 
-All on phones, tablets, computers and in the browser.
+Plex and the lists are on phones, tablets, computers and in the browser.
 
 ### Your things, safe
 
@@ -20,11 +21,13 @@ All on phones, tablets, computers and in the browser.
 
 ### Watching TV
 
+- **One stream for everyone**: whoever watches the same channel at home shares it through LectusPlay Home, and the service sees one screen. Recordings and the TV join in. The admin turns it on for a service.
 - **Sport today**: matches found in the guide of your own channels, with their times, and the teams you follow first. Phones, tablets, computers and the browser.
 - **Swipe up or down** in the player for the next or the previous channel, on a phone or a tablet.
 - **Keep a view of several channels** under a name, and open it again from the groups.
 - **A channel that is too loud or too quiet** can be set for itself, also on the TV. So can a channel whose earlier programmes start too early or too late.
-- **The groups of your service in your own order**, and those you never use out of the way.
+- **The groups of your service in your own order**, with your own names, and those you never use out of the way. Two groups with the same name become one.
+- Your lists can **update every 6 or 12 hours**.
 - **Start with Live TV or with the last channel**, instead of Home.
 - **Hidden channels** can be watched from their own page, and the page can ask for the PIN.
 - **Recordings** by date, name or size, and several deleted at once.
@@ -36,6 +39,12 @@ All on phones, tablets, computers and in the browser.
 - "4K", "HDR" and "Dolby Vision" beside the facts of a film, also when there is only one version.
 - On computers, Dolby and DTS can go straight to an amplifier.
 - A paused episode shows the poster of its show.
+
+### How it looks
+
+- **Larger text** on phones, tablets and computers.
+- On a TV: everything a little smaller when the TV cuts off the edges, a question before the app closes, and a start together with the TV where the TV allows it.
+- **How long the controls stay** over the picture: 3, 5 or 10 seconds.
 
 ### Repaired
 

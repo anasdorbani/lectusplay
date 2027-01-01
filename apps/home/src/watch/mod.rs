@@ -21,6 +21,7 @@ use crate::records::{self, map, number, text};
 use crate::rights;
 use allowed::Rights;
 use lectusplay_lists::api::library::PlayOut;
+use lectusplay_lists::api::sources::MoreOut;
 use lectusplay_lists::core::Cancel;
 use lectusplay_lists::{Host, Json, Known, Lists, View, home_itself, squares};
 use seal::Seal;
@@ -28,7 +29,7 @@ use std::collections::HashMap;
 use std::io::{self, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -50,6 +51,8 @@ pub struct Watch {
     outside: String,
     seal: Seal,
     cookie: Mac,
+    /// Where Home asks itself.
+    port: AtomicU16,
     /// With this Home fetches its own films from itself.
     own: String,
     now: Mutex<Now>,
@@ -100,6 +103,7 @@ impl Watch {
             outside,
             seal: Seal::new(&k),
             cookie: Mac::new(&k),
+            port: AtomicU16::new(0),
             own: hex(&random::<32>()),
             now: Mutex::default(),
             tickets: Mutex::default(),
@@ -154,6 +158,7 @@ impl Watch {
             return None;
         }
         if n.lists.is_none() {
+            self.port.store(port, Ordering::SeqCst);
             home_itself(Some((format!("http://127.0.0.1:{port}"), self.own.clone())));
             n.lists = Some(Lists::open(self.dir.clone(), &self.outside));
             let me = Arc::downgrade(self);
@@ -304,23 +309,34 @@ fn cookie(a: &Ask, v: &str, seconds: u32) -> String {
 
 /// What the lists need of Home.
 pub(super) struct For<'a> {
-    pub(super) watch: &'a Watch,
+    pub(super) home: &'a Home,
     pub(super) device: &'a str,
     /// Who watches.
     pub(super) who: String,
 }
 impl Host for For<'_> {
     fn picture(&self, url: &str) -> String {
-        format!("{}{}", allowed::PICTURE, self.watch.seal.close("p", &stream::plain_picture(self.watch, url)))
+        format!("{}{}", allowed::PICTURE, self.home.watch.seal.close("p", &stream::plain_picture(&self.home.watch, url)))
     }
     fn play(&self, p: PlayOut, live: bool, service: u16) -> PlayOut {
-        stream::ticket(self.watch, self.device, self.asked(p), live, service)
+        stream::ticket(&self.home.watch, self.device, self.asked(p), live, service)
+    }
+    fn shared(&self, service: u16, channel: &str) -> Option<PlayOut> {
+        let sid = services(&self.home.keep).into_iter().find(|s| s.id == service)?.sid;
+        self.of_all(&sid, channel)
     }
 }
 impl For<'_> {
+    /// A channel that everybody gets over one connection: Home asks itself for it.
+    fn of_all(&self, sid: &str, channel: &str) -> Option<PlayOut> {
+        let w = &self.home.watch;
+        let at = super::media::shared::asked(self.home, self.device, &self.who, sid, channel)?;
+        let more = MoreOut { headers: vec![("X-LectusPlay".into(), w.own.clone())], ..MoreOut::default() };
+        Some(PlayOut { url: format!("http://127.0.0.1:{}{at}", w.port.load(Ordering::SeqCst)), agent: String::new(), referer: String::new(), more: Some(more) })
+    }
     fn asked(&self, mut p: PlayOut) -> PlayOut {
         // Home gives a film of its own only to whom may see it: it asks itself as who watches.
-        let key = &self.watch.own;
+        let key = &self.home.watch.own;
         let itself = p.more.as_ref().is_some_and(|m| m.headers.iter().any(|h| h.1.contains(key)));
         let own = |u: &str, itself: bool| if itself || u.contains(key) { super::media::asked_as(&self.who, u) } else { u.into() };
         if !self.who.is_empty() {
@@ -354,7 +370,9 @@ impl Watch {
             _ => super::No::Said(502, w),
         })?;
         let picture = if t.picture.is_empty() { String::new() } else { to.picture(&t.picture).trim_start_matches(allowed::PICTURE).into() };
-        Ok(Theirs { name: t.name, group: t.genre, year: t.year, picture, play: to.asked(play), service })
+        // It is then no screen of its own.
+        let (play, service) = key.strip_prefix("0:").and_then(|c| to.of_all(sid, c)).map_or((to.asked(play), service), |p| (p, 0));
+        Ok(Theirs { name: t.name, group: t.genre, year: t.year, picture, play, service })
     }
 }
 
@@ -405,7 +423,7 @@ fn speak(s: &mut TcpStream, home: &Home, a: &Ask, r: Rights) -> io::Result<()> {
         }
         one.over.store(true, Ordering::SeqCst);
         let _ = held(&one.out).shutdown(std::net::Shutdown::Both);
-        let _ = one.view.answer("door_stop", &Json::List(vec![]), &For { watch: w, device: &one.r.id, who: String::new() }, Arc::new(|_| {}));
+        let _ = one.view.answer("door_stop", &Json::List(vec![]), &For { home: one.home, device: &one.r.id, who: String::new() }, Arc::new(|_| {}));
         one.lists.leave(&one.r.id);
         k.news.notify_all();
         Ok(())
@@ -562,7 +580,7 @@ impl Speaker<'_> {
             let tx = Mutex::new(tx);
             let r = match what.strip_prefix("home_") {
                 Some(w) => self.home(w, &args),
-                None => self.view.answer(&what, &args, &For { watch: &self.home.watch, device: &self.r.id, who: held(&self.who).clone() }, Arc::new(move |x| drop(held(&tx).send(x)))),
+                None => self.view.answer(&what, &args, &For { home: self.home, device: &self.r.id, who: held(&self.who).clone() }, Arc::new(move |x| drop(held(&tx).send(x)))),
             };
             Ends(self, n, r)
         })
@@ -624,7 +642,7 @@ impl Speaker<'_> {
                     let who = held(&self.who).clone();
                     let at = super::home_address(&self.host, self.to).map_or_else(|| self.host.clone(), |a| a.to_string());
                     let mut j = super::care::guests::answer(self.home, &who, &format!("http://{at}"), word(0), word(1), &b).map_err(plainly)?;
-                    super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id, who: String::new() }.picture(u));
+                    super::admin::hide(&mut j, &|u| For { home: self.home, device: &self.r.id, who: String::new() }.picture(u));
                     return Ok(j.to_string());
                 }
                 // Music, photos and books, as whoever watches here.
@@ -648,7 +666,7 @@ impl Speaker<'_> {
                     super::admin::answer(self.home, self.r.admin, &self.r.who, word(0), word(1), &b)
                 }
                 .map_err(plainly)?;
-                super::admin::hide(&mut j, &|u| For { watch: &self.home.watch, device: &self.r.id, who: String::new() }.picture(u));
+                super::admin::hide(&mut j, &|u| For { home: self.home, device: &self.r.id, who: String::new() }.picture(u));
                 return Ok(j.to_string());
             }
             // Somebody else watches in this browser. Whoever has a password of their own stays who they are.

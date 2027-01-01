@@ -492,7 +492,7 @@ public class SimulatorTest {
     @Test public void theColours() throws Exception {
         service();
         assertEquals("Purple", Ui.theme);
-        app.showSettings("Look"); idle();
+        app.showSettings("Look"); idle(); ((SettingsScreen) app.screen()).focusTheme();
         press(RIGHT); on("Purple");
         for (int i = 1; i < Ui.THEMES.length; i++) {
             press(RIGHT); on(Ui.THEMES[i]);
@@ -555,7 +555,7 @@ public class SimulatorTest {
         assertNotNull(film);
         final String key = film.key();
         tv.db.put(tv.who(), TvDb.MINE, key, film.name, "", true);
-        app.showSettings("Look"); idle(); app.showSettings("TV services"); idle();
+        app.showSettings("Look"); idle(); ((SettingsScreen) app.screen()).focusTheme(); app.showSettings("TV services"); idle();
         press(RIGHT);
         int[] n = tv.counts(tv.service(b));
 
@@ -723,6 +723,26 @@ public class SimulatorTest {
     }
 
     /** With the TV switched off no sound gets out and the player stands still. Then the connection is let go until sound gets out again. */
+    private void typed(String s) { android.widget.EditText f = (android.widget.EditText) focus(); f.setText(s); f.setSelection(s.length()); }
+    @Test public void signsInAtAPortal() throws Exception {
+        launch(0);
+        TvDb.Service s = new TvDb.Service(); s.name = "My TV";
+        app.go(new ConnectScreen(app, s)); idle();
+        for (int i = 0; i < 6 && !label(focus()).equals("Portal"); i++) press(i == 0 ? UP : RIGHT);
+        on("Portal"); press(OK); idle();
+        assertTrue(shows("MAC address your provider knows"));
+        typed("http://127.0.0.1:8099/c/");
+        press(DOWN); typed("12");
+        picture("tv-portal");
+        press(DOWN); assertEquals("Username, only if the portal asks for one", focus().getContentDescription()); press(DOWN, DOWN); on("Connect"); press(OK);
+        assertTrue(shows("six pairs"));
+        picture("tv-portal");
+        press(UP, UP, UP); typed("00-1a-79-00-00-01");
+        press(DOWN, DOWN, DOWN); on("Connect"); press(OK);
+        until(() -> app.tv.ready && app.tv.doing == null && !app.tv.catalog.movies.isEmpty() && app.tv.status.over);
+        assertEquals("00:1A:79:00:00:01", app.tv.services.get(0).user);
+    }
+
     @Test public void waitsWhileTheTvIsOff() throws Exception {
         service();
         final boolean[] out = {false};
@@ -1489,6 +1509,41 @@ public class SimulatorTest {
         picture("add-service");
         press(BACK); on("TV service");
         press(BACK); on("Add your TV service");
+    }
+
+    @Test public void theSmallSettings() throws Exception {
+        launch(0);
+        app.showSettings("Look"); idle(); ((SettingsScreen) app.screen()).focusTheme();
+        View all = (View) app.screen().getParent();
+        assertEquals(1f, all.getScaleX(), 0);
+        choose("Screen edges"); choose("Smaller");
+        assertEquals(.96f, all.getScaleX(), .001f); assertEquals(.96f, all.getScaleY(), .001f);
+        choose("Ask before closing");
+        assertTrue(app.tv.on("askclose", false));
+        app.showSettings("Player"); idle(); ((SettingsScreen) app.screen()).focusRow(0);
+        choose("Hide the controls after"); choose("10 seconds");
+        assertEquals("10", app.tv.set("panelhide", ""));
+        app.goHome(); idle();
+        for (int i = 0; i < 4 && app.panel == null; i++) press(BACK);
+        assertTrue(shows("Close LectusPlay?"));
+        assertFalse(app.isFinishing());
+        choose("Stay"); assertNull(app.panel);
+        for (int i = 0; i < 4 && app.panel == null; i++) press(BACK);
+        choose("Close");
+        assertTrue(app.isFinishing());
+    }
+
+    @Test @Config(sdk = 28) public void startsWithTheTvWhenAsked() {
+        launch(0);
+        org.robolectric.shadows.ShadowApplication all = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication());
+        while (all.getNextStartedActivity() != null) { /* those of before */ }
+        new Recorder.Alarm().onReceive(app, new android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED));
+        assertNull(all.getNextStartedActivity());
+        app.tv.keep("startboot", true);
+        new Recorder.Alarm().onReceive(app, new android.content.Intent(android.content.Intent.ACTION_MY_PACKAGE_REPLACED));
+        assertNull("only when the TV was turned on", all.getNextStartedActivity());
+        new Recorder.Alarm().onReceive(app, new android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED));
+        assertEquals(MainActivity.class.getName(), all.getNextStartedActivity().getComponent().getClassName());
     }
 
     private static String code(View v) {

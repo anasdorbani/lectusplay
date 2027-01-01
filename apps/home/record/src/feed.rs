@@ -1,12 +1,13 @@
 //! One connection to a service, for all recordings that want this channel now. When it breaks another one takes its place, for as long as somebody wants it.
 
+use crate::ear::{Ear, Near};
 use crate::hls::{self, No, Piece, Playlist};
 use crate::source::{Address, Source, held};
 use crate::tape::Tape;
 use lectusplay_core::{Cancel, Passed};
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -37,6 +38,12 @@ pub struct Feed {
     seq: Mutex<Option<u64>>,
     /// What an MP4 in pieces begins with.
     head: Mutex<Vec<u8>>,
+    /// Who watches it, and the last seconds for whoever comes. Locked in this order: tapes, near, ears.
+    near: Mutex<Near>,
+    ears: Mutex<Vec<Arc<Ear>>>,
+    /// All that came, and what the service answered last when it was no.
+    came: AtomicU64,
+    said: AtomicU16,
 }
 
 /// Why a connection ended.
@@ -55,8 +62,33 @@ const PROTECTED: &str = "This channel is protected, so it can't be recorded.";
 const APART: &str = "This channel sends its sound separately, which can't be recorded yet.";
 
 impl Feed {
-    pub fn new(sid: &str, channel: &str, past: Option<(i64, i64)>, t: Arc<Tape>) -> Feed {
-        Feed { sid: sid.into(), channel: channel.into(), past, tapes: Mutex::new(Some(vec![t])), line: Mutex::default(), seq: Mutex::default(), head: Mutex::default() }
+    pub fn new(sid: &str, channel: &str, past: Option<(i64, i64)>, t: Option<Arc<Tape>>) -> Feed {
+        Feed {
+            sid: sid.into(),
+            channel: channel.into(),
+            past,
+            tapes: Mutex::new(Some(t.into_iter().collect())),
+            line: Mutex::default(),
+            seq: Mutex::default(),
+            head: Mutex::default(),
+            near: Mutex::default(),
+            ears: Mutex::default(),
+            came: AtomicU64::new(0),
+            said: AtomicU16::new(0),
+        }
+    }
+    /// Somebody who watches. None when it has ended a moment ago, or is no channel as it is sent now.
+    pub fn hear(&self) -> Option<Arc<Ear>> {
+        let l = held(&self.tapes);
+        l.as_ref().filter(|_| self.past.is_none())?;
+        let (near, e) = (held(&self.near), Arc::new(Ear::default()));
+        near.begin().iter().for_each(|p| e.say(p));
+        held(&self.ears).push(e.clone());
+        Some(e)
+    }
+    /// Only people watch it, nobody records.
+    pub fn only_heard(&self) -> bool {
+        held(&self.tapes).as_ref().is_some_and(Vec::is_empty)
     }
     /// False when it has ended a moment ago, so that another one is needed.
     pub fn add(&self, t: Arc<Tape>) -> bool {
@@ -76,7 +108,7 @@ impl Feed {
     }
     /// Wakes it when it waits for a service and nobody wants anything any more.
     pub fn nudge(&self, now: i64) {
-        if held(&self.tapes).as_ref().is_some_and(|l| l.iter().all(|t| t.full(now))) {
+        if held(&self.tapes).as_ref().is_some_and(|l| l.iter().all(|t| t.full(now)) && !held(&self.ears).iter().any(|e| e.here())) {
             held(&self.line).0.cancel();
         }
     }
@@ -101,7 +133,14 @@ impl Feed {
             let mut g = held(&self.tapes);
             let Some(l) = g.as_mut() else { return true };
             let (gone, stay): (Vec<_>, Vec<_>) = l.drain(..).partition(|t| stop || t.full(now));
-            if stay.is_empty() {
+            let mut ears = held(&self.ears);
+            ears.retain(|e| {
+                !stop && e.here() || {
+                    e.over(self.said.load(SeqCst));
+                    false
+                }
+            });
+            if stay.is_empty() && ears.is_empty() {
                 *g = None
             } else {
                 *l = stay
@@ -122,8 +161,15 @@ impl Feed {
             }
             t.write(b, now, w.room());
         }
+        self.came.fetch_add(b.len() as u64, SeqCst);
+        if self.past.is_none() {
+            let mut near = held(&self.near);
+            let l = near.take(b, now, &head);
+            held(&self.ears).iter().for_each(|e| l.iter().for_each(|p| e.say(p)));
+        }
     }
     fn broke(&self) {
+        held(&self.near).broke();
         self.all().iter().for_each(|t| t.broke());
     }
     fn trouble(&self, words: &str) {
@@ -156,6 +202,7 @@ impl Feed {
             t.close(w.now());
             w.over(&t);
         }
+        held(&self.ears).drain(..).for_each(|e| e.over(self.said.load(SeqCst)));
     }
 
     fn run_live(&self, w: &dyn World) {
@@ -173,7 +220,7 @@ impl Feed {
             if s.channel(&self.channel).is_none() {
                 let _ = s.load(if s.known() { Duration::from_secs(60) } else { Duration::ZERO }, &cancel);
             }
-            let before = self.bytes();
+            let (before, came) = (self.bytes(), self.came.load(SeqCst));
             let end = match s.live(&self.channel, bad % 4 == 3) {
                 Some(a) => self.once(&s, &a, &cancel, w),
                 None => {
@@ -186,7 +233,13 @@ impl Feed {
                 return;
             }
             self.broke();
-            bad = if self.bytes() > before { 0 } else { bad + 1 };
+            let only = self.only_heard();
+            bad = if if only { self.came.load(SeqCst) > came } else { self.bytes() > before } { 0 } else { bad + 1 };
+            self.said.store(if let End::Refused(n) = end { n } else { 0 }, SeqCst);
+            // People see that it does not work, and press again; only a recording has to go on trying.
+            if only && bad > 2 {
+                return;
+            }
             match end {
                 End::Never(words) => {
                     self.trouble(words);
@@ -398,6 +451,7 @@ impl Feed {
                     Ok(b) => {
                         if p.fresh {
                             self.all().iter().for_each(|t| t.restart());
+                            held(&self.near).restart();
                         }
                         if p.map != map {
                             if let Some((u, range)) = &p.map {

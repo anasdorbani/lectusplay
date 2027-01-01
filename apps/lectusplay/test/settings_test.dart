@@ -20,6 +20,7 @@ import 'package:lectusplay/screens/services.dart';
 import 'package:lectusplay/screens/settings.dart';
 import 'package:lectusplay/screens/settings_pages.dart';
 import 'package:lectusplay/screens/sign_in.dart';
+import 'package:lectusplay/shell.dart';
 
 import 'look.dart';
 
@@ -81,6 +82,10 @@ void main() {
     }
     for (final (n, s) in const [('phone', phone), ('computer', computer)]) {
       testWidgets('a child on $n', (t) { final d = three(); d.become(d.people.last.id); return look(t, 'set-kid-$n', s, library: d, home: const SettingsScreen()); });
+    }
+    // Larger words, here and everywhere: nothing may run over its place.
+    for (final (n, s, h) in [('look', phone, const SettingsScreen(page: 'look')), ('home', phone, const Shell(start: 0)), ('live', phone, const Shell(start: 1)), ('live-computer', computer, const Shell(start: 1)), ('home-computer', computer, const Shell(start: 0))]) {
+      testWidgets('larger text, $n', (t) => look(t, 'larger-$n', s, library: three()..choose('textsize', '1.3'), home: h));
     }
     for (final c in const ['Teal', 'White']) {
       testWidgets('in $c', (t) async { Theme8.one.begin(c); await look(t, 'set-color-$c', computer, library: three(), home: const SettingsScreen(page: 'look')); });

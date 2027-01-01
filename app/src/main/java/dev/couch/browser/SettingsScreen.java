@@ -213,7 +213,7 @@ final class SettingsScreen extends Page {
         if (fresh != null && !fresh.over && tv.service(fresh.id) == null) out.addView(new Loading.Card(app), ui.lp(1140, -2, 20, out.getChildCount() == 0 ? 0 : 40));      // just added, not in the list yet
         else if (all.isEmpty()) words("Watch a TV service you already have.");
         row(R.drawable.ic_plus, all.isEmpty() ? "Add a TV service" : "Add another service", "Xtream, playlist, Jellyfin, a folder or a link", "", () -> app.go(new Sources(app)));
-        if (!tv.services.isEmpty()) pick(R.drawable.ic_timer, "Update by itself", "Your lists stay on the TV until then", "refresh", "never", new String[]{"never", "week", "day", "start"}, new String[]{"Only when I ask", "Every week", "Every day", "Each time the app starts"}, null);
+        if (!tv.services.isEmpty()) pick(R.drawable.ic_timer, "Update by itself", "Your lists stay on the TV until then", "refresh", "never", new String[]{"never", "week", "day", "12h", "6h", "start"}, new String[]{"Only when I ask", "Every week", "Every day", "Every 12 hours", "Every 6 hours", "Each time the app starts"}, null);
     }
 
     /** What can be done with one of them. */
@@ -228,6 +228,13 @@ final class SettingsScreen extends Page {
             said(l, s.apart() ? "Show them on this TV" : "Use " + s.name, !s.off);
         }
         if (s.off) { if (!s.apart()) gone(s); return; }
+        if (Shared.can(tv, s)) {
+            final boolean[] on = {Shared.on(tv, s)};
+            Ui.Switch[] w = {null};
+            Line l = row(R.drawable.ic_users, "One screen for everybody", "Whoever watches the same channel shares it through your Home. The service sees one screen.", "", () -> { on[0] = !on[0]; Shared.set(tv, s, on[0]); w[0].set(on[0]); said((View) w[0].getParent(), "One screen for everybody", on[0]); });
+            w[0] = l.flip(on[0]);
+            said(l, "One screen for everybody", on[0]);
+        }
         Sync.Problem p = tv.troubles.get(s.id);
         Status st = tv.status;
         boolean busy = tv.busy(s), next = tv.queued(s);
@@ -352,7 +359,12 @@ final class SettingsScreen extends Page {
         }
         out.addView(b, ui.lp(-1, 110, 0, 0));
         if (!tv.isAdmin()) row(0, "Your name and picture", null, tv.me().name, () -> app.go(new PersonScreen(app, tv.me(), p -> { }))).face(tv.me());
-        if (tv.isAdmin() || tv.limits().settings) toggle(R.drawable.ic_play, "Opening animation", null, "intro", true);
+        if (tv.isAdmin() || tv.limits().settings) {
+            toggle(R.drawable.ic_play, "Opening animation", null, "intro", true);
+            pick(R.drawable.ic_shape, "Screen edges", "When your TV cuts off the edges", "edges", "0", new String[]{"0", "2", "4", "6"}, new String[]{"As they are", "A little smaller", "Smaller", "Smallest"}, app::edges);
+            if (MainActivity.canStart(app)) toggle(R.drawable.ic_tv, "Start with the TV", "Needs the right to show over other apps", "startboot", false, app::mayStart);
+            toggle(R.drawable.ic_info, "Ask before closing", "When you press Back on Home", "askclose", false);
+        }
     }
     /** To the colour in use. */
     void focusTheme() { ((LinearLayout) out.getChildAt(1)).getChildAt(java.util.Arrays.asList(Ui.THEMES).indexOf(Ui.theme)).requestFocus(); }
@@ -368,6 +380,7 @@ final class SettingsScreen extends Page {
         toggle(R.drawable.ic_skip, "Play the next episode by itself", null, "autonext", true);
         pick(R.drawable.ic_sound, "Sound language", "Used when a film has more than one", "audiolang", "", new String[]{"", "en", "fr", "ar", "es", "de", "it", "pt", "tr"}, new String[]{"As the film comes", "English", "French", "Arabic", "Spanish", "German", "Italian", "Portuguese", "Turkish"}, app::dropEngine);
         pick(R.drawable.ic_shape, "Picture shape", null, "shape", "Fit", Engine.SHAPES, Engine.SHAPES, app::dropEngine);
+        pick(R.drawable.ic_timer, "Hide the controls after", null, "panelhide", "5", new String[]{"3", "5", "10"}, new String[]{"3 seconds", "5 seconds", "10 seconds"}, null);
         row(R.drawable.ic_servercog, "Name sent to servers", "Only change this if your provider asks for it", tv.set("agent", "").isEmpty() ? "Standard" : "Own", () -> app.askLong("Name sent to servers (User-Agent)", Http.NAME, tv.set("agent", ""), v -> { tv.keep("agent", v.trim()); Http.agent = v.trim().isEmpty() ? Http.NAME : v.trim(); }));
     }
 

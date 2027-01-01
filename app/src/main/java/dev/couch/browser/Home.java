@@ -169,6 +169,15 @@ final class Home {
     JSONObject admin(String method, String path, JSONObject body) throws IOException {
         return ask(calls, MINE, method, path, body == null && !method.equals("GET") && !method.equals("DELETE") ? new JSONObject() : body, 40000);
     }
+    /** Where a channel plays for everybody at once (docs/home.md, "One screen for everybody"). Good for a short while. */
+    String shared(String sid, String channel) throws IOException {
+        int who = tv.who();
+        JSONObject o = new JSONObject();
+        try { o.put("sid", sid).put("channel", channel); } catch (JSONException e) { throw new IllegalStateException(e); }
+        String at = ask(new Object(), MINE, "POST", "/v1/shared?userId=" + who, o, 20000).optString("at");
+        if (!at.startsWith("/")) throw new IOException("no address");
+        return HomeWays.base(ways.reach()) + at;
+    }
     /** Why Home did not do it, as a sentence. */
     static String says(Exception e) {
         if (!(e instanceof Http.Refused)) return "LectusPlay Home does not answer";

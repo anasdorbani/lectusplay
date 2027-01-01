@@ -9,7 +9,7 @@ import 'setup.dart';
 const backed = {'services', 'saved', 'history', 'recent', 'searches', 'bells', 'rated', 'rows', 'choices', 'keys', 'people', 'who', 'own', 'pins', 'logins', 'pin', 'salt', 'pinOf', 'hidden', 'limits', 'used', 'more', 'channels'};
 
 const _languages = {'Any': '', 'English': 'en', 'French': 'fr', 'Arabic': 'ar', 'Spanish': 'es', 'German': 'de', 'Italian': 'it', 'Portuguese': 'pt', 'Turkish': 'tr'};
-const _often = {'Every day': 'day', 'Every week': 'week', 'Off': 'never'};
+const _often = {'Every 6 hours': '6h', 'Every 12 hours': '12h', 'Every day': 'day', 'Every week': 'week', 'Off': 'never'};
 
 /// Here and on the TV: the name, and other words for its values.
 const _named = {'language': ('audiolang', _languages), 'subtitles': ('subsize', null), 'often': ('refresh', _often)};

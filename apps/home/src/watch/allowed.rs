@@ -207,6 +207,7 @@ mod tests {
         }
         // What the home calls a channel says the admin, and only of a service one may have anybody hears.
         assert!(brought(&child, "chan|ab|x", v, None, &s).is_none() && brought(&admin, "chan|ab|x", v, None, &s).is_some());
+        assert!(brought(&child, "share|ab", v, None, &s).is_none() && brought(&admin, "share|ab", v, None, &s).is_some());
         assert!(out(&child, "chan|ab|x", v, Some(r#"{"services":["cd"]}"#), &n, &s).is_none());
         assert!(brought(&child, "play|5|a", v, None, &s).is_some() && brought(&child, "play|5|a", None, v, &s).is_some());
         // No limits taken off, no minutes given, no time counted for another device or taken back.

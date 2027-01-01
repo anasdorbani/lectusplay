@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../channels.dart';
 import '../data.dart';
+import '../group_book.dart';
 import '../live_data.dart';
 import '../look.dart';
 import '../parts.dart';
@@ -12,9 +13,12 @@ import '../tapes.dart';
 
 /// A place in the first level of Live TV: a group, a smaller one inside it, or a category of the service.
 class Place {
-  const Place(this.name, {this.inside, this.count = 0, this.whole = '', this.own = '', this.door = false});
+  const Place(this.name, {this.from = const [], this.inside, this.count = 0, this.whole = '', this.own = '', this.door = false});
   static const recent = Place('Recently watched'), categories = Place('Categories'), recordings = Place('Recordings', door: true), sport = Place('Sport today', door: true), newGroup = Place('New group', door: true), hidden = Place('Hidden', door: true);
   final String name;
+
+  /// What the service calls it, when that is another name or more than one.
+  final List<String> from;
   final LiveGroup? inside;
   final int count;
 
@@ -35,22 +39,25 @@ class Place {
   int get hashCode => Object.hash(own.isEmpty ? name : '', inside, whole, own, door);
 
   Future<List<Channel>> channels(Library lib) async {
-    if (inside case final g?) return (lib as LiveLibrary).inside(g);
+    if (inside case final g?) return together([for (final x in from.isEmpty ? [g.name] : from) () => (lib as LiveLibrary).inside(LiveGroup(x, 0, of: g.of))]);
     if (own.isNotEmpty) return ownOf(lib)!.ownChannels(own);
     if (this == recent) return (lib as LiveLibrary).recent();
-    return lib.channels(group: whole.isEmpty ? name : whole);
+    return together([for (final x in from.isEmpty ? [whole.isEmpty ? name : whole] : from) () => lib.channels(group: x)]);
+  }
+
+  /// One after the other, and no channel twice.
+  static Future<List<Channel>> together(List<Future<List<Channel>> Function()> l) async {
+    if (l.length == 1) return l.single();
+    final had = <String>{};
+    return [for (final f in l) for (final c in await f()) if (had.add(c.id)) c];
   }
 }
 
-/// The groups of the service as this person put them; those that are new stand where the service has them, and favourites and all channels stay at the top.
-List<String> groupsInOrder(Library lib) {
-  final l = lib.groups('live'), order = [for (final g in lib.choice('groups', '').split('\n')) if (g.isNotEmpty) g];
-  if (order.isEmpty || l.length < 4) return l;
-  final rest = l.sublist(2), known = [for (final g in order) if (rest.contains(g)) g];
-  final all = [...known];
-  for (final (i, g) in rest.indexed) { if (!known.contains(g)) { final before = i == 0 ? -1 : all.indexOf(rest[i - 1]); all.insert(before + 1, g); } }
-  return [...l.take(2), ...all];
-}
+/// The channels of a group by the name it has here; without one all of them.
+Future<List<Channel>> channelsIn(Library lib, String? group) => group == null ? lib.channels() : Place(group, from: GroupBook(lib).shown(lib.groups('live').skip(2).toList())[group] ?? const []).channels(lib);
+
+/// The names of the groups as this person put them; favourites and all channels stay at the top.
+List<String> groupsInOrder(Library lib) { final l = lib.groups('live'); return [...l.take(2), ...GroupBook(lib).shown(l.skip(2).toList()).keys]; }
 
 /// The groups in the order of the TV, with what opens inside them.
 class Places extends ChangeNotifier {
@@ -65,7 +72,8 @@ class Places extends ChangeNotifier {
     final own = ownOf(lib);
     return [
       for (final p in [
-        for (final (i, g) in groupsInOrder(lib).indexed) ...[Place(g), if (i == 0) ...[if (_watched) Place.recent, if (own != null) ...[for (final x in own.ownGroups) Place(x.name, own: x.id), Place.newGroup]]],
+        for (final (i, g) in lib.groups('live').take(2).indexed) ...[Place(g), if (i == 0) ...[if (_watched) Place.recent, if (own != null) ...[for (final x in own.ownGroups) Place(x.name, own: x.id), Place.newGroup]]],
+        for (final MapEntry(:key, :value) in GroupBook(lib).shown(lib.groups('live').skip(2).toList()).entries) Place(key, from: value),
         if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (_sport) Place.sport, if (!kIsWeb || tapes.on) Place.recordings,
         if (own != null && own.hiddenCount > 0) Place.hidden,
       ]) ...[p, if (p == open) ...?_inside[p]],
@@ -88,11 +96,12 @@ class Places extends ChangeNotifier {
     final live = l as LiveLibrary;
     try {
       _watched = (await live.recent()).isNotEmpty;
-      _inside[Place.categories] = [for (final g in await live.categories()) Place(g.name, inside: g, count: g.count)];
+      final n = {for (final g in await live.categories()) g.name: g.count};
+      _inside[Place.categories] = [for (final MapEntry(:key, :value) in GroupBook(lib, inside: true).shown([...n.keys]).entries) if (value.fold(0, (a, x) => a + n[x]!) case final all) Place(key, from: value, inside: LiveGroup(key, all), count: all)];
       _tell();
-      for (final g in lib.groups('live').skip(2)) {
-        final s = await live.smaller(g);
-        _inside[Place(g)] = s.length < 2 ? const [] : [Place('All ${g.toLowerCase()}', whole: g, count: s.fold(0, (a, x) => a + x.count)), for (final x in s) Place(x.name, inside: x, count: x.count)];
+      for (final MapEntry(key: g, value: of) in GroupBook(lib).shown(lib.groups('live').skip(2).toList()).entries) {
+        final s = [for (final x in of) ...await live.smaller(x)];
+        _inside[Place(g)] = s.length < 2 ? const [] : [Place('All ${g.toLowerCase()}', whole: g, from: of, count: s.fold(0, (a, x) => a + x.count)), for (final x in s) Place(x.name, inside: x, count: x.count)];
         _tell();
       }
       if (matchesOf(lib) case final s?) { final t = lib.now, end = DateTime(t.year, t.month, t.day + 1, 5); _sport = (await s.matches()).any((m) => m.start == null || m.start!.isBefore(end)); _tell(); }

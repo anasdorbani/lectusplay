@@ -25,6 +25,8 @@ final class ConnectScreen extends Page {
     private final List<EditText> fields = new ArrayList<>();
     private TvDb.Service service;
     private boolean hidden = true, busy;
+    /** The fields are those of a portal: a MAC address in place of a username. */
+    private boolean portal;
     private Done done;
     private View go;
     private LinearLayout steps;
@@ -40,7 +42,8 @@ final class ConnectScreen extends Page {
         addView(form, ui.at(Ui.LEFT, 110, 940, -2));
         say = ui.text("", 28, 600, 0xFFFFC857);
         say.setLineSpacing(0, 1.2f);
-        phone(new PhonePage.Want(s.kind));
+        portal = s.portal();
+        phone(new PhonePage.Want(portal ? "portal" : s.kind));
         login();
     }
 
@@ -70,16 +73,25 @@ final class ConnectScreen extends Page {
         form.addView(ui.title(service.id > 0 ? "Change login" : "Add your TV service", 68));
         if (service.id == 0) {
             LinearLayout k = ui.line();
-            View a = ui.pill("Xtream login", 58, 26, x ? Ui.CHOSEN : Ui.GLASS, Ui.TEXT, () -> kind("xtream")), b = ui.pill("Playlist link", 58, 26, x ? Ui.GLASS : Ui.CHOSEN, Ui.TEXT, () -> kind("m3u"));
+            View a = ui.pill("Xtream login", 58, 26, x && !portal ? Ui.CHOSEN : Ui.GLASS, Ui.TEXT, () -> kind("xtream")), c = ui.pill("Portal", 58, 26, portal ? Ui.CHOSEN : Ui.GLASS, Ui.TEXT, () -> kind("portal")), b = ui.pill("Playlist link", 58, 26, x ? Ui.GLASS : Ui.CHOSEN, Ui.TEXT, () -> kind("m3u"));
             ui.lead((TextView) a, R.drawable.ic_server, 26, 14, Ui.TEXT);
             ui.lead((TextView) b, R.drawable.ic_link, 26, 14, Ui.TEXT);
+            ui.lead((TextView) c, R.drawable.ic_tv, 26, 14, Ui.TEXT);
             menu(a);
             menu(b);
+            menu(c);
             k.addView(a, ui.lp(-2, 58, 0, 0));
             k.addView(b, ui.lp(-2, 58, 12, 0));
+            k.addView(c, ui.lp(-2, 58, 12, 0));
             form.addView(k, ui.lp(-1, 58, 0, 28));
         }
-        if (x) {
+        if (portal) {
+            int dot = service.pass.indexOf(':');
+            field("Portal address", "http://portal.example.com/c/", String.join(" ", Ways.all(service)).trim(), false, R.drawable.ic_server);
+            field("MAC address your provider knows", "00:1A:79:12:34:56", service.user, false, R.drawable.ic_monitor);
+            field("Username, only if the portal asks for one", "", dot < 0 ? "" : service.pass.substring(0, dot), false, R.drawable.ic_user);
+            field("Password, only if the portal asks for one", "", dot < 0 ? "" : service.pass.substring(dot + 1), hidden, R.drawable.ic_key);
+        } else if (x) {
             field("Server address, or several with a space between", "http://tv.example.com:8080", String.join(" ", Ways.all(service)).trim(), false, R.drawable.ic_server);
             field("Username", "", service.user, false, R.drawable.ic_user);
             field("Password", "", service.pass, hidden, R.drawable.ic_key);
@@ -95,13 +107,13 @@ final class ConnectScreen extends Page {
         form.addView(say, ui.lp(-1, -2, 0, 22));
     }
 
-    private void kind(String k) { keep(); service.kind = card.want.part = k; login(); form.post(() -> fields.get(0).requestFocus()); }
+    private void kind(String k) { keep(); card.want.part = k; portal = k.equals("portal"); service.kind = portal ? "xtream" : k; login(); form.post(() -> fields.get(0).requestFocus()); }
 
     private void keep() {
         if (done != null) return;
         service.server = text(0);
         service.more = "";
-        if (service.xtream()) { service.user = text(1); service.pass = text(2); } else service.guide = text(1);
+        if (service.xtream()) { service.user = text(1); service.pass = portal ? text(2).isEmpty() && text(3).isEmpty() ? "" : text(2) + ":" + text(3) : text(2); } else service.guide = text(1);
     }
 
     private String text(int i) { return fields.get(i).getText().toString().trim(); }
@@ -148,7 +160,9 @@ final class ConnectScreen extends Page {
         if (done != null) { String v = text(0); Done d = done; app.pop(); d.on(v); return; }
         if (busy) return;
         keep();
-        if (service.server.isEmpty() || service.xtream() && (service.user.isEmpty() || service.pass.isEmpty())) { say.setText("Fill in every field first."); return; }
+        if (portal && !service.server.isEmpty()) {
+            if (Portal.mac(service.user) == null) { say.setText("A MAC address has six pairs, such as 00:1A:79:12:34:56."); return; }
+        } else if (service.server.isEmpty() || service.xtream() && (service.user.isEmpty() || service.pass.isEmpty())) { say.setText("Fill in every field first."); return; }
         connect(service);
     }
 
@@ -157,6 +171,7 @@ final class ConnectScreen extends Page {
         if (done != null) return false;
         if (busy) return true;
         service = s;
+        portal = s.portal();
         login();
         go.requestFocus();
         connect(s);

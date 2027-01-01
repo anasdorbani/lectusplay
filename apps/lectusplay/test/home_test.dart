@@ -14,6 +14,7 @@ import 'package:lectusplay/home.dart' show HomeHere;
 import 'package:lectusplay/home_sync.dart' show HomeSync;
 import 'package:lectusplay/real.dart';
 import 'package:lectusplay/rust/api/home.dart';
+import 'package:lectusplay/shares.dart';
 import 'package:lectusplay/rust/frb_generated.dart';
 
 import 'clean_up.dart';
@@ -77,6 +78,31 @@ void main() {
   late Server s;
   setUp(() async => s = await Server.start());
   tearDown(() => s.off());
+
+  test('a channel that everybody watches by Home is one screen for the service', () async {
+    final home = await Server.start(), a = await device(['one']);
+    await a.home.join(home.at);
+    final b = await device();
+    await joinWith(a, b, home);
+    await both(a, b);
+    await until(() => b.services.any((s) => s.channels > 0), 'the service on the second device');
+    final sid = a.sidOf(a.services.first.id), c = (await a.channels()).first, d = (await b.channels()).firstWhere((x) => x.name == c.name);
+    expect([a.home.sids.values, Shares.can(a.home, a.services.first), (await b.open(channel: d)).url.contains('/live/')], [[sid], true, true]);
+    a.share(sid, true);
+    await both(a, b);
+    expect([b.shares(sid), b.shares('x')], [true, false]);
+    final l = await Future.wait([a.open(channel: c), b.open(channel: d)]), web = HttpClient();
+    expect([for (final p in l) p.url.startsWith('http://${home.at}/shared/') && p.headers.isEmpty && p.live], [true, true]);
+    final open = [for (final p in l) await (await web.getUrl(Uri.parse(p.url))).close()];
+    expect([for (final r in open) r.statusCode], [200, 200]);
+    for (final r in open) { final x = <int>[]; await for (final y in r) { x.addAll(y); if (x.length > 200000) break; } expect([x[0], x[188 * 1000]], [0x47, 0x47]); }
+    web.close(force: true);
+    // Without Home the service is asked as ever.
+    await home.off();
+    expect((await b.open(channel: d)).url, contains('/live/'));
+    a.share(sid, false);
+    expect(a.shares(sid), false);
+  });
 
   test('a new device gets everything, and a film stopped on one goes on on the other', () async {
     final a = await device(['test']), b = await device();

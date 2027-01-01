@@ -844,7 +844,7 @@ class HomeSync extends Homes {
     r.sign = jsonEncode(_whoOf({...v, 'kids': p['kids'], 'name': p['name']}));
   }
 
-  static const _set = {'limit', 'pin', 'used', 'more'}, _channels = {'chan', 'hide', 'group', 'order', 'episodes'};
+  static const _set = {'limit', 'pin', 'used', 'more'}, _channels = {'chan', 'share', 'hide', 'group', 'order', 'episodes'};
 
   /// limits, pins, used or more of the person's file, of [who].
   Map<String, dynamic>? _in(String name, String who) => (_file[name] as Map?)?[who] as Map<String, dynamic>?;
@@ -949,7 +949,7 @@ class _Record {
   /// Its title with the name of the service; null when it is not about one.
   String? get title => what == 'last' ? (value?['title'] as String?) : _of;
   String get sid => who;
-  String get kind => switch (what) { 'last' => 'seen', 'bell' || 'hide' || 'group' || 'order' || 'episodes' => 'list', 'chan' => 'service', 'limit' || 'pin' || 'used' || 'more' => 'person', _ => what };
+  String get kind => switch (what) { 'last' => 'seen', 'bell' || 'hide' || 'group' || 'order' || 'episodes' => 'list', 'chan' || 'share' => 'service', 'limit' || 'pin' || 'used' || 'more' => 'person', _ => what };
   int get kindOf => _kind(title ?? '');
   static int _kind(String t) { final p = t.split(':'); return p.length < 3 ? 1 : int.tryParse(p[1]) ?? 1; }
 }

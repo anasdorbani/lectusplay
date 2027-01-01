@@ -35,6 +35,7 @@ import 'remote_now.dart' show openRemote;
 import 'watch_together.dart';
 import 'taping.dart';
 import 'zap.dart';
+import 'live_groups.dart' show channelsIn;
 
 part 'player_room.dart';
 part 'player_more.dart';
@@ -340,7 +341,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   Future<Channel?> _beside(int by) async {
     final c = playing.channel;
     if (c == null) return null;
-    var all = await lib.channels(group: group ?? (c.group.isEmpty ? null : c.group)), i = all.indexWhere((x) => x.id == c.id);
+    var all = await channelsIn(lib, group ?? (c.group.isEmpty ? null : c.group)), i = all.indexWhere((x) => x.id == c.id);
     if (i < 0) { all = await lib.channels(); i = all.indexWhere((x) => x.id == c.id); }
     return all.length > 1 ? all[(i + by) % all.length] : null;
   }
@@ -497,7 +498,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   void wake() {
     if (!shown) setState(() => shown = true);
     _hide?.cancel();
-    _hide = Timer(const Duration(seconds: 3), () {
+    _hide = Timer(Duration(seconds: int.tryParse(lib.choice('panelhide', '3')) ?? 3), () {
       if (!mounted) return;
       if (held || strip || asking || landing != null || _aimed || !e.playing || e.failure != null || MediaQuery.accessibleNavigationOf(context)) return wake();
       setState(() => shown = false);

@@ -22,6 +22,7 @@ pub mod profile;
 mod query;
 mod read;
 mod sessions;
+pub(super) mod shared;
 mod shelf;
 mod shots;
 mod shows;
@@ -366,6 +367,7 @@ fn public(home: &Home, stock: &Stock, a: &Ask) -> Value {
 pub(super) fn gone(home: &Home, device: &str) {
     loads::gone(home, device);
     tickets::gone(home, device);
+    shared::gone(home, device);
     super::watch::gone(home, device);
     if let Some(v) = home.library.get().and_then(|s| s.convert().ok()) {
         v.gone(device);
