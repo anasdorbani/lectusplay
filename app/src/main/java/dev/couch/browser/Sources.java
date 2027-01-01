@@ -22,7 +22,7 @@ final class Sources extends Page {
         addView(ui.title("Add what you watch", 68), ui.at(Ui.LEFT, 290, -2, -2));
         card(0, "TV service", "Xtream login", R.drawable.ic_tv, () -> login("xtream"));
         card(1, "Playlist", "M3U link", R.drawable.ic_menu, () -> login("m3u"));
-        card(2, "Jellyfin or Emby", "Your media server", R.drawable.ic_server, () -> app.go(new JellyfinScreen(app, null)));
+        card(2, "Media server", "Plex, Jellyfin or Emby", R.drawable.ic_server, () -> app.go(new JellyfinScreen(app, null)));
         card(3, "Folder", "Films on LectusPlay Home", R.drawable.ic_folder, this::folder);
         card(4, "Link", "One film or channel", R.drawable.ic_link, this::link);
         card(5, "From another device", "Everything you have there", R.drawable.ic_sync, () -> Start.join(app));      // SYNC: the page of the sync goes behind Start.join

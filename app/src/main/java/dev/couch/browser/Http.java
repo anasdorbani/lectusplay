@@ -72,6 +72,7 @@ final class Http {
     private static Response behind(okhttp3.Interceptor.Chain c) throws IOException {
         Request r = c.request();
         String url = r.url().toString();
+        if (Plex.asks(url)) return Plex.answer(c);
         boolean portal = Portal.asks(url);
         Tv tv = Tv.there();
         if (!portal && !Shared.asks(url) || tv == null) return c.proceed(r);

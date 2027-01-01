@@ -132,7 +132,7 @@ final class HomeRows {
         /** Changes with everything but what this person watched. */
         private String stamp() {
             StringBuilder b = new StringBuilder();
-            b.append(tv.catalog.mark()).append('/').append(d.homeMark()).append('/').append(d.on()).append(tv.me().kids).append(d.soon.mark()).append('/').append(tv.set("region:home:" + tv.who(), "")).append('/').append((System.currentTimeMillis() + java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) - 4 * 3600000L) / 86400000L);
+            b.append(tv.catalog.mark()).append('/').append(d.homeMark()).append('/').append(tv.own.mark()).append('/').append(d.on()).append(tv.me().kids).append(d.soon.mark()).append('/').append(tv.set("region:home:" + tv.who(), "")).append('/').append((System.currentTimeMillis() + java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) - 4 * 3600000L) / 86400000L);
             for (TvDb.Service s : tv.services) b.append(',').append(tv.set("guide:" + s.id, ""));
             return b.append('|').toString();
         }
@@ -185,6 +185,7 @@ final class HomeRows {
         }
         part(had, () -> forYou(Item.MOVIE, FILMS), FILMS);
         part(had, () -> forYou(Item.SERIES, SHOWS), SHOWS);
+        part(had, () -> { List<OwnLists.One> l = tv.own.onHome(); for (OwnLists.One o : l) titles(OwnLists.row(l, o), OwnLists.called(o.from), HomeTile.POSTER, tv.own.here(o), 60, 1); });
         final List<Discover.Row> world = d.on() && d.homeKids == kids ? d.home : null;
         if (world != null) part(had, () -> season(world));
         else if (had != null && had.of == of && d.on()) for (Row r : had.rows.values()) if (Discover.season(r.name)) rows.put(r.name, r);      // it is asked for again a moment after the start

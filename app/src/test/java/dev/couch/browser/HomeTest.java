@@ -681,7 +681,7 @@ public class HomeTest {
             Net.turn++;
             assertEquals("asked by the way that is Home", 1, tv.home.devices().stream().filter(d -> d.here).count());
             assertEquals(at, tv.home.at());
-            assertFalse("they were asked", heard.isEmpty());
+            until("they were asked", () -> !heard.isEmpty());       // the stranger writes it down a moment later
             for (String h : heard) { assertTrue(h, h.startsWith("POST /v1/prove ")); assertFalse(h, h.contains("Authorization") || h.contains(tv.home.token()) || h.contains(tv.home.id()) || h.contains(tv.home.me())); }
             assertFalse(tv.home.removed());
             // Nobody at all: it waits, and nobody hears the token.

@@ -168,7 +168,7 @@ final class Jellyfin {
             }
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         String where = Store.host(l.get(0));
-        throw other ? new Sync.Problem("server", where + " answered, but it is not a Jellyfin or Emby server.") : new Sync.Problem("server", "No answer from " + where + ". Check the address, and that the server is on.");
+        throw other ? new Sync.Problem("server", where + " answered, but it is not a Jellyfin or Emby server. For Plex, sign in with a code.") : new Sync.Problem("server", "No answer from " + where + ". Check the address, and that the server is on.");
     }
 
     /** The people the server shows on its own sign-in page. */
@@ -229,7 +229,8 @@ final class Jellyfin {
 
     /** Whether the key still counts. */
     static void check(TvDb.Service s) throws Sync.Problem {
-        try {
+        if (s.plex()) try { Plex.check(s); } catch (IOException e) { throw problem(e, s.server); }
+        else try {
             JSONObject o = either(s, "/Users/Me", "/Users/" + me(s));
             if (!o.optString("Id").isEmpty() && !o.optString("Id").equals(me(s))) throw new Sync.Problem("login", "The server knows this TV as somebody else. Sign in again.");
         } catch (IOException e) { throw problem(e, s.server); }

@@ -451,39 +451,46 @@ final class SettingsScreen extends Page {
             fill();
         }))).logo(R.drawable.logo_tmdb);
         row(0, "OMDb", "IMDb, Rotten Tomatoes and Metacritic marks", tv.set("omdb.key", "").isEmpty() ? "" : "Ready", () -> key("OMDb API key", "omdb.key")).logo(R.drawable.logo_imdb);
-        row(0, "Trakt", "Tracks what you watched", app.online.traktOn() ? "Signed in" : app.online.traktReady() ? "Sign in" : "", () -> {
-            if (app.online.traktOn()) {
-                List<SidePanel.Item> l = new ArrayList<>();
-                l.add(new SidePanel.Item("Stay signed in", R.drawable.ic_open, null, () -> { }));
-                l.add(new SidePanel.Item("Sign out", R.drawable.ic_remove, null, () -> { tv.keep("trakt.token", ""); tv.keep("trakt.refresh", ""); fill(); }));
-                app.openPanel("Trakt", null, l);
-            } else if (app.online.traktReady()) signIn(); else app.showPhone("keys");
+        row(0, "Trakt", "Your lists on Home, and what you watched", app.online.traktOn() ? "Signed in" : app.online.traktReady() ? "Sign in" : "", () -> {
+            if (app.online.traktOn()) own().account("trakt"); else if (app.online.traktReady()) signIn("trakt"); else app.showPhone("keys");
         }).logo(R.drawable.logo_trakt);
+        row(R.drawable.ic_list, "MDBList", "Your lists on Home, and what you watched", tv.own.in("mdblist") ? "Ready" : "", () -> {
+            if (tv.own.in("mdblist")) own().account("mdblist");
+            else app.askLong("MDBList API key", "", "", v -> tv.ask(() -> v.trim().isEmpty() ? null : tv.own.check(v.trim()), (no, why) -> { if (no != null) app.say(no, R.drawable.ic_off, 5000); else { tv.keep("mdblist.key", v.trim()); fill(); } }));
+        });
+        row(R.drawable.ic_check, "Simkl", "Your lists on Home, and what you watched", tv.own.in("simkl") ? "Signed in" : tv.set("simkl.id", "").isEmpty() ? "" : "Sign in", () -> {
+            if (tv.own.in("simkl")) own().account("simkl"); else if (!tv.set("simkl.id", "").isEmpty()) signIn("simkl"); else app.askLong("Simkl client ID", "", "", v -> { if (v.trim().isEmpty()) return; tv.keep("simkl.id", v.trim()); fill(); signIn("simkl"); });
+        });
+        int n = tv.own.onHome().size();
+        row(R.drawable.ic_home, "Lists on Home", "From Trakt, MDBList, Simkl or a link", n == 0 ? "" : "" + n, () -> own().lists());
     }
+    private OwnPanels own() { return new OwnPanels(app, () -> { if (!closed) fill(); }); }
 
     private void key(String title, String key) { app.askLong(title, "", tv.set(key, ""), v -> { tv.keep(key, v.trim()); fill(); }); }
 
-    private void signIn() {
-        app.say("Asking Trakt for a code\u2026", R.drawable.ic_reload, 8000);
-        tv.ask(app.online::traktCode, (c, why) -> {
+    private void signIn(String from) {
+        final boolean trakt = from.equals("trakt");
+        final String name = OwnLists.called(from);
+        app.say("Asking " + name + " for a code\u2026", R.drawable.ic_reload, 8000);
+        tv.ask(() -> trakt ? app.online.traktCode() : tv.own.simklCode(), (c, why) -> {
             app.hush();
-            if (c == null) { app.say("Trakt did not answer. Check the client ID.", R.drawable.ic_off, 4000); return; }
+            if (c == null) { app.say(name + " did not answer. Check the client ID.", R.drawable.ic_off, 4000); return; }
             List<SidePanel.Item> l = new ArrayList<>();
             l.add(new SidePanel.Item("Cancel", R.drawable.ic_remove, null, () -> { }));
             app.openPanel(c[1], "On your phone, open " + c[2].replaceFirst("https?://", "") + " and type this code. This closes by itself.", l);
-            wait(c, app.panel(), System.currentTimeMillis() + Integer.parseInt(c[4]) * 1000L);
+            wait(trakt, name, c, app.panel(), System.currentTimeMillis() + Integer.parseInt(c[4]) * 1000L);
         });
     }
 
-    private void wait(String[] c, SidePanel p, long until) {
+    private void wait(boolean trakt, String name, String[] c, SidePanel p, long until) {
         postDelayed(() -> {
             if (closed || app.panel() != p) return;
             if (System.currentTimeMillis() > until) { app.closePanel(); app.say("That code ran out. Try again.", R.drawable.ic_off, 4000); return; }
-            tv.ask(() -> app.online.traktTry(c[0]), (ok, why) -> {
+            tv.ask(() -> trakt ? app.online.traktTry(c[0]) : tv.own.simklTry(c[0]), (ok, why) -> {
                 if (app.panel() != p) return;
-                if (ok != null && ok) { app.closePanel(); app.say("Signed in to Trakt", R.drawable.ic_ok, 3000); fill(); }
-                else if (why != null && !(why instanceof java.io.IOException && !(why instanceof Http.Refused))) { app.closePanel(); app.say("Trakt did not accept this. Try again.", R.drawable.ic_off, 4000); }
-                else wait(c, p, until);
+                if (ok != null && ok) { app.closePanel(); app.say("Signed in to " + name, R.drawable.ic_ok, 3000); fill(); }
+                else if (why != null && !(why instanceof java.io.IOException && !(why instanceof Http.Refused))) { app.closePanel(); app.say(name + " did not accept this. Try again.", R.drawable.ic_off, 4000); }
+                else wait(trakt, name, c, p, until);
             });
         }, Math.max(1, Integer.parseInt(c[3])) * 1000L);
     }

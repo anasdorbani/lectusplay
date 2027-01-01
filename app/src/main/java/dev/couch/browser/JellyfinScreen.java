@@ -15,10 +15,10 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Signing in to a Jellyfin or Emby server: which one, then with a code or with a password. */
+/** Signing in to a Plex, Jellyfin or Emby server: which one, then with a code or with a password. */
 @SuppressLint("ViewConstructor")
 final class JellyfinScreen extends Page {
-    private static final int FIND = 0, CODE = 1, PASSWORD = 2;
+    private static final int FIND = 0, CODE = 1, PASSWORD = 2, PLEX = 3;
     private final LinearLayout all;
     private final TextView say;
     private final List<EditText> fields = new ArrayList<>();
@@ -42,7 +42,7 @@ final class JellyfinScreen extends Page {
         addView(all, ui.at(Ui.LEFT, 110, 940, -2));
         say = ui.text("", 28, 600, 0xFFFFC857);
         say.setLineSpacing(0, 1.2f);
-        if (change == null) find(); else { service = change.copy(); find(); meet(change.server, change.user); }
+        if (change == null) find(); else if (change.plex()) { service = change.copy(); plex(); } else { service = change.copy(); find(); meet(change.server, change.user); }
     }
 
     private void clear(String title) {
@@ -62,7 +62,7 @@ final class JellyfinScreen extends Page {
     // ---------------------------------------------------------------- which server
 
     private void find() {
-        clear("Jellyfin or Emby");
+        clear("Media server");
         step = FIND;
         final int mine = turn;
         LinearLayout found = ui.column();
@@ -72,12 +72,14 @@ final class JellyfinScreen extends Page {
         View type = ui.button("Type the address", R.drawable.ic_server, 76, Ui.GLASS, () -> app.askLong("Address of your server", "192.168.1.5", "", v -> { if (!v.trim().isEmpty()) meet(v, ""); }));
         LinearLayout b = ui.line();
         b.addView(first = type, ui.lp(-2, 76, 0, 0));
+        b.addView(ui.button("Sign in to Plex", R.drawable.ic_play, 76, Ui.GLASS, () -> { service = new TvDb.Service(); plex(); focusFirst(); }), ui.lp(-2, 76, 14, 0));
+        Ui.closeEnds(b);
         all.addView(b, ui.lp(-1, 76, 0, 24));
         all.addView(say, ui.lp(-1, -2, 0, 24));
         tv.ask(() -> Jellyfin.find(4000, f -> post(() -> {
             if (closed || mine != turn) return;
             boolean none = found.getChildCount() == 0;
-            Line l = new Line(f);
+            Line l = new Line(f.name, Store.host(f.address.split(" ")[0]), R.drawable.ic_server, () -> meet(f.address, ""));
             found.addView(l, ui.lp(-1, 112, 0, none ? 0 : 14));
             if (none && first.isFocused()) l.requestFocus();
             if (none) first = l;
@@ -85,22 +87,22 @@ final class JellyfinScreen extends Page {
     }
 
     private final class Line extends LinearLayout {
-        Line(Jellyfin.Found f) {
+        Line(String name, String about, int icon, Runnable press) {
             super(JellyfinScreen.this.app);
             setGravity(android.view.Gravity.CENTER_VERTICAL);
             setPadding(ui.px(32), 0, ui.px(32), 0);
-            android.widget.ImageView i = ui.icon(R.drawable.ic_server, Ui.TEXT);
+            android.widget.ImageView i = ui.icon(icon, Ui.TEXT);
             addView(i, ui.lp(38, 38, 0, 0));
             LinearLayout w = ui.column();
-            TextView a = ui.text(f.name, 32, 700, Ui.TEXT), b = ui.text(Store.host(f.address.split(" ")[0]), 24, 500, Ui.SOFT);
+            TextView a = ui.text(name, 32, 700, Ui.TEXT), b = ui.text(about, 24, 500, Ui.SOFT);
             Ui.oneLine(a);
             w.addView(a);
-            w.addView(b, ui.lp(-2, -2, 0, 6));
+            if (!about.isEmpty()) w.addView(b, ui.lp(-2, -2, 0, 6));
             addView(w, ui.lp(-1, -2, 26, 0));
             Ui.press(this);
-            setContentDescription(f.name);
+            setContentDescription(name);
             setBackground(ui.round(Ui.GLASS, 26));
-            setOnClickListener(v -> meet(f.address, ""));
+            setOnClickListener(v -> press.run());
             setOnFocusChangeListener((v, on) -> {
                 setBackground(ui.round(on ? Ui.HI : Ui.GLASS, 26));
                 a.setTextColor(on ? Ui.ON : Ui.TEXT);
@@ -158,6 +160,118 @@ final class JellyfinScreen extends Page {
         });
         postDelayed(poll, 2000);
     }
+
+    // ---------------------------------------------------------------- Plex: a code, who it is, and which server
+
+    private void plex() {
+        clear("Plex");
+        step = PLEX;
+        final int mine = turn;
+        say.setTextColor(Ui.SOFT);
+        say.setText("Asking Plex\u2026");
+        all.addView(say, ui.lp(-1, -2, 0, 24));
+        all.addView(first = ui.button("Back", R.drawable.ic_back, 76, Ui.GLASS, app::pop), ui.lp(-2, 76, 0, 34));
+        tv.ask(Plex::code, (c, why) -> {
+            if (closed || mine != turn) return;
+            if (why != null) { again(why); return; }
+            letters(c);
+            focusFirst();
+        });
+    }
+
+    /** What went wrong, and another go. */
+    private void again(Exception why) {
+        clear("Plex");
+        all.addView(say, ui.lp(-1, -2, 0, 24));
+        wrong(why);
+        all.addView(first = ui.button("Try again", R.drawable.ic_sync, 76, Ui.GLASS, () -> { plex(); focusFirst(); }), ui.lp(-2, 76, 0, 34));
+        focusFirst();
+    }
+
+    private void letters(Jellyfin.Code c) {
+        clear("Plex");
+        TextView how = ui.text("Open plex.tv/link on your phone or computer, sign in to Plex and type:", 30, 500, Ui.SOFT);
+        how.setLineSpacing(0, 1.25f);
+        all.addView(how, ui.lp(820, -2, 0, 26));
+        TextView big = ui.title(c.code, 150);
+        big.setLetterSpacing(0.12f);
+        big.setContentDescription("Code " + c.code);
+        all.addView(big, ui.lp(-2, -2, 0, 34));
+        all.addView(ui.text("The TV goes on by itself.", 28, 500, Ui.SOFT), ui.lp(-1, -2, 0, 30));
+        all.addView(first = ui.button("New code", R.drawable.ic_sync, 76, Ui.GLASS, () -> { plex(); focusFirst(); }), ui.lp(-2, 76, 0, 34));
+        all.addView(say, ui.lp(-1, -2, 0, 24));
+        final int mine = turn;
+        final int[] quiet = {0};
+        poll = () -> tv.ask(() -> Plex.agreed(c), (p, why) -> {
+            if (closed || mine != turn) return;
+            if (p != null) { who(p); return; }
+            // A moment without the internet is no reason to give up.
+            if (why != null && (!(why instanceof Sync.Problem) || !"No answer".equals(((Sync.Problem) why).brief) || ++quiet[0] > 5)) { again(why); return; }
+            if (why == null) quiet[0] = 0;
+            postDelayed(poll, 2000);
+        });
+        postDelayed(poll, 2000);
+    }
+
+    private void wait(String what) {
+        clear("Plex");
+        all.addView(ui.text(what, 30, 500, Ui.SOFT), ui.lp(-1, -2, 0, 26));
+        all.addView(first = ui.button("Back", R.drawable.ic_back, 76, Ui.GLASS, app::pop), ui.lp(-2, 76, 0, 34));
+        focusFirst();
+    }
+
+    private void who(Plex.Person by) {
+        wait("Asking Plex\u2026");
+        final int mine = turn;
+        tv.ask(() -> Plex.people(by), (l, why) -> {
+            if (closed || mine != turn) return;
+            if (l == null || l.isEmpty()) { servers(by); return; }
+            persons(by, l, null);
+        });
+    }
+
+    private void persons(Plex.Person by, List<Plex.Person> l, Exception why) {
+        clear("Who are you?");
+        for (Plex.Person p : l.subList(0, Math.min(6, l.size()))) {
+            Line x = new Line(p.name, p.pin ? "With a PIN" : "", R.drawable.ic_user, () -> {
+                if (p.pin) app.go(new SmallScreens.Pin(app, false, d -> be(by, p, d, l)).given("The PIN of " + p.name, "The one they have at Plex.")); else be(by, p, "", l);
+            });
+            all.addView(x, ui.lp(-1, 104, 0, first == null ? 28 : 14));
+            if (first == null) first = x;
+        }
+        all.addView(say, ui.lp(-1, -2, 0, 24));
+        if (why != null) wrong(why);
+        focusFirst();
+    }
+
+    private void be(Plex.Person by, Plex.Person who, String pin, List<Plex.Person> all) {
+        wait("Asking Plex\u2026");
+        final int mine = turn;
+        tv.ask(() -> Plex.be(by, who, pin), (p, why) -> { if (closed || mine != turn) return; if (why != null) persons(by, all, why); else servers(p); });
+    }
+
+    private void servers(Plex.Person p) {
+        wait("Looking for your servers\u2026");
+        final int mine = turn;
+        tv.ask(() -> Plex.servers(p.key), (l, why) -> {
+            if (closed || mine != turn) return;
+            if (why != null) { again(why); return; }
+            if (l.isEmpty()) { again(new Sync.Problem("server", "There is no Plex server with this account. Somebody can share theirs with you at plex.tv.")); return; }
+            // Signing in again is for the same server.
+            if (id != 0) for (Plex.Server s : l) if (s.there > 0 && s.id.equals(service.ids.split("\n")[0])) { take(s, p); return; }
+            if (l.size() == 1 && l.get(0).there > 0) { take(l.get(0), p); return; }
+            clear("Your servers");
+            for (Plex.Server s : l.subList(0, Math.min(6, l.size()))) {
+                Line x = new Line(s.name, s.there > 0 ? "Answers" : "Does not answer", R.drawable.ic_server, () -> { if (s.there > 0) take(s, p); else wrong(new Sync.Problem("server", s.name + " does not answer. Check that it is on.")); });
+                all.addView(x, ui.lp(-1, 104, 0, first == null ? 28 : 14));
+                if (first == null) first = x;
+            }
+            all.addView(say, ui.lp(-1, -2, 0, 24));
+            focusFirst();
+        });
+    }
+
+    private void take(Plex.Server s, Plex.Person p) { Plex.enter(service, s, p); signed(); }
 
     // ---------------------------------------------------------------- with a password
 
@@ -280,7 +394,7 @@ final class JellyfinScreen extends Page {
     }
 
     @Override public boolean back() {
-        if (step == FIND) return false;
+        if (step == FIND || id != 0 && step == PLEX) return false;
         find();
         focusFirst();
         return true;

@@ -168,6 +168,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         else if (tv.services.isEmpty()) { start(); own(); if (app.discover.on() && app.discover.homeOld() && tv.seated()) app.loadSuggestions(); }
         else {
             if (app.discover.on() && app.discover.homeOld() && tv.seated()) app.loadSuggestions();
+            if (tv.seated()) app.loadOwnSoon();
             ready = app.discover.rowsOfHome.now();
             own();
             if (ready != null) { for (HomeRows.Row r : ready.rows.values()) if (!(r = fresh(r)).all.isEmpty()) rails.add(new Rail(r)); feature(); } else some();
@@ -193,7 +194,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         java.util.Collections.sort(rails, (a, b) -> place(a) - place(b));
         for (Rail r : rails) if (r.name.equals(HomeRows.NOW)) r.langs = ready == null ? java.util.Collections.emptyList() : Regions.of(tv);
     }
-    private static int place(Rail r) { int i = HomeRows.ORDER.indexOf(r.name); return i < 0 ? HomeRows.ORDER.size() : i; }
+    private int place(Rail r) { int i = HomeRows.ORDER.indexOf(r.name), n = i >= 0 ? -1 : OwnLists.place(app.tv, r.name); return n >= 0 ? HomeRows.ORDER.indexOf(HomeRows.SHOWS) * 100 + 1 + n : (i < 0 ? HomeRows.ORDER.size() : i) * 100; }
     private void stand() { int y = 0; for (Rail r : rails) { r.y = y; r.put(); y += r.high() + 26; } }
 
     /** Some channels, for the moment until the rows are made. */

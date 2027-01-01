@@ -38,8 +38,10 @@ final class TvDb extends SQLiteOpenHelper {
         boolean portal() { return xtream() && Portal.is(user, pass); }
         /** An Xtream service, which counts its screens and makes its addresses in the one known way. */
         boolean panel() { return xtream() && !portal(); }
-        /** Jellyfin or Emby: "pass" is then the key this TV got when somebody signed in, never a password. */
+        /** Jellyfin, Emby or Plex: "pass" is then the key this TV got when somebody signed in, never a password. */
         boolean jellyfin() { return "jellyfin".equals(kind); }
+        /** A Plex Media Server, see Plex. Everything but signing in goes as with Jellyfin. */
+        boolean plex() { return jellyfin() && ids.endsWith("\nplex"); }
         /** The films on LectusPlay Home. */
         boolean folder() { return "folder".equals(kind); }
         /** What belongs under "TV services": the library of Home has a page of its own. */

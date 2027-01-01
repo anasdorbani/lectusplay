@@ -79,7 +79,7 @@ final class Records {
             case "m3u": return sid("m3u\n" + s.server);
             case "link": return sid("link");
             case "folder": { String id = s.ids.split("\n")[0]; return id.isEmpty() ? "" : sid("folder\n" + id); }
-            case "jellyfin": { String[] p = s.ids.split("\n"); return p.length < 2 || p[0].isEmpty() ? "" : sid("jellyfin\n" + p[0] + "\n" + p[1]); }
+            case "jellyfin": { String[] p = s.ids.split("\n"); return p.length < 2 || p[0].isEmpty() ? "" : sid((s.plex() ? "plex\n" : "jellyfin\n") + p[0] + "\n" + p[1]); }
             default: return "";
         }
     }
@@ -708,10 +708,12 @@ final class Records {
                     if (!text(v).equals(fresh ? null : r.v)) change("service|" + s.sid, v, now(), HERE); else if (!HERE.equals(r.row)) row(r, HERE);
                     continue;
                 }
-                String type = s.jellyfin() && s.ids.endsWith("emby") ? "emby" : s.kind, list = s.xtream() || s.jellyfin() || s.link() ? "" : s.server;
+                String type = s.plex() ? "plex" : s.jellyfin() && s.ids.endsWith("emby") ? "emby" : s.kind, list = s.xtream() || s.jellyfin() || s.link() ? "" : s.server;
                 List<String> ways = s.xtream() || s.jellyfin() ? Ways.all(s) : new ArrayList<>();
+                // A Plex server has several, and each device uses the one that answers where it is.
+                if (s.plex()) { for (String a : strings(v.optJSONArray("addresses"))) if (!ways.contains(a)) ways.add(a); for (String a : s.more.split("\n")) if (!a.isEmpty() && !ways.contains(a)) ways.add(a); }
                 TvDb.Service was = as(v, s.sid);
-                if (was == null || ways.isEmpty() || !new HashSet<>(ways).equals(new HashSet<>(Ways.all(was)))) v.put("addresses", new JSONArray(ways));      // their order is each device's own
+                if (was == null || ways.isEmpty() || !new HashSet<>(ways).equals(new HashSet<>(s.plex() ? strings(v.optJSONArray("addresses")) : Ways.all(was)))) v.put("addresses", new JSONArray(ways));      // their order is each device's own
                 if (!v.has("addresses")) v.put("addresses", new JSONArray());
                 v.put("type", type).put("name", some(s.name)).put("user", some(s.user)).put("pass", some(s.pass)).put("url", list).put("guide", some(s.guide));
                 if (s.link()) v.put("links", Links.all(s.server));
@@ -756,7 +758,7 @@ final class Records {
             }
             if (!n.name.isEmpty()) c.name = n.name;
             if (!s.folder()) { c.user = n.user; c.pass = n.pass; c.guide = n.guide; }      // where Home is and the key to it: HomeFilms.follow
-            if (!s.folder() && !new HashSet<>(Ways.all(c)).equals(new HashSet<>(Ways.all(n)))) { c.server = n.server; c.more = n.more; }
+            if (!s.folder() && !(s.plex() && ("\n" + n.server + "\n" + n.more + "\n").contains("\n" + s.server + "\n")) && !new HashSet<>(Ways.all(c)).equals(new HashSet<>(Ways.all(n)))) { c.server = n.server; c.more = n.more; }
             boolean named = !c.name.equals(s.name), moved = !c.server.equals(s.server);
             if (!db.keep(c)) { tv.services = db.services(); continue; }      // taken out in this moment
             row(r, HERE);
@@ -776,10 +778,10 @@ final class Records {
         }
         List<String> ways = strings(v.optJSONArray("addresses"));
         s.sid = sid; s.name = v.optString("name"); s.user = v.optString("user"); s.pass = v.optString("pass"); s.guide = v.optString("guide");
-        if (type.equals("jellyfin") || type.equals("emby")) s.ids = v.optString("server") + "\n" + v.optString("userId") + (type.equals("emby") ? "\nemby" : "");
+        if (type.equals("jellyfin") || type.equals("emby") || type.equals("plex")) s.ids = v.optString("server") + "\n" + v.optString("userId") + (type.equals("jellyfin") ? "" : "\n" + type);
         if (type.equals("link")) { s.kind = type; s.server = Links.list(v.optJSONArray("links")); }
         else if (type.equals("m3u")) { s.kind = type; s.server = v.optString("url"); }
-        else if (type.equals("xtream") || type.equals("jellyfin") || type.equals("emby")) { s.kind = type.equals("emby") ? "jellyfin" : type; s.server = ways.isEmpty() ? "" : ways.remove(0); s.more = android.text.TextUtils.join("\n", ways); }
+        else if (type.equals("xtream") || type.equals("jellyfin") || type.equals("emby") || type.equals("plex")) { s.kind = type.equals("emby") || type.equals("plex") ? "jellyfin" : type; s.server = ways.isEmpty() ? "" : ways.remove(0); s.more = android.text.TextUtils.join("\n", ways); }
         else return null;
         return s.server.isEmpty() ? null : s;
     }

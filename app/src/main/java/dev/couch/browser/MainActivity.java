@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         tv.watching = () -> { Engine e = engine; return e != null && e.active(); };
         tv.marks.film = () -> { Engine e = engine; Play p = e == null ? null : e.play; return p != null && !p.live(); };
         pics = new Pics(this);
-        online = new Online(tv);
+        online = tv.online;
         tv.discover = discover = new Discover(tv, getAssets());
         tv.watch(tvChanged);
         minutes = new Minutes(this);
@@ -213,6 +213,14 @@ public class MainActivity extends Activity {
     }
 
     private boolean asking;
+    private long ownAsked;
+    /** The lists of Trakt and the others that stand on Home, when they are old. */
+    void loadOwn() {
+        if (tv.own.onHome().isEmpty()) return;
+        tv.outside(tv.own::fetch, (ok, why) -> { if (ok != null && ok && screen instanceof HomeScreen) { main.removeCallbacks(redrawHome); redrawHome.run(); } });
+    }
+    void loadOwnSoon() { long now = System.currentTimeMillis(); if (now - ownAsked < 600000) return; ownAsked = now; loadOwn(); }
+
     void loadSuggestions() {
         if (asking) return;
         asking = true;
@@ -1256,6 +1264,7 @@ public class MainActivity extends Activity {
         boolean in = tv.db.has(tv.who(), list, t.key());
         l.add(new SidePanel.Item(t.kind == Item.LIVE ? in ? "Remove from favourites" : "Add to favourites" : in ? "Remove from My list" : "Save to My list", in ? R.drawable.ic_heart_full : R.drawable.ic_heart, null, () -> { save(t, list); if (screen instanceof MyListScreen || screen instanceof TitleScreen) ((Screen) screen).again(); }));
         l.add(new SidePanel.Item("Add to a list", R.drawable.ic_save, null, () -> pickList(t)));
+        if (t.kind != Item.LIVE && !tv.me().kids) { int r = tv.own.rated(t); l.add(new SidePanel.Item("Rate it", r > 0 ? R.drawable.ic_star_full : R.drawable.ic_star, r > 0 ? r + " of 10" : null, () -> new OwnPanels(this, () -> { }).rate(t))); }
         if (screen instanceof TitleScreen && ((TitleScreen) screen).hasTrailer()) l.add(new SidePanel.Item("Trailer", R.drawable.ic_trailer, null, ((TitleScreen) screen)::trailer));
         if (t.kind != Item.LIVE && tv.db.seen(tv.who(), t)) l.add(new SidePanel.Item("Remove from Continue", R.drawable.ic_trash, null, () -> {
             tv.db.unwatch(tv.who(), t);
@@ -1357,7 +1366,7 @@ public class MainActivity extends Activity {
                 }
             }
             @Override public Object ask(String path, java.util.Map<String, String> f) throws org.json.JSONException {
-                return path.equals("/do") && of(f, "what").matches("xtream|m3u|ways|site|os|subdl|trakt|tmdb|omdb|guide|restore") ? fromPhone(null, f) : hand.answer(path, f);
+                return path.equals("/do") && of(f, "what").matches("xtream|m3u|ways|site|os|subdl|trakt|mdblist|simkl|tmdb|omdb|guide|restore") ? fromPhone(null, f) : hand.answer(path, f);
             }
             @Override public void joined(String name) { main.post(() -> say(name + " is connected", R.drawable.ic_phone, 3000)); }
         }, new PhonePage.Phones(getSharedPreferences("phones", MODE_PRIVATE)));
@@ -1477,6 +1486,8 @@ public class MainActivity extends Activity {
                 discover.forget();
                 return "Saved. TMDB now adds to suggestions and reviews.";
             }
+            case "mdblist": { String bad = tv.own.check(of(f, "key").trim()); if (bad != null) return bad; tv.keep("mdblist.key", of(f, "key").trim()); return "Saved. Choose your lists on the TV: Settings, Connected accounts."; }
+            case "simkl": tv.own.leave("simkl"); tv.keep("simkl.id", of(f, "id").trim()); return "Saved. Now sign in on the TV: Settings, Connected accounts, Simkl.";
             case "omdb": tv.keep("omdb.key", of(f, "key")); return "Saved.";
             case "guide":
                 if (tv.services.isEmpty()) return "Add a TV service first.";

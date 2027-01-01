@@ -182,7 +182,7 @@ public class JellyfinTest {
     @Test public void findsServersAndSignsInWithACode() throws Exception {
         app.go(new Sources(app)); idle();
         on("TV service"); picture("jf-sources");
-        press(RIGHT); on("Playlist"); press(RIGHT); on("Jellyfin or Emby"); press(DOWN); on("From another device"); press(LEFT); on("Link"); press(LEFT); on("Folder"); press(UP); on("TV service");
+        press(RIGHT); on("Playlist"); press(RIGHT); on("Media server"); press(DOWN); on("From another device"); press(LEFT); on("Link"); press(LEFT); on("Folder"); press(UP); on("TV service");
         press(RIGHT, RIGHT, OK);
         assertTrue(app.screen() instanceof JellyfinScreen);
         until("both servers", () -> shows("Living room shelf") && shows("Attic"));
@@ -267,6 +267,102 @@ public class JellyfinTest {
         try { app.tv.sync.update(s, words -> { }); fail(); } catch (Sync.Problem e) { assertEquals("login", e.kind); assertFalse(e.getMessage().contains(s.pass)); }
         for (Exception e : new Exception[]{Jellyfin.problem(new IOException("x " + s.pass), s.server), Jellyfin.problem(new Http.Refused(500, s.pass), s.server)}) assertFalse(e.getMessage().contains(s.pass));
         assertEquals(9, app.tv.catalog.movies.size());
+    }
+
+    // ---------------------------------------------------------------- Plex
+
+    private static final String PLEX = "http://127.0.0.1:8089";
+    private static void plex() throws Exception {
+        if (servers.size() < 3) {
+            ProcessBuilder b = new ProcessBuilder("python3", new File("../tests/fake_plex.py").getCanonicalPath());
+            b.environment().put("PORT", "8089");
+            Process p = b.redirectErrorStream(true).start();
+            servers.add(p);
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+            for (String l; (l = r.readLine()) != null && !l.equals("ready"); ) ;
+        }
+        Http.text(PLEX + "/test/reset");
+        Plex.at = PLEX;
+    }
+    private TvDb.Service plexed() throws Exception {
+        plex();
+        Jellyfin.Code c = Plex.code();
+        assertNull("nobody typed it yet", Plex.agreed(c));
+        Http.text(PLEX + "/test/approve?code=" + c.code);
+        Plex.Person p = Plex.agreed(c);
+        TvDb.Service s = new TvDb.Service();
+        Plex.enter(s, Plex.servers(p.key).get(0), p);
+        return add(s);
+    }
+
+    @Test public void signsInToPlexWithACode() throws Exception {
+        plex();
+        app.go(new JellyfinScreen(app, null)); idle();
+        for (int i = 0; i < 4 && !label(focus()).equals("Type the address"); i++) press(DOWN);
+        press(RIGHT); on("Sign in to Plex"); press(OK);
+        until("a code", () -> shows("plex.tv/link") && shows("ABCD"));
+        picture("plex-code");
+        Http.text(PLEX + "/test/approve?code=ABCD");
+        until("the people", () -> shows("Who are you?"));
+        on("Ada"); picture("plex-who"); press(DOWN); on("Bo"); press(OK);
+        assertTrue(app.screen() instanceof SmallScreens.Pin); picture("plex-pin");
+        press(KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_9);
+        until("it says no", () -> shows("That PIN is not right"));
+        press(UP); on("Ada"); press(OK);
+        until("the servers", () -> shows("Cabin"));
+        on("Shelf"); picture("plex-servers"); press(OK);
+        until("the lists", () -> app.tv.catalog.size() > 0 && app.tv.status.over && app.screen() instanceof HomeScreen);
+        TvDb.Service s = app.tv.services.get(0);
+        assertEquals("Ada", s.user); assertTrue(s.plex()); assertEquals(Records.sid("plex\n" + s.ids.split("\n")[0] + "\n7"), s.sid);
+        picture("plex-home");
+        String key = s.pass;
+        Http.text(PLEX + "/test/revoke");
+        try { app.tv.sync.update(s, words -> { }); fail(); } catch (Sync.Problem e) { assertEquals("login", e.kind); assertFalse(e.getMessage().contains(key)); }
+    }
+
+    @Test public void plexBringsEverythingAndPlays() throws Exception {
+        TvDb.Service s = plexed();
+        Catalog c = app.tv.catalog;
+        assertEquals("films", 9, c.movies.size()); assertEquals("shows", 2, c.shows.size()); assertEquals(0, c.channels.size());
+        Item m = film("Metropolis");
+        assertEquals(1927, m.year); assertNotNull("two files are two versions", m.next); assertEquals("4 3", m.quality + " " + m.next.quality);
+        JSONObject i = app.tv.sync.info(s, film("The General")).getJSONObject("info");
+        assertTrue(i.toString(), i.getString("cast").contains("Buster Keaton") && i.getString("director").equals("A. Director") && i.getJSONArray("extras").length() == 1 && i.getJSONArray("LectusMarks").length() == 2);
+        assertEquals("a picture of it", 200, Http.connect(null, i.getJSONArray("backdrop_path").getString(0), 5000).code());
+        assertFalse("no key in an address", i.toString().contains(s.pass));
+        List<Play.Episode> l = Play.episodes(app.tv, show("The Keeper's Log"));
+        assertEquals(9, l.size());
+        JSONObject who = Jellyfin.item(s, i.getJSONArray("roles").getJSONObject(0).getString("id"));
+        assertEquals("He never smiled.", who.getString("Overview"));
+        // ---- as it is, one of two files, made smaller, words beside it, and one that this TV has no decoder for
+        Play p = Play.of(app.tv, m);
+        Playing g = Playing.open(app.tv, p, false);
+        assertFalse(g.converted); assertFalse(g.url.contains(s.pass)); assertEquals(2160, g.high);
+        assertEquals("the key goes in a header instead", 200, Http.connect(null, g.url, 5000).code());
+        assertTrue(Keys.given(g.url, s), Keys.given(g.url, s).contains("/library/parts/") && Keys.given(g.url, s).endsWith(s.pass));
+        assertTrue(g.parts(p, null, new ArrayList<>())); assertNotNull(g.sheets);
+        assertEquals("a small picture along it", 200, Http.connect(null, g.sheets.url(s, 3), 5000).code());
+        p.version = 3;
+        g = Playing.open(app.tv, p, false);
+        assertTrue(g.url, g.converted && g.url.contains("videoResolution=1280x720") && !g.url.contains(s.pass)); assertTrue(Http.text(g.url).startsWith("#EXTM3U"));
+        assertTrue("no decoder for it", Playing.open(app.tv, Play.of(app.tv, film("Detour")), false).converted);
+        assertTrue("two discs", Playing.open(app.tv, Play.of(app.tv, film("Safety Last!")), false).url.contains("partIndex=-1"));
+        g = Playing.open(app.tv, Play.of(app.tv, film("Charade")), false);
+        assertEquals(1, g.subtitles.size()); assertTrue(Http.text(g.subtitles.get(0).uri.toString()).contains("-->"));
+        // ---- places: those it has come here, and what is seen here goes there
+        marks();
+        assertEquals(1800, app.tv.db.one(app.tv.who(), film("Nosferatu").key()).pos);
+        Item t = film("The General");
+        g = Playing.open(app.tv, Play.of(app.tv, t), false);
+        g.at(app.tv, 1000, false); g.at(app.tv, 900000, true); g.over(1000000);
+        until("told", () -> place(PLEX, "ada", t.xid) != null && place(PLEX, "ada", t.xid).getInt("pos") == 1000);
+        Jellyfin.mark(s, t.xid, 0, true);
+        assertEquals(1, place(PLEX, "ada", t.xid).getInt("played"));
+        // ---- the router gave it another address: plex.tv knows the new one
+        Http.text(PLEX + "/test/moved?on=1");
+        app.tv.sync.update(s, words -> { });
+        assertEquals(9, app.tv.catalog.movies.size());
+        assertFalse(Http.text(PLEX + "/test/log").contains(s.pass));
     }
 
     // ---------------------------------------------------------------- playing

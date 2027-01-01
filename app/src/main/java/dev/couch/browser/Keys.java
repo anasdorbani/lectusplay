@@ -25,8 +25,10 @@ final class Keys {
     /** The services as they are stored. */
     static void set(List<TvDb.Service> l) {
         Map<String, String[]> m = new HashMap<>();
-        for (TvDb.Service s : l) if ((s.jellyfin() || s.folder()) && !s.pass.isEmpty()) m.put(Ways.base(s.server), s.folder() ? new String[]{"Authorization", "Bearer " + s.pass} : hello(s.pass));
+        Map<String, String> plex = new HashMap<>();
+        for (TvDb.Service s : l) if (s.plex()) { m.put(Ways.base(s.server), new String[]{"X-Plex-Token", s.pass}); plex.put(Ways.base(s.server), s.pass); } else if ((s.jellyfin() || s.folder()) && !s.pass.isEmpty()) m.put(Ways.base(s.server), s.folder() ? new String[]{"Authorization", "Bearer " + s.pass} : hello(s.pass));
         all = m;
+        Plex.set(plex);
     }
 
     /** How a player says who it is to Jellyfin, which reads the first, and to Emby, which wants the second as well. */
@@ -63,6 +65,7 @@ final class Keys {
 
     /** For another player, which can't say who it is: the only place where the key is part of the address. */
     static String given(String url, TvDb.Service s) {
+        if (s != null && s.plex()) return Plex.given(url, s);
         HttpUrl u = s == null || s.pass.isEmpty() || !(s.jellyfin() || s.folder()) ? null : HttpUrl.parse(url);
         return u == null ? url : u.newBuilder().setQueryParameter(s.folder() ? "token" : s.ids.endsWith("emby") ? "api_key" : "ApiKey", s.pass).build().toString();
     }

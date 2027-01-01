@@ -492,7 +492,7 @@ public class SimulatorTest {
     @Test public void theColours() throws Exception {
         service();
         assertEquals("Purple", Ui.theme);
-        app.showSettings("Look"); idle(); ((SettingsScreen) app.screen()).focusTheme();
+        app.showSettings("Look"); idle();
         press(RIGHT); on("Purple");
         for (int i = 1; i < Ui.THEMES.length; i++) {
             press(RIGHT); on(Ui.THEMES[i]);
@@ -555,7 +555,7 @@ public class SimulatorTest {
         assertNotNull(film);
         final String key = film.key();
         tv.db.put(tv.who(), TvDb.MINE, key, film.name, "", true);
-        app.showSettings("Look"); idle(); ((SettingsScreen) app.screen()).focusTheme(); app.showSettings("TV services"); idle();
+        app.showSettings("Look"); idle(); app.showSettings("TV services"); idle();
         press(RIGHT);
         int[] n = tv.counts(tv.service(b));
 
@@ -1544,6 +1544,55 @@ public class SimulatorTest {
         assertNull("only when the TV was turned on", all.getNextStartedActivity());
         new Recorder.Alarm().onReceive(app, new android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED));
         assertEquals(MainActivity.class.getName(), all.getNextStartedActivity().getComponent().getClassName());
+    }
+
+    /** Lists of Trakt, MDBList and Simkl are rows of Home; what was seen there comes along, and they hear what plays and how it was. */
+    @Test public void yourListsFromTraktAndTheOthers() throws Exception {
+        service();
+        for (String p : new String[]{"trakt", "mdblist", "simkl"}) app.tv.keep("test." + p, "http://127.0.0.1:8099/" + p);
+        app.tv.keep("trakt.id", "I"); app.tv.keep("trakt.token", "A"); app.tv.keep("trakt.until", "" + (System.currentTimeMillis() + 99000000L));
+        app.showSettings("Connected accounts"); idle();
+        ((SettingsScreen) app.screen()).focusRow(0);
+        choose("MDBList"); idle(); typed("bad"); press(DOWN); press(OK); until(() -> shows("does not know this key"));
+        idle();
+        assertTrue(app.screen() instanceof SettingsScreen);
+        ((SettingsScreen) app.screen()).focusRow(0);
+        choose("MDBList"); idle(); typed("good"); press(DOWN); press(OK); until(() -> app.tv.own.in("mdblist"));
+        until(() -> app.screen() instanceof SettingsScreen && shows("Simkl"));
+        ((SettingsScreen) app.screen()).focusRow(0);
+        choose("Simkl"); idle(); typed("SI"); press(DOWN); press(OK);
+        until(() -> shows("QRST")); until(() -> app.tv.own.in("simkl"));
+        idle();
+        ((SettingsScreen) app.screen()).focusRow(0);
+        choose("Lists on Home"); until(() -> app.panel != null && shows("Rainy days"));
+        picture("tv-own-lists");
+        choose("Rainy days"); idle(); choose("Old and good"); idle();
+        assertEquals("[[\"trakt\",\"me\\/rainy-days\",\"Rainy days\"],[\"mdblist\",\"31\",\"Old and good\"]]", app.tv.set("ownrows:" + app.tv.who(), ""));
+        choose("Old and good"); idle(); choose("Move up"); idle();
+        assertEquals("Old and good", app.tv.own.onHome().get(0).name);
+        app.closePanel();
+        until(() -> app.tv.own.here(app.tv.own.onHome().get(1)).size() == 2);
+        HomeRows.Kept.quiet = 0;
+        assertEquals("Charade", app.tv.own.here(app.tv.own.onHome().get(1)).get(0).name);
+        app.goHome(); idle();
+        until(() -> { HomeRows r = app.discover.rowsOfHome.now(); return r != null && r.rows.containsKey("Rainy days") && r.rows.containsKey("Old and good"); });
+        for (int i = 0; i < 12 && with(app.screen(), "Rainy days") == null; i++) press(DOWN);
+        assertTrue(at("Old and good") < at("Rainy days"));
+        picture("tv-own-rows");
+        int[] n = {0};
+        app.tv.outside(() -> app.tv.own.bring("trakt"), (x, why) -> n[0] = x == null ? -1 : x);
+        until(() -> n[0] != 0);
+        assertEquals(2, n[0]);
+        Item film = null;
+        for (Item t : app.tv.catalog.movies) if (t.name.equals("Metropolis")) film = app.tv.catalog.head(t);
+        final Item m = film;
+        TvDb.Watched w = app.tv.db.one(app.tv.who(), m.key());
+        assertTrue(w.done && w.time == 1777665600000L);
+        app.titleOptions(m); idle(); choose("Rate it"); idle(); choose("8 of 10"); idle();
+        assertEquals(8, app.tv.own.rated(m));
+        until(() -> { String s = Http.text("http://127.0.0.1:8099/test/told"); return s.contains("/trakt/sync/ratings") && s.contains("/simkl/sync/ratings") && s.contains("\"rating\": 8"); });
+        app.playMovie(m);
+        until(() -> { String s = Http.text("http://127.0.0.1:8099/test/told"); return s.contains("/simkl/scrobble/start") && s.contains("Metropolis"); });
     }
 
     private static String code(View v) {

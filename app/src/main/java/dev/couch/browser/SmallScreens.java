@@ -197,6 +197,10 @@ final class SmallScreens {
         Pin asks(String title, String why) { head.setText(ask = title); say.setText(why); return this; }
         private String ask = "Choose a PIN";
 
+        /** One that only somebody else can check, such as Plex. */
+        Pin given(String title, String why) { once = true; head.setText(title); say.setText(why); return this; }
+        private boolean once;
+
         /** Somebody else sits here. */
         Pin says(String why) { whose = tv.admins(); head.setText(whose.size() > 1 ? "Enter an admin’s PIN" : "Enter the admin’s PIN"); say.setText(why); return this; }
 
@@ -220,6 +224,7 @@ final class SmallScreens {
             String t = typed;
             postDelayed(() -> {
                 typed = "";
+                if (once) { app.pop(); got.on(t); return; }
                 if (!making) {
                     if (!quick()) {                   // the first time after it was chosen on another device
                         say.setText("One moment\u2026");

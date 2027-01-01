@@ -236,8 +236,16 @@ final class Online {
         tv.keep("trakt.until", System.currentTimeMillis() + o.optLong("expires_in", 86400) * 1000);
     }
 
+    /** One at a time: each renewal uses up the key for the next one. */
+    synchronized void renew() throws IOException, JSONException {
+        if (Long.parseLong(tv.set("trakt.until", "0")) >= System.currentTimeMillis() + 3600000) return;
+        keep(new JSONObject(Http.post(trakt() + "/oauth/token", new JSONObject().put("refresh_token", tv.set("trakt.refresh", "")).put("client_id", tv.set("trakt.id", "")).put("client_secret", tv.set("trakt.secret", ""))
+                        .put("redirect_uri", "urn:ietf:wg:oauth:2.0:oob").put("grant_type", "refresh_token").toString())));
+    }
+
     /** Tells Trakt what is being watched. What is one of start, pause, stop. */
     void scrobble(String what, Play p, float percent) {
+        tv.own.watch(what, p, percent);
         if (!traktOn() || p.item == null || p.kind == Item.LIVE || tv.me().kids || tv.seeing() != null) return;
         final JSONObject o = new JSONObject();
         try {
@@ -250,10 +258,7 @@ final class Online {
             return;
         }
         tv.ask(() -> {
-            // One at a time: each renewal uses up the key for the next one.
-            synchronized (this) { if (Long.parseLong(tv.set("trakt.until", "0")) < System.currentTimeMillis() + 3600000)
-                keep(new JSONObject(Http.post(trakt() + "/oauth/token", new JSONObject().put("refresh_token", tv.set("trakt.refresh", "")).put("client_id", tv.set("trakt.id", "")).put("client_secret", tv.set("trakt.secret", ""))
-                        .put("redirect_uri", "urn:ietf:wg:oauth:2.0:oob").put("grant_type", "refresh_token").toString()))); }
+            renew();
             return Http.post(trakt() + "/scrobble/" + what, o.toString(), "trakt-api-version", "2", "trakt-api-key", tv.set("trakt.id", ""), "Authorization", "Bearer " + tv.set("trakt.token", ""));
         }, null);
     }

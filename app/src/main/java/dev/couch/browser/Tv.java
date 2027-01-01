@@ -32,7 +32,7 @@ final class Tv {
     /** The one that is there, or null. */
     static Tv there() { return one; }
     /** Tests start afresh each time. */
-    static synchronized void reset() { one = null; ChannelsScreen.forget(); HomeFilms.forget(); Portal.forget(); Shared.forget(); }
+    static synchronized void reset() { one = null; ChannelsScreen.forget(); HomeFilms.forget(); Portal.forget(); Shared.forget(); Plex.forget(); }
 
     final Context c;
     final TvDb db;
@@ -45,6 +45,8 @@ final class Tv {
     /** Something is playing: no moment to change anything under it. */
     volatile java.util.function.BooleanSupplier watching = () -> false;
     final News news = new News(this);
+    final OwnLists own = new OwnLists(this);
+    final Online online = new Online(this);
     /** What was watched, kept the same on the user's own server. */
     final Marks marks = new Marks(this);
     /** Set by the app: where days and names come from that the service leaves out. */
