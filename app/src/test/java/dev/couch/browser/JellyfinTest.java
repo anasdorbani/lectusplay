@@ -397,7 +397,8 @@ public class JellyfinTest {
         // Nothing goes back and forth.
         log(at); marks();
         JSONArray a = log(at);
-        for (int i = 0; i < a.length(); i++) assertEquals(a.get(i).toString(), "GET", a.getJSONObject(i).getString("m"));
+        // The stream of the test before may only be closed now: that is no place and no mark.
+        for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).getString("p").endsWith("/LiveStreams/Close")) assertEquals(a.get(i).toString(), "GET", a.getJSONObject(i).getString("m"));
         // Somebody else on the same TV has places of their own.
         assertEquals(s.id, app.tv.services.get(0).id);
         int other = app.tv.add("Bea", "", false).id;
