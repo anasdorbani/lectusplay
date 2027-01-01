@@ -14,6 +14,10 @@ Choose from the ones in the file or beside it, or **Find online**. Size, colour 
 
 The sound icon has every language of the file. Speed is in More, from 0.5 to 2 times.
 
+Sound too early or too late? **Timing** there moves it, for everything you play on this device.
+
+On a computer with an amplifier, turn on Settings, Player, **Dolby and DTS straight to the amplifier**. The volume in LectusPlay then does nothing for such films.
+
 ## Skip the intro, recap or credits
 
 A button appears at the top right when the file, your service or LectusPlay Home knows where they are. LectusPlay Home looks for them by itself in your shows, and does not find all. If not, mark them once for a show: More, then Intro, Recap or Credits.

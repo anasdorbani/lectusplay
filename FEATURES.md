@@ -38,7 +38,7 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 | Playlist | Link | Link or file | Link or file | Link |
 | Recording on LectusPlay Home | Yes | Yes | Yes | Yes |
 | Recording on the device itself | Yes | Android only, while the app is open | While the app is open | No |
-| Small window | No | Android | No | Where the browser has it |
+| Small window | No | Android | Yes | Where the browser has it |
 | Send what plays to the TV | | More, Play on the TV | More, Play on the TV | No |
 | Be the home for the others | Settings, Your devices, Use this TV as the home | The same. On an iPhone or iPad only while LectusPlay is open | The same, while LectusPlay is open | It comes from the home |
 | Websites, voice search, decoder, frame rate, another player | Yes | No | No | No |
@@ -130,11 +130,17 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Skip adverts in a recording | A button, when LectusPlay Home has found them |
 | A tuner at home (HDHomeRun) | Found by itself, in the settings of Recordings |
 | Reminder | In the guide, hold OK on a later programme, Remind me |
-| Recordings | Live TV, Recordings |
-| 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens |
+| Recordings | Live TV, Recordings. On phones, tablets and computers in the order you like, and several deleted at once |
+| 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens. On phones, tablets and computers, Keep this view puts it among your groups |
+| A channel louder or quieter than the others | Hold OK on it |
+| Correct when earlier programmes start | Hold OK on the channel |
+| Sport today | Phones, tablets, computers and the browser: at the top of the groups. From the guide of your own channels |
+| The next channel by swiping | In the player on a phone or a tablet, up or down |
+| Order of the groups, and which are shown | Phones, tablets and computers: Settings, Channels and guide, Groups of the service |
+| Start with Home, Live TV or the last channel | Settings, Channels and guide |
 | Keep watching while you browse the guide | In the player: More, Guide |
 | Favourites | Hold OK on a channel, or in the player More, Add to favourites |
-| Hide a channel, or bring it back | Hold OK on it, Hide. For each person |
+| Hide a channel, or bring it back | Hold OK on it, Hide. For each person. On phones, tablets and computers the page Hidden plays them too, and can ask for the PIN |
 | Another name for a channel | Hold OK on it. For the whole home; search finds the old name too |
 | Groups of your own | Live TV, in front of the groups of your service. For each person |
 | The right guide for a channel, or its guide some hours earlier or later | Hold OK on it. For the whole home |

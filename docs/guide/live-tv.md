@@ -29,9 +29,16 @@ The calendar opens the programmes along the time. On a TV, Right from a channel 
 | Start a programme again | More choices, From the start. In the player on a TV: More, Start over |
 | Pause, or go back a little | As in a film. How far depends on the free room on the device |
 | Keep a channel at hand | More choices, Add to favourites |
+| Go to the next channel in the player | Swipe up, or down for the one before. On a TV: the channel keys |
+| Make a channel louder or quieter than the others | More choices on the channel, Louder or quieter |
 | Hide a channel, give it another name, or put it into a group of your own | More choices on the channel |
 | Give a channel the right guide, or move its guide by some hours | More choices on the channel |
-| See 2 or 4 channels at once | More choices, then watch 2 or 4 channels. Your service must allow that many screens |
+| Correct when earlier programmes start | More choices on the channel, When earlier programmes start |
+| Watch a channel you hid | Hidden, at the end of the groups. **Ask for the PIN** there keeps it for those who know the PIN |
+| See 2 or 4 channels at once | More choices, then watch 2 or 4 channels. Your service must allow that many screens. **Keep this view** puts it among your groups |
+| See today's matches | Sport today, at the top of the groups. It reads the guide of your channels, so what the guide does not name is missing |
+| Put the groups of your service in order, or leave some out | Settings, Channels and guide, Groups of the service |
+| Begin with Live TV or with the last channel | Settings, Channels and guide, Start with |
 
 ## Record on LectusPlay Home
 
@@ -45,6 +52,8 @@ With [LectusPlay Home](home.md) 0.4 or later your server records, also while all
 - **A tuner at home** (HDHomeRun) is found by itself, in the same place.
 
 We tried all this with made channels. Try one recording of your own service before you count on it.
+
+**Recordings** are shown by date, name or size. **Select** marks several, to delete them together.
 
 ## Record on the device
 

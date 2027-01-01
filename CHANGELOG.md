@@ -1,5 +1,31 @@
 # Changes
 
+## Next
+
+Not in a release yet.
+
+### Watching TV
+
+- **Sport today**: matches found in the guide of your own channels, with their times, and the teams you follow first. Phones, tablets, computers and the browser.
+- **Swipe up or down** in the player for the next or the previous channel, on a phone or a tablet.
+- **Keep a view of several channels** under a name, and open it again from the groups.
+- **A channel that is too loud or too quiet** can be set for itself, also on the TV. So can a channel whose earlier programmes start too early or too late.
+- **The groups of your service in your own order**, and those you never use out of the way.
+- **Start with Live TV or with the last channel**, instead of Home.
+- **Hidden channels** can be watched from their own page, and the page can ask for the PIN.
+- **Recordings** by date, name or size, and several deleted at once.
+
+### In the player
+
+- **A small window that stays on top** of other programs, on Windows, Mac and Linux.
+- "4K", "HDR" and "Dolby Vision" beside the facts of a film, also when there is only one version.
+- On computers, Dolby and DTS can go straight to an amplifier.
+- A paused episode shows the poster of its show.
+
+### Repaired
+
+- When the device was switched off while downloads moved to another folder, a file could stay behind and take up space.
+
 ## 0.4.0
 
 Your own movies, shows and music, from your own computer at home, on every screen you have.
