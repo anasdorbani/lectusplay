@@ -272,6 +272,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitleOut dco_decode_box_autoadd_title_out(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
@@ -521,6 +524,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PlacedIn> dco_decode_list_placed_in(dynamic raw);
 
   @protected
+  List<PlexServerOut> dco_decode_list_plex_server_out(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_16_loose(dynamic raw);
 
   @protected
@@ -728,7 +734,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitleOut? dco_decode_opt_box_autoadd_title_out(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  List<MediaPerson>? dco_decode_opt_list_media_person(dynamic raw);
 
   @protected
   Uint16List? dco_decode_opt_list_prim_u_16_strict(dynamic raw);
@@ -762,6 +774,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlayOut dco_decode_play_out(dynamic raw);
+
+  @protected
+  PlexServerOut dco_decode_plex_server_out(dynamic raw);
 
   @protected
   ProgrammeOut dco_decode_programme_out(dynamic raw);
@@ -1102,6 +1117,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitleOut sse_decode_box_autoadd_title_out(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
@@ -1367,6 +1385,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PlacedIn> sse_decode_list_placed_in(SseDeserializer deserializer);
 
   @protected
+  List<PlexServerOut> sse_decode_list_plex_server_out(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<int> sse_decode_list_prim_u_16_loose(SseDeserializer deserializer);
 
   @protected
@@ -1598,7 +1621,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TitleOut? sse_decode_opt_box_autoadd_title_out(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  List<MediaPerson>? sse_decode_opt_list_media_person(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Uint16List? sse_decode_opt_list_prim_u_16_strict(
@@ -1634,6 +1665,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlayOut sse_decode_play_out(SseDeserializer deserializer);
+
+  @protected
+  PlexServerOut sse_decode_plex_server_out(SseDeserializer deserializer);
 
   @protected
   ProgrammeOut sse_decode_programme_out(SseDeserializer deserializer);
@@ -2052,6 +2086,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
@@ -2361,6 +2398,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_placed_in(List<PlacedIn> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_plex_server_out(
+    List<PlexServerOut> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_16_loose(
     List<int> self,
     SseSerializer serializer,
@@ -2655,7 +2698,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_media_person(
+    List<MediaPerson>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_prim_u_16_strict(
@@ -2692,6 +2744,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_play_out(PlayOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plex_server_out(PlexServerOut self, SseSerializer serializer);
 
   @protected
   void sse_encode_programme_out(ProgrammeOut self, SseSerializer serializer);

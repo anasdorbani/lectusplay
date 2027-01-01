@@ -39,7 +39,7 @@ You need no server for this.
 
 On a TV, typing is slow. Scan the code beside the form and type on your phone.
 
-![The six kinds: TV service, Playlist, Jellyfin or Emby, Folder, Link, From another device](../../site/pictures/desk-add.webp)
+![The six kinds: TV service, Playlist, Media server, Folder, Link, From another device](../../site/pictures/desk-add.webp)
 
 ## You have one computer and no server
 

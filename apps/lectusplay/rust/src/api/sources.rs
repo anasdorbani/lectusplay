@@ -14,7 +14,7 @@ const AGENT: &str = "LectusPlay/1.0";
 /// What a service is when it is no TV service. Only what its kind needs is filled in.
 #[derive(Clone, Default, PartialEq)]
 pub struct OtherIn {
-    /// "jellyfin", "emby", "folder", "home", "file" or "link".
+    /// "plex", "jellyfin", "emby", "folder", "home", "file" or "link".
     pub kind: String,
     /// The number of the media server.
     pub server: String,
@@ -158,6 +158,9 @@ fn gallery() -> String {
 }
 /// The address of a picture as it stands in a list.
 pub(crate) fn picture(of: &str) -> String {
+    if let Some(p) = jellyfin::plex_picture(of) {
+        return p;
+    }
     let Some(p) = of.strip_prefix(jellyfin::HOME_PICTURE) else {
         return of.into();
     };
@@ -189,6 +192,18 @@ impl Other {
                     s.id,
                     &o.server,
                     o.kind == "emby",
+                    s.addresses.clone(),
+                    &o.user_id,
+                    &o.token,
+                    device(&o.device),
+                );
+                m.use_address(&s.address);
+                Other::Media(Arc::new(m))
+            }
+            "plex" => {
+                let m = MediaServer::plex(
+                    s.id,
+                    &o.server,
                     s.addresses.clone(),
                     &o.user_id,
                     &o.token,
@@ -652,6 +667,7 @@ pub struct MediaPlace {
     pub name: String,
     pub version: String,
     pub emby: bool,
+    pub plex: bool,
 }
 pub struct MediaPerson {
     pub name: String,
@@ -672,6 +688,7 @@ fn place(p: jellyfin::Place) -> MediaPlace {
         name: p.name,
         version: p.version,
         emby: p.emby,
+        plex: p.plex,
     }
 }
 fn unplace(p: &MediaPlace) -> jellyfin::Place {
@@ -682,6 +699,7 @@ fn unplace(p: &MediaPlace) -> jellyfin::Place {
         version: p.version.clone(),
         emby: p.emby,
         lectus: false,
+        plex: p.plex,
     }
 }
 fn pass(p: jellyfin::Pass) -> MediaPass {
@@ -692,6 +710,21 @@ fn pass(p: jellyfin::Pass) -> MediaPass {
     }
 }
 
+/// A Plex server somebody may use. `place.address` is "" when it does not answer now.
+pub struct PlexServerOut {
+    pub place: MediaPlace,
+    pub addresses: Vec<String>,
+    pub pass: MediaPass,
+}
+
+/// Who signs in to Plex, and the people of their Plex Home.
+#[frb(ignore)]
+#[derive(Default)]
+struct PlexWay {
+    pass: jellyfin::Pass,
+    people: Vec<jellyfin::PlexPerson>,
+}
+
 /// Finding a media server and signing in to it.
 #[frb(opaque)]
 pub struct Door {
@@ -700,6 +733,7 @@ pub struct Door {
     finding: Mutex<Cancel>,
     cancel: Mutex<Cancel>,
     quick: Mutex<Option<jellyfin::Quick>>,
+    plex: Mutex<PlexWay>,
 }
 
 impl Door {
@@ -710,6 +744,7 @@ impl Door {
             finding: Mutex::default(),
             cancel: Mutex::default(),
             quick: Mutex::default(),
+            plex: Mutex::default(),
         }
     }
     fn now(&self) -> Cancel {
@@ -787,6 +822,62 @@ impl Door {
             Err(p) => Err(p.words),
         }
     }
+    /// Gives the code to type at plex.tv/link.
+    pub fn plex_start(&self) -> Result<String, String> {
+        let q = jellyfin::plex_start(&self.device, &self.now()).map_err(|p| p.words)?;
+        let code = q.code.clone();
+        *self.quick.lock().unwrap() = Some(q);
+        Ok(code)
+    }
+    /// Until the code was typed; then the people of their Plex Home, nobody when they are alone. None when it was stopped.
+    pub fn plex_wait(&self) -> Result<Option<Vec<MediaPerson>>, String> {
+        let Some(q) = self.quick.lock().unwrap().clone() else {
+            return Ok(None);
+        };
+        let pass = match jellyfin::plex_wait(&q, &self.device, &self.now()) {
+            Ok(p) => p,
+            Err(p) if p.kind == core::ProblemKind::Cancelled => return Ok(None),
+            Err(p) => return Err(p.words),
+        };
+        let people = jellyfin::plex_people(&pass, &self.device, &self.now());
+        let out = people
+            .iter()
+            .map(|p| MediaPerson {
+                name: p.name.clone(),
+                picture: p.picture.clone(),
+                password: p.pin,
+            })
+            .collect();
+        *self.plex.lock().unwrap() = PlexWay { pass, people };
+        Ok(Some(out))
+    }
+    /// The servers of whom the code let in, or of the person with this number at their Plex Home.
+    pub fn plex_servers(
+        &self,
+        person: Option<u32>,
+        pin: String,
+    ) -> Result<Vec<PlexServerOut>, String> {
+        let (mut who, to) = {
+            let w = self.plex.lock().unwrap();
+            (
+                w.pass.clone(),
+                person.and_then(|n| w.people.get(n as usize).cloned()),
+            )
+        };
+        if let Some(to) = to {
+            who = jellyfin::plex_switch(&who, &to, &pin, &self.device, &self.now())
+                .map_err(|p| p.words)?;
+        }
+        let l =
+            jellyfin::plex_servers(&who, &self.device, &self.now()).map_err(|p| p.words)?;
+        Ok(l.into_iter()
+            .map(|s| PlexServerOut {
+                place: place(s.place),
+                addresses: s.addresses,
+                pass: pass(s.pass),
+            })
+            .collect())
+    }
     /// Ends everything that still runs here; the next question starts anew.
     #[frb(sync)]
     pub fn stop(&self) {
@@ -820,6 +911,9 @@ pub fn home_id() -> String {
 
 /// Signs this device out at a media server that was removed here.
 pub fn leave(service: OtherIn, address: String) {
+    if service.kind == "plex" {
+        return; // see MediaServer::leave
+    }
     let m = MediaServer::new(
         0,
         &service.server,

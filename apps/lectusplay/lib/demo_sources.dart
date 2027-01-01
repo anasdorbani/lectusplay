@@ -30,5 +30,14 @@ class DemoDoor implements MediaDoor {
   @override
   Future<MediaPassOf?> quickWait(MediaPlaceOf place) => Future.delayed(const Duration(seconds: 6), () => const MediaPassOf('Ada', 'u-Ada', 'key'));
   @override
+  Future<String> plexStart() async => 'ABCD';
+  @override
+  Future<List<MediaPersonOf>?> plexWait() => Future.delayed(const Duration(seconds: 6), () => const [MediaPersonOf('Ada', password: false), MediaPersonOf('Bo'), MediaPersonOf('Kids', password: false)]);
+  @override
+  Future<List<PlexServerOf>> plexServers({int? person, String pin = ''}) async => pin == '0000' ? throw 'That PIN is not right.' : const [
+    PlexServerOf(MediaPlaceOf(address: 'https://shelf.example:32400', id: 'p1', name: 'Shelf', version: '1.42', plex: true), MediaPassOf('Ada', '7', 'key'), ways: ['https://shelf.example:32400']),
+    PlexServerOf(MediaPlaceOf(address: '', id: 'p2', name: 'Cabin', plex: true), MediaPassOf('Ada', '7', 'key')),
+  ];
+  @override
   void stop() {}
 }

@@ -9,14 +9,14 @@ here = pathlib.Path(__file__).resolve().parent
 rust = here.parent.parent / 'lectusplay' / 'lib' / 'rust'
 # What goes over the line. Nothing with a login in it.
 OUT = '''TitleOut GroupOut EpisodeOut ScreensOut DetailsOut ProgrammeOut AiringOut Counts StepOut Facts FoundOut PlayOut MoreOut BesideOut ChapterOut SessionOut SeenOut CategoryOut AgesOut
-CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut EventOut EventPlaceOut PlaceOut AddressOut CodeOut PassOut RoleOut AwardOut EpisodeDeep SeasonDeep MoneyOut NextOut DeepOut WorkOut PersonOut SomeoneOut ExtraOut SetOut TimelineOut MediaPlace MediaPerson MediaPass RuleOut OwnOut HiddenOut SaidOut GuideOut'''.split()
+CardOut RowOut AppOut FrontOut ChoicesOut PageOut ShelfOut MarkOut ReviewOut ToldOut NewsOut HeroOut SoonOut FirstOut TonightOut EventOut EventPlaceOut PlaceOut AddressOut CodeOut PassOut RoleOut AwardOut EpisodeDeep SeasonDeep MoneyOut NextOut DeepOut WorkOut PersonOut SomeoneOut ExtraOut SetOut TimelineOut MediaPlace MediaPerson MediaPass PlexServerOut RuleOut OwnOut HiddenOut SaidOut GuideOut'''.split()
 IN = 'AskOut Wants GuideIn WantedOut SessionOut PlaceIn MediaPlace RuleIn SidIn'.split()
 CALLS = '''CoreAdultAmong CoreAirings CoreArrived CoreCategories CoreCounts CoreDetails CoreEpisodes CoreEvents CoreFilmsOn CoreFind CoreGroups CoreGuide CoreHead CoreHiddenAmong CorePlay CorePlayEpisode CorePlayPast
 CoreRefresh CoreScreens CoreSetWants CoreSimilar CoreTitle CoreTitles CoreUnknownAges CoreVersions OutsideFirst OutsideMakeFor OutsideMarks OutsideNews OutsideShelves OutsideTold
 BrowseBrowse BrowseChoices BrowseFront LiveLiveCategories LiveLiveInside LiveLiveRegions LiveLiveSmaller SourcesForget SourcesMark SourcesSeen SourcesTell HomeHomePlaces
 CoreInside CoreSomeone CoreWithPerson CoreSets CorePlayExtra OutsideSeasons OutsideSeason OutsideEpisode OutsideDeep OutsidePerson
 CoreCheckAddresses CoreRefreshGuide OutsideTraktCode OutsideTraktTry OutsideTraktRenew OutsideTraktWatch
-DoorLook DoorPeople DoorSignIn DoorQuickThere DoorQuickStart DoorQuickWait DoorFind
+DoorLook DoorPeople DoorSignIn DoorQuickThere DoorQuickStart DoorQuickWait DoorFind DoorPlexStart DoorPlexWait DoorPlexServers
 ChannelsLiveRules ChannelsLiveShown ChannelsLiveOwn ChannelsLiveOwnChannels ChannelsLiveHidden ChannelsLiveHide ChannelsLiveHideCategory ChannelsLivePutGroup ChannelsLiveRemoveGroup ChannelsLiveOrderGroups
 ChannelsLivePlace ChannelsLiveSaid ChannelsLiveSay ChannelsLiveGain ChannelsLiveAllSaid ChannelsLiveGuides ChannelsLiveGuidesMore ChannelsLiveGuideSays ChannelsSayNewestFirst'''.split()
 # Addresses of pictures: Home fetches them, so the browser gets another address (watch/seal.rs).

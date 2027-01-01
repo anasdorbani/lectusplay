@@ -52,6 +52,9 @@ impl MediaServer {
             let j = self.ask("POST", &self.asked("/v1/downloads/sizes", ""), &self.order(id, ""), cancel)?;
             return Ok(list(&j, "sizes").iter().map(|s| LoadOffer { size: LoadSize::read(&s.text("size")), bytes: long(s, "bytes").max(0) as u64, same: yes(s, "same") }).collect());
         }
+        if self.plex {
+            return Ok(vec![LoadOffer { size: LoadSize::Best, bytes: self.plex_file(id, cancel)?.1, same: true }]);
+        }
         let (id, file) = item_and_file(id);
         let j = self.may_load(id, cancel)?;
         let s = list(&j, "MediaSources").iter().find(|s| file.is_empty() || s.text("Id") == file);
@@ -85,6 +88,8 @@ impl MediaServer {
         let now = self.address();
         let path = if !remote.is_empty() {
             return Ok(self.from(format!("{}{}", now.strip_suffix("/media").unwrap_or(&now), self.asked(&format!("/v1/downloads/{remote}/file"), ""))));
+        } else if self.plex {
+            self.plex_file(id, cancel)?.0
         } else if self.home {
             format!("/Items/{id}/Download?mediaSourceId={id}")
         } else {
@@ -139,6 +144,8 @@ impl MediaServer {
         p.each(&mut |a| {
             if let Some(rest) = a.strip_prefix(super::HOME_PICTURE) {
                 *a = format!("{now}{rest}");
+            } else if let Some(p) = super::plex_picture(a) {
+                *a = p;
             }
         });
     }
@@ -147,10 +154,16 @@ impl MediaServer {
 
     /// When somebody was last in it by what the server knows, in milliseconds since 1970; 0 for never.
     pub(crate) fn place_time(&self, id: &str, cancel: &Cancel) -> Result<i64, Problem> {
+        if self.plex {
+            return self.plex_place_time(id, cancel);
+        }
         let j = self.get(&self.mine(&format!("/Items/{}", item(id)), ""), cancel)?;
         Ok(j.get("UserData").map_or(0, |d| super::time(&d.text("LastPlayedDate"))))
     }
     pub(crate) fn put_place(&self, id: &str, pos: i64, done: bool, at: i64, cancel: &Cancel) -> Result<(), Problem> {
+        if self.plex {
+            return self.plex_put_place(id, pos, done, at, cancel);
+        }
         let id = item(id);
         let when = jiff::Timestamp::from_millisecond(at).map(|t| t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default();
         let b = format!("{{\"PlaybackPositionTicks\":{},\"Played\":{done},\"LastPlayedDate\":\"{when}\"}}", if done { 0 } else { pos.max(0) * 1000 * TICKS });

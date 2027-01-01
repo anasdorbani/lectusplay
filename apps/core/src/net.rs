@@ -400,7 +400,11 @@ fn raw(u: &Url, a: &Ask, p: &Post, packed: &str, may: Option<&Guard>) -> Result<
     let h = a.headers.clone().unwrap_or_default();
     let agent = if h.user_agent.is_empty() { a.agent } else { &h.user_agent };
     let clean = |s: &str| s.chars().filter(|c| (' '..='~').contains(c)).collect::<String>();
-    let mut q = format!("{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {}\r\nAccept: */*\r\nAccept-Encoding: {packed}\r\nConnection: close\r\n", p.method, u.path, u.place(), clean(agent));
+    let mut q = format!("{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {}\r\nAccept-Encoding: {packed}\r\nConnection: close\r\n", p.method, u.path, u.place(), clean(agent));
+    // Two of them, and a server takes the first.
+    if !p.headers.iter().any(|h| h.0.eq_ignore_ascii_case("accept")) {
+        q += "Accept: */*\r\n";
+    }
     if !h.referer.is_empty() {
         q += &format!("Referer: {}\r\n", clean(&h.referer));
     }

@@ -4,6 +4,13 @@
 
 Not in a release yet.
 
+### What you can add
+
+- **Your Plex server**: type a short code at plex.tv/link, and its films and shows stand with everything else. Where you stopped goes both ways.
+- **Stalker portals**, with the MAC address your service has on file for you.
+
+Both on phones, tablets, computers and in the browser.
+
 ### Watching TV
 
 - **Sport today**: matches found in the guide of your own channels, with their times, and the teams you follow first. Phones, tablets, computers and the browser.

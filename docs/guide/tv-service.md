@@ -12,6 +12,16 @@ An **Xtream login**: a server address, a username and a password. Your service g
 2. Choose **TV service** and type the three things. On a TV, scan the code beside the form and type on your phone.
 3. Wait for the first titles. You can start watching while the rest loads.
 
+## Your service gave you a portal and a MAC address
+
+This is a **Stalker portal**. On a phone, a tablet, a computer or in the browser:
+
+1. Choose **TV service**, then **Stalker portal**.
+2. Type the address of the portal and the MAC address that your service has on file for you. LectusPlay does not make one up.
+3. If you also got a username and a password, switch that on and type them.
+
+Channels, films, shows, the guide and past programmes then work as with any other service. The app for Fire TV and Android TV cannot do this yet.
+
 ## It worked when
 
 The menu shows Live TV, Movies and Shows, and the ring in the menu becomes a tick.
@@ -28,7 +38,7 @@ If your service gave you several, type them all in the address box with a space 
 
 ## Several services
 
-You can add as many as you like. On a TV they all come together in the same lists. On a phone, tablet or computer one TV service or playlist is on at a time, beside your folders, links and Jellyfin or Emby. Each one has a switch.
+You can add as many as you like. On a TV they all come together in the same lists. On a phone, tablet or computer one TV service or playlist is on at a time, beside your folders, links and media servers. Each one has a switch.
 
 Switched off, its channels and titles are gone from the app, but its login, lists and history stay for when you switch it on again. **Removing** it deletes them on this device.
 

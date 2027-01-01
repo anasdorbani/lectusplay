@@ -6,7 +6,7 @@ use crate::api::depth::{AwardOut, DeepOut, EpisodeDeep, ExtraOut, MoneyOut, Next
 use crate::api::discover::{CodeOut, EventOut, EventPlaceOut, FirstOut, HeroOut, MarkOut, NewsOut, PassOut, ReviewOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
 use crate::api::library::{AddressOut, AiringOut, Counts, DetailsOut, EpisodeOut, Facts, FoundOut, GroupOut, PlayOut, ProgrammeOut, ScreensOut, StepOut, TitleOut};
 use crate::api::limits::AgesOut;
-use crate::api::sources::{BesideOut, ChapterOut, MediaPass, MediaPerson, MediaPlace, MoreOut, SeenOut, SessionOut, TimelineOut};
+use crate::api::sources::{BesideOut, ChapterOut, MediaPass, MediaPerson, MediaPlace, MoreOut, PlexServerOut, SeenOut, SessionOut, TimelineOut};
 use crate::api::wants::{CategoryOut, GuideIn, Wants};
 use crate::places::{PlaceIn, PlaceOut};
 
@@ -88,9 +88,10 @@ put! {
     ExtraOut { id, name, kind, seconds, picture "p", url }
     SetOut { id, name, about, picture "p", wide "p", titles, seconds }
     TimelineOut { sheets "p", width, height, across, down, every, count }
-    MediaPlace { address, id, name, version, emby }
+    MediaPlace { address, id, name, version, emby, plex }
     MediaPerson { name, picture "p", password }
     MediaPass { user, user_id, token }
+    PlexServerOut { place, addresses, pass }
     RuleOut { key, value }
     OwnOut { id, name, count }
     HiddenOut { channels, groups }
@@ -104,7 +105,7 @@ from! {
     WantedOut { name, year }
     SessionOut { service, item, source, play, live, converted }
     PlaceIn { key, version, kind, name, year }
-    MediaPlace { address, id, name, version, emby }
+    MediaPlace { address, id, name, version, emby, plex }
     RuleIn { key, value }
     SidIn { service, sid }
 }

@@ -565,7 +565,7 @@ class HomeSync extends Homes {
   static String? _typeOf(Map<String, dynamic> s) => switch (_other(s)?['kind']) {
     null => (s['playlist'] as String? ?? '').isNotEmpty ? 'm3u' : (s['addresses'] as List? ?? const []).isEmpty ? null : 'xtream',
     'home' => 'folder',
-    final String k when const {'jellyfin', 'emby', 'link'}.contains(k) => k,
+    final String k when const {'plex', 'jellyfin', 'emby', 'link'}.contains(k) => k,
     _ => null,
   };
 
@@ -586,8 +586,8 @@ class HomeSync extends Homes {
 
   /// The other way round, onto what this device knows of it already. False for a kind this app cannot take.
   static bool _serviceFrom(Map<String, dynamic> v, Map<String, dynamic> to) {
-    final type = v['type'], media = type == 'jellyfin' || type == 'emby';
-    if (!const {'xtream', 'm3u', 'jellyfin', 'emby', 'folder', 'link'}.contains(type)) return false;
+    final type = v['type'], media = const {'plex', 'jellyfin', 'emby'}.contains(type);
+    if (!const {'xtream', 'm3u', 'plex', 'jellyfin', 'emby', 'folder', 'link'}.contains(type)) return false;
     String of(String k) => '${v[k] ?? ''}';
     final was = to['addresses'] as List?, now = [for (final a in v['addresses'] as List? ?? const []) '$a'];
     // The one that worked last on this device stays the first to be asked.

@@ -253,7 +253,7 @@ class Line extends StatelessWidget {
     Expanded(child: Press(label: said ?? (value.isEmpty ? name : '$name, $value'), onTap: onTap, chosen: chosen, radius: 10, child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 56), child: Row(children: [
       if (lead ?? (icon == null ? null : Ic(icon!, color: Hue.soft)) case final l?) ...[l, const SizedBox(width: 16)],
       Expanded(child: Text(name, style: type(17, 600, const Color(0xFFFFFFFF), 22))),
-      if (value.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 12), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(15, 500, Hue.dim)))),
+      if (value.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 12), child: ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width < 360 ? 130 : 200), child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(15, 500, Hue.dim)))),
       if (end != null) Padding(padding: const EdgeInsets.only(left: 12), child: end),
     ])))),
     ?button,

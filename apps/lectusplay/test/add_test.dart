@@ -96,6 +96,11 @@ void main() {
         await look(t, 'add-code-$n', s, home: const MediaForm(), then: () async { await tap(t, 'Living room shelf'); await tap(t, 'Use a code instead'); });
         await t.pumpWidget(const SizedBox()); await t.pump(const Duration(seconds: 7));
       });
+      testWidgets('plex on $n', (t) async {
+        await look(t, 'add-plex-code-$n', s, home: const PlexForm());
+        await t.pump(const Duration(seconds: 7)); await look(t, 'add-plex-who-$n', s, home: null);
+        await tap(t, 'Ada'); await look(t, 'add-plex-servers-$n', s, home: null);
+      });
       testWidgets('progress on $n', (t) async {
         final lib = Desk();
         await look(t, 'add-steps-$n', s, library: lib, home: const MediaForm(), then: () async {
@@ -114,18 +119,42 @@ void main() {
   group('every size and big letters', () {
     for (final (n, s) in const [('a small phone', Size(320, 568)), ('a phone', phone), ('a phone on its side', flat), ('a small window', Size(700, 480)), ('a computer', computer)]) {
       testWidgets('fits on $n', (t) async {
-        for (final w in const [AddScreen(), AddScreen(first: true), MediaForm(), FolderForm(), PlaylistForm(), LinkForm(), ServicesScreen()]) {
+        for (final w in const [AddScreen(), AddScreen(first: true), MediaForm(), FolderForm(), PlaylistForm(), LinkForm(), ServicesScreen(), PlexForm()]) {
           await show(t, w, size: s, text: 1.8, lib: Desk(given: kinds));
           expect(t.takeException(), isNull);
           await t.pumpWidget(const SizedBox());
         }
+        await t.pump(const Duration(seconds: 7));
       });
     }
   });
 
+  group('Plex', () {
+    testWidgets('a code, who it is with a PIN, and the server', (t) async {
+      final lib = Desk();
+      await show(t, const MediaForm(), lib: lib); await tap(t, 'Plex');
+      expect(find.text('ABCD'), findsOneWidget); expect(find.text('Open the page'), findsOneWidget);
+      await t.pump(const Duration(seconds: 7)); await wait(t);
+      await tap(t, 'Bo'); await t.enterText(field('PIN'), '0000'); await tap(t, 'Next');
+      expect(find.text('That PIN is not right.'), findsOneWidget);
+      await t.enterText(field('PIN'), '1234'); await tap(t, 'Next');
+      expect(find.text('Does not answer'), findsOneWidget);
+      await tap(t, 'Cabin'); expect(lib.logins, isEmpty);
+      await tap(t, 'Shelf');
+      final o = lib.logins.single.$1.other!;
+      expect([o.kind, o.name, o.server, o.userId, o.ways.length, '$o'.contains('key')], ['plex', 'Shelf', 'p1', '7', 1, false]);
+    });
+    testWidgets('signing in again takes the server of before by itself', (t) async {
+      final lib = Desk();
+      await show(t, PlexForm(service: 4, known: Source.media(const MediaPlaceOf(address: 'https://old.example:32400', id: 'p1', name: 'Shelf', plex: true), const MediaPassOf('Ada', '7', ''))), lib: lib);
+      await t.pump(const Duration(seconds: 7)); await wait(t); await tap(t, 'Ada');
+      expect([lib.logins.single.$2, lib.logins.single.$1.other!.address], [4, 'https://shelf.example:32400']);
+    });
+  });
+
   group('the choices', () {
     testWidgets('each opens its form', (t) async {
-      for (final (name, kind) in [('TV service', SignInScreen), ('Playlist', PlaylistForm), ('Jellyfin or Emby', MediaForm), ('Folder', FolderForm), ('Link', LinkForm), ('From another device', homeOf(Desk()).joined ? DevicesScreen : JoinHome)]) {
+      for (final (name, kind) in [('TV service', SignInScreen), ('Playlist', PlaylistForm), ('Media server', MediaForm), ('Folder', FolderForm), ('Link', LinkForm), ('From another device', homeOf(Desk()).joined ? DevicesScreen : JoinHome)]) {
         await show(t, const AddScreen());
         await tap(t, name);
         expect(find.byType(kind), findsOneWidget, reason: name);

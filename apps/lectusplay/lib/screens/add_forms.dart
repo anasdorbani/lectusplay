@@ -125,7 +125,7 @@ class _PlaylistFormState extends State<PlaylistForm> with _Joins {
   ]);
 }
 
-// ---- Jellyfin and Emby
+// ---- Plex, Jellyfin and Emby: what is in the home network, and the way to Plex
 
 class MediaForm extends StatefulWidget {
   const MediaForm({super.key, this.service, this.known});
@@ -245,6 +245,7 @@ class _MediaFormState extends State<MediaForm> with _Joins {
   }
 
   List<Widget> _servers() => [
+    if (widget.known == null) Line('server', 'Plex', value: 'Sign in with a code', onTap: asking ? null : () { _finding?.cancel(); Go.to(context, const PlexForm()); }, end: const Ic('right', size: 20, color: Hue.dim)),
     for (final f in found) Line('server', f.name, value: '${f.kind}, ${Uri.tryParse(f.address)?.host ?? f.address}', onTap: asking ? null : () => _open(f.address)),
     if (looking) _wait(found.isEmpty ? 'Looking in your home network' : 'Looking for more')
     else if (found.isEmpty && widget.known == null) ConstrainedBox(constraints: const BoxConstraints(minHeight: 56), child: Row(children: [Expanded(child: _words('No server found in your home network.')), Round('reload', 'Look again', asking ? null : _find, inner: 20, color: const Color(0x00000000))])),
@@ -288,6 +289,121 @@ class _MediaFormState extends State<MediaForm> with _Joins {
     const SizedBox(height: 14),
     _other('key', 'Use a password instead', _back),
   ];
+}
+
+// ---- Plex
+
+/// A code for plex.tv/link, then who it is when there are several in their Plex Home, and which server when there is more than one.
+class PlexForm extends StatefulWidget {
+  const PlexForm({super.key, this.service, this.known});
+
+  /// Signs in again to this one, [known] from before.
+  final int? service;
+  final Source? known;
+  @override
+  State<PlexForm> createState() => _PlexFormState();
+}
+
+class _PlexFormState extends State<PlexForm> with _Joins {
+  static const page = 'plex.tv/link';
+  late final MediaDoor door = LibraryOf.read(context).door();
+  final pin = TextEditingController();
+  String? code, wrong, bad;
+  List<MediaPersonOf> people = const [];
+  List<PlexServerOf>? servers;
+  int? who;
+  bool asking = false;
+  int _turn = 0;
+
+  @override
+  void initState() { super.initState(); scheduleMicrotask(_start); }
+  @override
+  void dispose() { _turn++; door.stop(); pin.dispose(); super.dispose(); }
+
+  /// Runs one question after the other; whatever was asked before does not count any more.
+  Future<void> _run(Future<void> Function(bool Function() still) ask) async {
+    final mine = ++_turn;
+    bool still() => mine == _turn && mounted;
+    setState(() { asking = true; wrong = bad = null; steps = const []; });
+    try { await ask(still); } catch (e) { if (still()) setState(() => who != null && people[who!].password ? bad = whyNot(e) : wrong = whyNot(e)); } finally { if (still()) setState(() => asking = false); }
+  }
+
+  void _start() {
+    if (!mounted) return;
+    setState(() { code = null; people = const []; servers = null; who = null; });
+    _run((still) async {
+      final c = await door.plexStart();
+      if (!still()) return;
+      setState(() => code = c);
+      final l = await door.plexWait();
+      if (!still() || l == null) return;
+      setState(() { code = null; people = l; });
+      if (l.isEmpty) await _servers(still);
+    });
+  }
+
+  Future<void> _servers(bool Function() still) async {
+    final l = await door.plexServers(person: who, pin: pin.text);
+    if (!still()) return;
+    final again = widget.known?.server, there = [for (final s in l) if (s.there && (again == null || s.place.id == again)) s];
+    if (again != null && there.isEmpty) throw '${widget.known!.name} does not answer, or this person may not use it.';
+    setState(() => servers = l);
+    if (there.length == 1 && (again != null || l.length == 1)) _join(there.single);
+  }
+
+  void _join(PlexServerOf s) => join(Source.media(s.place, s.pass, ways: s.ways), service: widget.service);
+
+  void _be(int i) {
+    setState(() { who = i; pin.clear(); bad = null; });
+    if (!people[i].password) _run(_servers);
+  }
+
+  void _back() {
+    _turn++; door.stop();
+    if (busy) return halt();
+    setState(() { asking = false; steps = const []; wrong = null; if (servers != null && people.isNotEmpty) { servers = null; who = null; } else { who = null; } });
+    if (people.isEmpty) _start();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = servers, i = who, c = code;
+    if (l != null) {
+      return _Form(l.isEmpty ? 'No server' : 'Your servers', [
+      if (l.isEmpty) _words('There is no Plex server with this account. Somebody can share theirs with you at plex.tv.'),
+      for (final s in l) Line('server', s.place.name, value: s.there ? '' : 'Does not answer', onTap: busy || !s.there ? null : () => _join(s), end: s.there ? const Ic('right', size: 20, color: Hue.dim) : null),
+      if (busy) Padding(padding: const EdgeInsets.only(top: 20), child: primary('Stop', halt, icon: 'stop')),
+      progress(),
+    ], onBack: people.isNotEmpty || busy ? _back : null);
+    }
+    if (i != null && people[i].password) {
+      return _Form(people[i].name, [
+      Entry('PIN', pin, enabled: !asking, hidden: true, keyboard: TextInputType.number, error: bad, last: true, onDone: () => _run(_servers), onChanged: (_) { if (bad != null) setState(() => bad = null); }),
+      const SizedBox(height: 24),
+      asking ? _wait('Asking Plex') : primary('Next', () => _run(_servers), icon: null),
+    ], onBack: _back);
+    }
+    if (people.isNotEmpty) {
+      return _Form('Who are you?', [
+      for (final (i, p) in people.indexed) Line('person', p.name, value: p.password ? 'With a PIN' : '', onTap: asking ? null : () => _be(i), end: who == i && asking ? const Turning() : const Ic('right', size: 20, color: Hue.dim)),
+      if (wrong != null) _failed(),
+    ]);
+    }
+    if (c != null) {
+      return _Form('Type this code', [
+      _words('Open $page on any device, sign in to Plex and type:'),
+      const SizedBox(height: 26),
+      Semantics(label: c.split('').join(' '), excludeSemantics: true, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(c, style: type(64, 700, const Color(0xFFFFFFFF), 76, 8)))),
+      const SizedBox(height: 22),
+      _wait('Waiting for the code'),
+      const SizedBox(height: 14),
+      primary('Open the page', () async { if (!await Outside.open('https://$page') && context.mounted) say(context, 'No browser could be opened.'); }, icon: 'globe'),
+    ]);
+    }
+    return _Form('Plex', [if (wrong == null) _wait('Asking Plex') else _failed()]);
+  }
+
+  Widget _failed() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const SizedBox(height: 12), _words(wrong!), const SizedBox(height: 22), primary('Try again', _start, icon: 'reload')]);
 }
 
 // ---- a folder

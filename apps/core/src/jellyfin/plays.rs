@@ -44,7 +44,10 @@ impl Plays {
     }
 }
 
-const BOXES: &str = "mkv,webm,mp4,m4v,mov,ts,mpegts,avi,flv,3gp";
+/// What every phone has, when nobody knows more.
+pub(super) const VIDEO: &str = "h264,hevc,vp8,vp9,av1,mpeg4,h263";
+pub(super) const AUDIO: &str = "aac,mp3,opus,vorbis,flac,pcm_s16le";
+pub(super) const BOXES: &str = "mkv,webm,mp4,m4v,mov,ts,mpegts,avi,flv,3gp";
 
 impl MediaServer {
     /// Whether what is said is more exact than what every phone can, so that asking again with less makes sense.
@@ -59,8 +62,7 @@ impl MediaServer {
         let direct = if self.device.all {
             "{\"Type\":\"Video\"},{\"Type\":\"Audio\"}".to_string()
         } else {
-            let (boxes, video, audio) =
-                if exact { (p.boxes.join(","), p.video.join(","), p.audio.join(",")) } else { (BOXES.into(), "h264,hevc,vp8,vp9,av1,mpeg4,h263".into(), "aac,mp3,opus,vorbis,flac,pcm_s16le".into()) };
+            let (boxes, video, audio) = if exact { (p.boxes.join(","), p.video.join(","), p.audio.join(",")) } else { (BOXES.into(), VIDEO.into(), AUDIO.into()) };
             format!("{{\"Type\":\"Video\",\"Container\":{},\"VideoCodec\":{},\"AudioCodec\":{}}}", quote(&boxes), quote(&video), quote(&audio))
         };
         let form = |f: &&str, how: &str| format!("{{\"Format\":\"{f}\",\"Method\":\"{how}\"}}");

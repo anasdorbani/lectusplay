@@ -152,6 +152,12 @@ abstract class FarCalls implements RustLibApi {
   @override
   Stream<MediaPlace> crateApiSourcesDoorFind({required Door that, required List<String> own, required int shout, required int port}) => hear('door_find', [own, shout, port]).map((x) => _MediaPlace(x as List));
   @override
+  Future<String> crateApiSourcesDoorPlexStart({required Door that}) async { final x = await ask('door_plex_start', []); return x as String; }
+  @override
+  Future<List<MediaPerson>?> crateApiSourcesDoorPlexWait({required Door that}) async { final x = await ask('door_plex_wait', []); return x == null ? null : [for (final x in x as List) _MediaPerson(x as List)]; }
+  @override
+  Future<List<PlexServerOut>> crateApiSourcesDoorPlexServers({required Door that, int? person, required String pin}) async { final x = await ask('door_plex_servers', [person, pin]); return [for (final x in x as List) _PlexServerOut(x as List)]; }
+  @override
   Future<bool> crateApiChannelsLiveRules({required Core core, required String who, required bool byName, required List<SidIn> sids, required List<RuleIn> records}) async { final x = await ask('channels_live_rules', [who, byName, [for (final x in sids) _ofSidIn(x)], [for (final x in records) _ofRuleIn(x)]]); return x as bool; }
   @override
   Future<List<TitleOut>> crateApiChannelsLiveShown({required Core core, required List<String> keys}) async { final x = await ask('channels_live_shown', [keys]); return [for (final x in x as List) _TitleOut(x as List)]; }
@@ -635,6 +641,19 @@ class FarDoor implements Door {
   Future<List<MediaPerson>> people({required MediaPlace place}) =>
       RustLib.instance.api.crateApiSourcesDoorPeople(that: this, place: place);
   @override
+  Future<List<PlexServerOut>> plexServers({int? person, required String pin}) =>
+      RustLib.instance.api.crateApiSourcesDoorPlexServers(
+        that: this,
+        person: person,
+        pin: pin,
+      );
+  @override
+  Future<String> plexStart() =>
+      RustLib.instance.api.crateApiSourcesDoorPlexStart(that: this);
+  @override
+  Future<List<MediaPerson>?> plexWait() =>
+      RustLib.instance.api.crateApiSourcesDoorPlexWait(that: this);
+  @override
   Future<String> quickStart({required MediaPlace place}) => RustLib.instance.api
       .crateApiSourcesDoorQuickStart(that: this, place: place);
   @override
@@ -713,9 +732,10 @@ SomeoneOut _SomeoneOut(List a) => SomeoneOut(name: a[0] as String, about: a[1] a
 ExtraOut _ExtraOut(List a) => ExtraOut(id: a[0] as String, name: a[1] as String, kind: a[2] as String, seconds: a[3] as int, picture: a[4] as String, url: a[5] as String);
 SetOut _SetOut(List a) => SetOut(id: a[0] as String, name: a[1] as String, about: a[2] as String, picture: a[3] as String, wide: a[4] as String, titles: [for (final x in a[5] as List) _TitleOut(x as List)], seconds: a[6] as int);
 TimelineOut _TimelineOut(List a) => TimelineOut(sheets: [for (final x in a[0] as List) x as String], width: a[1] as int, height: a[2] as int, across: a[3] as int, down: a[4] as int, every: PlatformInt64Util.from((a[5] as num).toInt()), count: a[6] as int);
-MediaPlace _MediaPlace(List a) => MediaPlace(address: a[0] as String, id: a[1] as String, name: a[2] as String, version: a[3] as String, emby: a[4] as bool);
+MediaPlace _MediaPlace(List a) => MediaPlace(address: a[0] as String, id: a[1] as String, name: a[2] as String, version: a[3] as String, emby: a[4] as bool, plex: a[5] as bool);
 MediaPerson _MediaPerson(List a) => MediaPerson(name: a[0] as String, picture: a[1] as String, password: a[2] as bool);
 MediaPass _MediaPass(List a) => MediaPass(user: a[0] as String, userId: a[1] as String, token: a[2] as String);
+PlexServerOut _PlexServerOut(List a) => PlexServerOut(place: _MediaPlace(a[0] as List), addresses: [for (final x in a[1] as List) x as String], pass: _MediaPass(a[2] as List));
 RuleOut _RuleOut(List a) => RuleOut(key: a[0] as String, value: a[1] == null ? null : a[1] as String);
 OwnOut _OwnOut(List a) => OwnOut(id: a[0] as String, name: a[1] as String, count: a[2] as int);
 HiddenOut _HiddenOut(List a) => HiddenOut(channels: [for (final x in a[0] as List) _TitleOut(x as List)], groups: [for (final x in a[1] as List) _GroupOut(x as List)]);
@@ -727,6 +747,6 @@ List _ofGuideIn(GuideIn x) => [x.service, x.link];
 List _ofWantedOut(WantedOut x) => [x.name, x.year];
 List _ofSessionOut(SessionOut x) => [x.service, x.item, x.source, x.play, x.live, x.converted];
 List _ofPlaceIn(PlaceIn x) => [x.key, x.version, x.kind, x.name, x.year];
-List _ofMediaPlace(MediaPlace x) => [x.address, x.id, x.name, x.version, x.emby];
+List _ofMediaPlace(MediaPlace x) => [x.address, x.id, x.name, x.version, x.emby, x.plex];
 List _ofRuleIn(RuleIn x) => [x.key, x.value];
 List _ofSidIn(SidIn x) => [x.service, x.sid];

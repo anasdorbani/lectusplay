@@ -65,9 +65,9 @@ We could not confirm the exact version of Plex Media Server, so it is not in the
 | | LectusPlay 0.4.0 | TiviMate 6.0 | UHF 2.14 | Kodi 21.3 |
 |---|---|---|---|---|
 | Your own film files | Yes | Not stated | Not stated | Yes |
-| Jellyfin and Emby | Yes | Not stated | Yes, and Plex | Jellyfin, with an add-on |
+| Jellyfin, Emby and Plex | Yes. Plex: not on TVs yet | Not stated | Yes | Jellyfin, with an add-on |
 | Runs on | Fire TV, Android TV, Android, Windows, Mac, Linux, browser | Android TV, Google TV, Fire TV | iPhone, iPad, Apple TV, newer Macs | Android, computers and more |
-| Xtream login and M3U | Yes | Yes, also Stalker | Yes | With an add-on |
+| Xtream login and M3U | Yes, also Stalker, which is not on TVs yet | Yes, also Stalker | Yes | With an add-on |
 | Past programmes | Yes | Paid | Yes | If the source has them |
 | Recording | On the server, or while the app is open | Paid | With UHF Server on a computer | Needs a TV server |
 | Channels at once | Up to 4 | Yes | Up to 4 | Not stated |

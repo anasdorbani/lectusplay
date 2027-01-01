@@ -42,10 +42,10 @@ class Link {
 
 /// What a service is when it is no login of a TV service and no link of a playlist. Printing it never shows the token.
 class Source {
-  const Source._(this.kind, {this.name = '', this.address = '', this.server = '', this.user = '', this.userId = '', this.token = '', this.path = '', this.mark = '', this.links = const []});
+  const Source._(this.kind, {this.name = '', this.address = '', this.server = '', this.user = '', this.userId = '', this.token = '', this.path = '', this.mark = '', this.links = const [], this.ways = const []});
 
-  /// Jellyfin or Emby, after signing in there.
-  factory Source.media(MediaPlaceOf p, MediaPassOf who) => Source._(p.emby ? 'emby' : 'jellyfin', name: p.name, address: p.address, server: p.id, user: who.user, userId: who.userId, token: who.token);
+  /// Plex, Jellyfin or Emby, after signing in there. [ways]: all its addresses, when more than one is known.
+  factory Source.media(MediaPlaceOf p, MediaPassOf who, {List<String> ways = const []}) => Source._(p.plex ? 'plex' : p.emby ? 'emby' : 'jellyfin', ways: ways, name: p.name, address: p.address, server: p.id, user: who.user, userId: who.userId, token: who.token);
 
   /// [mark] is what macOS needs to open the folder again later.
   factory Source.folder(String path, {String mark = ''}) => Source._('folder', name: _last(path), path: path, mark: mark);
@@ -57,11 +57,12 @@ class Source {
   factory Source.file(String path, {String name = ''}) => Source._('file', name: (name.isEmpty ? _last(path) : name).replaceFirst(RegExp(r'\.(m3u8?|txt)$', caseSensitive: false), ''), path: path);
   factory Source.links(List<Link> links) => Source._('link', name: 'Links', links: links);
 
-  /// "jellyfin", "emby", "folder", "home", "file" or "link".
+  /// "plex", "jellyfin", "emby", "folder", "home", "file" or "link".
   final String kind;
   final String name, address, server, user, userId, token, path, mark;
   final List<Link> links;
-  bool get media => kind == 'jellyfin' || kind == 'emby';
+  final List<String> ways;
+  bool get media => kind == 'plex' || kind == 'jellyfin' || kind == 'emby';
   static String _last(String path) => path.split(RegExp(r'[/\\]')).where((p) => p.isNotEmpty).lastOrNull ?? path;
   @override
   String toString() => 'Source($kind, $name)';
@@ -69,10 +70,10 @@ class Source {
 
 /// A media server that answered.
 class MediaPlaceOf {
-  const MediaPlaceOf({required this.address, required this.id, required this.name, this.version = '', this.emby = false});
+  const MediaPlaceOf({required this.address, required this.id, required this.name, this.version = '', this.emby = false, this.plex = false});
   final String address, id, name, version;
-  final bool emby;
-  String get kind => emby ? 'Emby' : 'Jellyfin';
+  final bool emby, plex;
+  String get kind => plex ? 'Plex' : emby ? 'Emby' : 'Jellyfin';
 }
 
 class MediaPersonOf {
@@ -88,6 +89,15 @@ class MediaPassOf {
   String toString() => 'MediaPassOf($user)';
 }
 
+/// A Plex server somebody may use; [there] when it answers now.
+class PlexServerOf {
+  const PlexServerOf(this.place, this.pass, {this.ways = const []});
+  final MediaPlaceOf place;
+  final MediaPassOf pass;
+  final List<String> ways;
+  bool get there => place.address.isNotEmpty;
+}
+
 /// Finding a media server and signing in to it. Each question fails with one plain sentence, a [String].
 abstract class MediaDoor {
   /// Servers in the home network, one after the other as they answer.
@@ -100,6 +110,13 @@ abstract class MediaDoor {
   /// The code to type on a device that is signed in; then [quickWait] waits until that was done. Null when it was stopped.
   Future<String> quickStart(MediaPlaceOf place);
   Future<MediaPassOf?> quickWait(MediaPlaceOf place);
+
+  /// The code to type at plex.tv/link; then [plexWait] waits until that was done and gives the people of their Plex Home, nobody when they are alone. Null when it was stopped.
+  Future<String> plexStart();
+  Future<List<MediaPersonOf>?> plexWait();
+
+  /// The servers of who signed in, or of one of those people by their number there.
+  Future<List<PlexServerOf>> plexServers({int? person, String pin = ''});
 
   /// Ends whatever still runs.
   void stop();

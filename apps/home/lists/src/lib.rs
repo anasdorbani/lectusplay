@@ -325,7 +325,7 @@ fn device(of: &str) -> DeviceIn {
 fn service(g: &Known, facts: Option<&(String, String, bool)>) -> Option<ServiceIn> {
     let r = Json::read(&g.record)?;
     let (kind, of) = (r.str("type"), |k: &str| r.str(k).to_string());
-    let media = matches!(kind, "jellyfin" | "emby");
+    let media = matches!(kind, "jellyfin" | "emby" | "plex");
     let links = || r.list("links").iter().map(|l| LinkIn { name: l.str("name").into(), url: l.str("url").into(), live: l.yes("live") }).filter(|l| l.url.starts_with("http")).collect();
     let other = |kind: &str| OtherIn { kind: kind.into(), server: of("server"), user_id: of("userId"), token: if media { of("pass") } else { String::new() }, device: device(&g.sid), path: String::new(), links: links() };
     let addresses: Vec<String> = r.list("addresses").iter().filter_map(|a| if let Json::Text(t) = a { Some(t.clone()) } else { None }).collect();
@@ -344,7 +344,7 @@ fn service(g: &Known, facts: Option<&(String, String, bool)>) -> Option<ServiceI
         besides: match kind {
             "xtream" | "m3u" => None,
             "folder" => Some(other("home")),
-            "jellyfin" | "emby" | "link" => Some(other(kind)),
+            "jellyfin" | "emby" | "plex" | "link" => Some(other(kind)),
             _ => return None,
         },
     })
@@ -661,6 +661,9 @@ impl View {
             "door_sign_in" => give!(self.door.sign_in(a.next()?, a.next()?, a.next()?)?),
             "door_quick_there" => give!(self.door.quick_there(a.next()?)),
             "door_quick_start" => give!(self.door.quick_start(a.next()?)?),
+            "door_plex_start" => give!(self.door.plex_start()?),
+            "door_plex_wait" => give!(self.door.plex_wait()?),
+            "door_plex_servers" => give!(self.door.plex_servers(a.next()?, a.next()?)?),
             "door_quick_wait" => give!(self.door.quick_wait(a.next()?)?),
             _ => return Err("path".into()),
         }

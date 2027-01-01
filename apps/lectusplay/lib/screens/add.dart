@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' hide Step;
 import '../data.dart';
 import '../go.dart';
 import '../look.dart';
+import '../outside.dart';
 import '../parts.dart';
 import '../pick.dart';
 import '../start.dart' show Arriving;
@@ -38,7 +39,7 @@ class AddScreen extends StatelessWidget {
     final tiles = [
       ('tv', 'TV service', 'Xtream login or Stalker portal', () => Go.to(context, const SignInScreen(only: true))),
       ('list', 'Playlist', kIsWeb ? 'M3U link' : 'M3U link or file', () => Go.to(context, const PlaylistForm())),
-      ('server', 'Jellyfin or Emby', 'Your media server', () => Go.to(context, const MediaForm())),
+      ('server', 'Media server', 'Plex, Jellyfin or Emby', () => Go.to(context, const MediaForm())),
       ('folder', 'Folder', Folders.one.there ? 'Films on this computer or your server' : 'Films on your server', () => Go.to(context, const FolderForm())),
       ('link', 'Link', 'One film or channel', () => Go.to(context, const LinkForm())),
       if (!kIsWeb) ('sync', 'From another device', 'Everything you have there', () => devices(context)), // here it is there already

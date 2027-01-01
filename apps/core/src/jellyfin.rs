@@ -17,11 +17,13 @@ use std::time::{Duration, Instant};
 mod home;
 mod loads;
 mod plays;
+mod plex;
 mod title;
 pub use home::{HOME_PICTURE, home_library};
 pub use loads::LoadOffer;
 pub(crate) use loads::Made;
 pub use plays::Plays;
+pub use plex::{PlexPerson, PlexServer, plex_people, plex_picture, plex_servers, plex_start, plex_switch, plex_wait};
 pub use title::{Chapter, Collection, Extra, More, Role, Someone, Timeline};
 
 /// Parts such as the intro by name, begin and end, in ms.
@@ -51,6 +53,8 @@ pub struct Place {
     pub emby: bool,
     /// It is LectusPlay Home.
     pub lectus: bool,
+    /// A Plex Media Server: jellyfin/plex.rs.
+    pub plex: bool,
 }
 
 /// Somebody the server shows before signing in.
@@ -256,6 +260,7 @@ fn info(address: &str, agent: &str, waits: (u64, u64), cancel: &Cancel) -> Resul
     }
     let lectus = !j.text("LectusPlay").is_empty();
     Ok(Place {
+        plex: false,
         address: address.into(),
         lectus,
         emby: !lectus && !j.text("ProductName").contains("Jellyfin"),
@@ -501,6 +506,8 @@ pub struct MediaServer {
     emby: bool,
     /// LectusPlay Home: jellyfin/home.rs.
     home: bool,
+    /// Plex: jellyfin/plex.rs.
+    plex: bool,
     addresses: Vec<String>,
     now: Mutex<String>,
     user: String,
@@ -511,7 +518,18 @@ pub struct MediaServer {
 impl MediaServer {
     /// `addresses` all lead to the same server, such as one at home and one from outside; the first is used until another has to be.
     pub fn new(service: u16, server: &str, emby: bool, addresses: Vec<String>, user_id: &str, token: &str, device: Device) -> MediaServer {
-        MediaServer { service, id: server.into(), emby, home: false, now: Mutex::new(addresses.first().cloned().unwrap_or_default()), addresses, user: user_id.into(), token: token.into(), device }
+        MediaServer {
+            service,
+            id: server.into(),
+            emby,
+            home: false,
+            plex: false,
+            now: Mutex::new(addresses.first().cloned().unwrap_or_default()),
+            addresses,
+            user: user_id.into(),
+            token: token.into(),
+            device,
+        }
     }
 
     pub fn address(&self) -> String {
@@ -520,6 +538,7 @@ impl MediaServer {
     pub fn use_address(&self, a: &str) {
         if self.addresses.iter().any(|x| base(x) == base(a)) {
             *self.now.lock().unwrap_or_else(|e| e.into_inner()) = a.into();
+            self.hang();
         }
     }
     pub fn addresses(&self) -> &[String] {
@@ -534,8 +553,8 @@ impl MediaServer {
                 .map(|a| {
                     s.spawn(|| {
                         let began = Instant::now();
-                        match info(a, &agent(&self.device), (6, 8), cancel) {
-                            Ok(p) if p.id == self.id => (a.clone(), Some(began.elapsed().as_millis().max(1) as u32), String::new()),
+                        match self.who_is(a, (6, 8), cancel) {
+                            Ok(id) if id == self.id => (a.clone(), Some(began.elapsed().as_millis().max(1) as u32), String::new()),
                             Ok(_) => (a.clone(), None, "Another server".into()),
                             Err(f) => (a.clone(), None, why(f, a).brief),
                         }
@@ -551,11 +570,17 @@ impl MediaServer {
         if self.address() != tried {
             return true;
         }
-        let found = self.addresses.iter().filter(|a| *a != tried).find(|a| info(a, &agent(&self.device), (4, 6), cancel).is_ok_and(|p| p.id == self.id));
-        if let Some(a) = found {
+        let known = self.addresses.iter().filter(|a| *a != tried).find(|a| self.who_is(a, (4, 6), cancel).is_ok_and(|id| id == self.id)).cloned();
+        let found = known.or_else(|| if self.plex { self.plex_moved(cancel) } else { None });
+        if let Some(a) = &found {
             *self.now.lock().unwrap_or_else(|e| e.into_inner()) = a.clone();
+            self.hang();
         }
         found.is_some()
+    }
+    /// The number of the server at an address.
+    fn who_is(&self, a: &str, waits: (u64, u64), cancel: &Cancel) -> Result<String, Fail> {
+        if self.plex { plex::who_is(a, &self.device, waits, cancel) } else { info(a, &agent(&self.device), waits, cancel).map(|p| p.id) }
     }
 
     fn ask(&self, method: &str, path: &str, body: &str, cancel: &Cancel) -> Result<Json, Problem> {
@@ -597,6 +622,9 @@ impl MediaServer {
         self.ask("GET", path, "", cancel)
     }
     fn headers(&self) -> Vec<(&'static str, String)> {
+        if self.plex {
+            return plex::heads(&self.device, &self.token);
+        }
         if self.home { vec![("Authorization", format!("Bearer {}", self.token))] } else { header(&self.device, self.emby, &self.token) }
     }
     /// "/Items" for Jellyfin is "/Users/<id>/Items" for Emby.
@@ -610,6 +638,9 @@ impl MediaServer {
 
     /// Whether the server still knows this device; the name of the person.
     pub fn check(&self, cancel: &Cancel) -> Result<String, Problem> {
+        if self.plex {
+            return self.plex_check(cancel);
+        }
         let j = self.get(&if self.emby { format!("/Users/{}", self.user) } else { "/Users/Me".into() }, cancel)?;
         Ok(j.text("Name"))
     }
@@ -639,6 +670,9 @@ impl MediaServer {
 
     /// All channels, films or shows.
     pub fn load(&self, kind: Kind, cancel: &Cancel, on: On) -> Result<List, Problem> {
+        if self.plex {
+            return self.plex_load(kind, cancel, on);
+        }
         let mut w = Writer::new(self.service);
         if kind == Kind::Live {
             let mut n = 0u32;
@@ -762,6 +796,9 @@ impl MediaServer {
 
     /// In order; specials (season 0) come last.
     pub fn episodes(&self, show: &str, cancel: &Cancel) -> Result<Vec<Episode>, Problem> {
+        if self.plex {
+            return self.plex_episodes(show, cancel);
+        }
         let mut l = vec![];
         self.pages(
             &self.asked(
@@ -781,6 +818,9 @@ impl MediaServer {
 
     /// What these channels show between two times, in milliseconds since 1970.
     pub fn guide(&self, channels: &HashSet<String>, from: i64, to: i64, cancel: &Cancel, on: On) -> Result<Vec<Programme>, Problem> {
+        if self.plex {
+            return Ok(vec![]);
+        }
         let iso = |t: i64| jiff::Timestamp::from_millisecond(t).map(|t| t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default();
         let mut l = vec![];
         let all: Vec<&str> = channels.iter().map(String::as_str).collect();
@@ -810,6 +850,9 @@ impl MediaServer {
 
     /// Where a film, an episode or a channel plays. As it is when this device can; converted by the server when not, or when the id ends in "~<bits a second>".
     pub fn play(&self, id: &str, live: bool, cancel: &Cancel) -> Result<Playable, Problem> {
+        if self.plex {
+            return self.plex_play(id, cancel);
+        }
         let (id, most) = wanted(id);
         let (id, source) = id.split_once('.').unwrap_or((id, ""));
         // Every file of Home is a version with a number of its own.
@@ -937,6 +980,9 @@ impl MediaServer {
 
     /// Tells the server what is going on. `at` in milliseconds. A server that does not answer is no reason to stop the film.
     pub fn tell(&self, what: Tell, s: &Session, at: i64, paused: bool, cancel: &Cancel) -> Result<(), Problem> {
+        if self.plex {
+            return self.plex_tell(what, s, at, paused, cancel);
+        }
         let path = match what {
             Tell::Start => "/Sessions/Playing",
             Tell::Progress => "/Sessions/Playing/Progress",
@@ -959,6 +1005,9 @@ impl MediaServer {
 
     /// Everything begun, everything seen (or only the latest of it), and what comes next in each show.
     pub fn seen(&self, all: bool, cancel: &Cancel) -> Result<Vec<Seen>, Problem> {
+        if self.plex {
+            return self.plex_seen(all, cancel);
+        }
         let mut l = vec![];
         let mut add = |j: &Json, next: bool| {
             let d = j.get("UserData").cloned().unwrap_or(Json::Null);
@@ -993,6 +1042,9 @@ impl MediaServer {
 
     /// Seen, or not seen: a film, an episode, a season or a show.
     pub fn mark(&self, id: &str, done: bool, cancel: &Cancel) -> Result<(), Problem> {
+        if self.plex {
+            return self.plex_mark(id, done, cancel);
+        }
         let id = item(id);
         let path = if self.emby { format!("/Users/{}/PlayedItems/{id}", self.user) } else { format!("/UserPlayedItems/{id}?userId={}", self.user) };
         self.ask(if done { "POST" } else { "DELETE" }, &path, "", cancel).map(|_| ())
@@ -1000,11 +1052,18 @@ impl MediaServer {
 
     /// Signs this device out; the token is no good afterwards.
     pub fn leave(&self, cancel: &Cancel) -> Result<(), Problem> {
+        if self.plex {
+            // The key may be that of other servers of the same person, too. They take the device away at plex.tv.
+            return Ok(());
+        }
         self.ask("POST", "/Sessions/Logout", "", cancel).map(|_| ())
     }
 
     /// Forgets the place in it, but not that it was seen before.
     pub fn forget(&self, id: &str, cancel: &Cancel) -> Result<(), Problem> {
+        if self.plex {
+            return self.plex_forget(id, cancel);
+        }
         let id = item(id);
         if self.emby {
             return self.ask("POST", &format!("/Users/{}/Items/{id}/HideFromResume?Hide=true", self.user), "", cancel).map(|_| ());

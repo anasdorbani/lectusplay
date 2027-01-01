@@ -5,12 +5,12 @@ part of 'real.dart';
 mixin _Sources on Library {
   Real get _lib => this as Real;
   static Map<String, dynamic>? _otherOf(Map<String, dynamic>? s) => (s?['other'] as Map?)?.cast<String, dynamic>();
-  static bool _isMedia(Map<String, dynamic>? s) => const {'jellyfin', 'emby'}.contains(_otherOf(s)?['kind']);
+  static bool _isMedia(Map<String, dynamic>? s) => const {'plex', 'jellyfin', 'emby'}.contains(_otherOf(s)?['kind']);
 
   /// A TV service: only so many may watch at a time.
   static bool _isTv(Map<String, dynamic> s) => const {null, 'file'}.contains(_otherOf(s)?['kind']);
   static String _kindOf(Map<String, dynamic> s) => _otherOf(s)?['kind'] as String? ?? ((s['playlist'] as String).isEmpty ? 'xtream' : 'm3u');
-  static String _aboutOf(Map<String, dynamic> s) => switch (_kindOf(s)) { 'jellyfin' || 'emby' => s['user'] as String, 'folder' || 'file' => _otherOf(s)!['from'] as String? ?? _otherOf(s)!['path'] as String,
+  static String _aboutOf(Map<String, dynamic> s) => switch (_kindOf(s)) { 'plex' || 'jellyfin' || 'emby' => s['user'] as String, 'folder' || 'file' => _otherOf(s)!['from'] as String? ?? _otherOf(s)!['path'] as String,
     'xtream' when isPortal(s['user'] as String, s['password'] as String) => 'Stalker portal', _ => '' };
 
   Map<String, dynamic>? _serviceOf(String key) => _lib._services.where((s) => key.startsWith('${s['id']}:')).firstOrNull;
@@ -73,11 +73,11 @@ mixin _Sources on Library {
     final m = <String, dynamic>{'addresses': <String>[], 'user': o.user, 'password': '', 'playlist': '', 'other': <String, dynamic>{'kind': o.kind}}, other = m['other'] as Map<String, dynamic>;
     String sid;
     if (o.media) {
-      m['addresses'] = [o.address];
+      m['addresses'] = <String>{o.address, ...o.ways}.toList();
       m['address'] = o.address;
       m['who'] = me.id;
       other.addAll({'server': o.server, 'userId': o.userId, 'token': o.token});
-      sid = 'jellyfin\n${o.server}\n${o.userId}';
+      sid = '${o.kind == 'plex' ? 'plex' : 'jellyfin'}\n${o.server}\n${o.userId}';
     } else if (o.kind == 'folder') {
       other.addAll({'path': o.path, if (o.mark.isNotEmpty) 'mark': o.mark});
       sid = 'folder\n${o.path}';
@@ -93,7 +93,7 @@ mixin _Sources on Library {
     m['sid'] = sid == 'link' ? 'link' : src.sid(of: sid);
     final old = _lib._services.where((s) => service != null ? s['id'] == service : s['sid'] == m['sid']).firstOrNull;
     // The same server from another place, such as from outside: both addresses lead there.
-    if (o.media && old != null && _otherOf(old)?['server'] == o.server) m['addresses'] = <String>{o.address, ...(old['addresses'] as List).cast<String>()}.toList();
+    if (o.media && old != null && _otherOf(old)?['server'] == o.server) m['addresses'] = <String>{o.address, ...o.ways, if (o.kind != 'plex') ...(old['addresses'] as List).cast<String>()}.toList();
     final names = {for (final s in _lib._services) if (!identical(s, old)) s['name']};
     m['name'] = old?['name'] ?? (names.contains(o.name) && o.user.isNotEmpty ? '${o.name}, ${o.user}' : o.name);
     return (m, old);
@@ -150,7 +150,7 @@ mixin _Sources on Library {
   static Source? _sourceOf(Map<String, dynamic>? s) {
     final o = _otherOf(s);
     return switch (o?['kind']) {
-      'jellyfin' || 'emby' => Source.media(MediaPlaceOf(address: s!['address'] as String? ?? (s['addresses'] as List).first as String, id: o!['server'] as String, name: s['name'] as String, emby: o['kind'] == 'emby'), MediaPassOf(s['user'] as String, o['userId'] as String, '')),
+      'plex' || 'jellyfin' || 'emby' => Source.media(MediaPlaceOf(address: s!['address'] as String? ?? (s['addresses'] as List).first as String, id: o!['server'] as String, name: s['name'] as String, emby: o['kind'] == 'emby', plex: o['kind'] == 'plex'), MediaPassOf(s['user'] as String, o['userId'] as String, '')),
       'folder' => Source.folder(o!['path'] as String),
       'home' => Source.home(s!['name'] as String),
       'file' => Source.file(o!['from'] as String? ?? o['path'] as String),
@@ -311,8 +311,8 @@ class _Door implements MediaDoor {
   _Door(this._d);
   final src.Door _d;
   static const udp = 7359, port = 8096;
-  static MediaPlaceOf _of(src.MediaPlace p) => MediaPlaceOf(address: p.address, id: p.id, name: p.name, version: p.version, emby: p.emby);
-  static src.MediaPlace _to(MediaPlaceOf p) => src.MediaPlace(address: p.address, id: p.id, name: p.name, version: p.version, emby: p.emby);
+  static MediaPlaceOf _of(src.MediaPlace p) => MediaPlaceOf(address: p.address, id: p.id, name: p.name, version: p.version, emby: p.emby, plex: p.plex);
+  static src.MediaPlace _to(MediaPlaceOf p) => src.MediaPlace(address: p.address, id: p.id, name: p.name, version: p.version, emby: p.emby, plex: p.plex);
   static MediaPassOf _pass(src.MediaPass p) => MediaPassOf(p.user, p.userId, p.token);
 
   @override
@@ -336,6 +336,13 @@ class _Door implements MediaDoor {
   Future<String> quickStart(MediaPlaceOf place) => _d.quickStart(place: _to(place));
   @override
   Future<MediaPassOf?> quickWait(MediaPlaceOf place) async => switch (await _d.quickWait(place: _to(place))) { final p? => _pass(p), _ => null };
+  @override
+  Future<String> plexStart() => _d.plexStart();
+  static List<MediaPersonOf> _people(List<src.MediaPerson> l) => [for (final p in l) MediaPersonOf(p.name, picture: p.picture, password: p.password)];
+  @override
+  Future<List<MediaPersonOf>?> plexWait() async => switch (await _d.plexWait()) { final l? => _people(l), _ => null };
+  @override
+  Future<List<PlexServerOf>> plexServers({int? person, String pin = ''}) async => [for (final s in await _d.plexServers(person: person, pin: pin)) PlexServerOf(_of(s.place), _pass(s.pass), ways: s.addresses)];
   @override
   void stop() => _d.stop();
 }

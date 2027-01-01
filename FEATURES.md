@@ -80,6 +80,8 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Feature | How to get there |
 |---|---|
 | Xtream login or playlist (M3U) | At the first start, or Settings, TV services, Add another service |
+| Stalker portal, with the MAC address your service knows | The same page, TV service, Stalker portal. Not on the TV app yet |
+| Your Plex server | The same page, Media server, Plex. You type a code at plex.tv/link, and your places go both ways. Not its live TV and music. Not on the TV app yet |
 | Your Jellyfin or Emby server | The same page, Jellyfin or Emby. Servers at home show up by themselves; you can also type the address. Sign in with a code you confirm on your phone or computer (Quick Connect, Jellyfin only) or with name and password |
 | Films, shows and channels of the server in the same lists as everything else | By itself: with pictures, genres, the guide, search and versions |
 | Go on where you stopped on another device | By itself, both ways: places and what you have seen go to the server and come from it, for the person who added it |
@@ -312,7 +314,6 @@ All are free and optional. The easiest way is your phone: Phone remote in the me
 
 | Left out | Why |
 |---|---|
-| Stalker portals and Plex | The app is for Xtream logins, M3U playlists, Jellyfin, Emby, LectusPlay Home and links. Plex needs an account with its maker |
 | Plug-ins | Programs of your own can use LectusPlay Home with a key instead |
 | Accounts with us | There is nothing to sign up for. Everything stays at home, also names and passwords. Your devices share through LectusPlay Home on your own computer, or use Backup to move it |
 | Simkl | Trakt does this job |

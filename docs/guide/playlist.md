@@ -31,4 +31,4 @@ All your links stand together in one service called Links. To take one out on a 
 
 - In a browser and on a TV, a playlist can be a link, not a file.
 - On a phone, tablet or computer one TV service or playlist is on at a time. On a TV several can be on together.
-- Stalker portals do not work.
+- For a Stalker portal, choose **TV service** instead. See [Your TV service](tv-service.md).

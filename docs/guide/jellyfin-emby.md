@@ -4,7 +4,7 @@ You can keep your server and use LectusPlay as its player, or move your films to
 
 ## Keep your server and connect it
 
-1. In LectusPlay, open **Add what you watch** and choose **Jellyfin or Emby**.
+1. In LectusPlay, open **Add what you watch** and choose **Media server**. On a TV it is called **Jellyfin or Emby**.
 2. Servers in your home network show up by themselves. Otherwise type the address.
 3. Sign in with your name and password there. With Jellyfin you can also use a code, and confirm it on a device where you are signed in already (Quick Connect).
 

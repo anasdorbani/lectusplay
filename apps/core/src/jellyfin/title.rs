@@ -117,6 +117,9 @@ impl MediaServer {
     }
 
     pub fn details(&self, id: &str, cancel: &Cancel) -> Result<MovieDetails, Problem> {
+        if self.plex {
+            return self.plex_details(id, cancel);
+        }
         let id = item(id);
         let (j, extras) = std::thread::scope(|s| {
             let extras = s.spawn(|| self.extras(id, cancel));
@@ -184,6 +187,9 @@ impl MediaServer {
 
     /// Those that lie on the server. Without any, or when it does not say, none.
     pub fn extras(&self, id: &str, cancel: &Cancel) -> Vec<Extra> {
+        if self.plex {
+            return self.plex_extras_of(id, cancel);
+        }
         let id = item(id);
         let of = |what: &str| match self.get(&self.mine(&format!("/Items/{id}/{what}"), ""), cancel) {
             Ok(Json::List(l)) => l,
@@ -248,6 +254,9 @@ impl MediaServer {
 
     /// Titles like this one, as the server sees it; the numbers of the lists.
     pub fn similar(&self, id: &str, most: u32, cancel: &Cancel) -> Result<Vec<(Kind, String)>, Problem> {
+        if self.plex {
+            return self.plex_similar(id, most, cancel);
+        }
         let j = self.get(&self.mine(&format!("/Items/{}/Similar", item(id)), &format!("limit={most}")), cancel)?;
         Ok(self.numbers(&j))
     }
@@ -263,6 +272,9 @@ impl MediaServer {
 
     /// Who somebody is, and what they are in here.
     pub fn person(&self, id: &str, cancel: &Cancel) -> Result<Someone, Problem> {
+        if self.plex {
+            return self.plex_person(id, cancel);
+        }
         let (j, items) = std::thread::scope(|s| {
             let items = s.spawn(|| {
                 let q = format!("personIds={}&recursive=true&includeItemTypes=Movie,Series&sortBy=ProductionYear&sortOrder=Descending&limit=200", enc(id));
@@ -284,6 +296,9 @@ impl MediaServer {
 
     /// All collections with what is in them.
     pub fn collections(&self, cancel: &Cancel) -> Result<Vec<Collection>, Problem> {
+        if self.plex {
+            return self.plex_collections(cancel);
+        }
         let mut l = vec![];
         self.pages(&self.mine("/Items", "recursive=true&includeItemTypes=BoxSet&fields=Overview&sortBy=SortName&enableImageTypes=Primary,Backdrop"), cancel, |j| {
             let id = j.text("Id");

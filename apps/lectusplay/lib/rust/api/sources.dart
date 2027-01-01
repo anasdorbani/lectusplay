@@ -10,9 +10,10 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `at_once`, `device`, `gallery`, `home_is`, `home_status`, `item_of`, `low`, `media`, `media`, `now`, `of`, `pass`, `picture`, `place`, `play`, `read`, `refresh`, `server`, `unplace`, `way`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Other`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Other`, `PlexWay`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `home_itself`
+// These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 /// Looks through a folder or Home's films again, without a word. True when something is new; then the catalog has it already. An error when it cannot be read now.
 Future<bool> lookAgain({required Core core, required int service}) =>
@@ -116,6 +117,15 @@ abstract class Door implements RustOpaqueInterface {
       RustLib.instance.api.crateApiSourcesDoorOpen(d: d);
 
   Future<List<MediaPerson>> people({required MediaPlace place});
+
+  /// The servers of whom the code let in, or of the person with this number at their Plex Home.
+  Future<List<PlexServerOut>> plexServers({int? person, required String pin});
+
+  /// Gives the code to type at plex.tv/link.
+  Future<String> plexStart();
+
+  /// Until the code was typed; then the people of their Plex Home, nobody when they are alone. None when it was stopped.
+  Future<List<MediaPerson>?> plexWait();
 
   /// Gives the code to type on another device.
   Future<String> quickStart({required MediaPlace place});
@@ -297,6 +307,7 @@ class MediaPlace {
   final String name;
   final String version;
   final bool emby;
+  final bool plex;
 
   const MediaPlace({
     required this.address,
@@ -304,6 +315,7 @@ class MediaPlace {
     required this.name,
     required this.version,
     required this.emby,
+    required this.plex,
   });
 
   @override
@@ -312,7 +324,8 @@ class MediaPlace {
       id.hashCode ^
       name.hashCode ^
       version.hashCode ^
-      emby.hashCode;
+      emby.hashCode ^
+      plex.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -323,7 +336,8 @@ class MediaPlace {
           id == other.id &&
           name == other.name &&
           version == other.version &&
-          emby == other.emby;
+          emby == other.emby &&
+          plex == other.plex;
 }
 
 /// What a player needs beside the address. The headers have a key in them.
@@ -394,7 +408,7 @@ class MoreOut {
 
 /// What a service is when it is no TV service. Only what its kind needs is filled in.
 class OtherIn {
-  /// "jellyfin", "emby", "folder", "home", "file" or "link".
+  /// "plex", "jellyfin", "emby", "folder", "home", "file" or "link".
   final String kind;
 
   /// The number of the media server.
@@ -442,6 +456,31 @@ class OtherIn {
           device == other.device &&
           path == other.path &&
           links == other.links;
+}
+
+/// A Plex server somebody may use. `place.address` is "" when it does not answer now.
+class PlexServerOut {
+  final MediaPlace place;
+  final List<String> addresses;
+  final MediaPass pass;
+
+  const PlexServerOut({
+    required this.place,
+    required this.addresses,
+    required this.pass,
+  });
+
+  @override
+  int get hashCode => place.hashCode ^ addresses.hashCode ^ pass.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlexServerOut &&
+          runtimeType == other.runtimeType &&
+          place == other.place &&
+          addresses == other.addresses &&
+          pass == other.pass;
 }
 
 /// How far somebody is, as the server keeps it.
