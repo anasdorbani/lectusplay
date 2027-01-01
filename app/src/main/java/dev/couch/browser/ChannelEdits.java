@@ -68,7 +68,7 @@ final class ChannelEdits {
         List<String> had = of(which);
         Map<String, JSONObject> l = new LinkedHashMap<>();
         for (int i = 1; i < had.size(); i++) l.put("chan|" + c.sid + "|" + had.get(i), null);
-        JSONObject v = some(map("name", s.name == null || s.name.trim().isEmpty() ? null : clip(s.name), "guide", s.guide, "shift", s.shift));
+        JSONObject v = some(map("name", s.name == null || s.name.trim().isEmpty() ? null : clip(s.name), "guide", s.guide, "shift", s.shift, "gain", s.gain == 0 ? null : (Integer) s.gain, "past", s.past == 0 ? null : (Integer) s.past));
         if (v != null || !had.isEmpty()) l.put("chan|" + c.sid + "|" + (had.isEmpty() ? ix.all[which] : had.get(0)), v);
         return l;
     }

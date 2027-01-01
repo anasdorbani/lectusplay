@@ -386,7 +386,7 @@ public class LibraryTest {
             press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
         }
     }
-    /** In the player an episode has its own picture or none, and one that Home still fetches takes its place later. */
+    /** In the player an episode has the poster of its show, and one that Home still fetches takes its place later. Without a poster its own picture stands there, or none. */
     @Test public void theFrameOfAPictureThatComesLater() throws Exception {
         open();
         add();
@@ -403,7 +403,12 @@ public class LibraryTest {
         press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
         l.get(2).pic = "";
         app.watch(Play.episode(app.tv, t, t, l, 2), 0); rest();
-        assertFalse("not the poster of the show", ((PlayerScreen) app.screen()).framed());
+        assertTrue("the poster of the show", ((PlayerScreen) app.screen()).framed());
+        press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
+        Play x = Play.episode(app.tv, t, t, l, 2);
+        x.icon = "";
+        app.watch(x, 0); rest();
+        assertFalse("nothing to show", ((PlayerScreen) app.screen()).framed());
     }
 
     /** Play on the episode's page asks for the same, in the same order, as on the show's page, and neither waits for a place outside. */

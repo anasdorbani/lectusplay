@@ -18,6 +18,8 @@ final class Item {
     /** A guide that was chosen by hand, and the minutes that the guide is moved: more is later. See Lineup. */
     boolean chosen;
     short moved;
+    /** Decibels louder than it comes, and how many minutes after the guide its earlier programmes begin. */
+    byte gain, past;
     float rating;
     String xid, name, epg, tag;
     /** The same title again in another quality or language. */

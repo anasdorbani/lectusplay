@@ -666,7 +666,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         about();
         Play.Episode e = play.episode();
         boolean channel = live || play.past != null;
-        art(channel ? play.item.name : null, e != null ? e.pic : play.icon);      // of an episode its own still or none
+        art(channel ? play.item.name : null, e != null && (play.icon == null || play.icon.isEmpty()) ? e.pic : play.icon);      // of an episode the poster of its show
         if (zaps) { tool("Previous channel", R.drawable.ic_previous, () -> zap(-1)); tool("Next channel", R.drawable.ic_following, () -> zap(1)); }
         if (show) { dim(tool("Previous episode", R.drawable.ic_previous, () -> step(-1)), play.at < 1); dim(tool("Next episode", R.drawable.ic_following, () -> step(1)), play.next() == null); }
         if (live) { goLive = tool("Go live", R.drawable.ic_live, () -> { aim = 0; land(); refresh(); }); goLive.setVisibility(GONE); }
@@ -698,7 +698,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         ImageView i = new ImageView(app);
         i.setScaleType(channel != null ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
         mark.addView(i, new LayoutParams(-1, -1));
-        app.pics.into(i, url, ui.px(channel != null ? w : 540), new Pics.Got() {      // the still of an episode is wide, and only its middle shows
+        app.pics.into(i, url, ui.px(channel != null ? w : 540), new Pics.Got() {      // a still is wide, and only its middle shows
             @Override public void on(android.graphics.Bitmap b) { if (l != null) l.setVisibility(INVISIBLE); frame(true); }
             @Override public void none() { if (channel == null) frame(false); }       // Home may still be fetching it: then it comes later
         });

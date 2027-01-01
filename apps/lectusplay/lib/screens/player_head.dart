@@ -14,7 +14,7 @@ class About {
   final String title, facts, shortly, story, picture;
   final double? rating;
 
-  /// The picture lies, as the still of an episode does.
+  /// The picture lies: the still of an episode, when its show has no poster.
   final bool wide;
   final Channel? channel;
 
@@ -34,7 +34,7 @@ class About {
     final d = e.date, rest = [if (d != null) '${d.day} ${_months[d.month - 1]} ${d.year}', if (e.minutes case final m?) spell(m)];
     return About(
       title: e.name, facts: ['Season ${e.season}, episode ${e.number}', ...rest].join(', '), shortly: ['S${e.season} E${e.number}', ...rest].join(', '),
-      rating: e.rating, story: clear(e), picture: e.picture.isEmpty ? i.poster : e.picture, wide: e.picture.isNotEmpty, asking: asking);
+      rating: e.rating, story: clear(e), picture: i.poster.isEmpty ? e.picture : i.poster, wide: i.poster.isEmpty && e.picture.isNotEmpty, asking: asking);
   }
 }
 

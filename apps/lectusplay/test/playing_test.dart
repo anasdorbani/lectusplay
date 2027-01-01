@@ -7,6 +7,7 @@ import 'package:lectusplay/demo_depth.dart';
 import 'package:lectusplay/engine.dart';
 import 'package:lectusplay/screens/collection.dart';
 import 'package:lectusplay/screens/player.dart';
+import 'package:lectusplay/screens/player_head.dart';
 import 'package:lectusplay/screens/player_line.dart';
 import 'package:lectusplay/screens/player_panel.dart';
 import 'package:lectusplay/screens/title.dart';
@@ -73,6 +74,36 @@ Future<void> page(WidgetTester t, String name) async {
 }
 
 void main() {
+  testWidgets('a swipe brings the next channel along with the finger', (t) async {
+    final l = Demo(at: _at), all = await l.channels(group: 'Sports'), first = all.first, next = all[1];
+    await look(t, 'PlayerZap', phone, library: l, home: PlayerScreen(await l.open(channel: first)), then: () async {
+      final g = await t.startGesture(const Offset(195, 600));
+      for (var i = 0; i < 8; i++) { await g.moveBy(const Offset(0, -40)); await t.pump(const Duration(milliseconds: 16)); }
+      await run(t, .5);
+      addTearDown(g.removePointer);
+    });
+    expect(find.text(next.name), findsOneWidget);
+    expect(deck.playing?.channel?.id, first.id, reason: 'not before the finger lets go');
+  });
+  testWidgets('let go far enough it stays, and a short pull goes back', (t) async {
+    final l = Demo(at: _at), all = await l.channels(group: 'Sports');
+    await look(t, 'PlayerZapped', phone, library: l, home: PlayerScreen(await l.open(channel: all.first)));
+    Future<void> pull(double by) async { final g = await t.startGesture(const Offset(195, 420)); for (var i = 0; i < 10; i++) { await g.moveBy(Offset(0, by / 10)); await t.pump(const Duration(milliseconds: 40)); } await t.pump(const Duration(milliseconds: 300)); await g.up(); await run(t, 2); }
+    await pull(-120);
+    expect(deck.playing?.channel?.id, all.first.id);
+    await pull(-380);
+    expect(deck.playing?.channel?.id, all[1].id);
+    await pull(380);
+    expect(deck.playing?.channel?.id, all.first.id);
+    await end(t);
+  });
+  test('an episode stands beside the poster of its show, and beside its own picture only when there is none', () {
+    const e = Episode(id: 'e', season: 1, number: 2, name: 'The Lamp', picture: 'still.jpg');
+    About of(String poster) => About.of(Playing('x', title: 'The Lamp', item: Item(id: 's', kind: Kind.show, name: 'The Keeper’s Log', poster: poster), episode: e));
+    expect((of('poster.jpg').picture, of('poster.jpg').wide), ('poster.jpg', false));
+    expect((of('').picture, of('').wide), ('still.jpg', true));
+  });
+
   setUp(Tube.clear);
 
   group('the size of the picture', () {

@@ -213,7 +213,7 @@ final class Engine implements Player.Listener, Meter.Owner {
             @Override public void onAudioDisabled(@NonNull EventTime t, @NonNull DecoderCounters c) { audio = null; }
         });
         player.setVideoSurfaceView(surface);
-        player.setVolume(volume);
+        sound();
         usual();
     }
 
@@ -243,6 +243,8 @@ final class Engine implements Player.Listener, Meter.Owner {
     void play(Play p, long fromMs) {
         stop();
         play = p;
+        gain = p.item == null ? 0 : p.item.gain;
+        sound();
         playlist = false;
         chapters = Collections.emptyList();
         tries = 0;
@@ -452,6 +454,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         stop();
         if (player != null) player.release();
         player = null;
+        sound();
         if (stage.getParent() != null) ((ViewGroup) stage.getParent()).removeView(stage);
     }
 
@@ -468,6 +471,7 @@ final class Engine implements Player.Listener, Meter.Owner {
         over();
         player.release();
         player = null;
+        sound();
         resumeAt = at;
         suspended = true;
     }
@@ -918,7 +922,25 @@ final class Engine implements Player.Listener, Meter.Owner {
 
     float speed() { return speed; }
     void speed(float s) { speed = s; if (player != null) player.setPlaybackParameters(new PlaybackParameters(s)); }
-    void volume(float v) { volume = v; if (player != null) player.setVolume(v); }
+    void volume(float v) { volume = v; sound(); }
+
+    /** Louder than it comes, in decibels, as somebody said of this channel. A player only goes down by itself, so Android's own effect does the rest. */
+    private int gain;
+    private android.media.audiofx.LoudnessEnhancer louder;
+    private int louderFor;
+    void lift(Item t, int db) { if (play != null && t.is(play.item)) { gain = db; sound(); } }
+    private void sound() {
+        if (player != null) player.setVolume(volume * (gain < 0 ? (float) Math.pow(10, gain / 20.0) : 1));
+        int id = player == null ? C.AUDIO_SESSION_ID_UNSET : player.getAudioSessionId();
+        if (louder != null && (id != louderFor || gain <= 0)) { louder.release(); louder = null; }
+        if (gain <= 0 || id == C.AUDIO_SESSION_ID_UNSET) return;
+        try {
+            if (louder == null) { louder = new android.media.audiofx.LoudnessEnhancer(id); louderFor = id; }
+            louder.setTargetGain(gain * 100);
+            louder.setEnabled(true);
+        } catch (RuntimeException e) { louder = null; }             // not every device has it
+    }
+    @Override public void onAudioSessionIdChanged(int id) { sound(); }
 
     void shape(String s) {
         shape = s;

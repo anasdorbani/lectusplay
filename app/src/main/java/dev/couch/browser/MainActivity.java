@@ -1011,6 +1011,8 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- playing
 
+    /** What plays now gets louder at once. */
+    void louder(Item t, int db) { if (engine != null) engine.lift(t, db); }
     private Engine engine() {
         if (engine == null) {
             engine = new Engine(this, tv, false);

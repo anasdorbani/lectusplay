@@ -39,6 +39,24 @@ final class ChannelMenu {
         l.add(new SidePanel.Item("Name", R.drawable.ic_tag, null, () -> app.ask("Name of this channel", "Empty is the name from your service", t.name, v -> say(t, false, s -> s.name = v.trim().isEmpty() ? null : v.trim()))));
         l.add(new SidePanel.Item("Guide", R.drawable.ic_calendar, null, () -> guide(t, null)));
         l.add(new SidePanel.Item("Times", R.drawable.ic_clock, t.moved == 0 ? null : words(t.moved), () -> times(t)));
+        l.add(tune("Sound", R.drawable.ic_sound, t.gain, 2, ChannelRules.GAIN, ChannelMenu::loud, n -> app.louder(t, n), (s, n) -> s.gain = n, t));
+        if (t.archive > 0) l.add(tune("Replays", R.drawable.ic_history, t.past, 1, 30, n -> n == 0 ? "On time" : Math.abs(n) + " min " + (n > 0 ? "later" : "earlier"), n -> { }, (s, n) -> s.past = n, t));
+    }
+
+    static String loud(int db) { return db == 0 ? "As it comes" : (db > 0 ? "+" : "-") + Math.abs(db) + " dB"; }
+    /** Left and right, at once; it is written when the highlight has rested. */
+    private SidePanel.Item tune(String name, int icon, int now, int step, int most, java.util.function.IntFunction<String> words, java.util.function.IntConsumer show, java.util.function.ObjIntConsumer<Said> how, Item t) {
+        int[] to = {now};
+        Runnable later = () -> say(t, false, s -> how.accept(s, to[0]));
+        SidePanel.Item i = new SidePanel.Item(name, icon, words.apply(now), null);
+        i.shift = n -> {
+            to[0] = Math.max(-most, Math.min(most, to[0] + n * step));
+            show.accept(to[0]);
+            tv.main.removeCallbacks(later);
+            tv.main.postDelayed(later, 700);
+            return words.apply(to[0]);
+        };
+        return i;
     }
 
     // ---- only for this person
@@ -107,8 +125,7 @@ final class ChannelMenu {
             for (Item v = t; v != null; v = v.next) {
                 int i = one && v.service != t.service ? -1 : f.at(v);
                 if (i < 0) continue;
-                Said had = e.said(i), s = new Said();
-                s.name = had.name; s.guide = had.guide; s.shift = had.shift;
+                Said s = e.said(i).copy();
                 how.accept(s);
                 m.putAll(e.say(i, s));
             }

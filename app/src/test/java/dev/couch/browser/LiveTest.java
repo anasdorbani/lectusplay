@@ -254,6 +254,10 @@ public class LiveTest {
         until("moved", () -> tv.catalog.head(tv.catalog.get(of.key())).moved == 60);
         assertEquals(s.start + 3600000L, tv.shows(tv.catalog.head(tv.catalog.get(t.key())), s.start + 3600000L, s.start + 3600001L).get(0).start);
         press(BACK);
+        ((ChannelsScreen) app.screen()).more(tv.catalog.head(tv.catalog.get(t.key())), null); idle(); View sound = find(app.panel(), "Sound"); while (!sound.isFocusable()) sound = (View) sound.getParent(); sound.requestFocus(); press(RIGHT, RIGHT, RIGHT); picture("live_louder");
+        assertTrue(shows("+6 dB"));
+        until("louder", () -> { Item x = tv.catalog.head(tv.catalog.get(of.key())); return x.gain == 6 && x.moved == 60; });
+        press(BACK);
         ((ChannelsScreen) app.screen()).more(tv.catalog.head(tv.catalog.get(t.key())), null); idle(); click("Guide");
         until("the guides", () -> shows("No guide")); picture("live_guides");
         click("No guide");

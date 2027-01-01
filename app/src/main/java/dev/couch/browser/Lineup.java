@@ -62,7 +62,7 @@ final class Lineup {
         Set<Item> gone = new HashSet<>(), touched = new HashSet<>();
         for (int i : s.hidden) gone.add(f.items.get(i));
         Map<Item, Integer> place = new HashMap<>();
-        for (Map<Integer, ?> m : new Map[]{s.names, s.guides, s.shifts}) for (int i : m.keySet()) touched.add(f.items.get(i));
+        for (Map<Integer, ?> m : new Map[]{s.names, s.guides, s.shifts, s.gains, s.pasts}) for (int i : m.keySet()) touched.add(f.items.get(i));
         touched.addAll(gone);
         if (!touched.isEmpty()) for (int i = 0; i < f.items.size(); i++) if (touched.contains(f.items.get(i))) place.put(f.items.get(i), i);
         // The first version that is shown stands for all of them.
@@ -81,6 +81,8 @@ final class Lineup {
                         if (s.names.containsKey(i)) { x.name = s.names.get(i); x.hash = 0; }
                         if (s.guides.containsKey(i)) { x.epg = s.guides.get(i).isEmpty() ? null : s.guides.get(i); x.chosen = true; }
                         if (s.shifts.containsKey(i)) x.moved = (short) (int) s.shifts.get(i);
+                        if (s.gains.containsKey(i)) x.gain = (byte) (int) s.gains.get(i);
+                        if (s.pasts.containsKey(i)) x.past = (byte) (int) s.pasts.get(i);
                     }
                     if (gone.contains(v)) { if (away == null) away = x; else end.next = x; end = x; }
                     else { if (shown == null) { shown = x; if (!x.name.equals(v.name)) renamed.add(x); } else last.next = x; last = x; }

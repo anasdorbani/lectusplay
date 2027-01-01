@@ -28,7 +28,14 @@ final class ChannelRules {
         Group(String sid, String id, String name) { this.sid = sid; this.id = id; this.name = name; }
     }
     /** What the household says of one channel; null as the service says. */
-    static final class Said { String name, guide; Integer shift; boolean empty() { return name == null && guide == null && shift == null; } }
+    static final class Said {
+        String name, guide;
+        Integer shift;
+        /** Decibels louder than it comes, and minutes after the guide that its earlier programmes begin; 0 as it comes. */
+        int gain, past;
+        boolean empty() { return name == null && guide == null && shift == null && gain == 0 && past == 0; }
+        Said copy() { Said s = new Said(); s.name = name; s.guide = guide; s.shift = shift; s.gain = gain; s.past = past; return s; }
+    }
     static final class Own { String id, name; long at; List<Ref> items = new ArrayList<>(); }
     /** Channels that were moved: behind the first one, or before the second one when the first is gone. */
     static final class Run { Ref after, before; List<Ref> items = new ArrayList<>(); }
@@ -41,10 +48,10 @@ final class ChannelRules {
         List<Integer> groups;
         final List<Shown> own = new ArrayList<>();
         final Map<Integer, String> names = new HashMap<>(), guides = new HashMap<>();
-        final Map<Integer, Integer> shifts = new HashMap<>();
+        final Map<Integer, Integer> shifts = new HashMap<>(), gains = new HashMap<>(), pasts = new HashMap<>();
     }
 
-    static final int DAY = 24 * 60;
+    static final int DAY = 24 * 60, GAIN = 12, PAST = 120;
     static final String[] KINDS = {"chan", "hide", "group", "order", "episodes"};
     static boolean takes(String key) { int c = key.indexOf('|'); return Arrays.asList(KINDS).contains(c < 0 ? key : key.substring(0, c)); }
 
@@ -82,6 +89,7 @@ final class ChannelRules {
             if (s.name != null && s.name.isEmpty()) s.name = null;
             s.guide = v.opt("guide") instanceof String ? str(v, "guide").trim() : null;
             s.shift = n;
+            s.gain = within(v, "gain", GAIN); s.past = within(v, "past", PAST);
             Map<String, Said> m = said.get(p[1]);
             if (m == null) said.put(p[1], m = new TreeMap<>(Records::bytes));
             m.put(p[2], s);
@@ -117,6 +125,7 @@ final class ChannelRules {
     static String str(JSONObject v, String k) { Object o = v.opt(k); return o instanceof String ? (String) o : ""; }
     static Long whole(JSONObject v, String k) { Object o = v.opt(k); return o instanceof Integer || o instanceof Long ? ((Number) o).longValue() : null; }
     private static Integer shift(JSONObject v) { Long n = whole(v, "shift"); return n == null || Math.abs(n) > DAY ? null : (Integer) n.intValue(); }
+    private static int within(JSONObject v, String k, int most) { Long n = whole(v, k); return n == null || Math.abs(n) > most ? 0 : n.intValue(); }
     private static List<Object> list(JSONObject v, String k) { List<Object> l = new ArrayList<>(); JSONArray a = v.optJSONArray(k); for (int i = 0; a != null && i < a.length(); i++) l.add(a.opt(i)); return l; }
 
     /** Whether this person wants the newest episode of a show first. `title` is `<sid>:2:<xid>`; its name and year find it with another number. */
@@ -148,6 +157,8 @@ final class ChannelRules {
                 if (x.name != null) s.names.put(i, x.name);
                 if (x.guide != null) s.guides.put(i, x.guide);
                 if (x.shift != null) s.shifts.put(i, x.shift);
+                if (x.gain != 0) s.gains.put(i, x.gain);
+                if (x.past != 0) s.pasts.put(i, x.past);
             }
         }
         if (!shifts.isEmpty()) for (int i = 0; i < channels.size(); i++) { Integer n = shifts.get(channels.get(i).sid); if (n != null && !s.shifts.containsKey(i)) s.shifts.put(i, n); }

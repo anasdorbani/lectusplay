@@ -105,6 +105,13 @@ public class ChannelRulesTest {
         assertEquals(1, kept.size()); assertEquals("regatta.uk", see().guides.get(2));
         put(edit().say(2, new Said()));
         assertTrue(kept.toString(), kept.isEmpty());
+        Said loud = new Said();
+        loud.gain = 6; loud.past = -2;
+        put(edit().say(2, loud));
+        assertEquals(6, (int) see().gains.get(2)); assertEquals(-2, (int) see().pasts.get(2)); assertEquals(null, see().names.get(2)); assertEquals(6, edit().said(2).copy().gain);
+        loud.gain = loud.past = 0;
+        put(edit().say(2, loud));
+        assertTrue(kept.toString(), kept.isEmpty());
         put(ChannelEdits.sayShift("aa", 60)); assertEquals(6, see().shifts.size());
         put(ChannelEdits.sayShift("aa", 0)); assertTrue(kept.isEmpty());
         // Hiding, alone and as a category.
