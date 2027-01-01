@@ -26,6 +26,10 @@ final class HomeNews implements Home.Watcher {
     private long saidAt;
 
     HomeNews(MainActivity app) { this.app = app; }
+    private final Rooms.Heard rooms = () -> asks(app().tv.home.asks());
+    private MainActivity app() { return app; }
+    /** Questions to watch along come as soon as the app is in front. */
+    void begin() { app.tv.rooms.hear(rooms, true); }
 
     /** For the keys of the remote. */
     JoinBanner banner() { return banner; }
@@ -35,6 +39,7 @@ final class HomeNews implements Home.Watcher {
     @Override public void asks(List<Home.Ask> l) {
         boolean still = false;
         for (Home.Ask a : l) still |= a.id.equals(open);
+        for (Rooms.Ask a : app.tv.rooms.asks) still |= a.id().equals(open);
         if (open != null && !still) drop();                         // answered elsewhere, or too late
         look();
     }
@@ -48,7 +53,7 @@ final class HomeNews implements Home.Watcher {
     /** The switch in Settings was turned. */
     void turned() { if (!app.tv.home.tells()) { drop(); came.clear(); } look(); }
 
-    void close() { drop(); app.tv.main.removeCallbacks(look); came.clear(); }
+    void close() { app.tv.rooms.hear(rooms, false); drop(); app.tv.main.removeCallbacks(look); came.clear(); }
 
     private void drop() {
         app.tv.main.removeCallbacks(hide);
@@ -79,6 +84,17 @@ final class HomeNews implements Home.Watcher {
             return;
         }
         boolean waits = !came.isEmpty();
+        Rooms rooms = app.tv.rooms;
+        for (Rooms.Ask a : rooms.asks) if (!rooms.wasPut(a)) {
+            waits = true;
+            if (!app.settled() || personal() || app.tv.locked() || !app.tv.ready) continue;
+            Home.Ask q = new Home.Ask();
+            q.id = a.id(); q.kind = "room"; q.name = a.title.optString("name"); q.match = "";
+            show(new JoinBanner(app, rooms.name(a.from) + " wants to watch with you", R.drawable.ic_users, q, "Not now", in -> { rooms.put(a); done(); if (in) Together.join(app, a); else rooms.no(a); }, () -> { rooms.put(a); done(); }));
+            open = a.id();
+            if (mayTake()) banner.ask(); else app.tv.main.postDelayed(look, 2000);
+            return;
+        }
         for (Home.Ask a : home.asks()) if (!home.wasPut(a)) {
             waits = true;
             if (!app.settled() || personal() || film() && a.id.equals(later)) continue;

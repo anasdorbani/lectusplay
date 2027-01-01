@@ -39,7 +39,8 @@ final class JoinBanner extends FrameLayout {
         this.answer = answer;
         this.away = away;
         ui = app.ui;
-        where = ask == null ? "" : "The same number is on " + ("tv".equals(ask.kind) ? "the TV" : "computer".equals(ask.kind) ? "the computer" : "tablet".equals(ask.kind) ? "the tablet" : "browser".equals(ask.kind) ? "the browser" : "the phone");
+        final boolean room = ask != null && "room".equals(ask.kind);
+        where = ask == null ? "" : room ? ask.name : "The same number is on " + ("tv".equals(ask.kind) ? "the TV" : "computer".equals(ask.kind) ? "the computer" : "tablet".equals(ask.kind) ? "the tablet" : "browser".equals(ask.kind) ? "the browser" : "the phone");
         LinearLayout box = ui.column();
         GradientDrawable g = ui.round(0xFF1A1426, 30);
         g.setStroke(ui.px(2), 0x1AFFFFFF);
@@ -66,11 +67,12 @@ final class JoinBanner extends FrameLayout {
         p.leftMargin = ui.px(24);
         p.rightMargin = ui.px(ask == null ? 12 : 24);
         l.addView(w, p);
-        if (ask != null) l.addView(ui.text(ask.match, 58, 700, Ui.TEXT));
+        if (room) under.setText(ask.name + ", Menu to answer");
+        if (ask != null && !room) l.addView(ui.text(ask.match, 58, 700, Ui.TEXT));
         box.addView(l, ui.lp(-1, -2, 0, 0));
         keys = ui.line();
         if (ask != null) {
-            buttons[0] = ui.pill("Let it in", 68, 27, Ui.GLASS, Ui.TEXT, () -> press(true));
+            buttons[0] = ui.pill(room ? "Watch too" : "Let it in", 68, 27, Ui.GLASS, Ui.TEXT, () -> press(true));
             buttons[1] = ui.pill(no, 68, 27, Ui.GLASS, Ui.TEXT, () -> press(false));
             keys.addView(buttons[0], new LinearLayout.LayoutParams(0, ui.px(68), 1));
             LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(-2, ui.px(68));

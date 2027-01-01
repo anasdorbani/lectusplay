@@ -114,8 +114,9 @@ final class SideMenu extends FrameLayout {
             add("Live TV", "Live TV", R.drawable.ic_tv, y += STEP, now, app::showChannels);
             add("Movies", "Movies", R.drawable.ic_film, y += STEP, now, () -> app.showBrowse(Item.MOVIE));
             add("Shows", "Shows", R.drawable.ic_shows, y += STEP, now, () -> app.showBrowse(Item.SERIES));
-            add("My list", "My list", R.drawable.ic_heart, y += STEP, now, app::showMyList);
         }
+        // Music, photos and books are there, too, and may be all that somebody has.
+        if (tvOn || !tv.yours.kinds().isEmpty()) add("My list", "My list", R.drawable.ic_heart, y += STEP, now, app::showMyList);
         add("History", "History", R.drawable.ic_history, y += STEP + 28, now, app::showHistory);
         add("Websites", "Websites", R.drawable.ic_globe, y += STEP, now, app::showSites);
         add("Phone remote", "Phone remote", R.drawable.ic_phone, y + STEP, now, app::showRemote);

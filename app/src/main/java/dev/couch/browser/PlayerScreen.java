@@ -262,9 +262,23 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         engine.host = this;
         begin();
         engine.play(p, from);
+        along();
         app.keepOn(true);
         if (p.ask && from > 30000 && !p.live()) ask(from);
         open(true);
+    }
+
+    /** With others, if this TV is in a room. */
+    void along() { if (tv.rooms.room == null && together == null) return; if (together == null) together = new Together(app, this, engine); if (play != null) together.began(play); }
+    private Together together;
+    Play play() { return play; }
+    boolean opened() { return open; }
+    /** What the button shows while all wait for somebody. */
+    void stands(boolean want) { refresh(); }
+    private void seek(long ms) { if (together == null || !together.seek(ms)) engine.seek(ms); }
+    private void together() {
+        if (together != null && together.on()) together.people();
+        else Together.ask(app, tv.rooms.title(play, engine.length()), engine.position(), true, new java.util.LinkedHashSet<>(), null);
     }
 
     /** Takes over something that is already playing, such as the small picture in the guide. */
@@ -413,6 +427,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     @Override public void again() { engine.host = this; app.full(); app.keepOn(!engine.paused()); if (shelf != null) shelf.focusFirst(); else requestFocus(); }
 
     @Override public void closed() {
+        if (together != null) together.close();
         removeCallbacks(tick);
         removeCallbacks(landing);
         removeCallbacks(jump);
@@ -768,7 +783,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     void alike() { if (shelf != null) shelf(false); if (Shelf.alike(play)) shelf(Shelf.LIKE); }
     String key() { return play == null ? "" : play.key; }
     /** From the phone: a place on the line. */
-    void to(long ms) { if (play != null && !play.live() && engine.length() > 0) { engine.seek(Math.min(ms, engine.length() - 1000)); if (shelf == null) open(true); refresh(); } }
+    void to(long ms) { if (play != null && !play.live() && engine.length() > 0) { seek(Math.min(ms, engine.length() - 1000)); if (shelf == null) open(true); refresh(); } }
 
     /** What the phone shows about it. */
     org.json.JSONObject tell() throws org.json.JSONException {
@@ -829,6 +844,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     }
 
     void toggle() {
+        if (together != null && together.toggle()) { hideAt = stays(); return; }
         engine.pause(!engine.paused());
         scrobble(engine.paused() ? "pause" : "start");
         hideAt = stays();
@@ -958,7 +974,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (aim < 0) return;
         long to = aim;
         aim = -1;
-        if (!play.live()) engine.seek(to);
+        if (!play.live()) seek(to);
         else if (to == 0) engine.goLive();
         else if (engine.buffer() != null) engine.seek(engine.buffer().newest() - to);
         else engine.seek(engine.length() - to);
@@ -1084,7 +1100,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private void takeTip() {
         if (tipKind == NEXT) { step(1); return; }
         Parts.Part p = Parts.at(parts(engine.length()), engine.position());
-        if (p != null) engine.seek(p.to);
+        if (p != null) seek(p.to);
         dropTip();
         refresh();
     }
@@ -1381,6 +1397,9 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             engine.play(p, at);
         }));
         if (play.file == null) l.add(new SidePanel.Item("Other player", R.drawable.ic_open, null, this::elsewhere));
+        SidePanel.Item with = Together.row(app, tv.rooms.title(play, 0), this::together);
+        if (with != null) l.add(Math.min(l.size(), 1), with);
+        if (together != null && together.on()) l.removeIf(i -> "Speed".equals(i.label));
         panel("More", null, l);
     }
 

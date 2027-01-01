@@ -23,7 +23,10 @@ final class MyListScreen extends Page {
         super(app, "My list");
         theme();
         LinearLayout head = ui.line();
-        head.addView(ui.title("My list", 44));
+        LinearLayout words = YoursHead.words(app, this, "list");
+        head.addView(words != null ? words : ui.title("My list", 44));
+        // What Home has of music, photos and books may be known only now.
+        tv.yours.look(() -> { if (!closed && app.screen() == this && !out().hasFocus()) app.showMyList(); });
         choice = ui.title("", 44);
         choice.setTextColor(Ui.DIM);
         head.addView(choice, ui.lp(-2, -2, 20, 0));
@@ -40,6 +43,7 @@ final class MyListScreen extends Page {
         fill();
     }
 
+    private LinearLayout out() { return out; }
     @Override void changed() { fill(); }
 
     private List<View> targets() { ArrayList<View> l = new ArrayList<>(); out.addFocusables(l, FOCUS_DOWN); return l; }

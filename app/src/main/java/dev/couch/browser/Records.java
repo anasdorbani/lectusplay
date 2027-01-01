@@ -363,6 +363,25 @@ final class Records {
         return null;
     }
 
+    /** A title as the other devices know it, or null for what only this TV has. */
+    String named(Item t) { for (Item v = t; v != null; v = v.next) { String k = title(v.key()); if (k != null && !k.startsWith("here")) return k; } return null; }
+    /** The same title on this TV: itself, or one with the same name and year. */
+    Item named(JSONObject o) {
+        String k = o.optString("key").split("\\|")[0];
+        int c = k.indexOf(':');
+        if (c < 0 || c + 1 >= k.length() || !tv.ready) return null;
+        String h = here(k);
+        Item t = h == null ? null : tv.catalog.get(h);
+        byte kind = (byte) (k.charAt(c + 1) - '0');
+        if (t == null && kind != Item.LIVE && !o.optString("name").isEmpty()) {
+            Discover.Card q = new Discover.Card();
+            q.kind = kind; q.year = (short) o.optInt("year"); q.name = Titles.safe(o.optString("name"), kind).title;
+            tv.catalog.match(new ArrayList<>(java.util.Collections.singletonList(q)));
+            t = q.item;
+        }
+        return t == null ? null : tv.catalog.head(t);
+    }
+
     private static String[] row(String row) { int c = row.indexOf('\n'); String[] p = (c < 0 ? row : row.substring(0, c)).split("\\|", 3); return new String[]{p[0], p[1], p[2], c < 0 ? "" : row.substring(c + 1)}; }
     private boolean touched(String row) { String[] p = row(row); return db.any("SELECT 1 FROM touched WHERE tab=? AND who=? AND key=?", p[0], p[1], p[2]); }
     private void still(String[] p) { d().delete("touched", "tab=? AND who=? AND key=?", new String[]{p[0], p[1], p[2]}); }

@@ -563,6 +563,9 @@ final class Engine implements Player.Listener, Meter.Owner {
         if (!on && buffer != null && position() < buffer.oldest()) seek(buffer.oldest() + 2000);
     }
 
+    /** It has a picture, or stands at one. */
+    boolean ready() { return player != null && play != null && started && !gaveUp && player.getPlaybackState() != Player.STATE_IDLE; }
+    boolean ended() { return player != null && player.getPlaybackState() == Player.STATE_ENDED; }
     boolean waiting() { return player != null && player.getPlaybackState() == Player.STATE_BUFFERING; }
 
     // ---------------------------------------------------------------- what the player says

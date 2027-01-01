@@ -60,7 +60,7 @@ final class AutoBackup {
         Request.Builder b = new Request.Builder().url(at).header("User-Agent", "LectusPlay").method(method, body == null ? null : RequestBody.create(body, MediaType.parse(method.equals("PUT") ? "application/json" : "application/xml")));
         if (!tv.set("auto.user", "").isEmpty()) b.header("Authorization", okhttp3.Credentials.basic(tv.set("auto.user", ""), tv.set("auto.pass", ""), StandardCharsets.UTF_8));
         if (method.equals("PROPFIND")) b.header("Depth", "1");
-        try (Response r = new okhttp3.OkHttpClient.Builder().followRedirects(false).callTimeout(java.time.Duration.ofSeconds(60)).build().newCall(b.build()).execute()) {
+        try (Response r = new okhttp3.OkHttpClient.Builder().followRedirects(false).callTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build().newCall(b.build()).execute()) {
             int c = r.code();
             for (int g : good) if (g == c) return r.body() == null ? new byte[0] : r.body().bytes();
             throw new Sync.Problem("server", c == 401 || c == 403 ? "The server for the backup did not accept the name and password." : c == 404 || c == 409 ? "This folder is not on the server." : c == 507 ? "The server for the backup is full." : "The server for the backup said no.");
@@ -86,7 +86,12 @@ final class AutoBackup {
         try (FileOutputStream o = new FileOutputStream(part)) { o.write(b); o.getFD().sync(); }
         if (!part.renameTo(new File(dir(), name))) throw new IOException("not renamed");
     }
-    String get(String name) throws IOException, Sync.Problem { return new String(here() ? java.nio.file.Files.readAllBytes(new File(dir(), name).toPath()) : dav("GET", name, null, 200), StandardCharsets.UTF_8); }
+    private static byte[] bytes(File f) throws IOException {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream i = new java.io.FileInputStream(f)) { byte[] b = new byte[16384]; for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n); }
+        return o.toByteArray();
+    }
+    String get(String name) throws IOException, Sync.Problem { return new String(here() ? bytes(new File(dir(), name)) : dav("GET", name, null, 200), StandardCharsets.UTF_8); }
     private void drop(String name) throws IOException, Sync.Problem { if (here()) new File(dir(), name).delete(); else dav("DELETE", name, null, 200, 202, 204, 404); }
 
     // ---------------------------------------------------------------- the page

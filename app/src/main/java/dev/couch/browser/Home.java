@@ -169,6 +169,8 @@ final class Home {
     JSONObject admin(String method, String path, JSONObject body) throws IOException {
         return ask(calls, MINE, method, path, body == null && !method.equals("GET") && !method.equals("DELETE") ? new JSONObject() : body, 40000);
     }
+    /** The same, for an answer that is not an object. */
+    String raw(String method, String path) throws IOException { return call(calls, MINE, method, path, null, 40000); }
     /** Where a channel plays for everybody at once (docs/home.md, "One screen for everybody"). Good for a short while. */
     String shared(String sid, String channel) throws IOException {
         int who = tv.who();
@@ -638,11 +640,14 @@ final class Home {
             while (!over && joined() && !away) {
                 long began = SystemClock.elapsedRealtime(), rev = Math.max(0, records.rev()), shelf = HomeFilms.shelf > 0 ? HomeFilms.shelf : HomeFilms.had(tv);
                 try {
+                    final int whose = tv.who();
                     StringBuilder known = new StringBuilder();
                     for (Ask a : asks) known.append(known.length() > 0 ? "," : "").append(a.id);
-                    JSONObject o = ask(waits, MINE, "GET", "/v1/wait?since=" + rev + "&came=" + (last > 0 ? last : "") + "&library=" + shelf + "&recordings=" + tv.tapes.mark + "&who=" + tv.who() + (ways.proves() ? "&at=" + ways.mark() + "&tailscale=" + (HomeWays.tailscale() ? "on" : "none") : "") + "&known=" + known, null, 40000);
+                    JSONObject o = ask(waits, MINE, "GET", "/v1/wait?since=" + rev + "&came=" + (last > 0 ? last : "") + "&library=" + shelf + "&recordings=" + tv.tapes.mark + "&who=" + whose + tv.rooms.since() + (ways.proves() ? "&at=" + ways.mark() + "&tailscale=" + (HomeWays.tailscale() ? "on" : "none") : "") + "&known=" + known, null, 40000);
                     if (over) return;
                     ways.learn(o);
+                    boolean room = o.optJSONObject("together") != null;
+                    if (room) { tv.rooms.take(o.optJSONObject("together"), whose); nap(20); }
                     if (o.optLong("library") > 0) HomeFilms.changed(tv, o.optLong("library"));
                     if (o.optLong("recordings") > 0) tv.tapes.changed(o.optLong("recordings"));
                     tv.tapes.needs(o.optJSONArray("needs"));
@@ -657,7 +662,7 @@ final class Home {
                         checked = 0;
                         in(0);
                         for (int i = 0; i < 40 && !over && records.rev() == rev; i++) nap(100);
-                    } else if (SystemClock.elapsedRealtime() - began < 500) nap(1000);      // never in circles
+                    } else if (!room && SystemClock.elapsedRealtime() - began < 500) nap(1000);      // never in circles
                 } catch (IOException | RuntimeException e) {
                     if (over) return;
                     nap(1000);

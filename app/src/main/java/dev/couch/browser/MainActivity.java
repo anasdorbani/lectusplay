@@ -275,6 +275,7 @@ public class MainActivity extends Activity {
         showing = this;
         Net.on(this, net);                                        // first: it may have changed while the app was away
         tv.home.start(homeNews);
+        homeNews.begin();
         serve();
         tv.marks.look();
         HomeFilms.follow(tv);
@@ -349,6 +350,7 @@ public class MainActivity extends Activity {
         }
         held = down && e.getRepeatCount() > 0;
         if (screen instanceof Screen && !inMenu() && ((Screen) screen).key(e)) return true;
+        if (tv.music.plays() && soundKey(e)) return true;
         if (screen instanceof Page && k == KeyEvent.KEYCODE_MENU) {
             View f = root.findFocus();
             if (down && e.getRepeatCount() == 0 && !inMenu()) { if (f != null && f.isLongClickable()) f.performLongClick(); else if (((Page) screen).menu != null) ((Page) screen).menu.enter(); }
@@ -437,6 +439,25 @@ public class MainActivity extends Activity {
     }
 
     /** Keys that mean the same thing on every page. */
+    /** What is heard goes on under all pages, so its keys work on all of them. */
+    boolean soundKey(KeyEvent e) {
+        if (!tv.music.active() || screen instanceof PlayerScreen || screen instanceof MultiScreen || web != null && screen == null) return false;
+        boolean once = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: if (once) tv.music.toggle(); return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY: if (once && !tv.music.plays()) tv.music.toggle(); return true;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: if (once) tv.music.pause(); return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT: if (once) tv.music.next(); return true;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: if (once) tv.music.previous(); return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP: if (once) tv.music.stop(); return true;
+        }
+        return false;
+    }
+    long soundSleep;
+    private final Runnable soundOff = () -> { soundSleep = 0; tv.music.pause(); };
+    void sleepSound(int minutes) { tv.main.removeCallbacks(soundOff); soundSleep = minutes == 0 ? 0 : System.currentTimeMillis() + minutes * 60000L; if (minutes > 0) tv.main.postDelayed(soundOff, minutes * 60000L); }
+    android.os.Handler main() { return tv.main; }
+
     private boolean remote(int k, boolean down, int again) {
         boolean once = down && again == 0;
         switch (k) {
@@ -1068,6 +1089,7 @@ public class MainActivity extends Activity {
         if (p.file == null && p.versions.isEmpty()) return;
         if (tv.locked()) { showHome(); return; }
         if (web != null) { WebView w = web; web = null; root.removeView(w); root.removeView(progress); w.destroy(); }
+        tv.music.pause();
         dropSpare();                                              // a film and a website together are too much for a small TV
         if (screen instanceof MultiScreen) pop();
         Engine e = engine();
@@ -1261,6 +1283,11 @@ public class MainActivity extends Activity {
         if (t.kind == Item.LIVE) l.add(new SidePanel.Item("Watch", R.drawable.ic_play, null, () -> resumeLive(t)));
         if (t.kind == Item.MOVIE) l.add(new SidePanel.Item("Play", R.drawable.ic_play, null, () -> playMovie(t)));
         if (t.kind != Item.LIVE && !(screen instanceof TitleScreen)) l.add(new SidePanel.Item("Details", R.drawable.ic_open, null, () -> openTitle(t)));
+        if (t.kind != Item.SERIES) {
+            org.json.JSONObject what = tv.rooms.title(Play.of(tv, t), 0);
+            SidePanel.Item with = Together.row(this, what, () -> Together.ask(this, what, 0, false, new java.util.LinkedHashSet<>(), null));
+            if (with != null) l.add(with);
+        }
         boolean in = tv.db.has(tv.who(), list, t.key());
         l.add(new SidePanel.Item(t.kind == Item.LIVE ? in ? "Remove from favourites" : "Add to favourites" : in ? "Remove from My list" : "Save to My list", in ? R.drawable.ic_heart_full : R.drawable.ic_heart, null, () -> { save(t, list); if (screen instanceof MyListScreen || screen instanceof TitleScreen) ((Screen) screen).again(); }));
         l.add(new SidePanel.Item("Add to a list", R.drawable.ic_save, null, () -> pickList(t)));

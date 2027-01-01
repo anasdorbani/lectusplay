@@ -5,6 +5,7 @@
     <!-- Recording: keep going in the background, wake at the right time, plan again after a restart. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Only to start with the TV, for who turns that on. -->
@@ -65,6 +66,7 @@
         </activity>
         <service android:name=".Recorder" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- LectusPlay Home for the other devices, when this TV is the home. -->
+        <service android:name=".Music$Room" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".HomeHere" android:exported="false" android:foregroundServiceType="dataSync" />
         <receiver android:name=".Recorder$Alarm" android:exported="false">
             <intent-filter>
