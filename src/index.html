@@ -1,162 +1,134 @@
 <main id="main">
-<section class="start">
-  <i class="pool" aria-hidden="true"></i>
-  <div class="say">
-    <h1><span>Your own movies.</span> <span>Anywhere you are.</span></h1>
-    <p class="lead">A computer at home becomes your private cloud. LectusPlay plays your films from it on every screen you own.</p>
-    <p class="act"><a class="btn" id="own" href="download.html"><!--ic:load--><span>Download</span></a><a class="quiet" href="#cloud">See how it works</a></p>
-    <span id="os" hidden><span class="tv"><!--ic:tv--></span><span class="android"><!--ic:android--></span><span class="iphone"><!--ic:apple--></span><span class="mac"><!--ic:apple--></span><span class="windows"><!--ic:windows--></span><span class="linux"><!--ic:linux--></span></span>
-  </div>
-  <div class="set">
-    <div class="tele" role="group" aria-label="Home in LectusPlay. Choose a film or a channel, also with the arrow keys">
-      <div class="menu" aria-hidden="true"><!--MARK--><!--ic:search--><!--ic:home--><!--ic:live--><!--ic:film--><!--ic:shows--><!--ic:heart--><!--ic:gear--></div>
-      <div class="pane">
-        <div class="about" aria-live="polite"><p class="name">Metropolis</p><p class="when">1927, sci-fi, 57 min left</p><p class="story">In a city split in two, the son of its master falls for a teacher of the workers.</p></div>
-        <img class="art" src="pictures/film-metropolis.webp" width="360" height="540" alt="">
-        <p class="row-name">Continue</p>
-        <div class="posters" data-row>
-          <button type="button" aria-pressed="true" aria-label="Metropolis" data-film="metropolis" data-name="Metropolis" data-short="1927, sci-fi" data-when="1927, sci-fi, 57 min left" data-story="In a city split in two, the son of its master falls for a teacher of the workers."><img src="pictures/film-metropolis.webp" width="360" height="540" alt=""></button>
-          <button type="button" aria-pressed="false" aria-label="The General" data-film="general" data-name="The General" data-short="1926, comedy" data-when="1926, comedy, 40 min left" data-story="A railway engineer chases his stolen locomotive across enemy lines."><img src="pictures/film-general.webp" width="360" height="540" alt=""></button>
-          <button type="button" aria-pressed="false" aria-label="Safety Last!" data-film="safety" data-name="Safety Last!" data-short="1923, comedy" data-when="1923, comedy, 1 h 10 min" data-story="A shop clerk climbs a tower to win his girl."><img src="pictures/film-safety.webp" width="360" height="540" alt=""></button>
-          <button type="button" aria-pressed="false" aria-label="His Girl Friday" data-film="friday" data-name="His Girl Friday" data-short="1940, comedy" data-when="1940, comedy, 1 h 32 min" data-story="A newspaper editor tries to keep his best reporter from remarrying."><img src="pictures/film-friday.webp" width="360" height="540" alt=""></button>
-          <button type="button" aria-pressed="false" aria-label="Gulliver’s Travels" data-film="gulliver" data-name="Gulliver’s Travels" data-short="1939, animation" data-when="1939, animation, 1 h 16 min" data-story="A sailor wakes up on the beach of a very small country."><img src="pictures/film-gulliver.webp" width="360" height="540" alt=""></button>
-          <button type="button" aria-pressed="false" aria-label="Charade" data-film="charade" data-name="Charade" data-short="1963, comedy" data-when="1963, comedy, 1 h 53 min" data-story="A widow in Paris is chased for money she has never seen."><img src="pictures/film-charade.webp" width="360" height="540" alt=""></button>
-          <button type="button" aria-pressed="false" aria-label="The 39 Steps" data-film="steps" data-name="The 39 Steps" data-short="1935, thriller" data-when="1935, thriller, 1 h 26 min" data-story="A man runs from the police and from the spies at the same time."><img src="pictures/film-steps.webp" width="360" height="540" alt=""></button>
-          <button type="button" aria-pressed="false" aria-label="The Phantom of the Opera" data-film="phantom" data-name="The Phantom of the Opera" data-short="1925, horror" data-when="1925, horror, 1 h 33 min" data-story="Somebody lives below the opera house, and he has chosen a singer."><img src="pictures/film-phantom.webp" width="360" height="540" alt=""></button>
-        </div>
-        <p class="row-name">On now</p>
-        <div class="stations" data-row>
-          <button type="button" aria-pressed="false" style="--c: #D92C37" data-scene="rowing" data-light="#C04A2C" data-name="Harbour City v Northgate" data-short="Pitch One" data-when="Pitch One, on now" data-story="From your own TV service, beside your films.">Pitch One<small>Harbour City v Northgate</small></button>
-          <button type="button" aria-pressed="false" style="--c: #2F5BEA" data-scene="sail" data-light="#2F5BEA" data-name="Evening news" data-short="Harbour News" data-when="Harbour News, on now" data-story="From your own TV service, beside your films.">Harbour News<small>Evening news</small></button>
-          <button type="button" aria-pressed="false" style="--c: #16707A" data-scene="stream" data-light="#16707A" data-name="Morning on the river" data-short="Northline" data-when="Northline, on now" data-story="From your own TV service, beside your films.">Northline<small>Morning on the river</small></button>
-          <button type="button" aria-pressed="false" style="--c: #3A4C6B" data-scene="storm" data-light="#5A5F8F" data-name="Storm over the bay" data-short="Kino Classics" data-when="Kino Classics, on now" data-story="From your own TV service, beside your films.">Kino Classics<small>Storm over the bay</small></button>
-        </div>
+<div class="show">
+  <div class="pin" data-at="0">
+    <div class="devices">
+      <div class="light" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="big">
+        <!--pic:desk-movies|LectusPlay on a big screen: Movies, with Safety Last! chosen and a row of posters to go on with|(max-width: 900px) 150vw, 70vw|now-->
+        <!--pic:desk-depth|The page of Metropolis: ratings, cast, trailer and extras|(max-width: 900px) 150vw, 70vw-->
+        <!--pic:desk-programmes|Live TV: the programmes of every channel along the time, with a picture of what is on|(max-width: 900px) 150vw, 80vw-->
+        <!--pic:desk-music|A song is playing, with its cover and its words|(max-width: 900px) 150vw, 70vw-->
+      </div>
+      <div class="hand">
+        <!--pic:phone-home|Home on a phone, with Metropolis on top|(max-width: 900px) 60vw, 28vw|now-->
+        <!--pic:phone-depth|Metropolis on a phone, with Play, Trailer and Download|(max-width: 900px) 60vw, 28vw-->
+        <!--pic:phone-browser|The phone as the remote: what is playing, and a round pad with OK|(max-width: 900px) 60vw, 28vw-->
+        <!--pic:phone-downs|Downloads on a phone: two films are there, one is on its way|(max-width: 900px) 60vw, 28vw-->
+        <!--pic:phone-book|Moby-Dick, to go on reading or to listen to|(max-width: 900px) 60vw, 28vw-->
       </div>
     </div>
-    <div class="mobile" aria-hidden="true"><img src="pictures/film-metropolis.webp" width="360" height="540" alt=""><p class="name">Metropolis</p><p class="when">1927, sci-fi</p><span><!--ic:play-->Play</span></div>
-  </div>
-</section>
 
-<section class="wrap house" id="cloud">
-  <div>
-    <h2>Your private cloud, in your own house</h2>
-    <p class="lead">LectusPlay Home runs on a computer you already have. Your films stay on it, and every device you let in can watch them.</p>
-    <div class="cmd"><pre tabindex="0"><code>docker run -d --name lectusplay-home --restart unless-stopped --network host -v lectusplay-home:/data -v /your/films:/films:ro -e HOME_FILMS=/films ghcr.io/anasdorbani/lectusplay-home:latest</code></pre><button type="button">Copy</button></div>
-    <p>Or a program for Windows, Mac, Linux and the Raspberry Pi. <a href="guide/home-setup.html">Set up LectusPlay Home</a></p>
+    <section class="scene now">
+      <div class="say">
+        <h1>Your own streaming service.</h1>
+        <div><p>Put your films, shows, music and live TV on a computer at home. Watch them on every screen, for free.</p>
+        <p class="act"><a class="btn" id="own" href="download.html"><!--ic:load--><span>Download</span></a><a class="quiet" href="#compare">Compare</a></p></div>
+        <span id="os" hidden><span class="tv"><!--ic:tv--></span><span class="android"><!--ic:android--></span><span class="iphone"><!--ic:apple--></span><span class="mac"><!--ic:apple--></span><span class="windows"><!--ic:windows--></span><span class="linux"><!--ic:linux--></span></span>
+      </div>
+      <div class="still"><!--pic:desk-movies|LectusPlay on a big screen: Movies, with Safety Last! chosen|(max-width: 900px) 92vw, 760px|now--></div>
+    </section>
+    <section class="scene">
+      <div class="say"><h2>Your folders become a library.</h2><p>LectusPlay reads the files you have and adds posters, stories, cast, trailers and ratings. Your folders stay as they are.</p></div>
+      <div class="still"><!--pic:desk-depth|The page of Metropolis: ratings, cast, trailer and extras|(max-width: 900px) 92vw, 760px--></div>
+    </section>
+    <section class="scene">
+      <div class="say"><h2>Live TV, next to your films.</h2><p>Add your own TV login or playlist for the guide, past programmes and recording. Your phone is the remote.</p></div>
+      <div class="still"><!--pic:desk-programmes|Live TV: the programmes of every channel along the time|(max-width: 900px) 92vw, 760px--></div>
+    </section>
+    <section class="scene">
+      <div class="say"><h2>No signal? Press play.</h2><p>Download a film, or the next three episodes, to a phone, tablet or laptop. You go on where the TV stopped.</p></div>
+      <div class="still up"><!--pic:phone-downs|Downloads on a phone: two films are there, one is on its way|300px--></div>
+    </section>
+    <section class="scene">
+      <div class="say"><h2>Music, books and photos, too.</h2><p>Albums with lyrics, audiobooks with chapters, podcasts and family photos. On phones, computers and in the browser.</p></div>
+      <div class="still"><!--pic:desk-music|A song is playing, with its cover and its words|(max-width: 900px) 92vw, 760px--></div>
+    </section>
   </div>
-  <div class="plan">
-    <div class="rooms">
-      <button type="button" class="r-tv" data-say="Sign in once, and the films, the people and every place in them are there. A new TV can be let in from your phone, without typing."><!--ic:tv--><span>Living room TV</span></button>
-      <button type="button" class="r-server" aria-pressed="true" data-say="A PC, a NAS or a Raspberry Pi. It holds your films, your account and your places. Nothing is kept with us."><!--ic:server--><span>LectusPlay Home</span></button>
-      <button type="button" class="r-phone" data-say="Goes on where the TV stopped, and tells you when a new device wants to join."><!--ic:phone--><span>Phone</span></button>
-      <button type="button" class="r-desk" data-say="Use the app, or only open the address of your server in a browser. Then there is nothing to install."><!--ic:desktop--><span>Computer</span></button>
-    </div>
-    <i class="road" aria-hidden="true"></i>
-    <button type="button" class="r-away" data-say="Your devices reach your house through Tailscale, a private network that is free for personal use. The film plays from your server, so you need a connection."><!--ic:globe--><span>Away from home</span></button>
-    <p class="tells" role="status">A PC, a NAS or a Raspberry Pi. It holds your films, your account and your places. Nothing is kept with us.</p>
-  </div>
-</section>
+  <i class="stop" id="top"></i><i class="stop" id="films"></i><i class="stop" id="live"></i><i class="stop" id="along"></i><i class="stop" id="music"></i>
+</div>
 
-<section class="wrap why">
-  <h2>Photos, files and passwords are moving home. <em>Your movies can too.</em></h2>
-  <dl>
-    <div><dt>Yours to keep</dt><dd>A film in a shop or a catalogue can disappear. A file on your own disk stays until you delete it.</dd></div>
-    <div><dt>Only you know</dt><dd>What you watch is kept on your server. There is no account with us, and nobody counts what you do.</dd></div>
-    <div><dt>No monthly price</dt><dd>LectusPlay is free, with open source code. No feature waits behind a payment.</dd></div>
-  </dl>
-</section>
-
-<section class="goes">
-  <i class="pool" aria-hidden="true"></i>
+<section class="price" id="price">
   <div class="wrap">
-    <h2>Stop here. Go on there.</h2>
-    <p class="lead">Your place in every film is kept on your server. The next screen starts at the same second.</p>
-    <div class="places">
-      <div class="on-tv now"><!--pic:tv-player|The player on a TV, with Metropolis stopped at 38 minutes|(max-width: 900px) 92vw, 860px--></div>
-      <div class="on-desk"><!--pic:desk-player|The same film on a laptop, at the same second|(max-width: 900px) 80vw, 720px--></div>
-      <div class="on-phone"><!--pic:phone-player|The same film on a phone, at the same second|(max-width: 900px) 80vw, 620px--></div>
-    </div>
-    <div class="line"><input type="range" min="0" max="2" step="1" value="0" aria-label="The screen the film is on" aria-valuetext="TV"><p aria-hidden="true"><span class="now"><!--ic:tv-->TV</span><span><!--ic:desktop-->Computer</span><span><!--ic:phone-->Phone</span></p></div>
+    <div class="head"><h2>Plex and Emby charge for it. We don’t.</h2>
+      <div class="per" role="group" aria-label="Price"><button type="button" aria-pressed="false" data-per="month">A month</button><button type="button" aria-pressed="false" data-per="year">A year</button><button type="button" aria-pressed="true" data-per="once">For life</button></div></div>
+    <dl>
+      <div style="--h:1"><dt>Plex Pass</dt><dd data-month="$6.99" data-year="$69.99" data-once="$749.99">$749.99</dd></div>
+      <div style="--h:.159"><dt>Emby Premiere</dt><dd data-month="$4.99" data-year="$54" data-once="$119">$119</dd></div>
+      <div style="--h:0"><dt>Jellyfin</dt><dd data-month="$0" data-year="$0" data-once="$0">$0</dd></div>
+      <div class="us" style="--h:0"><dt>LectusPlay</dt><dd data-month="$0" data-year="$0" data-once="$0">$0</dd></div>
+    </dl>
+    <p>They put downloads, skip intro, recording and converting with the graphics chip behind these plans. In LectusPlay, all four are included.</p>
+    <p class="note">Prices in US dollars, looked up on 31 December 2026. <a href="guide/compare.html#media-servers">Sources</a></p>
   </div>
 </section>
 
-<section class="wrap yours">
-  <h2>Bring what you already have</h2>
-  <div class="ways">
-    <div class="tabs" role="tablist" aria-label="What you have" aria-orientation="vertical">
-      <button type="button" role="tab" id="t-files" aria-controls="w-files" aria-selected="true"><!--ic:folder--><span>Films as files</span></button>
-      <button type="button" role="tab" id="t-server" aria-controls="w-server" aria-selected="false" tabindex="-1"><!--ic:server--><span>Jellyfin or Emby</span></button>
-      <button type="button" role="tab" id="t-tv" aria-controls="w-tv" aria-selected="false" tabindex="-1"><!--ic:live--><span>A TV login or playlist</span></button>
+<section class="versus" id="compare">
+  <div class="wrap">
+    <h2>Which app do you use now?</h2>
+    <div class="apps" role="tablist" aria-label="The app you use now" aria-orientation="vertical">
+      <button type="button" role="tab" id="t-plex" aria-controls="v-plex" aria-selected="true">Plex</button>
+      <button type="button" role="tab" id="t-jellyfin" aria-controls="v-jellyfin" aria-selected="false">Jellyfin</button>
+      <button type="button" role="tab" id="t-emby" aria-controls="v-emby" aria-selected="false">Emby</button>
+      <button type="button" role="tab" id="t-kodi" aria-controls="v-kodi" aria-selected="false">Kodi</button>
+      <button type="button" role="tab" id="t-tivimate" aria-controls="v-tivimate" aria-selected="false">TiviMate</button>
+      <button type="button" role="tab" id="t-uhf" aria-controls="v-uhf" aria-selected="false">UHF</button>
     </div>
-    <div class="way" role="tabpanel" id="w-files" aria-labelledby="t-files">
-      <div class="window files-in"><p class="path"><!--ic:folder-->Films</p>
-        <ul><li><code>The.General.1926.1080p.x264.mkv</code><span><b>The General</b>1926, Full HD</span></li><li><code>metropolis_1927_4K_HEVC.mkv</code><span><b>Metropolis</b>1927, 4K</span></li><li><code>Keepers.Log.S01E05.A.Light.Offshore.mkv</code><span><b>Keepers Log</b>Season 1, episode 5</span></li><li><code>His Girl Friday (1940).en.srt</code><span><b>His Girl Friday</b>English subtitles</span></li></ul></div>
-      <ol><li><b>Keep your folders as they are.</b> Names like these become titles, seasons and versions.</li><li><b>Give them to your server.</b> LectusPlay Home adds stories and posters, and shares them with every TV, phone and browser.</li><li><b>Watch.</b> New files show up by themselves.</li></ol>
-      <p><a href="guide/your-films.html">Add your films</a></p>
+    <div class="sides">
+      <div class="vs" role="tabpanel" id="v-plex" aria-labelledby="t-plex">
+        <div><h3>What you get with LectusPlay</h3><dl><div><dt>Downloads</dt><dd>Plex: needs Plex Pass</dd></div><div><dt>Recording on your server</dt><dd>Plex: needs Plex Pass</dd></div><div><dt>Skip intro</dt><dd>Plex: needs Plex Pass</dd></div><div><dt>Limits for children</dt><dd>Plex: needs Plex Pass</dd></div><div><dt>Open source code</dt><dd>Plex: closed</dd></div></dl></div>
+        <div><h3>What Plex has and we don’t</h3><dl><div><dt>Apps for Apple TV and Roku</dt></div><div><dt>Apps in the App Store and Google Play</dt></div><div><dt>Music on the TV</dt></div></dl></div>
+      </div>
+      <div class="vs" role="tabpanel" id="v-jellyfin" aria-labelledby="t-jellyfin">
+        <div><h3>What you get with LectusPlay</h3><dl><div><dt>Skip intro, built in</dt><dd>Jellyfin: with a plug-in</dd></div><div><dt>Live TV with an Xtream login</dt><dd>Jellyfin: a playlist or a tuner</dd></div><div><dt>An easy move</dt><dd>People, history and favourites come along</dd></div><div><dt>Or no move at all</dt><dd>LectusPlay also plays from your Jellyfin server</dd></div></dl></div>
+        <div><h3>What Jellyfin has and we don’t</h3><dl><div><dt>Plug-ins</dt></div><div><dt>Apps for Apple TV and Roku</dt></div><div><dt>Apps in the App Store and Google Play</dt></div><div><dt>Music and photos on the TV</dt></div></dl></div>
+      </div>
+      <div class="vs" role="tabpanel" id="v-emby" aria-labelledby="t-emby">
+        <div><h3>What you get with LectusPlay</h3><dl><div><dt>Downloads</dt><dd>Emby: needs Premiere</dd></div><div><dt>Live TV and recording</dt><dd>Emby: needs Premiere</dd></div><div><dt>Skip intro</dt><dd>Emby: needs Premiere</dd></div><div><dt>Converting with the graphics chip</dt><dd>Emby: needs Premiere</dd></div><div><dt>Open source code</dt><dd>Emby: closed</dd></div></dl></div>
+        <div><h3>What Emby has and we don’t</h3><dl><div><dt>Plug-ins</dt></div><div><dt>Apps for Apple TV and Roku</dt></div><div><dt>Apps in the App Store and Google Play</dt></div><div><dt>Music on the TV</dt></div></dl></div>
+      </div>
+      <div class="vs" role="tabpanel" id="v-kodi" aria-labelledby="t-kodi">
+        <div><h3>What you get with LectusPlay</h3><dl><div><dt>Live TV, built in</dt><dd>Kodi: with an add-on</dd></div><div><dt>Recording, built in</dt><dd>Kodi: needs a TV server</dd></div><div><dt>Jellyfin and Emby, built in</dt><dd>Kodi: with an add-on</dd></div><div><dt>One server for the whole house</dt><dd>Everybody has their own place in every film</dd></div></dl></div>
+        <div><h3>What Kodi has and we don’t</h3><dl><div><dt>Add-ons for almost anything</dt></div><div><dt>Music and photos on the TV</dt></div><div><dt>An app in Google Play</dt></div></dl></div>
+      </div>
+      <div class="vs" role="tabpanel" id="v-tivimate" aria-labelledby="t-tivimate">
+        <div><h3>What you get with LectusPlay</h3><dl><div><dt>Your own films, music and books</dt><dd>TiviMate: made for live TV</dd></div><div><dt>Phones, computers and browsers</dt><dd>TiviMate: Fire TV, Android TV and Google TV</dd></div><div><dt>Recording and past programmes</dt><dd>TiviMate: needs the paid version</dd></div><div><dt>The same place on every device</dt><dd>With LectusPlay Home</dd></div></dl></div>
+        <div><h3>What TiviMate has and we don’t</h3><dl><div><dt>Stalker portals</dt></div><div><dt>An app in Google Play</dt></div></dl></div>
+      </div>
+      <div class="vs" role="tabpanel" id="v-uhf" aria-labelledby="t-uhf">
+        <div><h3>What you get with LectusPlay</h3><dl><div><dt>Fire TV, Android, Windows and Linux</dt><dd>UHF: Apple devices only</dd></div><div><dt>The same place on every device</dt><dd>UHF: in the paid version</dd></div><div><dt>A server for your own films</dt><dd>With posters, people and recording</dd></div><div><dt>Open source code</dt><dd>UHF: closed</dd></div></dl></div>
+        <div><h3>What UHF has and we don’t</h3><dl><div><dt>Apps for Apple TV, iPhone and iPad in the App Store</dt></div><div><dt>Films from a Plex server</dt></div></dl></div>
+      </div>
     </div>
-    <div class="way" role="tabpanel" id="w-server" aria-labelledby="t-server">
-      <div class="window"><!--pic:desk-rows|Home on a computer: films from a server and from a TV service, in the same rows|(max-width: 900px) 92vw, 760px--></div>
-      <ol><li><b>Pick your server.</b> LectusPlay finds it in your home network.</li><li><b>Sign in as always.</b> With Jellyfin, a code is enough.</li><li><b>Go on where you stopped.</b> Your place in a film goes both ways, and your channels stand beside your films.</li></ol>
-      <p><a href="guide/jellyfin-emby.html">Connect Jellyfin or Emby</a></p>
-    </div>
-    <div class="way" role="tabpanel" id="w-tv" aria-labelledby="t-tv">
-      <div class="window"><!--pic:tv-live|Live TV with a list of channels at the left and the chosen channel playing beside it|(max-width: 900px) 92vw, 760px--></div>
-      <ol><li><b>Type your Xtream login, or paste the playlist.</b> On a TV you can type it on your phone.</li><li><b>Choose what you want to see.</b> Whole languages and groups can stay out.</li><li><b>Watch.</b> The guide, past programmes and recording are there, if your service has them.</li></ol>
-      <p><a href="guide/tv-service.html">Add your TV service</a></p>
-    </div>
+    <p class="more"><a href="guide/compare.html">The whole comparison, with sources</a></p>
   </div>
 </section>
 
-<section class="wrap people">
-  <h2>One cloud, and a place for everyone</h2>
-  <div class="faces">
-    <button type="button" data-films="*" data-say="The admin. Chooses services, groups and times for the others."><!--face:popcorn:Purple--><span>Sam</span></button>
-    <button type="button" aria-pressed="true" data-films="*" data-say="Has a list and a place in every film that are only Noor’s."><!--face:tomcat:Pink--><span>Noor</span></button>
-    <button type="button" data-films="general,safety,friday,gulliver,charade,steps" data-say="Films up to age 12, and two hours a day."><!--face:bones:Teal--><span>Alex</span></button>
-    <button type="button" data-films="general,safety,gulliver" data-say="Films for small children, and nothing after seven. A PIN keeps them there."><!--face:grob:Yellow--><span>Kids</span></button>
-  </div>
-  <p class="can" role="status">Has a list and a place in every film that are only Noor’s.</p>
-  <div class="shelf"><!--film:general|The General--><!--film:carnival|Carnival of Souls--><!--film:safety|Safety Last!--><!--film:haunted|House on Haunted Hill--><!--film:friday|His Girl Friday--><!--film:gulliver|Gulliver’s Travels--><!--film:phantom|The Phantom of the Opera--><!--film:charade|Charade--><!--film:steps|The 39 Steps--></div>
-</section>
-
-<section class="wrap live">
-  <h2>Live TV is there too</h2>
-  <p class="lead">Add your own TV service or playlist. A channel plays on while you choose the next, and your phone can be the remote.</p>
-  <div class="both">
-    <div class="screen">
-      <!--pic:tv-live|Live TV: the list of channels, and the chosen channel playing across the rest of the page|(max-width: 900px) 92vw, 900px-->
-      <!--pic:tv-live-programmes|Live TV: the programmes of every channel along the time|(max-width: 900px) 92vw, 900px-->
-      <!--pic:tv-live-full|Live TV: only the picture, with the name of the programme|(max-width: 900px) 92vw, 900px-->
-    </div>
-    <div class="hand"><!--pic:phone-browser|The remote on a phone: what is playing, its timeline, and a round pad with OK|(max-width: 900px) 56vw, 270px--><button type="button" data-go="-1" aria-label="Left"></button><button type="button" data-go="1" aria-label="Right"></button><button type="button" data-go="0" aria-label="OK"></button></div>
-    <div class="shots"><button type="button" aria-pressed="true">Channels</button><button type="button" aria-pressed="false">What is next</button><button type="button" aria-pressed="false">Only the picture</button></div>
-  </div>
-</section>
-
-<section class="wrap right">
-  <h2>It is right for you, if</h2>
-  <div class="two">
-    <div><ul>
-      <li>you have films of your own, and want them on every screen</li>
-      <li>they should stay in your house, with your account and your passwords</li>
-      <li>you want to take them along on a flight, and your music, photos and books beside them</li>
-      <li>several people share them, and each wants their own place</li>
-      <li>you also have a TV service, and are tired of two apps</li>
-      <li>you want nothing to pay, and no account with a company</li></ul></div>
-  </div>
-  <p><a href="guide/compare.html">See the comparison with Jellyfin, Emby and Plex</a></p>
-</section>
-
-<section class="wrap get-it">
-  <h2>Start your private cloud</h2>
-  <ul>
-    <li><a href="download.html#home"><!--ic:server--><b>LectusPlay Home</b><span>The server for your films, and for any browser</span></a></li>
-    <li><a href="download.html#tv"><!--ic:tv--><b>Fire TV and Android TV</b><span>With the Downloader app</span></a></li>
-    <li><a href="download.html#android"><!--ic:android--><b>Android</b><span>Phones and tablets</span></a></li>
-    <li><a href="download.html#windows"><!--ic:windows--><b>Windows</b><span>10 and 11</span></a></li>
-    <li><a href="download.html#mac"><!--ic:apple--><b>Mac</b><span>macOS 12 or later</span></a></li>
-    <li><a href="download.html#linux"><!--ic:linux--><b>Linux</b><span>AppImage and .deb</span></a></li>
+<section class="strip" id="more">
+  <div class="wrap head"><h2>And all of this.</h2>
+    <p class="arrows"><button type="button" data-by="-1" aria-label="Back"><!--ic:left--></button><button type="button" data-by="1" aria-label="On"><!--ic:right--></button></p></div>
+  <ul tabindex="0" aria-label="More that LectusPlay does">
+    <li><!--pic:phone-together|Watch together: Noor and Alex are ticked|(max-width: 900px) 50vw, 300px--><h3>Watch together</h3><p>Everybody on their own device, at the same second.</p></li>
+    <li><!--pic:desk-season|Season 2 of a show, with a mark for every episode|(max-width: 900px) 80vw, 760px--><h3>Marks for every episode</h3><p>See which ones are worth it, and when the next one comes.</p></li>
+    <li><!--pic:desk-tapes|Recordings: one is running, one comes tomorrow|(max-width: 900px) 80vw, 760px--><h3>Record while you are out</h3><p>Your server records one programme or the whole series.</p></li>
+    <li><!--pic:phone-over|That’s it for today: the time of a child is over|(max-width: 900px) 50vw, 300px--><h3>Limits for children</h3><p>By age and by time. A PIN keeps them there.</p></li>
+    <li><!--pic:desk-ahead|A small picture above the line shows where you are going|(max-width: 900px) 80vw, 760px--><h3>See where you jump</h3><p>A small picture, the chapter and the time.</p></li>
+    <li><!--pic:phone-screens|Play on: this computer, the living room, the bedroom, a Chromecast|(max-width: 900px) 50vw, 300px--><h3>Send it to another screen</h3><p>To your TV, a Chromecast or a DLNA screen.</p></li>
+    <li><!--pic:desk-photo|A photo of a rower on a river, over the whole screen|(max-width: 900px) 80vw, 760px--><h3>Photos by day</h3><p>From your own disk, and seen only by the people you choose.</p></li>
+    <li><!--pic:desk-health|Home itself: everything is fine, and the hours watched this week|(max-width: 900px) 80vw, 760px--><h3>It looks after itself</h3><p>A copy every week, and one sentence when something is wrong.</p></li>
+    <li class="last"><a href="features.html">See every feature</a></li>
   </ul>
-  <p class="small">LectusPlay comes with no channels, films or shows. It plays what you already have. The films in these pictures are old ones from the public domain, the shows and channels are invented.</p>
+</section>
+
+<section class="begin" id="begin">
+  <div class="wrap">
+    <h2>Make it yours tonight.</h2>
+    <ol>
+      <li><h3>Put LectusPlay Home on a computer</h3><p>A PC, a Mac, a NAS or a Raspberry Pi. There is a <a href="download.html#home">program for each</a>, or one line for Docker:</p>
+        <div class="cmd"><pre tabindex="0"><code>docker run -d --name lectusplay-home --restart unless-stopped --network host -v lectusplay-home:/data -v /your/films:/films:ro -e HOME_FILMS=/films ghcr.io/anasdorbani/lectusplay-home:latest</code></pre><button type="button">Copy</button></div></li>
+      <li><h3>Open it and make your account</h3><p>It is kept on your computer. We never see it. Add a TV login or playlist if you have one.</p></li>
+      <li><h3>Sign in on your screens</h3><ul class="where"><li><a href="download.html#tv"><!--ic:tv-->Fire TV, Android TV</a></li><li><a href="download.html#android"><!--ic:android-->Android</a></li><li><a href="download.html#iphone"><!--ic:apple-->iPhone, iPad</a></li><li><a href="download.html#windows"><!--ic:windows-->Windows</a></li><li><a href="download.html#mac"><!--ic:apple-->Mac</a></li><li><a href="download.html#linux"><!--ic:linux-->Linux</a></li></ul></li>
+    </ol>
+    <p class="note">LectusPlay comes with no channels, films or shows. It plays what you already have. The films in these pictures are old ones from the public domain; the shows and channels are invented.</p>
+  </div>
 </section>
 </main>
