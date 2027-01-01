@@ -324,6 +324,52 @@ paths:
       tags: [Playing]
       summary: 'Ends one'
       responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/plugins:
+    get:
+      x-right: all
+      tags: [Plug-ins]
+      summary: 'The plug-ins, and the rights there are'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+    post:
+      x-right: all
+      tags: [Plug-ins]
+      summary: 'Adds one by its address, off and with no rights. The secret is in this answer only'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {url: {type: string}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/plugins/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    put:
+      x-right: all
+      tags: [Plug-ins]
+      summary: 'What it may, and whether it is on'
+      requestBody: {content: {application/json: {schema: {type: object, properties: {may: {type: array, items: {type: string}}, on: {type: boolean}}}}}}
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+    delete:
+      x-right: all
+      tags: [Plug-ins]
+      summary: 'Takes it away, with all it said'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/plugins/{id}/again:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: all
+      tags: [Plug-ins]
+      summary: 'Asks it once more who it is'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/plugins/{id}/secret:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      x-right: all
+      tags: [Plug-ins]
+      summary: 'Makes a new secret'
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
+  /v1/rows:
+    get:
+      x-right: device
+      tags: [Plug-ins]
+      summary: 'The rows of plug-ins for one person'
+      parameters: [{name: who, in: query, schema: {type: string}}]
+      responses: {'200': {description: Good, content: {application/json: {}}}, default: {$ref: '#/components/responses/Problem'}}
   /v1/recordings:
     get:
       x-right: read

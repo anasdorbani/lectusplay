@@ -44,7 +44,6 @@ Pictures and stories are found anew. See [Pictures and stories](your-films.md#pi
 ### What is different
 
 - **Away from home** costs nothing with us, but you set it up yourself. See [Away from home](away.md).
-- **On a Fire TV or Android TV** there is no music and there are no photos yet.
-- There is no app for Apple TV or Roku, and none in the App Store yet. For LG and Samsung there is [a page for the browser of the TV](lg-samsung.md), which is new.
+- Nothing is in the App Store yet. The apps for [Apple TV](apple-tv.md) and [Roku](roku.md) are new, and you install them yourself. For LG and Samsung there is [a page for the browser of the TV](lg-samsung.md), which is new.
 
 Is one of these important to you? Then Plex, Jellyfin or Emby serves you better today. See the [comparison](compare.md).

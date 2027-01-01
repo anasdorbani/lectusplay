@@ -33,4 +33,5 @@ Settings, **Library** says how films are made smaller for a device or a slow con
 
 - **Keys for programs**: each key may only do what you choose, and you can take it back.
 - **News to other programs**: a message to Discord, ntfy, Gotify or your own address, such as when a film is new or a disk is nearly full.
+- **Plug-ins** do more than that: they add rows to Home and fill in what is missing. See [Plug-ins](plug-ins.md).
 - All calls are described in [api.yaml](../api.yaml).

@@ -1,8 +1,6 @@
 # Music, photos and books
 
-At the end your music, photos, books, audiobooks and podcasts are in LectusPlay too, on phones, tablets, computers and in the browser.
-
-**On a Fire TV or Android TV they are not there yet.**
+At the end your music, photos, books, audiobooks and podcasts are in LectusPlay too, on every device. Podcasts are on phones, tablets, computers and in the browser.
 
 ## Add them
 
@@ -10,7 +8,7 @@ At the end your music, photos, books, audiobooks and podcasts are in LectusPlay 
 2. As the admin, open Settings, **Library**, **Add a folder**.
 3. Choose the folder, and what is in it: music, photos, books, audiobooks or podcasts.
 
-Each kind gets a place of its own beside **My list**: in the menu on a computer, at the top of My list on a phone.
+Each kind gets a place of its own beside **My list**: in the menu on a computer, at the top of My list on a phone and on a TV.
 
 ## Music
 

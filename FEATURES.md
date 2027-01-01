@@ -33,8 +33,10 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 | Controls | Remote, or a phone | Touch, or a keyboard | Mouse and keyboard, see the [guide](docs/guide/keys.md#the-player-with-a-mouse-and-a-keyboard) | Mouse, keyboard or touch |
 | Films from | LectusPlay Home | LectusPlay Home | A folder of this computer, or LectusPlay Home | LectusPlay Home |
 | Take films along without internet | No | Yes | Yes | No |
-| Music, photos, books, podcasts | Not yet | Yes | Yes | Yes |
-| Watch together | Not yet | Yes | Yes | Yes |
+| Music, photos, books | Yes | Yes | Yes | Yes |
+| Podcasts | No | Yes | Yes | Yes |
+| Watch together | Yes | Yes | Yes | Yes |
+| Rows from plug-ins | No | Yes | Yes | Yes |
 | Playlist | Link | Link or file | Link or file | Link |
 | Recording on LectusPlay Home | Yes | Yes | Yes | Yes |
 | Recording on the device itself | Yes | Android only, while the app is open | While the app is open | No |
@@ -42,9 +44,13 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 | Send what plays to the TV | | More, Play on the TV | More, Play on the TV | No |
 | Be the home for the others | Settings, Your devices, Use this TV as the home | The same. On an iPhone or iPad only while LectusPlay is open | The same, while LectusPlay is open | It comes from the home |
 | Websites, voice search, decoder, frame rate, another player | Yes | No | No | No |
-| Backup | A file on your phone | By itself, or a file | By itself, or a file | No, everything is on the home |
+| Backup | By itself, or a file on your phone | By itself, or a file | By itself, or a file | No, everything is on the home |
 
 **LG and Samsung TVs** open LectusPlay in their own browser, at the address of LectusPlay Home with `/tv/` behind it: films, shows, live TV, music and photos. It is new and was not tried on a real TV. More in the [guide](docs/guide/lg-samsung.md).
+
+**Apple TV** has an app of its own: films, shows, your place in them, search and live TV from LectusPlay Home. It is new, was not tried on a real Apple TV, and is installed with Xcode from a Mac for now. More in the [guide](docs/guide/apple-tv.md).
+
+**Roku** has an app of its own that you put on it yourself, in its developer mode: films, shows, search and live TV from LectusPlay Home. It is new and was not tried on a real Roku. More in the [guide](docs/guide/roku.md).
 
 ## The remote
 
@@ -81,7 +87,7 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 |---|---|
 | Xtream login or playlist (M3U) | At the first start, or Settings, TV services, Add another service |
 | Stalker portal, with the MAC address your service knows | The same page, TV service, Stalker portal. On a TV: Portal |
-| Your Plex server | The same page, Media server, Plex. You type a code at plex.tv/link, and your places go both ways. Not its live TV and music. Not on the TV app yet |
+| Your Plex server | The same page, Media server, Plex. You type a code at plex.tv/link, and your places go both ways. Not its live TV and music |
 | Your Jellyfin or Emby server | The same page, Jellyfin or Emby. Servers at home show up by themselves; you can also type the address. Sign in with a code you confirm on your phone or computer (Quick Connect, Jellyfin only) or with name and password |
 | Films, shows and channels of the server in the same lists as everything else | By itself: with pictures, genres, the guide, search and versions |
 | Go on where you stopped on another device | By itself, both ways: places and what you have seen go to the server and come from it, for the person who added it |
@@ -132,18 +138,18 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Skip adverts in a recording | A button, when LectusPlay Home has found them |
 | A tuner at home (HDHomeRun) | Found by itself, in the settings of Recordings |
 | Reminder | In the guide, hold OK on a later programme, Remind me |
-| Recordings | Live TV, Recordings. On phones, tablets and computers in the order you like, and several deleted at once |
+| Recordings | Live TV, Recordings. In the order you like, and several deleted at once |
 | One stream for everyone | Settings, TV services, a service. Who watches the same channel shares one screen of the service through LectusPlay Home, and a recording of it too. For an Xtream login and a playlist. Another channel still needs a screen of its own |
-| 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens. On phones, tablets and computers, Keep this view puts it among your groups |
+| 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens. Keep this view puts it among your groups |
 | A channel louder or quieter than the others | Hold OK on it |
 | Correct when earlier programmes start | Hold OK on the channel |
-| Sport today | Phones, tablets, computers and the browser: at the top of the groups. From the guide of your own channels |
+| Sport today | At the top of the groups. From the guide of your own channels |
 | The next channel by swiping | In the player on a phone or a tablet, up or down |
-| Order and names of the groups and of the service's categories, two put together, and which are shown | Phones, tablets and computers: Settings, Channels and guide, Groups |
+| Order and names of the groups and of the service's categories, two put together, and which are shown | Settings, Channels and guide, Groups |
 | Start with Home, Live TV or the last channel | Settings, Channels and guide |
 | Keep watching while you browse the guide | In the player: More, Guide |
 | Favourites | Hold OK on a channel, or in the player More, Add to favourites |
-| Hide a channel, or bring it back | Hold OK on it, Hide. For each person. On phones, tablets and computers the page Hidden plays them too, and can ask for the PIN |
+| Hide a channel, or bring it back | Hold OK on it, Hide. For each person. The page Hidden plays them too, and can ask for the PIN |
 | Another name for a channel | Hold OK on it. For the whole home; search finds the old name too |
 | Groups of your own | Live TV, in front of the groups of your service. For each person |
 | The right guide for a channel, or its guide some hours earlier or later | Hold OK on it. For the whole home |

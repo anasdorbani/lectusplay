@@ -44,4 +44,4 @@ LectusPlay Home can bring over your people, what each of them has seen, their pl
 
 ## Who should stay
 
-Stay with Jellyfin or Emby if you need plug-ins, an app for Apple TV or Roku, or music on a Fire TV or Android TV. LectusPlay can be the player beside it. The [comparison](compare.md) has the details.
+Stay with Jellyfin or Emby if you need their plug-ins, or an app for Apple TV or Roku from the store. LectusPlay can be the player beside it. The [comparison](compare.md) has the details.

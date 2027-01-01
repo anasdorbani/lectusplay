@@ -42,4 +42,4 @@ Sound, subtitles, versions and episodes are beside the line of the player. Hold 
 
 ## If you sign apps yourself
 
-`apps/pack/appletv.sh` makes an unsigned file, `LectusPlay-AppleTV-unsigned.ipa`, on a Mac. It does not install without your own signature.
+An unsigned file, `LectusPlay-AppleTV-unsigned.ipa`, is on the [page of downloads](https://github.com/anasdorbani/lectusplay/releases/latest), for those who sign apps themselves. It does not install without your own signature.

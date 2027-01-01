@@ -19,6 +19,8 @@ On a phone, tablet or computer: Settings, Backup, **Automatic backup**. Choose w
 
 Then type a password, or none. With one nobody else can open the backup, and **nobody can help when you forget it**. The first backup is made at once, then one every day or every week while the app is open. **Put one back** brings yesterday's again.
 
+On a TV Settings, Backup, **Backup by itself** does it every day, on the TV itself or on a server with WebDAV. That file is not locked with a password.
+
 Are you signed in to a home and look after it? Then this page is the backup of your home instead.
 
 ## Save the server

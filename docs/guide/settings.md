@@ -42,4 +42,4 @@ Tap Trakt or Simkl once you are signed in to **bring what you have seen** there.
 
 To say how a film was, hold it, or open More on its page, and choose **Rate**. The places you are signed in to hear it as well. A child's choices are not told to anybody.
 
-On a phone, a tablet, a computer and in the browser. The TV app tells Trakt what you watch, and has no lists yet.
+On every device.

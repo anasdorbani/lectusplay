@@ -9,6 +9,8 @@ LectusPlay plays your own films and shows on every device you have. LectusPlay H
 - [The first ten minutes](guide/first.md): Your films on two devices, step by step.
 - [Fire TV and Android TV](guide/fire-tv.md): Install it on a TV, without a computer.
 - [LG and Samsung TVs](guide/lg-samsung.md): In the browser of the TV, with nothing to install.
+- [Apple TV](guide/apple-tv.md): Installed with Xcode from a Mac, until it is in the App Store.
+- [Roku](guide/roku.md): An app you put on it yourself, in developer mode.
 - [Android phone and tablet](guide/android.md): Install it, and what is different there.
 - [Windows, Mac and Linux](guide/computer.md): Install it, and get past the first question of the system.
 - [In a browser](guide/browser.md): Nothing to install. What plays there, and what needs the app.
@@ -24,6 +26,7 @@ LectusPlay plays your own films and shows on every device you have. LectusPlay H
 - [Connect your devices](guide/devices.md): Four ways to sign in, and what stays together.
 - [Away from home](guide/away.md): Your films over Tailscale, or at an address of your own.
 - [Look after your server](guide/look-after.md): Copies, converting, who watches, and keys for programs.
+- [Plug-ins](guide/plug-ins.md): Small web services that add rows, descriptions and posters.
 
 ## Jellyfin, Emby or Plex
 

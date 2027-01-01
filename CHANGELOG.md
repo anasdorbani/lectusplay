@@ -13,7 +13,20 @@ Please update LectusPlay Home first, then the apps.
 - **Your lists from Trakt, MDBList and Simkl** as rows of Home, in your order, and public lists by their link.
 - **What you have seen** at Trakt or Simkl, brought over with one tap. What you watch and how you rate it goes back.
 
-Plex and the lists are on phones, tablets, computers and in the browser.
+### On Fire TV and Android TV
+
+- **Music, photos and books** from LectusPlay Home, beside My list. Music goes on while you look around, with the words of a song as it is sung, playlists, favourites and a sleep timer. Photos by their days, with a slideshow. Books to read in large letters, comics and PDFs, and audiobooks that go on where you stopped.
+- **Watch together**: ask somebody at home or away, and both see the same second. Also from a phone to a TV.
+- Plex, your own lists, Sport today, the order and names of groups, kept views, hidden channels behind the PIN, several recordings at once and the automatic backup are on the TV, too.
+
+### New kinds of screens
+
+- **An app for Apple TV**, for what LectusPlay Home has: films, shows, search and live TV. It is new and was not tried on a real Apple TV. Until it is in the App Store, it is installed with Xcode from a Mac.
+- **For Roku:** a first app for films, shows, search and live TV from LectusPlay Home. You put it on the Roku yourself; it is not in the store, and it was not tried on a real one.
+
+### Made by others
+
+- **Plug-ins for LectusPlay Home**: small web services of your own that hear what happens, put rows of your titles on Home and fill in missing descriptions, posters and ratings. With a page in Settings, signed requests and an example in Python. The rows are on phones, tablets, computers and in the browser.
 
 ### Your things, safe
 
@@ -22,7 +35,7 @@ Plex and the lists are on phones, tablets, computers and in the browser.
 ### Watching TV
 
 - **One stream for everyone**: whoever watches the same channel at home shares it through LectusPlay Home, and the service sees one screen. Recordings and the TV join in. The admin turns it on for a service.
-- **Sport today**: matches found in the guide of your own channels, with their times, and the teams you follow first. Phones, tablets, computers and the browser.
+- **Sport today**: matches found in the guide of your own channels, with their times, and the teams you follow first.
 - **Swipe up or down** in the player for the next or the previous channel, on a phone or a tablet.
 - **Keep a view of several channels** under a name, and open it again from the groups.
 - **A channel that is too loud or too quiet** can be set for itself, also on the TV. So can a channel whose earlier programmes start too early or too late.

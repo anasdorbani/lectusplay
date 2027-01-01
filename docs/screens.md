@@ -1,6 +1,6 @@
 # More screens: LG, Samsung, Apple TV, Roku
 
-One light app for the TVs of LG and Samsung exists: `apps/screens/web`. For Apple TV and Roku this page only says what they need. Read from the makers' pages on 31 December 2026 (links at the end). No TV of any of them was here: what was only tried in browsers says so.
+One light app for the TVs of LG and Samsung exists: `apps/screens/web`. Apple TV (`apps/appletv`) and Roku (`apps/roku`) have apps of their own, too; for them this page says what they need. Read from the makers' pages on 31 December 2026 (links at the end). No TV of any of them was here: what was only tried in browsers says so.
 
 ## How the app for LG and Samsung works
 

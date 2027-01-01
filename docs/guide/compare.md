@@ -5,17 +5,17 @@ LectusPlay beside other good programs, so that you can choose the right one. Loo
 ## Who is better served elsewhere
 
 - **It has to work without surprises today, on many kinds of device:** Jellyfin, Emby or Plex. They have done this for years. Much of LectusPlay is new, and some of it we could not try on real devices yet.
-- **You want music on your Fire TV or Android TV, or plug-ins:** also one of these.
+- **You want many plug-ins that others have made:** Jellyfin or Emby. Those of LectusPlay are new, and there is no catalogue.
 - **You want an easy way in from outside, without a VPN or a domain:** Emby, or Plex with a paid pass.
 - **You have only Android TV and only live TV:** look at TiviMate too.
-- **You have an iPhone, an Apple TV or a Roku:** the apps of Jellyfin, Emby and Plex, or UHF on Apple devices.
+- **You have an iPhone, an Apple TV or a Roku and want an app from the store:** those of Jellyfin, Emby and Plex, or UHF on Apple devices. LectusPlay is there, but you install it yourself.
 - **You love to change everything, on one computer beside the TV:** Kodi.
 
 LectusPlay fits when you want your own films and your live TV in one calm app, on TV, Android and computers, with everything kept at home and nothing to pay. It also works as the player for a Jellyfin or Emby server.
 
 ## The table on the front page
 
-It says for 19 things whether an app has them built in and free. "Paid" means that the paid version has it. "Plug-in", "Add-on" and "Extra" mean that you add something first. A check can still have limits: the two tables below say which. What is only in that table:
+It says for 19 things whether an app has them built in and free. "Paid" means that the paid version has it. "Plug-in", "Add-on" and "Extra" mean that you add something first. "New" means that it is there, but you install it yourself and it was not tried on a real one. A check can still have limits: the two tables below say which. What is only in that table:
 
 - **Plex:** playlists [need a tool such as Threadfin between them](https://forums.plex.tv/t/plex-iptv-2024/885602). We found no page that says whether it shows several channels at once.
 - **Jellyfin:** Xtream logins and programmes you missed come with [a plug-in](https://github.com/Kevinjil/Jellyfin.Xtream).
@@ -32,22 +32,22 @@ It says for 19 things whether an app has them built in and free. "Paid" means th
 | Converts the picture | Yes, also with the graphics chip. Tried on Intel only | Yes | Yes. With the graphics chip: Premiere | Yes. With the graphics chip: Plex Pass |
 | Downloads for offline | Yes, on phones, tablets and computers | In other makers' apps. In its own: not confirmed | Premiere | Plex Pass |
 | Away from home | Free, over Tailscale or a proxy you set up | Free, over a VPN or proxy you set up | Yes, with Emby Connect | Plex Pass or Remote Watch Pass |
-| Music | Yes, not on Fire TV and Android TV yet | Yes | Yes | Yes |
-| Photos | Yes, not on Fire TV and Android TV yet | Yes | Not confirmed | In an app of their own |
+| Music | Yes | Yes | Yes | Yes |
+| Photos | Yes | Yes | Not confirmed | In an app of their own |
 | Skip intro | Found by itself, from chapters, or marked by you | With a plug-in | Premiere | Plex Pass |
 | People | Yes | Yes | Yes | Yes |
 | Limits for children | Yes | Yes | Yes | Plex Pass |
-| Watch together | Yes, not on Fire TV and Android TV yet | Yes | Not official | In the web app |
-| Plug-ins | No | Yes | Yes | No longer |
+| Watch together | Yes | Yes | Not official | In the web app |
+| Plug-ins | Yes, new: web services beside it, with the rights you give | Yes | Yes | No longer |
 | Live TV from a playlist | Yes | Yes | Premiere | Not confirmed |
 | Recording | On the server | On the server | Premiere | Plex Pass |
 | Fire TV, Android TV | Yes | Yes | Yes, up to 5 TVs without Premiere | Yes |
 | Fire TV with Vega OS | No | Not confirmed | Yes | Yes, with fewer functions |
 | Android phone | Yes, not in Google Play yet | Yes | One minute a video without Premiere or a paid unlock | Yes |
 | iPhone in the App Store | Not yet | Yes | One minute a video without Premiere or a paid unlock | Yes |
-| Apple TV | No | Yes, marked beta | Yes | Yes |
+| Apple TV | New, installed with Xcode, not tried on a real one | Yes, marked beta | Yes | Yes |
 | LG and Samsung TVs | In the browser of the TV. New, not tried on a real one | Yes. Samsung from about 2021 | Yes | Yes |
-| Roku | No | Yes | Yes | Yes |
+| Roku | New, you put it on yourself, not tried on a real one | Yes | Yes | Yes |
 | Open source | Yes | Yes | No | No |
 | Price | Free | Free | Free. Premiere: 4.99 a month, 54 a year, 119 once | Free. Plex Pass: 6.99 a month, 69.99 a year, 749.99 once. Remote Watch Pass: 2.99 a month |
 
@@ -65,7 +65,7 @@ We could not confirm the exact version of Plex Media Server, so it is not in the
 | | LectusPlay 0.5.0 | TiviMate 6.0 | UHF 2.14 | Kodi 21.3 |
 |---|---|---|---|---|
 | Your own film files | Yes | Not stated | Not stated | Yes |
-| Jellyfin, Emby and Plex | Yes. Plex: not on TVs yet | Not stated | Yes | Jellyfin, with an add-on |
+| Jellyfin, Emby and Plex | Yes | Not stated | Yes | Jellyfin, with an add-on |
 | Runs on | Fire TV, Android TV, Android, Windows, Mac, Linux, browser | Android TV, Google TV, Fire TV | iPhone, iPad, Apple TV, newer Macs | Android, computers and more |
 | Xtream login and M3U | Yes, also Stalker | Yes, also Stalker | Yes | With an add-on |
 | Past programmes | Yes | Paid | Yes | If the source has them |

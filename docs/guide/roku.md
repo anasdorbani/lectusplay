@@ -10,7 +10,7 @@ It is not in the Roku store. You put it on the Roku yourself, in its developer m
 
 - The newest [LectusPlay Home](home.md), on a computer that is on.
 - A Roku or a Roku TV, in the same home network.
-- A computer with a browser, and the file `LectusPlay-Roku.zip`. From the source it is made by `apps/pack/roku.sh`.
+- A computer with a browser, and the file `LectusPlay-Roku.zip`. It is on the [page of downloads](https://github.com/anasdorbani/lectusplay/releases/latest).
 
 ## Switch developer mode on
 

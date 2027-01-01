@@ -4,13 +4,13 @@ Three ways to share what you watch from [LectusPlay Home](home.md). You need ver
 
 ## Watch together
 
-Everybody watches on their own phone, tablet, computer or browser, at the same second.
+Everybody watches on their own TV, phone, tablet, computer or browser, at the same second.
 
 1. Open **More choices** on a film or an episode, then **Watch together**.
 2. Choose who watches along. They get a question on their device.
 3. Press Start.
 
-Anybody may pause or jump, and it happens for all. When somebody's connection is slow, the others wait a moment. A Fire TV or Android TV cannot join yet.
+Anybody may pause or jump, and it happens for all. When somebody's connection is slow, the others wait a moment. On a TV, hold OK on the title, or open More in the player.
 
 ## A link for a guest
 
