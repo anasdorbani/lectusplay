@@ -18,11 +18,14 @@ const _white = Color(0xFFFFFFFF);
 
 /// From which age: a small box.
 class AgeBox extends StatelessWidget {
-  const AgeBox(this.age, {super.key, this.size = 13});
+  const AgeBox(this.age, {super.key, this.size = 13, this.from = true});
   final String age;
+
+  /// An age, and not another short mark such as "4K".
+  final bool from;
   final double size;
   @override
-  Widget build(BuildContext context) => Semantics(label: 'From $age', excludeSemantics: true, child: Container(
+  Widget build(BuildContext context) => Semantics(label: from ? 'From $age' : age, excludeSemantics: true, child: Container(
     padding: EdgeInsets.symmetric(horizontal: size * .5, vertical: size * .12), decoration: BoxDecoration(border: Border.all(color: const Color(0x80FFFFFF), width: 1.5), borderRadius: BorderRadius.circular(6)), child: Text(age, style: type(size, 700))));
 }
 

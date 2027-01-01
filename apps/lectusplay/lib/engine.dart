@@ -40,6 +40,8 @@ class WordsLook {
 /// [stop] must work at any moment, also while opening, and is done only when the connection to the service is closed.
 abstract class Engine extends ChangeNotifier {
   /// The real player is plugged in here: `Engine.make = MpvEngine.new;`
+  /// Dolby and DTS go as they are to an amplifier on HDMI or the optical output, which unpacks them itself. Only computers ask for it: Android knows what hangs on it.
+  static bool untouched = false;
   static Engine Function() make = StillEngine.new;
 
   /// Those that play beside the [deck]: several channels at once.

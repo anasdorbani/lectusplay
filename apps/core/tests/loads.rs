@@ -649,6 +649,22 @@ fn child() {
     }
 }
 
+/// What a stop in the middle of moving can leave: the half of a film beside the whole one.
+#[test]
+fn a_half_beside_the_whole_film() {
+    let s = Stand::new();
+    let d = Dir::new("half");
+    s.film("/movie/1.mkv", mp4(1 << 20, 1), "\"a\"");
+    let q = Loads::open(&d.at.join("list"), &d.at, World::new(&s)).unwrap();
+    q.ask(ask("mia", &film(TV, "1", "A Film"))).unwrap();
+    q.work(&Cancel::new());
+    let whole = films(&d.at);
+    assert_eq!(whole.len(), 1, "{whole:?}");
+    fs::write(whole[0].with_file_name("film.part"), "half").unwrap();
+    q.work(&Cancel::new());
+    assert_eq!(films(&d.at), whole);
+}
+
 #[test]
 fn killed_at_any_moment() {
     let _one = small_disk();

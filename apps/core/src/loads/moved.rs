@@ -1,8 +1,8 @@
 //! All of it into another folder or onto a card. Each file is whole in one of the two places at any moment, and is found in either; a stop in the middle goes on at the next start.
 
-use super::fetch::{Cut, PART, sync};
+use super::fetch::{Cut, PART, ready, sync};
 use super::rules::SPARE;
-use super::{Loads, prepare, there};
+use super::{Loads, MARK, prepare, there};
 use crate::Cancel;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -72,6 +72,10 @@ impl Loads {
             }
             fs::create_dir_all(&b).map_err(|_| Cut::Disk)?;
             for f in fs::read_dir(&a).into_iter().flatten().flatten() {
+                // The film became whole there meanwhile: its half from before is of no use.
+                if f.file_name() == PART && ready(&b).is_some() {
+                    continue;
+                }
                 carry(&f.path(), &b.join(f.file_name()), cancel)?;
             }
             // Under the lock nobody begins to watch it from there.
@@ -84,6 +88,10 @@ impl Loads {
         }
         if !left {
             let mut s = self.state();
+            // What nobody knows goes first: once the list forgets this folder, nobody looks into it again.
+            for f in fs::read_dir(&from).into_iter().flatten().flatten().filter(|f| f.file_name() != MARK) {
+                let _ = fs::remove_dir_all(f.path());
+            }
             s.was = None;
             let l = s.places_line();
             s.write(&l);

@@ -737,6 +737,10 @@ impl Catalog {
                 }
             }
         }
+        // One alone has nothing to be told from: how good it is can still be said.
+        if n == 1 && out[0].is_empty() && !p[0][2].is_empty() {
+            out[0] = p[0][2].clone();
+        }
         let mut count: HashMap<String, usize> = HashMap::new();
         for s in &mut out {
             let c = count.entry(s.clone()).or_default();

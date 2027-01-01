@@ -585,7 +585,16 @@ impl State {
                 if !item::is_id(&name) {
                     continue;
                 }
-                if self.all.contains_key(&name) { page::files(&f.path(), &mut used) } else { _ = fs::remove_dir_all(f.path()) }
+                match self.all.get(&name) {
+                    None => _ = fs::remove_dir_all(f.path()),
+                    Some(o) => {
+                        page::files(&f.path(), &mut used);
+                        // A half beside the whole film, from a stop in the middle of moving.
+                        if o.here > 0 && fetch::ready(&f.path()).is_some() {
+                            let _ = fs::remove_file(f.path().join(fetch::PART));
+                        }
+                    }
+                }
             }
             for f in fs::read_dir(r.join("more")).into_iter().flatten().flatten() {
                 if !used.contains(&*f.file_name().to_string_lossy()) {

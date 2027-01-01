@@ -182,6 +182,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     lib = LibraryOf.read(context);
     Engine.look.value = WordsLook(size: lib.choice('subtitles', 'Medium'), color: lib.choice('subcolor', 'White'), back: lib.choice('subback', 'Outline'), place: lib.choice('subplace', 'Low'));
     Engine.look.addListener(news.stir);
+    Engine.untouched = lib.choice('untouched', 'Off') == 'On';
     if (widget.playing case final lent?) deck.adopt(lent, playing);
     if (!deck.has(playing)) { asking = widget.ask && !playing.live && playing.from > Duration.zero; deck.play(playing, still: asking); } else { playing = deck.playing!; }
     _last = deck.engine!..addListener(_onEngine);

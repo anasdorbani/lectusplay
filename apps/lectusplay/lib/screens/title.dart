@@ -195,7 +195,7 @@ class _TitleScreenState extends State<TitleScreen> {
   /// One line of facts, from which age, and when the next episode comes. The service's own number only stands there while no mark is known.
   Widget _line(TextStyle style) {
     final lib = LibraryOf.of(context), s = item.facts(rated: lib.marks(item).isEmpty), age = ageBox(facts.age);
-    return Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [if (s.isNotEmpty) Text(s, style: style), if (age.isNotEmpty) AgeBox(age), if (facts.next case final n? when !n.date.isBefore(DateTime(lib.now.year, lib.now.month, lib.now.day))) NextLine(n, now: lib.now, size: style.fontSize!)]);
+    return Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [if (s.isNotEmpty) Text(s, style: style), if (age.isNotEmpty) AgeBox(age), for (final m in VersionWords.marks(chosen ?? item.versions.firstOrNull)) AgeBox(m, from: false), if (facts.next case final n? when !n.date.isBefore(DateTime(lib.now.year, lib.now.month, lib.now.day))) NextLine(n, now: lib.now, size: style.fontSize!)]);
   }
 
   /// What places say about it, in one line on every screen; a press opens the reviews.

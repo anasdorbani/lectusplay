@@ -41,6 +41,12 @@ class VersionWords {
   /// "Director’s cut", "As in cinemas", or whatever somebody called it; '' when it has none.
   final String edition;
 
+  /// What is worth a mark beside the facts: "4K", "HDR", "Dolby Vision", "3D".
+  static List<String> marks(Version? v) {
+    final s = v?.name ?? '';
+    return [for (final (word, sign) in const [('4K', r'\b4K\b'), ('Dolby Vision', r'\bDolby Vision\b'), ('HDR', r'\bHDR\b'), ('3D', r'\b3D\b')]) if (RegExp(sign).hasMatch(s)) word];
+  }
+
   /// For the button: "English, 4K", or "Director’s cut, 4K".
   String get short => [if (edition.isNotEmpty) edition else if (language.isNotEmpty) language, quality].join(', ');
 

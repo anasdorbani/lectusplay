@@ -53,6 +53,7 @@ class PlayerPane extends StatelessWidget {
     const Rule(8, 8),
     _pick(context, 'languages', 'Language of titles', 'language', 'Any', _same(const ['Any', 'English', 'French', 'Spanish', 'German', 'Italian', 'Portuguese', 'Turkish', 'Arabic'])),
     _pick(context, 'sound', 'Sound language', 'audiolang', '', {'': 'As the film comes', ...Online.languages}),
+    if (const {TargetPlatform.linux, TargetPlatform.macOS, TargetPlatform.windows}.contains(defaultTargetPlatform) && !kIsWeb) _flip(context, 'sound', 'Dolby and DTS straight to the amplifier', 'untouched', standard: false, on: 'On', off: 'Off'),
     _pick(context, 'shape', 'Picture shape', 'shape', 'Fit', _same([for (final f in Fit.values) f.label])),
     const Rule(8, 8),
     _flip(context, 'copy', 'Hide repeats', 'merge'),

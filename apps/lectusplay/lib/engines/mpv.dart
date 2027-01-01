@@ -119,7 +119,7 @@ class MpvEngine extends Steady {
       ('start', from > Duration.zero ? (from.inMilliseconds / 1000).toStringAsFixed(3) : 'none'),
       // A channel that is paused goes on coming in: on a computer some minutes of it fit, before and after.
       ('cache-secs', live ? '3600' : '180'), if (_computer) for (final k in ['demuxer-max-bytes', 'demuxer-max-back-bytes']) (k, '${(live ? 256 : 96) << 20}'),
-      ('sid', 'no'), ('aid', 'auto'), ('vid', 'auto'), ('edition', _wanted.isEmpty ? 'auto' : _wanted), ('audio-delay', _seconds(soundDelay)), ('sub-delay', _seconds(subtitleDelay)), ('alang', Steady.soundLanguage), ('speed', live ? '1' : '$speed'), ('volume', '${volume * 100}'), ('pause', on ? 'no' : 'yes'),
+      ('sid', 'no'), ('aid', 'auto'), ('vid', 'auto'), ('edition', _wanted.isEmpty ? 'auto' : _wanted), ('audio-delay', _seconds(soundDelay)), ('sub-delay', _seconds(subtitleDelay)), ('alang', Steady.soundLanguage), if (_computer) ('audio-spdif', Engine.untouched ? 'ac3,eac3,dts,dts-hd,truehd' : ''), ('speed', live ? '1' : '$speed'), ('volume', '${volume * 100}'), ('pause', on ? 'no' : 'yes'),
     ]) { await _mpv.setProperty(k, v); }
     _loaded = true;
     _facts ??= Timer.periodic(const Duration(milliseconds: 500), (_) => _measure());

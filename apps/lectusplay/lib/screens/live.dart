@@ -271,6 +271,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (!searching) _show(glided: true);
     try {
       final s = await lib.open(channel: c);
+      Engine.untouched = lib.choice('untouched', 'Off') == 'On';
       if (mounted && _seen && identical(_want, c)) { deck.play(s); if (_whole) { _whole = false; unawaited(fill()); } }
     } catch (e) {
       // The library and the core answer in plain words; anything else is a fault of the app.
