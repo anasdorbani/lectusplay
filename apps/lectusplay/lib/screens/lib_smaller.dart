@@ -22,7 +22,7 @@ class SmallerPane extends StatelessWidget {
     Future<void> put(Map<String, Object?> s) => now.does((c) => c.home.request('PUT', '/v1/converter', s));
     Future<void> ask(String what) => now.does((c) => c.home.request('POST', '/v1/converter/$what', const <String, Object>{}));
     final (health, name, under, button, press) = gets ? (Health.wait, 'Getting what it needs', '${(((getting['part'] as num?) ?? 0) * 100).round()} of 100', '', 'get')
-      : !tools ? (Health.bad, 'Home cannot make movies smaller yet', '${getting['words'] ?? ''}'.isNotEmpty ? '${getting['words']}' : 'It needs FFmpeg, about 80 MB from the internet.', 'Get it', 'get')
+      : !tools ? (Health.bad, 'Home cannot make movies smaller yet', '${getting['words'] ?? ''}'.isNotEmpty ? '${getting['words']}' : 'It needs FFmpeg, up to 70 MB from the internet.', 'Get it', 'get')
       : testing ? (Health.wait, 'Trying the graphics chip', 'A few seconds', '', 'test')
       : report.isEmpty || report['version'] == null || report['version'] == '' ? (Health.wait, 'Not tried yet', 'Which way is the fastest on this computer?', 'Test', 'test')
       : chip ? (Health.good, 'Uses the graphics chip', 'Several movies at once are no problem.', 'Test again', 'test')
