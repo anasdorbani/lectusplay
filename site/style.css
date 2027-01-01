@@ -23,6 +23,8 @@ button { font-family: inherit; }
 .ic { width: 24px; height: 24px; flex: none; display: block; }
 .wrap { width: min(1240px, 100% - 48px); margin-inline: auto; }
 .small { font-size: 1rem; color: var(--dim); }
+.app { width: 1.5em; height: 1.5em; border-radius: 24%; flex: none; }
+th .app { width: 32px; height: 32px; margin-bottom: 8px; }
 .hide, .skip { position: absolute; left: -9999px; }
 .skip:focus { left: 16px; top: 16px; z-index: 9; background: #000; padding: 10px 16px; }
 

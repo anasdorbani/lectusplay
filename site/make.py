@@ -33,7 +33,10 @@ def film(name, title, late=True): (w, h) = size('film-' + name); return f'<img s
 def size(name):
     b = (R / f'pictures/{name}.webp').read_bytes()             # a plain WebP says its size at the same place every time
     return (int.from_bytes(b[26:28], 'little') & 0x3fff, int.from_bytes(b[28:30], 'little') & 0x3fff)
+APPS = ('LectusPlay', 'Plex', 'Jellyfin', 'Emby', 'Kodi', 'TiviMate', 'UHF')
+def app(name): return f'<img class="app" src="pictures/app-{name}.webp" width="144" height="144" alt="">'      # the icon each has in the store, beside its name
 def fill(s):
+    s = re.sub(r'<!--app:(\w+)-->', lambda m: app(m[1]), s)
     s = re.sub(r'<!--pic:(.*?)-->', pic, s, flags=re.S)
     s = re.sub(r'<!--ic:(\w+)-->', lambda m: icon(m[1]), s)
     s = re.sub(r'<!--face:(\w+):(\w+)-->', face, s)
@@ -84,7 +87,7 @@ def markdown(text):
         if l.startswith('|'):
             rows = []
             while i < len(lines) and lines[i].startswith('|'): rows.append([c.strip() for c in lines[i].strip()[1:-1].split('|')]); i += 1
-            row = lambda r, tag: '<tr>' + ''.join(f'<{tag}>{words(c)}</{tag}>' for c in r) + '</tr>'
+            row = lambda r, tag: '<tr>' + ''.join(f'<{tag}>{app(c.split()[0].lower()) if tag == "th" and c.split() and c.split()[0] in APPS else ""}{words(c)}</{tag}>' for c in r) + '</tr>'
             out.append('<div class="scroll" tabindex="0" role="region" aria-label="Table"><table>' + ('<thead>' + row(rows[0], 'th') + '</thead>' if any(rows[0]) else '') + '<tbody>' + ''.join(row(r, 'td') for r in rows[2:]) + '</tbody></table></div>'); continue
         m = re.match(r'(-|\d+\.) ', l)
         if m:

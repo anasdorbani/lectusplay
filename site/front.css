@@ -94,12 +94,13 @@ html:has(.front) { scroll-padding-top: var(--bar); scrollbar-color: #4a4652 #000
 .per button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: none; color: var(--soft); font-size: 1rem; font-weight: 600; cursor: pointer; transition: background-color .25s, color .25s; }
 .per button:hover { color: #fff; } .per [aria-pressed="true"] { background: #fff; color: #000; } .per [aria-pressed="true"]:hover { color: #000; }
 .per button:focus-visible { border-radius: 22px; outline-offset: 2px; }
-.price dl { --tall: clamp(150px, 36svh, 400px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1.4vw, 24px); margin-top: 28px; }
+.price dl { --tall: clamp(150px, 29svh, 400px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1.4vw, 24px); margin-top: 28px; }
 .price dl > div { position: relative; display: flex; flex-direction: column; padding-top: calc(var(--tall) + 1.15 * var(--big)); --big: clamp(18px, 5.2vw, 88px); }
 .price dl > div::before { content: ""; position: absolute; left: 0; right: 0; top: calc(1.15 * var(--big)); height: var(--tall); border-radius: 12px 12px 0 0; background: var(--lift); transform: scaleY(max(var(--h), .012)); transform-origin: 50% 100%; transition: transform .9s var(--move); }
 .price .us::before { background: var(--purple); }
 .price dd { position: absolute; left: 0; top: calc(var(--tall)); font-size: var(--big); line-height: 1; font-weight: 900; letter-spacing: -.045em; color: var(--dim); transform: translateY(calc(var(--h) * -1 * var(--tall))); transition: transform .9s var(--move); }
 .price .us dd { color: #fff; }
+.price dt .app { width: clamp(30px, 2.9vw, 46px); height: auto; margin-bottom: 10px; }
 .price dt { padding-top: 14px; font-size: clamp(.9375rem, 1.5vw, 1.375rem); font-weight: 600; line-height: 1.25; color: var(--soft); } .price .us dt { color: #fff; font-weight: 700; }
 .price p { margin-top: 32px; max-width: 46em; } .front .note { margin-top: 10px; font-size: 1rem; color: var(--dim); }
 .on .price:not(.in) dl > div { --h: 0 !important; }
@@ -108,7 +109,9 @@ html:has(.front) { scroll-padding-top: var(--bar); scrollbar-color: #4a4652 #000
 .versus .wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 8fr); gap: clamp(28px, 5svh, 56px) clamp(32px, 5vw, 96px); align-items: start; }
 .versus h2, .more { grid-column: 1 / -1; }
 .apps { display: none; } .js .apps { display: grid; justify-items: start; }
-.apps button { position: relative; padding: 7px 0; border: 0; background: none; color: #8a8494; font-size: clamp(1.75rem, 2.9vw, 3rem); font-weight: 900; letter-spacing: -.035em; line-height: 1.08; cursor: pointer; transition: color .2s, transform .5s var(--out); }
+.front .app { border-radius: 24%; } .apps .app { width: .96em; height: .96em; }
+.apps button { position: relative; display: flex; align-items: center; gap: .36em; padding: 7px 0; border: 0; background: none; color: #8a8494; font-size: clamp(1.75rem, 2.9vw, 3rem); font-weight: 900; letter-spacing: -.035em; line-height: 1.08; cursor: pointer; transition: color .2s, transform .5s var(--out); }
+.apps .app { opacity: .72; transition: opacity .2s; } .apps :is(button:hover, [aria-selected="true"]) .app { opacity: 1; }
 .apps button:hover { color: #fff; } .apps [aria-selected="true"] { color: #fff; transform: translateX(22px); }
 .apps button::before { content: ""; position: absolute; left: -22px; top: 50%; width: 8px; height: 62%; border-radius: 4px; background: var(--purple); transform: translateY(-50%) scaleY(0); transition: transform .4s var(--out); } .apps [aria-selected="true"]::before { transform: translateY(-50%); }
 .sides { display: grid; gap: 48px; } .js .sides { gap: 0; } .js .vs { grid-area: 1 / 1; }
