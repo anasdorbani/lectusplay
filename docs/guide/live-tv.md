@@ -26,10 +26,10 @@ The calendar opens the programmes along the time. On a TV, Right from a channel 
 | Record | More choices on a channel or a programme, then Record. Also for later ones, and for a whole series |
 | Be told when it starts | More choices on a later programme, Remind me |
 | Watch something from earlier | Go back in the programmes and open it. Your service must keep past programmes |
-| Start a programme again | More choices, From the start. In the player on a TV: More, Start over |
+| Start a programme again | More choices, From the start. In the player on a TV: Settings, Start over |
 | Pause, or go back a little | As in a film. How far depends on the free room on the device |
 | Keep a channel at hand | More choices, Add to favourites |
-| Go to the next channel in the player | Swipe up, or down for the one before. On a TV: the channel keys |
+| Go to the next channel in the player | The button beside play. On the whole screen of a phone, swipe up, or down for the one before. On a TV, also the channel keys |
 | Make a channel louder or quieter than the others | More choices on the channel, Louder or quieter |
 | Hide a channel, give it another name, or put it into a group of your own | More choices on the channel |
 | Give a channel the right guide, or move its guide by some hours | More choices on the channel |

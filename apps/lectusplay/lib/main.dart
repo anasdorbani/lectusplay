@@ -30,6 +30,7 @@ import 'releases.dart';
 import 'rust/frb_generated.dart';
 import 'screens/devices.dart' show HomeFront;
 import 'screens/live_card.dart';
+import 'screens/mini.dart';
 import 'screens/music_bar.dart';
 import 'screens/remote_now.dart' show ScreenBar;
 import 'screens/settings.dart';
@@ -120,6 +121,7 @@ class LectusPlay extends StatelessWidget {
     builder: (_, page) => TextSize(child: ListenableBuilder(listenable: deck, child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _back, child: page!), builder: (_, page) => Stack(fit: StackFit.expand, children: [
       StaysLarge(child: page!),
       MusicBar(_pages),
+      MiniPlayer(_pages),
       LiveCard(_pages),
       Guard(_pages),
       ScreenBar(_pages),

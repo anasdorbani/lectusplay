@@ -161,9 +161,9 @@ class Page {
 
 /** A list that lies over the right side: [{name, picked, ok}]. */
 class Panel {
-  constructor(title, choices) {
-    this.e = put(el('div', 'panel come'), el('h2', '', title));
-    this.pane = new Pane({ left: 208, top: 170, wide: 692, high: 860, anchor: 380, end: true });
+  constructor(title, choices, story) {
+    this.e = put(el('div', 'panel come'), el('h2', story ? 'cut' : '', title), story ? el('p', 'story', story) : null);
+    this.pane = new Pane(story ? { left: 208, top: 560, wide: 692, high: 470, anchor: 380, end: true } : { left: 208, top: 170, wide: 692, high: 860, anchor: 380, end: true });
     this.pane.page = this;
     put(this.e, this.pane.e);
     this.pane.at = Math.max(0, choices.findIndex(c => c.picked));
@@ -188,6 +188,18 @@ function note(name, words) {
   [].slice.call(App.e.querySelectorAll('.note')).forEach(x => App.e.removeChild(x));
   put(App.e, e); setTimeout(() => { if (e.parentNode) App.e.removeChild(e); }, 8000);
 }
+
+/** The buttons under the line of a player, the same for movies, episodes and channels: what it is, moving and playing, how it plays. */
+const Bar = {
+  add: (page, l) => (side, name, tip, ok) => {
+    const e = put(el('div', 'ic'), name ? icon(name, 38) : el('b', '', tip), name ? el('span', 'tip', tip) : null), k = l.length;
+    e.onclick = () => { page.at = k; page.mark(); ok(); }; e.onmouseenter = () => { if (App.pointer) { page.at = k; page.mark(); } };
+    l.push({ e, ok, side, name: name || 'about' });
+    return e;
+  },
+  fill(bar, l) { empty(bar); ['left', 'middle', 'right'].forEach(s => { const d = put(bar, el('div', s)).lastChild; l.forEach(t => { if (t.side === s) put(d, t.e); }); }); },
+  play: l => l.findIndex(t => t.name === 'play' || t.name === 'pause'),
+};
 
 // ---- things
 

@@ -432,8 +432,8 @@ final class Shelf extends FrameLayout {
             return false;
         }
         switch (k) {
-            case KeyEvent.KEYCODE_DPAD_UP: if (once && list.hasFocus() && button != null) button.requestFocus(); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN: if (once) { if (list.hasFocus() || cards.isEmpty()) host.controls(); else focusFirst(); } return true;      // Up brought it, Down puts it away
+            case KeyEvent.KEYCODE_DPAD_UP: if (once) { if (list.hasFocus() && button != null) button.requestFocus(); else host.controls(); } return true;      // Down brought it, Up goes back
+            case KeyEvent.KEYCODE_DPAD_DOWN: if (once && !list.hasFocus() && !cards.isEmpty()) focusFirst(); return true;
             case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (list.hasFocus()) return false;
                 if (once && f == null) focusFirst();

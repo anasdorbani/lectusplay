@@ -126,7 +126,7 @@ def tour(h, b, shots, phone, plays):
     b.until(how, 'it plays', 60); time.sleep(.3); b.key('down'); time.sleep(.4); pic('live-6-player')
     assert Tv.asked == [2] and Tv.live == 1, (Tv.asked, Tv.live)
     b.say('Input.dispatchKeyEvent', type='rawKeyDown', windowsVirtualKeyCode=33); b.say('Input.dispatchKeyEvent', type='rawKeyDown', windowsVirtualKeyCode=33)
-    b.until("/Regatta 1$/.test(document.querySelector('.head .semi').textContent)", 'two channels up, at once'); b.until(how, 'and it plays', 60)
+    b.until("/Regatta 1(,|$)/.test(document.querySelector('.head .facts').textContent)", 'two channels up, at once'); b.until(how, 'and it plays', 60)
     assert Tv.asked == [2, 5], ('the one between was never asked for', Tv.asked); time.sleep(.5); assert Tv.live == 1, 'only one at a time'
     b.key('up'); time.sleep(.4); pic('live-7-channels'); assert 'Regatta 1' in b.on, b.on
     b.key('down', 'ok'); b.until("/Regatta 2/.test(document.querySelector('.head').textContent)", 'one of the list'); b.until(how, 'it plays too', 60)

@@ -71,6 +71,8 @@ final class SidePanel extends FrameLayout {
     /** What is at the end of a row can change while the panel is open. */
     /** The words under the title. */
     private TextView under;
+    /** They may be a whole story. */
+    void tall() { if (under != null) { under.setMaxLines(16); under.setTextColor(Ui.SOFT); under.setLineSpacing(0, 1.2f); } }
     void under(String s) { if (under != null) Loading.set(under, s); }
     private final java.util.Map<Item, View> ticks = new java.util.HashMap<>();
     /** Its tick is as `checked` says now. */

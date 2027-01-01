@@ -126,6 +126,19 @@ final class Faces {
         return b;
     }
 
+    /** Any picture as a circle on a colour: cut to fill it, or whole inside it as the logos of channels are. */
+    static Bitmap circle(Bitmap of, int size, int ground, boolean fill) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888), flat = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        float w = of.getWidth(), h = of.getHeight(), s = fill ? size / Math.min(w, h) : size / Math.max(w, h), x = (size - w * s) / 2, y = (size - h * s) / 2;
+        Canvas on = new Canvas(flat);
+        on.drawColor(ground);
+        on.drawBitmap(of, null, new android.graphics.RectF(x, y, x + w * s, y + h * s), p);
+        p.setShader(new BitmapShader(flat, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        new Canvas(b).drawCircle(size / 2f, size / 2f, size / 2f, p);
+        return b;
+    }
+
     /** After the page with all of them. */
     static void trim() { drawn.trimToSize(1 << 20); }
 

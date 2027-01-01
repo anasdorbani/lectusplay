@@ -15,7 +15,7 @@ APP = {
     'desk-live': 'DeskLive', 'desk-guide': 'DeskProgrammes', 'desk-player': 'DeskPlayer', 'desk-search': 'search-computer', 'desk-add': 'add-computer', 'desk-welcome': 'start-welcome-desk',
     'desk-person': 'start-person-desk', 'desk-admin': 'admin-person-computer', 'desk-groups': 'admin-groups-computer', 'desk-devices': ('set-devices-computer', (.335, .325, .87, .525)), 'desk-reviews': 'reviews-computer',
     'who': ('start-who-big', (.1, 0.445, .9, .8)), 'tab-home': 'home-upright', 'tab-live': 'UprightLive', 'tab-player': 'TabPlayer', 'tab-player-up': 'UprightPlayer',
-    'phone-home': 'home-phone', 'phone-live': 'Live', 'phone-film': 'film-phone', 'phone-player': 'Player', 'phone-remote': 'remote-phone', 'phone-over': 'admin-timeup-phone',
+    'phone-home': 'home-phone', 'phone-live': 'Live', 'phone-film': 'film-phone', 'phone-player': 'Player', 'phone-page': 'ShowUp', 'phone-channel': 'ChannelUp', 'phone-mini': 'Mini', 'phone-remote': 'remote-phone', 'phone-over': 'admin-timeup-phone',
     'desk-depth': 'deep-film-computer', 'desk-season': 'deep-season-computer', 'desk-programmes': 'DeskProgrammes', 'desk-music': 'now-computer', 'desk-tapes': 'tapes-computer', 'desk-ahead': 'timelineDesk', 'desk-photo': 'photo-computer', 'desk-health': 'care-calm-computer',
     'phone-depth': 'deep-film-phone', 'phone-downs': 'down-phone', 'phone-book': 'book-phone', 'phone-together': 'others-start-phone', 'phone-screens': 'others-screens-phone',
     'desk-signin': 'login-computer', 'desk-first': 'login-new-computer', 'desk-allow': 'allow-computer', 'desk-here': ('home-here-computer', (.275, .285, .725, .54)),

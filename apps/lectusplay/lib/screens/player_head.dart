@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import '../data.dart';
 import '../look.dart';
-import '../parts.dart';
 
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -33,77 +32,42 @@ class About {
     }
     final d = e.date, rest = [if (d != null) '${d.day} ${_months[d.month - 1]} ${d.year}', if (e.minutes case final m?) spell(m)];
     return About(
-      title: e.name, facts: ['Season ${e.season}, episode ${e.number}', ...rest].join(', '), shortly: ['S${e.season} E${e.number}', ...rest].join(', '),
+      title: e.name, facts: [if (i.name.isNotEmpty) i.name, 'season ${e.season}, episode ${e.number}', ...rest].join(', '), shortly: [if (i.name.isNotEmpty) i.name, 'S${e.season} E${e.number}'].join(', '),
       rating: e.rating, story: clear(e), picture: i.poster.isEmpty ? e.picture : i.poster, wide: i.poster.isEmpty && e.picture.isNotEmpty, asking: asking);
   }
 }
 
-/// How large the block is and what of it fits. The story goes first, then the picture; the name and the facts stay as long as there is any room.
-class HeadFit {
-  const HeadFit._(this.height, this.title, this.words, this.lines, this.tall, this.across, this.story, this.gap);
-  final double height, title, words, across, gap;
-  final int lines;
+/// The name and the facts, at the top left of the picture.
+class PlayerHead extends StatelessWidget {
+  const PlayerHead(this.about, {super.key, this.large = true});
+  final About about;
+  final bool large;
 
-  /// The height of the picture, 0 without one.
-  final double tall;
-  final bool story;
-  bool get nothing => height == 0;
-
-  /// [small] beside the back arrow of a phone on its side, [narrow] on one that stands. [scale] is that of the letters.
-  static HeadFit of(double room, double width, {bool small = false, bool narrow = false, bool wide = false, bool picture = true, bool story = true, double scale = 1}) {
-    final title = small ? 20.0 : narrow ? 24.0 : 42.0, words = small ? 13.0 : narrow ? 14.0 : 17.0, lines = narrow ? 3 : 2, gap = (words * .4).roundToDouble();
-    final base = (title * 1.14 + gap + words * 1.4) * scale + 2, more = gap + words * 1.45 * scale * lines + 2;
-    final poster = small ? 87.0 : narrow ? 111.0 : 198.0, still = small ? 66.0 : narrow ? 72.0 : 144.0, tall = wide ? still : poster, across = wide ? tall * 16 / 9 : tall * 2 / 3;
-    final fits = picture && width - across > (small ? 200 : 180);
-    for (final (s, p) in [(story, fits), (false, fits), (false, false)]) {
-      final high = math.max(base + (s ? more : 0), p ? tall : 0.0);
-      if (high <= room) return HeadFit._(high, title, words, lines, p ? tall : 0, p ? across : 0, s, small ? 10 : narrow ? 14 : 24);
-    }
-    return HeadFit._(0, title, words, lines, 0, 0, false, 0);
+  @override
+  Widget build(BuildContext context) {
+    final a = about, title = large ? 28.0 : 16.0, words = large ? 16.0 : 13.0, facts = large || a.shortly.isEmpty ? a.facts : a.shortly;
+    const dark = [Shadow(blurRadius: 10, color: Color(0x99000000))];
+    // What comes late appears in its place.
+    Widget soft(Widget child) => AnimatedSwitcher(duration: const Duration(milliseconds: 220), layoutBuilder: (now, before) => Stack(alignment: Alignment.topLeft, children: [...before, ?now]), child: child);
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Semantics(header: true, child: soft(Text(a.title, key: ValueKey(a.title), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(title, 700, const Color(0xFFFFFFFF), (title * 1.25).roundToDouble()).copyWith(shadows: dark)))),
+      SizedBox(height: large ? 4 : 1),
+      soft(Row(key: ValueKey('$facts${a.rating}'), mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(words, 500, Hue.bright).copyWith(shadows: dark))),
+        if (a.rating case final r?) Padding(padding: EdgeInsets.only(left: facts.isEmpty ? 0 : words * .7), child: Rated(r, size: words)),
+      ])),
+    ]);
   }
 }
 
-class PlayerHead extends StatelessWidget {
-  const PlayerHead(this.about, this.fit, {super.key, this.top = false});
-  final About about;
-  final HeadFit fit;
-
-  /// It hangs from the top of the screen; otherwise it stands on the line.
-  final bool top;
-
+/// A star and what people gave it.
+class Rated extends StatelessWidget {
+  const Rated(this.mark, {super.key, this.size = 15});
+  final double mark, size;
   @override
-  Widget build(BuildContext context) => fit.nothing ? const SizedBox.shrink() : LayoutBuilder(builder: _block);
-
-  Widget _block(BuildContext context, BoxConstraints room) {
-    // Beside the back arrow, "Next episode" stands to the right of the first two lines.
-    final most = top ? math.max(120.0, room.maxWidth - fit.across - fit.gap - 250) : double.infinity;
-    Widget short(Widget child) => ConstrainedBox(constraints: BoxConstraints(maxWidth: most), child: child);
-    final a = about, c = a.channel, facts = (top || fit.title < 30) && a.shortly.isNotEmpty ? a.shortly : a.facts;
-    // What comes late appears in its place.
-    Widget soft(Widget? child, [Alignment at = Alignment.topLeft]) => AnimatedSwitcher(
-      duration: const Duration(milliseconds: 220), layoutBuilder: (now, before) => Stack(alignment: at, children: [...before, ?now]), child: child);
-    final words = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      short(Semantics(header: true, child: soft(Text(a.title, key: ValueKey(a.title), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(fit.title, 700, const Color(0xFFFFFFFF), (fit.title * 1.12).roundToDouble()))))),
-      SizedBox(height: (fit.words * .4).roundToDouble()),
-      short(SizedBox(height: fit.words * 1.4 * MediaQuery.textScalerOf(context).scale(fit.words) / fit.words, child: soft(Row(key: ValueKey('$facts${a.rating}'), mainAxisSize: MainAxisSize.min, children: [
-        Flexible(child: Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(fit.words, 600))),
-        if (a.rating case final r?) Semantics(label: 'Rated $r', excludeSemantics: true, child: Padding(padding: EdgeInsets.only(left: facts.isEmpty ? 0 : fit.words * .8), child: Row(mainAxisSize: MainAxisSize.min, children: [
-          CustomPaint(size: Size.square(fit.words * 1.1), painter: const _Star()), SizedBox(width: fit.words * .35), Text('$r', style: type(fit.words, 600)),
-        ]))),
-      ])))),
-      if (fit.story) Padding(padding: EdgeInsets.only(top: (fit.words * .4).roundToDouble()), child: SizedBox(
-        height: fit.words * 1.45 * MediaQuery.textScalerOf(context).scale(fit.words) / fit.words * fit.lines + 1,
-        child: soft(a.story.isEmpty ? null : Text(a.story, key: ValueKey(a.story), maxLines: fit.lines, overflow: TextOverflow.ellipsis, style: type(fit.words, 500, const Color(0xFFDAD5E4), fit.words * 1.45))))),
-    ]);
-    return SizedBox(height: fit.height, child: Row(crossAxisAlignment: top ? CrossAxisAlignment.start : CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-      if (fit.tall > 0) Padding(padding: EdgeInsets.only(right: fit.gap), child: c != null
-        ? ChannelMark(c, size: math.min(fit.tall, top ? 66 : fit.title < 30 ? 80 : 144))
-        : Container(
-            width: fit.across, height: fit.tall, clipBehavior: Clip.antiAlias, decoration: BoxDecoration(borderRadius: BorderRadius.circular(top ? 6 : 10), boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 32, offset: Offset(0, 10))]),
-            child: Pic(a.picture, width: fit.across))),
-      Flexible(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: top ? 440 : 700), child: words)),
-    ]));
-  }
+  Widget build(BuildContext context) => Semantics(label: 'Rated $mark', excludeSemantics: true, child: Row(mainAxisSize: MainAxisSize.min, children: [
+    CustomPaint(size: Size.square(size * 1.05), painter: const _Star()), SizedBox(width: size * .35), Text('$mark', style: type(size, 600)),
+  ]));
 }
 
 class _Star extends CustomPainter {

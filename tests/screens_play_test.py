@@ -58,7 +58,7 @@ def test(h, b, shots, new):
         b.key('down')
         while not tool(): b.key('down')
         assert name in b.js('App.page.tools.map(function(t){return t.name})'), name
-        while tool() != name: b.key('left' if name == 'version' else 'right')
+        while tool() != name: b.key('right')
         b.key('ok'); time.sleep(.4)
 
     # Pictures of words are painted in by Home, and go away again.

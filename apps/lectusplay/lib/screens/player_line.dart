@@ -68,8 +68,9 @@ class _LineState extends State<Line> {
 
 /// The two shapes everybody knows. One flows into the other, and a press in between turns it round.
 class PlayGlyph extends StatefulWidget {
-  const PlayGlyph(this.playing, {super.key, required this.size});
+  const PlayGlyph(this.playing, {super.key, required this.size, this.color = const Color(0xFFFFFFFF)});
   final bool playing;
+  final Color color;
   final double size;
   @override
   State<PlayGlyph> createState() => _PlayGlyphState();
@@ -83,11 +84,12 @@ class _PlayGlyphState extends State<PlayGlyph> with SingleTickerProviderStateMix
   @override
   void dispose() { way.dispose(); turn.dispose(); super.dispose(); }
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(widget.size), painter: _Glyph(way));
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(widget.size), painter: _Glyph(way, widget.color));
 }
 
 class _Glyph extends CustomPainter {
-  _Glyph(this.turn) : super(repaint: turn);
+  _Glyph(this.turn, this.color) : super(repaint: turn);
+  final Color color;
   final Animation<double> turn;
 
   // On 24 by 24: the two bars, and the two halves of the triangle they become.
@@ -102,13 +104,13 @@ class _Glyph extends CustomPainter {
       all.addPolygon(p, true);
     }
     canvas.scale(size.width / 24);
-    canvas.drawPath(all.shift(const Offset(0, .6)), Paint()..color = const Color(0x73000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4));
-    canvas.drawPath(all, Paint()..color = const Color(0xFFFFFFFF));
-    canvas.drawPath(all, Paint()..color = const Color(0xFFFFFFFF)..style = PaintingStyle.stroke..strokeWidth = 1 + t..strokeJoin = StrokeJoin.round);
+    if (color == const Color(0xFFFFFFFF)) canvas.drawPath(all.shift(const Offset(0, .6)), Paint()..color = const Color(0x73000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4));
+    canvas.drawPath(all, Paint()..color = color);
+    canvas.drawPath(all, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 1 + t..strokeJoin = StrokeJoin.round);
   }
 
   @override
-  bool shouldRepaint(_Glyph old) => old.turn != turn;
+  bool shouldRepaint(_Glyph old) => old.turn != turn || old.color != color;
 }
 
 /// Waiting for the picture: a ring around the place of the glyph. It comes only after a moment, so what is quick never flickers.

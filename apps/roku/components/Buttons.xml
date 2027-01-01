@@ -4,6 +4,7 @@
         <field id="list" type="array" onChange="build" />
         <field id="press" type="string" alwaysNotify="true" />
         <field id="wide" type="integer" />
+        <field id="spread" type="integer" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/lib/ui.brs" />
     <script type="text/brightscript" uri="pkg:/components/Buttons.brs" />

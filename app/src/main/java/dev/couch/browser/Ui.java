@@ -148,6 +148,14 @@ final class Ui {
         t.setCompoundDrawables(d, null, null, null);
         t.setCompoundDrawablePadding(px(gap));
     }
+    /** The same behind the words. */
+    void trail(TextView t, int icon, int size, int gap, int tone) {
+        android.graphics.drawable.Drawable d = c.getDrawable(icon).mutate();
+        d.setBounds(0, 0, px(size), px(size));
+        d.setTint(tone);
+        t.setCompoundDrawables(null, null, d, null);
+        t.setCompoundDrawablePadding(px(gap));
+    }
     static void leadTone(TextView t, int tone) { if (t.getCompoundDrawables()[0] != null) t.getCompoundDrawables()[0].setTint(tone); }
 
     /** Focusable, without Android's own grey focus box. */

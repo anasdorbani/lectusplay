@@ -1,6 +1,6 @@
 part of 'player.dart';
 
-/// The pages of the side panel: sound, subtitles and everything behind "More".
+/// The pages of the side panel: sound, subtitles and everything behind the gear.
 extension _More on _PlayerScreenState {
   static String _shift(Duration d, int digits) => d == Duration.zero ? 'In time' : '${d.isNegative ? '' : '+'}${(d.inMilliseconds / 1000).toStringAsFixed(digits)} s';
   static T _step<T>(List<T> all, T now, int by) => all[(all.indexOf(now) + by) % all.length];
@@ -85,14 +85,19 @@ extension _More on _PlayerScreenState {
   }
 
   // ---- everything else
-  SidePage get _morePage => SidePage('More', (c) {
+  SidePage get _morePage => SidePage('Settings', (c) {
     final side = SidePanel.of(c), live = playing.live, left = _PlayerScreenState.sleepAt?.difference(DateTime.now());
     const next = Ic('right', size: 18, color: Hue.dim);
     void go(VoidCallback then) { side.close(); then(); }
     return [
+      if (_slim) ...[
+        if ((playing.item?.versions.length ?? 0) > 1) SideRow('Version', () => go(() => _versions(context)), icon: 'version', value: version?.name ?? '', end: next),
+        SideRow('Audio', () => side.open(_soundPage), icon: 'sound', value: e.sound?.name ?? '', end: next),
+        SideRow('Subtitles', () => side.open(_subtitlePage), icon: 'subs', value: e.subtitle?.name ?? 'Off', end: next),
+      ],
       if (!live && playing.episode != null) SideRow('More like this', () => go(() => _open(similar: true)), icon: 'layers'),
       if (AppleEngine.can) SideRow('AirPlay', () => go(_air), icon: 'airplay', value: e.elsewhere),
-      if (e.canFloat) SideRow('Small window', () => go(_small), icon: 'popup'),
+      if (e.canFloat) SideRow('Small window', () => go(_float), icon: 'popup'),
       if (!kIsWeb) SideRow('Play on the TV', () => go(_remote), icon: 'remote'),
       if (_canAsk && !_together) SideRow('Watch together', () => go(_askAlong), icon: 'users'),
       SideRow('Sleep timer', () => side.open(_sleepPage), icon: 'moon', value: left == null ? 'Off' : spell(left.inMinutes + 1), end: next),

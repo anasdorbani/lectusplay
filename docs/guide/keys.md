@@ -12,14 +12,23 @@ What each key does, on every page and in the player.
 | More choices | Menu, or hold OK | Menu key |
 | Play what is highlighted | Play/Pause | Play key |
 
+## How the player looks
+
+It is the same for films, episodes and channels, and there are two of them.
+
+- **Large screens** (TV, computer, tablet): the name at the top left. Under the line stand About at the left, play in the middle, and versions, audio, subtitles and settings at the right. Below them is the row with episodes, channels, or more like this.
+- **Phones:** held upright, the picture is at the top and its page below. On its side, the picture has the whole screen.
+
+Questions like "Continue" and buttons like "Skip intro" and "Next episode" always come at the lower right. To save a title, open **About**.
+
 ## The player, with the remote
 
 | Key | What happens |
 |---|---|
 | OK, Play/Pause | Pauses and shows everything. Again plays |
 | Left, Right | 10 seconds back or forward. Hold for more, and it lands when you let go |
-| Down | To the icons, without a pause |
-| Up | Episodes, channels, or more like this |
+| Down | To the buttons, without a pause. Once more: episodes, channels, or more like this |
+| Up | To the line, to look for a place |
 | Back | Hides everything, then leaves |
 | Rewind, fast forward | 30 seconds back or forward |
 | Channel keys, numbers | Another channel |
@@ -50,5 +59,10 @@ Settings, Remote changes what Up and Down, OK, and rewind and fast forward do.
 | Gesture | What happens |
 |---|---|
 | Tap | Shows or hides everything |
-| Double tap at the left or right | 10 seconds back or forward |
+| Double tap at the left or right | 10 seconds back or forward. Each further tap adds 10 |
+| Hold | Twice as fast, until you let go |
+| Two fingers apart | Fills the screen |
+| Swipe up | The whole screen, or what comes next |
+| Swipe down | Out of the whole screen. Once more, and it goes on as a small picture over the other pages |
+| The small picture | Press it to make it large again, throw it aside to stop |
 | Drag along the line | To another place |

@@ -91,7 +91,7 @@ class Player extends Page {
     on('loadedmetadata', () => { if (!this.long && isFinite(v.duration)) this.long = v.duration; if (this.goTo > 1) v.currentTime = this.goTo; this.goTo = null; });
     on('waiting seeking', () => this.turn(true));
     on('playing seeked canplay', () => this.turn(false));
-    on('play pause', () => { this.show(); this.said('/Progress'); if (v.paused) this.save(); });
+    on('play pause', () => { this.icons(); this.show(); this.said('/Progress'); if (v.paused) this.save(); });
     on('ended', () => { const kept = this.save(); if (this.near && this.near.next) this.go(this.near.next); else kept.then(() => this.back(true)); });
     on('error', () => this.less());
     // Another app came in front, or the TV goes off.
@@ -144,37 +144,41 @@ class Player extends Page {
 
   build() {
     const d = (n, sort) => (this[n] = put(this.e, el('div', sort)).lastChild);
-    d('shade', 'all off'); d('subs', 'subs'); d('time', 'clock off'); d('sign', 'sign off'); d('top', 'head off'); d('foot', 'foot off'); d('ask', 'ask'); d('wheel', 'turn'); d('peek', 'peek');
-    put(this.sign, icon('pause', 126));
+    d('shade', 'all off'); d('subs', 'subs'); d('time', 'clock off'); d('top', 'head off'); d('foot', 'foot off'); d('ask', 'ask'); d('wheel', 'turn'); d('peek', 'peek');
     this.line = put(this.foot, el('div', 'line')).lastChild;
     this.line.onclick = e => { const b = this.line.getBoundingClientRect(); this.seek((e.clientX - b.left) / b.width * this.long); };
     this.loaded = put(this.line, el('i')).lastChild; this.played = put(this.line, el('i', 'played')).lastChild; this.knob = put(this.line, el('div', 'knob')).lastChild;
-    this.left = put(this.foot, el('div', 'time')).lastChild; this.bar = put(this.foot, el('div', 'icons')).lastChild;
+    this.left = put(this.foot, el('div', 'time')).lastChild; this.bar = put(this.foot, el('div', 'icons')).lastChild; this.more = put(this.foot, el('div', 'more')).lastChild;
     this.ask.style.display = this.peek.style.display = 'none';
     this.ask.onclick = () => { if (this.offer) this.offer.ok(); };
     this.words = new Words(this.subs); this.at = -1; this.tools = [];
     this.icons();
   }
+  /** The name at the top left; the story is behind About. */
   head() {
-    const i = this.i, t = el('div');
-    put(t, el('h1', 'cut', Title.name(i)), Title.facts(i), i.Overview ? el('p', 'about two', i.Overview) : null);
-    const p = Title.poster(i, 300);
-    put(empty(this.top), p ? put(el('div', 'shot'), img(p)) : null, t);
+    const i = this.i;
+    put(empty(this.top), el('h1', 'cut', Title.name(i)), Title.facts(i));
   }
+  /** As on every large screen: what it is at the left, before, play and next in the middle, how it plays at the right. */
   icons() {
-    const l = [], n = this.near || {}, add = (name, tip, ok) => { const e = put(el('div', 'ic'), icon(name, 38), el('span', 'tip', tip)), k = l.length; e.onclick = () => { this.at = k; this.mark(); ok(); }; e.onmouseenter = () => { if (App.pointer) { this.at = k; this.mark(); } }; l.push({ e, ok, name }); };
-    if (n.previous) add('previous', 'Previous episode', () => this.go(n.previous));
-    if (n.next) add('next', 'Next episode', () => this.go(n.next));
-    if ((this.i && this.i.MediaSources || []).length > 1) add('version', 'Versions', () => this.versions());
-    if (this.streams('Audio').length > 1) add('sound', 'Audio', () => this.sounds());
-    if (this.src && Quality.below(this.src).length) add('film', 'Quality', () => Quality.panel(this));
-    if (this.streams('Subtitle').length) add('subs', 'Subtitles', () => this.subtitles());
-    if (n.all && n.all.length > 1) add('episodes', 'Episodes', () => App.show(new Panel('Episodes', n.all.map(e => ({ name: Title.number(e) + '  ' + e.Name, picked: e.Id === this.i.Id, ok: () => this.go(e) })))));
-    const was = this.tools[this.at] && this.tools[this.at].name;
-    this.tools = l; this.at = l.findIndex(t => t.name === was);
-    empty(this.bar); l.forEach(t => put(this.bar, t.e));
+    const l = [], n = this.near || {}, i = this.i, paused = this.v.paused, add = Bar.add(this, l);
+    if (i) add('left', null, 'About', () => this.about()).classList.add('wide');
+    if (n.previous) add('middle', 'previous', 'Previous episode', () => this.go(n.previous)); else if (!n.next) add('middle', 'back10', 'Back 10 seconds', () => this.jump(-10));
+    add('middle', paused ? 'play' : 'pause', paused ? 'Play' : 'Pause', () => this.toggle()).classList.add('main');
+    if (n.next) add('middle', 'next', 'Next episode', () => this.go(n.next)); else if (!n.previous) add('middle', 'forward10', 'Forward 10 seconds', () => this.jump(10));
+    if ((i && i.MediaSources || []).length > 1) add('right', 'version', 'Versions', () => this.versions());
+    if (this.streams('Audio').length > 1) add('right', 'sound', 'Audio', () => this.sounds());
+    if (this.streams('Subtitle').length) add('right', 'subs', 'Subtitles', () => this.subtitles());
+    if (this.src && Quality.below(this.src).length) add('right', 'film', 'Quality', () => Quality.panel(this));
+    const was = this.tools && this.tools[this.at] && this.tools[this.at].name, play = x => x === 'play' || x === 'pause';
+    this.tools = l; this.at = l.findIndex(t => t.name === was || play(was) && play(t.name));
+    Bar.fill(this.bar, l);
+    empty(this.more); if (n.all && n.all.length > 1) put(this.more, el('span', '', 'Episodes'), icon('down', 28));
+    this.more.onclick = () => this.episodes();
     this.mark();
   }
+  about() { const i = this.i; App.show(new Panel(Title.name(i), [{ name: 'Go on watching', ok: () => {} }], i.Overview || '')); }
+  episodes() { const n = this.near || {}; if (n.all && n.all.length > 1) App.show(new Panel('Episodes', n.all.map(e => ({ name: Title.number(e) + '  ' + e.Name, picked: e.Id === this.i.Id, ok: () => this.go(e) })))); }
   mark() { if (App.page === this && !App.panel) App.mark(!this.shown ? null : this.at < 0 ? this.line : this.tools[this.at].e); }
   turn(on) { clearTimeout(this.slow); if (on) this.slow = setTimeout(() => { this.wheel.style.display = ''; }, 400); else this.wheel.style.display = 'none'; if (on && !this.src) this.wheel.style.display = 'none'; }
   show() {
@@ -185,9 +189,8 @@ class Player extends Page {
   hide() { this.shown = false; this.at = -1; this.draw(); this.mark(); }
   stir() { if (App.pointer) this.show(); }
   draw() {
-    const paused = this.v.paused && this.goTo == null && !!this.src, off = (e, yes) => e.classList.toggle('off', yes), long = this.long || 0, at = this.to != null ? this.to : this.now(), part = x => long ? Math.min(100, x / long * 100) + '%' : '0';
+    const off = (e, yes) => e.classList.toggle('off', yes), long = this.long || 0, at = this.to != null ? this.to : this.now(), part = x => long ? Math.min(100, x / long * 100) + '%' : '0';
     [this.shade, this.time, this.top, this.foot].forEach(e => off(e, !this.shown));
-    off(this.sign, !(this.shown && paused && !this.failed));
     this.subs.className = 'subs' + (this.shown ? ' high' : '');
     if (!this.shown) return;
     const d = new Date(), end = new Date(Date.now() + (long - at) * 1000), t = x => x.getHours() + ':' + two(x.getMinutes());
@@ -298,19 +301,21 @@ class Player extends Page {
       if (this.offer && k === 'ok') return this.offer.ok();
       if (this.offer && k === 'back') { this.no[this.offer.key] = 1; return; }
       if (k === 'back') return this.back();
-      if (k === 'ok') return this.toggle();
+      if (k === 'ok') { this.at = Bar.play(this.tools); this.toggle(); return this.show(); }
       if (k === 'left' || k === 'right') return this.jump(k === 'left' ? -10 : 10);
+      if (k === 'down') this.at = Bar.play(this.tools);
       return this.show();
     }
     if (k === 'back') { if (this.to != null) { clearTimeout(this.soon); this.to = null; return this.show(); } if (this.v.paused) return this.back(); return this.hide(); }
     if (this.at < 0) {
       if (k === 'left' || k === 'right') return this.jump(k === 'left' ? -10 : 10);
       if (k === 'ok') return this.toggle();
-      if (k === 'down' && this.tools.length) this.at = Math.max(0, this.tools.findIndex(t => t.name === 'subs'));
+      if (k === 'down') this.at = Bar.play(this.tools);
     } else {
       if (k === 'left') this.at = Math.max(0, this.at - 1);
       if (k === 'right') this.at = Math.min(this.tools.length - 1, this.at + 1);
       if (k === 'up') this.at = -1;
+      if (k === 'down') { this.show(); return this.episodes(); }
       if (k === 'ok') { this.show(); return this.tools[this.at].ok(); }
     }
     this.show();

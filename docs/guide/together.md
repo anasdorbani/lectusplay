@@ -10,7 +10,7 @@ Everybody watches on their own TV, phone, tablet, computer or browser, at the sa
 2. Choose who watches along. They get a question on their device.
 3. Press Start.
 
-Anybody may pause or jump, and it happens for all. When somebody's connection is slow, the others wait a moment. On a TV, hold OK on the title, or open More in the player.
+Anybody may pause or jump, and it happens for all. When somebody's connection is slow, the others wait a moment. On a TV, hold OK on the title, or open Settings in the player.
 
 ## A link for a guest
 

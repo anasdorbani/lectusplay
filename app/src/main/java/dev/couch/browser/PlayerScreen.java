@@ -38,12 +38,17 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private final FrameLayout top, bar, mark;
     private final LinearLayout head;
     private final TextView title, sub, rated, story, clock, ends, time, aimed, name;
-    private final TextView chapter;
+    private final TextView chapter, sent;
     /** Over the knob while it moves: the picture of that moment, its time, the name of the chapter. */
     private final LinearLayout aiming;
     private final Sheets.Window small;
     private final ImageView star;
-    private final LinearLayout buttons, choices;
+    private final TextView calmTitle, calmSub, hint;
+    private final LinearLayout heading, left, middle, right, choices;
+    private final FrameLayout buttons;
+    /** All buttons from left to right, whichever group they stand in. */
+    private final List<View> tools = new ArrayList<>();
+    private ImageView pause;
     private Shelf shelf;
     private long shelfAt;
     private final Timeline line;
@@ -79,8 +84,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         setFocusable(true);
         if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);
 
-        high = shade(GradientDrawable.Orientation.TOP_BOTTOM, 300, 0xB8, Gravity.TOP);
-        low = shade(GradientDrawable.Orientation.BOTTOM_TOP, 640, 0xF0, Gravity.BOTTOM);
+        high = shade(GradientDrawable.Orientation.TOP_BOTTOM, 330, 0xDB, Gravity.TOP);
+        low = shade(GradientDrawable.Orientation.BOTTOM_TOP, 600, 0xF0, Gravity.BOTTOM);
         foot = shade(GradientDrawable.Orientation.BOTTOM_TOP, 320, 0xCC, Gravity.BOTTOM);
 
         top = layer(new FrameLayout(app));
@@ -94,42 +99,58 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         detailsOn = tv.on("details", false);
         addView(top, new LayoutParams(-1, ui.px(300)));
 
-        // What it is: the poster, the name, the facts and two lines of the story.
+        // What it is, at the top left.
+        heading = ui.column();
+        LinearLayout facts = ui.line();
+        title = over(ui.title("", 48));
+        Ui.oneLine(title);
+        sub = over(ui.text("", 28, 500, Ui.SOFT));
+        Ui.oneLine(sub);
+        sub.setMaxWidth(ui.px(1180));
+        rated = over(ui.text("", 28, 600, Ui.SOFT));
+        star = ui.icon(R.drawable.ic_star_full, Loading.WARN);
+        facts.addView(sub);
+        facts.addView(star, ui.lp(26, 26, 24, 0));
+        facts.addView(rated, ui.lp(-2, -2, 10, 0));
+        heading.addView(title, ui.lp(-1, -2, 0, 0));
+        heading.addView(facts, ui.lp(-1, 40, 0, 4));
+        top.addView(heading, ui.at(EDGE, 54, 1340, -2));
+
+        // Paused for a while: the poster, the name and the story.
         head = layer(ui.line());
         head.setGravity(Gravity.BOTTOM);
         mark = new FrameLayout(app);
         mark.setClipToOutline(true);
         head.addView(mark, ui.lp(200, 300, 0, 0));
-        LinearLayout words = ui.column(), facts = ui.line();
-        title = over(ui.title("", 64));
-        Ui.oneLine(title);
-        sub = over(ui.text("", 28, 600, Ui.TEXT));
-        Ui.oneLine(sub);
-        sub.setMaxWidth(ui.px(1240));
-        rated = over(ui.text("", 28, 600, Ui.TEXT));
-        star = ui.icon(R.drawable.ic_star_full, Loading.WARN);
-        facts.addView(sub);
-        facts.addView(star, ui.lp(28, 28, 24, 0));
-        facts.addView(rated, ui.lp(-2, -2, 10, 0));
+        LinearLayout words = ui.column();
+        calmTitle = over(ui.title("", 64));
+        Ui.oneLine(calmTitle);
+        calmSub = over(ui.text("", 28, 600, Ui.TEXT));
+        Ui.oneLine(calmSub);
         story = over(ui.text("", 28, 500, Ui.SOFT));
         story.setLines(2);                                        // the same height with one line, or while it is on its way
         story.setEllipsize(android.text.TextUtils.TruncateAt.END);
         story.setLineSpacing(0, 1.25f);
-        words.addView(title, ui.lp(-1, -2, 0, 0));
-        words.addView(facts, ui.lp(-1, 40, 0, 10));
+        words.addView(calmTitle, ui.lp(-1, -2, 0, 0));
+        words.addView(calmSub, ui.lp(-1, 40, 0, 10));
         words.addView(story, ui.lp(1060, -2, 0, 10));
         head.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         LayoutParams hp = new LayoutParams(-1, ui.px(300), Gravity.BOTTOM);
-        hp.setMargins(ui.px(EDGE), 0, ui.px(EDGE), ui.px(187));
+        hp.setMargins(ui.px(EDGE), 0, ui.px(EDGE), ui.px(77));
         addView(head, hp);
 
-        // The line, and under it the time and the icons.
+        // The time, under it the line, under that the buttons in three groups, and at the very bottom what Down brings.
         bar = layer(new FrameLayout(app));
         line = new Timeline();
-        bar.addView(line, ui.at(EDGE - Timeline.PAD, 62, 1920 - 2 * EDGE + 2 * Timeline.PAD, 48));
+        bar.addView(line, ui.at(EDGE - Timeline.PAD, 42, 1920 - 2 * EDGE + 2 * Timeline.PAD, 48));
         time = over(ui.text("", 28, 600, Ui.TEXT));
         Ui.oneLine(time);
-        bar.addView(time, ui.at(EDGE, 133, 900, 40));             // of one size, so a new second only draws and never measures
+        bar.addView(time, ui.at(EDGE, 0, 1300, 40));             // of one size, so a new second only draws and never measures
+        sent = ui.text("LIVE", 20, 700, Ui.TEXT);                // the red mark of the event cards, before the time of a channel
+        sent.setGravity(Gravity.CENTER);
+        sent.setBackground(ui.round(0xFFE5263A, 8));
+        sent.setVisibility(GONE);
+        bar.addView(sent, ui.at(EDGE, 4, 66, 32));
         aimed = over(ui.text("", 34, 700, Ui.TEXT));
         aimed.setGravity(Gravity.CENTER);
         chapter = over(ui.text("", 26, 500, Ui.SOFT));
@@ -141,23 +162,34 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         aiming.addView(small = new Sheets.Window(app), new LinearLayout.LayoutParams(-2, -2));
         aiming.addView(aimed, ui.lp(-1, 46, 0, 18));
         aiming.addView(chapter, ui.lp(-1, 36, 0, 0));
-        buttons = ui.line();
-        LayoutParams bp = new LayoutParams(-2, ui.px(ICON), Gravity.END);
-        bp.setMargins(0, ui.px(108), ui.px(EDGE - 24), 0);        // the last icon itself ends where the line ends
-        bar.addView(buttons, bp);
+        buttons = new FrameLayout(app);
+        buttons.setClipChildren(false);
+        left = ui.line(); middle = ui.line(); right = ui.line();
+        buttons.addView(left, new LayoutParams(-2, -1, Gravity.START));
+        buttons.addView(middle, new LayoutParams(-2, -1, Gravity.CENTER_HORIZONTAL));
+        buttons.addView(right, new LayoutParams(-2, -1, Gravity.END));
+        bar.addView(buttons, ui.at(EDGE, 104, 1920 - 2 * EDGE, PLAY));
+        hint = over(ui.text("", 26, 600, Ui.SOFT));
+        ui.trail(hint, R.drawable.ic_down, 26, 10, Ui.SOFT);
+        bar.addView(hint, ui.at(EDGE, 268, -2, 40));
+        buttons.setVisibility(INVISIBLE);
+        hint.setVisibility(INVISIBLE);
         name = ui.text("", 26, 600, Ui.TEXT);
         name.setBackground(ui.round(Ui.alpha(Ui.mix(Ui.INK, Ui.HI, 0.1f), 0xF0), 12));
         name.setPadding(ui.px(16), ui.px(8), ui.px(16), ui.px(8));
         name.setVisibility(INVISIBLE);
         LayoutParams wp = new LayoutParams(-2, -2, Gravity.BOTTOM);
-        wp.bottomMargin = ui.px(BAR - 100);
+        wp.bottomMargin = ui.px(BAR - 268);
         bar.addView(name, wp);
         choices = ui.line();
         choices.setVisibility(GONE);
-        bar.addView(choices, ui.at(EDGE, 96, -2, 76));
+        LayoutParams asks = ui.at(0, 96, -2, 76);           // where "Next episode" stands too
+        asks.gravity = Gravity.END | Gravity.TOP;
+        asks.rightMargin = ui.px(EDGE);
+        bar.addView(choices, asks);
         addView(bar, new LayoutParams(-1, ui.px(BAR), Gravity.BOTTOM));
         LayoutParams ap = new LayoutParams(ui.px(AIMED), -2, Gravity.BOTTOM);
-        ap.bottomMargin = ui.px(172);
+        ap.bottomMargin = ui.px(BAR + 6);
         addView(aiming, ap);
 
         android.widget.ProgressBar turning = new android.widget.ProgressBar(app);
@@ -175,7 +207,9 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     }
 
     /** Nothing important is nearer to the side than this. */
-    private static final int EDGE = 96, BAR = 230, ICON = 84, AIMED = 480;
+    private static final int EDGE = 96, BAR = 330, ICON = 84, PLAY = 104, AIMED = 480;
+    /** So much lower the line stands while nothing else is there. */
+    private static final int SINK = 170;
 
     /** Fades as a whole without a second drawing surface: nothing in it covers anything else. */
     private static <T extends ViewGroup> T layer(T f) {
@@ -188,7 +222,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     /** The middle of what the words leave free. */
     private LayoutParams middle(int w, int h, int under) {
         LayoutParams p = new LayoutParams(w > 0 ? ui.px(w) : w, h > 0 ? ui.px(h) : h, Gravity.CENTER);
-        p.bottomMargin = ui.px(76 - under);
+        p.bottomMargin = ui.px(40 - under);
         return p;
     }
 
@@ -216,15 +250,21 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
 
     private void layers() {
         boolean all = open && !calm, asks = askedAt > 0;
-        fade(high, open);
-        fade(top, open);
+        fade(high, open || shelf != null);
+        fade(top, open || shelf != null);
+        heading.setVisibility(calm ? INVISIBLE : VISIBLE);
         fade(low, open);
-        fade(head, open && aiming.getVisibility() != VISIBLE);
+        fade(head, open && calm);
         fade(foot, peek);
         fade(bar, all || peek);
         fade(buttons, all && !asks);
+        fade(hint, all && !asks && hint.length() > 0);
+        float low = peek && !open ? ui.px(SINK) : 0;
+        if (all || peek) bar.animate().translationY(low).start();
+        aiming.setTranslationY(low);
         line.setVisibility(asks ? INVISIBLE : VISIBLE);
         time.setVisibility(asks ? INVISIBLE : VISIBLE);
+        placeTip();
         engine.lift(shelf != null ? 0.46f : open ? 0.36f : peek ? 0.12f : 0);
     }
 
@@ -233,8 +273,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         v.setTag(on);
         v.animate().cancel();
         float down = v == bar ? ui.px(24) : 0;
-        if (on && v.getVisibility() != VISIBLE) { v.setAlpha(0); v.setTranslationY(down); v.setVisibility(VISIBLE); }
-        v.animate().alpha(on ? 1 : 0).translationY(on ? 0 : down).setDuration(180).withEndAction(on ? null : () -> v.setVisibility(INVISIBLE)).start();
+        if (on && v.getVisibility() != VISIBLE) { v.setAlpha(0); v.setTranslationY(v == bar && peek && !open ? ui.px(SINK) : down); v.setVisibility(VISIBLE); }
+        v.animate().alpha(on ? 1 : 0).translationY(on ? 0 : v == bar ? v.getTranslationY() + down : down).setDuration(180).withEndAction(on ? null : () -> v.setVisibility(INVISIBLE)).start();
     }
 
     /** Only the line, for as long as it moves and a moment after. */
@@ -335,7 +375,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         facts = play.sub == null ? "" : play.sub;
         if (e != null) {
             String when = e.note("");
-            facts = e.place() + (when.isEmpty() ? "" : ", " + when);
+            String of = play.item == null || title(play).equals(play.item.name) ? "" : play.item.name + ", ";
+            facts = (of.isEmpty() ? e.place() : of + e.place().substring(0, 1).toLowerCase(java.util.Locale.ROOT) + e.place().substring(1)) + (when.isEmpty() ? "" : ", " + when);
             text = e.plot == null ? "" : e.plot;            // its own or none: that of the show is about something else
             rate = mark(e.rating);
         } else if (play.past != null) text = play.past.text == null ? "" : play.past.text;
@@ -374,8 +415,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private void ask(long from) {
         engine.pause(true);
         askedAt = android.os.SystemClock.uptimeMillis();
-        choice("Continue from " + SeekBarView.clock((int) (from / 1000)), R.drawable.ic_play, true).to(1, ANSWER);
         choice("From the start", R.drawable.ic_restart, false);
+        choice("Continue from " + SeekBarView.clock((int) (from / 1000)), R.drawable.ic_play, true).to(1, ANSWER);
         Ui.closeEnds(choices);
         choices.setVisibility(VISIBLE);
         layers();
@@ -415,9 +456,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private void calm(boolean on) {
         if (calm == on) return;
         calm = on;
-        if (on) requestFocus();                                   // the line goes away
+        if (on) requestFocus();                                   // the buttons go away
         layers();
-        head.animate().translationY(on ? ui.px(110) : 0).setDuration(200).start();
         refresh();
     }
 
@@ -561,8 +601,9 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (wait && !ring) { removeCallbacks(redraw); postDelayed(redraw, BLINK); }
         spinner.setVisibility(ring ? VISIBLE : GONE);
         sign.play(paused);
+        if (pause != null) face(pause, paused ? "Play" : "Pause", paused ? R.drawable.ic_play : R.drawable.ic_pause);
         Loading.set(clock, Tv.clock(System.currentTimeMillis()));
-        fade(sign, !ring && trouble == null && askedAt == 0 && shelf == null && !calm && !detailsOn && (t < signUntil || open && (paused || engine.pictured())));
+        fade(sign, !ring && trouble == null && askedAt == 0 && shelf == null && !detailsOn && t < signUntil && !open);
         if (play.live()) liveTimes(); else filmTimes();
         if (detailsOn) showDetails();
         offers();
@@ -582,8 +623,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
 
     /** Where a jump will land, over the knob while it moves. */
     private void aimed(String s, float part, String of) {
-        boolean on = aim >= 0 && (peek || open && small.sheets() != null);          // with everything open the story stands there, unless there are pictures
-        fade(head, open && !on);
+        boolean on = aim >= 0 && (peek || open);
         aiming.setVisibility(on ? VISIBLE : INVISIBLE);
         if (aim < 0) return;
         Loading.set(aimed, s);
@@ -599,7 +639,10 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private void filmTimes() {
         long at = aim >= 0 ? aim : engine.position(), len = engine.length();
         String here = SeekBarView.clock((int) (at / 1000));
-        time(here, len > 0 ? " / " + SeekBarView.clock((int) (len / 1000)) : "");
+        Ui.gone(sent, true);
+        time.setTranslationX(0);
+        String part = chapter(at);
+        time(here, (len > 0 ? " / " + SeekBarView.clock((int) (len / 1000)) : "") + (part.isEmpty() ? "" : "    " + part));
         float of = Math.max(1, len);
         line.set(at / of, engine.position() / of, engine.loaded() / of);
         if (cutsFrom != engine.chapters || cutsLen != len) cut(len);
@@ -607,7 +650,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (peek || open) small.ahead(at);
         aimed(here, at / of, chapter(at));
         Loading.set(ends, len > 0 ? "Ends " + Tv.clock(System.currentTimeMillis() + (long) ((len - at) / engine.speed())) : "");
-        Loading.set(sub, calm && len > 0 ? (facts.isEmpty() ? "" : facts + ", ") + Tv.minutes((int) ((len - at) / 1000)) + " left" : facts);
+        Loading.set(sub, facts);
+        if (calm) Loading.set(calmSub, len > 0 ? (facts.isEmpty() ? "" : facts + ", ") + Tv.minutes((int) ((len - at) / 1000)) + " left" : facts);
     }
 
     /** The episode has its own name on top. Without one the show stands there. */
@@ -641,15 +685,21 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             after = l.size() > (show == null ? 0 : 1) ? l.get(show == null ? 0 : 1) : null;
         }
         Loading.set(title, show != null ? show.title : play.item.name);
+        Loading.set(calmTitle, title.getText().toString());
         String c = (play.item.num > 0 ? play.item.num + " " : "") + play.item.name;
         boolean late = behind > 12000;
         Loading.set(sub, show == null ? play.item.num > 0 ? "Channel " + play.item.num : "" : c + ", " + Tv.clock(show.start) + " to " + Tv.clock(show.stop));
+        Loading.set(calmSub, sub.getText().toString());
         String text = show == null || show.text == null ? "" : show.text;
         Loading.set(story, text);
         Ui.gone(story, text.isEmpty());
         long a = show != null ? show.start : now - Math.max(60000, engine.room()), b = show != null ? show.stop : now;
-        String here = late ? "-" + SeekBarView.clock((int) (behind / 1000)) : "Live";
-        time(here, after != null ? "   " + Tv.clock(after.start) + " " + after.title : "");
+        boolean marked = !late && askedAt == 0;
+        Ui.gone(sent, !marked);
+        time.setTranslationX(marked ? ui.px(82) : 0);
+        long left = show == null ? 0 : Math.max(1, (show.stop - now) / 60000);
+        time(late ? "-" + SeekBarView.clock((int) (behind / 1000)) : show == null ? "" : left < 60 ? left + " min left" : left / 60 + " h " + (left % 60 > 0 ? left % 60 + " min " : "") + "left",
+            after != null ? "    Then " + after.title : "");
         float len = Math.max(1, b - a), part = (at - a) / len;
         line.set(part, (now - engine.room() - a) / len, (now - a) / len);
         aimed(aim == 0 ? "Live" : "-" + SeekBarView.clock((int) (behind / 1000)), part, "");
@@ -673,7 +723,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private void fill() {
         View was = buttons.findFocus();
         CharSequence had = was == null ? null : was.getContentDescription();
-        buttons.removeAllViews();
+        for (LinearLayout g : new LinearLayout[]{left, middle, right}) g.removeAllViews();
+        tools.clear();
         record = goLive = null;
         fade(name, false);
         ends.setCompoundDrawables(null, null, null, null);
@@ -681,27 +732,38 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         boolean live = play.live(), zaps = live && play.around.size() > 1, show = play.episodes.size() > 1;
         int kind = Shelf.kind(play);
         title.setText(title(play));
+        calmTitle.setText(title.getText());
         about();
         Play.Episode e = play.episode();
         boolean channel = live || play.past != null;
-        art(channel ? play.item.name : null, e != null && (play.icon == null || play.icon.isEmpty()) ? e.pic : play.icon);      // of an episode the poster of its show
-        if (zaps) { tool("Previous channel", R.drawable.ic_previous, () -> zap(-1)); tool("Next channel", R.drawable.ic_following, () -> zap(1)); }
-        if (show) { dim(tool("Previous episode", R.drawable.ic_previous, () -> step(-1)), play.at < 1); dim(tool("Next episode", R.drawable.ic_following, () -> step(1)), play.next() == null); }
-        if (live) { goLive = tool("Go live", R.drawable.ic_live, () -> { aim = 0; land(); refresh(); }); goLive.setVisibility(GONE); }
-        else if (play.past != null && System.currentTimeMillis() < play.past.stop) tool("Go live", R.drawable.ic_live, () -> app.watch(Play.of(tv, play.item), 0));
-        if (play.swaps()) tool("Versions", R.drawable.ic_version, this::versions);
-        if (play.sizes()) tool("Picture", R.drawable.ic_monitor, this::size);
-        tool("Audio", R.drawable.ic_sound, this::audio);
-        tool("Subtitles", R.drawable.ic_subs, this::subtitles);
-        if (live && tv.limits().record) record = tool("Record", R.drawable.ic_record, () -> { if (!stopRecording()) record(); });
-        if (kind == Shelf.EPISODES || kind == Shelf.CHANNELS) tool(Shelf.title(kind), kind == Shelf.EPISODES ? R.drawable.ic_episodes : R.drawable.ic_channel, () -> shelf(kind));
-        else if (Shelf.alike(play)) tool(Shelf.title(Shelf.LIKE), R.drawable.ic_layers, () -> shelf(Shelf.LIKE));
-        tool("More", R.drawable.ic_more, this::more);
-        Ui.closeEnds(buttons);
+        String art = e != null && (play.icon == null || play.icon.isEmpty()) ? e.pic : play.icon;      // of an episode the poster of its show
+        art(channel ? play.item.name : null, art);
+        // What it is, and whether it is kept.
+        if (play.item != null && play.file == null) {
+            more(channel ? play.item.name : null, art);
+        }
+        if (live) { goLive = tool(left, "Go live", R.drawable.ic_live, () -> { aim = 0; land(); refresh(); }); goLive.setVisibility(GONE); }
+        else if (play.past != null && System.currentTimeMillis() < play.past.stop) tool(left, "Go live", R.drawable.ic_live, () -> app.watch(Play.of(tv, play.item), 0));
+        // What everybody looks for, in the middle.
+        if (zaps) tool(middle, "Previous channel", R.drawable.ic_previous, () -> zap(-1));
+        else if (show) dim(tool(middle, "Previous episode", R.drawable.ic_previous, () -> step(-1)), play.at < 1);
+        else if (!live) tool(middle, "Back 10 seconds", R.drawable.ic_back10, () -> nudge(-10000));
+        pause = tool(middle, "Pause", R.drawable.ic_pause, this::press);
+        if (zaps) tool(middle, "Next channel", R.drawable.ic_following, () -> zap(1));
+        else if (show) dim(tool(middle, "Next episode", R.drawable.ic_following, () -> step(1)), play.next() == null);
+        else if (!live) tool(middle, "Forward 10 seconds", R.drawable.ic_forward10, () -> nudge(10000));
+        // How it is shown and heard.
+        if (play.swaps()) tool(right, "Versions", R.drawable.ic_version, this::versions);
+        tool(right, "Audio", R.drawable.ic_sound, this::audio);
+        tool(right, "Subtitles", R.drawable.ic_subs, this::subtitles);
+        if (live && tv.limits().record) record = tool(right, "Record", R.drawable.ic_record, () -> { if (!stopRecording()) record(); });
+        tool(right, "Settings", R.drawable.ic_gear, this::more);
+        hint.setText(kind == Shelf.NONE ? "" : Shelf.title(kind));
+        layers();
         refresh();
         if (!open || !app.quiet() || card != null || askedAt > 0) return;
         // The highlight stays on the same button, so channels can be stepped through.
-        for (int i = 0; had != null && i < buttons.getChildCount(); i++) { View v = buttons.getChildAt(i); if (had.equals(v.getContentDescription()) && v.isFocusable()) { v.requestFocus(); return; } }
+        for (View v : tools) if (had != null && had.equals(v.getContentDescription()) && v.isFocusable()) { v.requestFocus(); return; }
         focusControls();
     }
 
@@ -724,26 +786,80 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     /** Without a picture the words begin where it would have been. */
     private void frame(boolean on) {
         Ui.gone(mark, !on);
-        View words = (View) title.getParent();
+        View words = (View) calmTitle.getParent();
         ((LinearLayout.LayoutParams) words.getLayoutParams()).leftMargin = on ? ui.px(36) : 0;
         words.requestLayout();
     }
     /** For tests: whether the picture has its place. */
     boolean framed() { return mark.getVisibility() == VISIBLE; }
 
-    private ImageView tool(String label, int icon, Runnable press) {
-        ImageView v = ui.dot(label, icon, ICON, () -> { used = moves(label) ? null : label; press.run(); });
-        OnFocusChangeListener had = v.getOnFocusChangeListener();
-        v.setOnFocusChangeListener((x, on) -> { had.onFocusChange(x, on); named(v, on); });
-        buttons.addView(v, ui.lp(ICON, ICON, buttons.getChildCount() == 0 ? 0 : 12, 0));
+    /** Every button has its own soft ground, and the one that is highlighted turns white. */
+    private ImageView tool(LinearLayout in, String label, int icon, Runnable press) {
+        int size = in == middle && middle.getChildCount() == 1 || icon == R.drawable.ic_pause ? PLAY : ICON;
+        ImageView[] me = {null};
+        ImageView v = me[0] = ui.dot(label, icon, size, () -> { used = moves(me[0].getContentDescription()) ? null : me[0].getContentDescription().toString(); press.run(); });
+        if (size == PLAY) { int p = ui.px(27); v.setPadding(p, p, p, p); }
+        v.setBackground(ui.round(GROUND, size / 2));
+        v.setOnFocusChangeListener((x, on) -> {
+            v.setBackground(ui.round(on ? Ui.TEXT : GROUND, size / 2));
+            v.setImageTintList(ColorStateList.valueOf(on ? Ui.INK : Ui.TEXT));
+            named(v, on);
+        });
+        put(in, v, size, size);
         return v;
     }
+    private static final int GROUND = 0x24FFFFFF;
+    private void put(LinearLayout in, View v, int w, int h) { in.addView(v, ui.lp(w, h, in.getChildCount() == 0 ? 0 : 16, 0)); tools.add(v); }
+
+    /** The picture of it in a circle, and the way to its story. */
+    private void more(String channel, String url) {
+        LinearLayout b = ui.button("About", 0, ICON, GROUND, this::story);
+        b.setPadding(ui.px(10), 0, ui.px(32), 0);
+        FrameLayout f = new FrameLayout(app);
+        f.setBackground(ui.round(Ui.RAISED, 32));
+        f.setClipToOutline(true);
+        View l = channel == null ? null : ui.letter(channel, 64);
+        if (l != null) f.addView(l, new LayoutParams(-1, -1));
+        ImageView i = new ImageView(app);
+        i.setScaleType(channel != null ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+        f.addView(i, new LayoutParams(-1, -1));
+        app.pics.into(i, url, ui.px(132), new Pics.Got() {
+            @Override public void on(android.graphics.Bitmap x) { if (l != null) l.setVisibility(INVISIBLE); i.setImageBitmap(Faces.circle(x, ui.px(64), Ui.RAISED, channel == null)); }
+            @Override public void none() { if (channel == null) Ui.gone(f, true); }
+        });
+        b.addView(f, 0, ui.lp(64, 64, 0, 0));
+        TextView t = (TextView) b.getChildAt(1);
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = ui.px(18);
+        b.setOnFocusChangeListener((v, on) -> { b.setBackground(ui.round(on ? Ui.TEXT : GROUND, ICON / 2)); t.setTextColor(on ? Ui.INK : Ui.TEXT); });
+        put(left, b, -2, ICON);
+    }
+
+    private void story() {
+        used = "About";
+        List<SidePanel.Item> l = new ArrayList<>();
+        final Item t = play.item;
+        boolean channel = play.live() || play.past != null;
+        if (!channel) l.add(new SidePanel.Item(play.episode() != null ? "Open the show" : "Open its page", R.drawable.ic_open, null, () -> { app.pop(); app.openTitle(t); }));
+        else l.add(new SidePanel.Item("Guide", R.drawable.ic_calendar, null, app::showChannels));
+        if (play.item != null) {
+            boolean in = tv.db.has(tv.who(), kept(), play.item.key());
+            l.add(new SidePanel.Item(in ? "Saved" : kept().equals(TvDb.FAV) ? "Add to favourites" : "Save to My list", in ? R.drawable.ic_heart_full : R.drawable.ic_heart, null, () -> app.save(play.item, kept())));
+        }
+        if (Shelf.alike(play)) l.add(new SidePanel.Item(Shelf.title(Shelf.LIKE), R.drawable.ic_layers, null, () -> shelf(Shelf.LIKE)));
+        String text = story.getText().toString(), under = sub.getText().toString() + (rated.length() > 0 ? ", rated " + rated.getText() : "");
+        open(false);
+        app.openPanel(title.getText().toString(), under + (text.isEmpty() ? "" : "\n\n" + text), l, false);
+        if (app.panel() != null) app.panel().tall();
+    }
+
+    private String kept() { return play.live() || play.past != null ? TvDb.FAV : TvDb.MINE; }
+
     private static void dim(View v, boolean on) { v.setAlpha(on ? 0.3f : 1); v.setFocusable(!on); }
 
-    /** Everybody knows these two. */
-    private static boolean moves(CharSequence name) { return name.toString().startsWith("Previous ") || name.toString().startsWith("Next "); }
+    /** Everybody knows these. */
+    private static boolean moves(CharSequence name) { String s = name.toString(); return s.equals("Play") || s.equals("Pause") || s.startsWith("Previous ") || s.startsWith("Next ") || s.endsWith(" 10 seconds"); }
 
-    /** The name of the highlighted icon, over it. */
+    /** The name of the highlighted icon, under it. */
     private void named(View v, boolean on) {
         CharSequence s = v.getContentDescription();
         if (!on || moves(s)) { fade(name, false); return; }
@@ -751,8 +867,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         fade(name, true);
         name.post(() -> {                                         // when both have their places
             if (!v.isFocused()) return;
-            float x = buttons.getLeft() + v.getLeft() + (v.getWidth() - name.getWidth()) / 2f;
-            name.setTranslationX(Math.min(x, getWidth() - ui.px(EDGE - 40) - name.getWidth()));
+            float x = buttons.getLeft() + ((View) v.getParent()).getLeft() + v.getLeft() + (v.getWidth() - name.getWidth()) / 2f;
+            name.setTranslationX(Math.min(Math.max(ui.px(EDGE - 40), x), getWidth() - ui.px(EDGE - 40) - name.getWidth()));
         });
     }
 
@@ -763,17 +879,20 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (tool.isFocused()) named(tool, true);
     }
 
-    private void focusControls() { (askedAt > 0 ? choices.getChildAt(0) : line).requestFocus(); }
+    private void focusControls() { View v = askedAt > 0 ? choices.getChildAt(1) : pause; (v == null ? line : v).requestFocus(); }
 
-    /** Down from the line: the icon that was used last, or else the first choice, never another episode by accident. */
+    /** Down from the line: the button that was used last, or else the one in the middle. */
     private void focusIcons() {
-        View to = null;
-        for (int i = 0; i < buttons.getChildCount(); i++) {
-            View v = buttons.getChildAt(i);
-            if (v.getVisibility() != VISIBLE || moves(v.getContentDescription())) continue;
-            if (to == null || v.getContentDescription().equals(used)) to = v;
+        for (View v : tools) if (used != null && used.contentEquals(v.getContentDescription()) && v.getVisibility() == VISIBLE && v.isFocusable()) { v.requestFocus(); return; }
+        focusControls();
+    }
+
+    /** One button to the left or to the right, past those that do nothing now. */
+    private void beside(int by) {
+        for (int i = tools.indexOf(buttons.findFocus()) + by; i >= 0 && i < tools.size(); i += by) {
+            View v = tools.get(i);
+            if (v.getVisibility() == VISIBLE && v.isFocusable()) { v.requestFocus(); return; }
         }
-        if (to != null) to.requestFocus();
     }
 
     // ---- the shelf at the bottom
@@ -832,6 +951,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         hideAt = stays();
         if (on == open) { if (on && calm) { calm(false); focusControls(); } return; }
         open = on;
+        used = null;
         peek = false;
         if (!on && aim >= 0) land();
         calm(false);
@@ -902,11 +1022,11 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
             boolean icons = buttons.hasFocus(), offer = tip != null && tip.hasFocus();
             switch (k) {
                 case KeyEvent.KEYCODE_DPAD_UP:
-                    if (once) { if (icons) line.requestFocus(); else if (tip != null && !offer) tip.requestFocus(); else if (Shelf.kind(play) != Shelf.NONE) shelf(true); }
+                    if (once) { if (icons) line.requestFocus(); else if (tip != null && !offer) tip.requestFocus(); }
                     return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN: if (once) { if (offer) line.requestFocus(); else if (!icons) focusIcons(); } return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: if (once) { if (offer) line.requestFocus(); else if (!icons) focusIcons(); else if (Shelf.kind(play) != Shelf.NONE) shelf(true); } return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT:
-                case KeyEvent.KEYCODE_DPAD_RIGHT: if (icons) return false; move(e, k == KeyEvent.KEYCODE_DPAD_LEFT ? -pace(e.getRepeatCount()) : pace(e.getRepeatCount())); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: if (icons) { if (down) beside(k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1); return true; } move(e, k == KeyEvent.KEYCODE_DPAD_LEFT ? -pace(e.getRepeatCount()) : pace(e.getRepeatCount())); return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER: if (findFocus() != this) return false; if (once) press(); return true;
             }
@@ -915,8 +1035,8 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         // Nothing on screen but the picture.
         if (play.live() && play.around.size() > 1 && tv.set("keys.updown", "list").equals("zap") && (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN)) { if (once) zap(k == KeyEvent.KEYCODE_DPAD_UP ? 1 : -1); return true; }
         switch (k) {
-            case KeyEvent.KEYCODE_DPAD_UP: if (once) { if (Shelf.kind(play) != Shelf.NONE) shelf(true); else open(true); } return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN: if (once) { open(true); focusIcons(); } return true;
+            case KeyEvent.KEYCODE_DPAD_UP: if (once) { if (Shelf.kind(play) == Shelf.CHANNELS) shelf(true); else { open(true); line.requestFocus(); } } return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: if (once) open(true); return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT: move(e, k == KeyEvent.KEYCODE_DPAD_LEFT ? -pace(e.getRepeatCount()) : pace(e.getRepeatCount())); return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
@@ -965,6 +1085,9 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         postDelayed(landing, 1500);                               // should the end of the press never come
         refresh();
     }
+
+    /** A press of a button: several are one jump. */
+    private void nudge(long ms) { skipBy(ms); removeCallbacks(landing); postDelayed(landing, 550); }
 
     private static long pace(int repeat) { return repeat > 30 ? 60000 : repeat > 10 ? 30000 : 10000; }
 
@@ -1085,7 +1208,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         if (tip == null) {
             tip = ui.button(TIPS[want], R.drawable.ic_following, 76, 0, this::takeTip);
             fill = filled(tip, Ui.alpha(Ui.INK, 0x99));
-            addView(tip, new LayoutParams(-2, ui.px(76), Gravity.END));
+            addView(tip, new LayoutParams(-2, ui.px(76), Gravity.END | Gravity.BOTTOM));
             placeTip();
             if (!open && shelf == null && card == null && app.quiet()) tip.requestFocus();
         }
@@ -1108,7 +1231,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private void placeTip() {
         if (tip == null) return;
         LayoutParams p = (LayoutParams) tip.getLayoutParams();
-        p.setMargins(0, ui.px(open ? 196 : 64), ui.px(EDGE), 0);
+        p.setMargins(0, 0, ui.px(EDGE), ui.px(shelf != null ? 560 : open && !calm ? BAR + 24 : peek ? BAR - SINK + 24 : 96));
         tip.setLayoutParams(p);
     }
 
@@ -1366,12 +1489,11 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         boolean live = play.live();
         if (live) {
             if (play.item.archive > 0 && show != null) l.add(new SidePanel.Item("Start over", R.drawable.ic_restart, null, this::fromStart));
-            boolean fav = tv.db.has(tv.who(), TvDb.FAV, play.key);
-            l.add(new SidePanel.Item(fav ? "Remove from favourites" : "Add to favourites", fav ? R.drawable.ic_heart_full : R.drawable.ic_heart, null, () -> app.save(play.item, TvDb.FAV)));
             l.add(new SidePanel.Item("Guide", R.drawable.ic_calendar, null, app::showChannels));
         } else {
             if (Shelf.kind(play) == Shelf.EPISODES && Shelf.alike(play)) l.add(new SidePanel.Item(Shelf.title(Shelf.LIKE), R.drawable.ic_layers, null, () -> shelf(Shelf.LIKE)));
             l.add(new SidePanel.Item("Speed", R.drawable.ic_speed, pace(engine.speed()), this::speed));
+            if (play.sizes()) l.add(new SidePanel.Item("Picture", R.drawable.ic_monitor, null, this::size));
         }
         SidePanel.Item shape = new SidePanel.Item("Picture shape", R.drawable.ic_shape, engine.shape, null);
         shape.shift = s -> {
@@ -1400,7 +1522,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
         SidePanel.Item with = Together.row(app, tv.rooms.title(play, 0), this::together);
         if (with != null) l.add(Math.min(l.size(), 1), with);
         if (together != null && together.on()) l.removeIf(i -> "Speed".equals(i.label));
-        panel("More", null, l);
+        panel("Settings", null, l);
     }
 
     private void onlyThis() {

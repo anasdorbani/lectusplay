@@ -15,14 +15,15 @@ sub init()
     m.ends = words(m.info, "", 1430, 124, 400, 26, false)
     m.ends.horizAlign = "right"
     m.ends.color = "0xCFC9DBFF"
-    m.sign = mk("Poster", m.info, { "translation": [896, 476], "width": 128, "height": 128, "uri": "pkg:/images/icons/pause.png", "visible": false })
-    mk("Rectangle", m.info, { "translation": [90, 890], "width": 1740, "height": 8, "color": "0xFFFFFF40" })
-    m.part = mk("Rectangle", m.info, { "translation": [90, 890], "width": 0, "height": 8, "color": "0xA37BF5FF" })
-    m.knob = mk("Poster", m.info, { "translation": [78, 882], "width": 24, "height": 24, "uri": "pkg:/images/circle.png" })
-    m.left = words(m.info, "", 90, 918, 600, 28, true)
-    m.buttons = mk("Buttons", m.info, { "translation": [90, 966] })
+    mk("Rectangle", m.info, { "translation": [90, 850], "width": 1740, "height": 8, "color": "0xFFFFFF40" })
+    m.part = mk("Rectangle", m.info, { "translation": [90, 850], "width": 0, "height": 8, "color": "0xA37BF5FF" })
+    m.knob = mk("Poster", m.info, { "translation": [78, 842], "width": 24, "height": 24, "uri": "pkg:/images/circle.png" })
+    m.left = words(m.info, "", 90, 800, 600, 28, true)
+    m.buttons = mk("Buttons", m.info, { "translation": [90, 882], "spread": 1740 })
+    m.more = words(m.info, "", 90, 1014, 600, 28, true)
+    m.more.color = "0xCFC9DBFF"
     m.buttons.observeField("press", "onPress")
-    m.offer = mk("Group", m.top, { "translation": [1480, 900], "visible": false })
+    m.offer = mk("Group", m.top, { "translation": [1480, 690], "visible": false })
     m.offerBack = mk("Poster", m.offer, { "uri": "pkg:/images/pill.9.png", "width": 350, "height": 76, "blendColor": "0x7C3AEDFF" })
     m.offerWords = words(m.offer, "", 0, 0, 350, 30, true)
     m.offerWords.height = 76
@@ -45,6 +46,7 @@ sub init()
     m.top.observeField("closed", "onClosed")
     m.session = ""
     m.turn = 0
+    m.going = true
     m.over = false
     m.round = 0
 end sub
@@ -368,11 +370,17 @@ end sub
 
 sub tools()
     l = []
-    if beside(-1) <> invalid then l.push({ "id": "previous", "icon": "previous", "text": "Previous episode" })
-    if beside(1) <> invalid then l.push({ "id": "next", "icon": "next", "text": "Next episode" })
-    if streams("Audio").count() > 1 then l.push({ "id": "sound", "icon": "sound", "text": "Audio" })
-    if streams("Subtitle").count() > 0 then l.push({ "id": "subs", "icon": "subs", "text": "Subtitles" })
-    if m.near.count() > 1 then l.push({ "id": "episodes", "icon": "episodes", "text": "Episodes" })
+    if beside(-1) <> invalid then l.push({ "id": "previous", "icon": "previous", "text": "Previous episode", "side": "middle" })
+    if m.going = false then
+        l.push({ "id": "play", "icon": "play", "text": "Play", "side": "middle", "main": true })
+    else
+        l.push({ "id": "play", "icon": "pause", "text": "Pause", "side": "middle", "main": true })
+    end if
+    if beside(1) <> invalid then l.push({ "id": "next", "icon": "next", "text": "Next episode", "side": "middle" })
+    if streams("Audio").count() > 1 then l.push({ "id": "sound", "icon": "sound", "text": "Audio", "side": "right" })
+    if streams("Subtitle").count() > 0 then l.push({ "id": "subs", "icon": "subs", "text": "Subtitles", "side": "right" })
+    m.more.text = ""
+    if m.near.count() > 1 then m.more.text = "Episodes: press down"
     m.buttons.list = l
 end sub
 
@@ -397,9 +405,13 @@ sub draw()
     wide = 0
     if m.long > 0 then wide = int(1740 * least(1, at / m.long))
     m.part.width = wide
-    m.knob.translation = [78 + wide, 882]
+    m.knob.translation = [78 + wide, 842]
     m.left.text = clock(at) + " / " + clock(m.long)
-    m.sign.visible = (m.video.state = "paused")
+    going = (m.video.state <> "paused")
+    if m.going <> going then
+        m.going = going
+        tools()
+    end if
     now = nowSeconds()
     m.clock.text = hour(now * 1000#)
     m.ends.text = ""
@@ -518,6 +530,9 @@ sub onPress(e as Object)
         turnTo(beside(-1))
     else if id = "next" then
         turnTo(beside(1))
+    else if id = "play" then
+        pause()
+        show()
     else
         choose(id)
     end if
@@ -621,6 +636,8 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         if m.offered <> "" then accept() else pause()
     else if key = "options" then
         if streams("Subtitle").count() > 0 then choose("subs")
+    else if key = "down" and m.buttons.isInFocusChain() then
+        if m.near.count() > 1 then choose("episodes")
     else if key = "down" then
         show()
         if m.buttons.list <> invalid then

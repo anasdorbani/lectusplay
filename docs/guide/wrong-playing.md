@@ -4,7 +4,7 @@ Look for what you see.
 
 ## It stops to load
 
-Open More, **Network and picture** in the player. If the speed is below what the film needs, choose a smaller version. On a TV you can also set Settings, Player, Loading ahead, to More. For your own films, **Quality** in More makes it smaller (on a TV under Picture).
+Open Settings, **Network and picture** in the player. If the speed is below what the film needs, choose a smaller version. On a TV you can also set Settings, Player, Loading ahead, to More. For your own films, **Quality** in More makes it smaller (on a TV under Picture).
 
 ## The picture is there, but no sound, in a browser
 
@@ -16,7 +16,7 @@ LectusPlay Home converts your own films. Settings, Library has a **Test** that s
 
 ## Sound but a broken picture, on a TV
 
-More, Decoder, **Software**. Not for 4K.
+Settings in the player, Decoder, **Software**. Not for 4K.
 
 ## A version does not open
 

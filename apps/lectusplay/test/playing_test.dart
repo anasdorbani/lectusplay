@@ -68,7 +68,7 @@ Future<void> end(WidgetTester t) async { await t.pumpWidget(const SizedBox()); f
 Finder row(String text) => find.byWidgetPredicate((w) => w is SideRow && w.text == text);
 Future<void> page(WidgetTester t, String name) async {
   await t.sendKeyEvent(LogicalKeyboardKey.f5); await run(t, .5); // the controls come
-  await t.tap(find.bySemanticsLabel('More').last); await run(t, 1);
+  await t.tap(find.bySemanticsLabel('Settings').last); await run(t, 1);
   await t.dragUntilVisible(row(name), find.byType(ListView).last, const Offset(0, -60)); await run(t, .5);
   await t.tap(row(name)); await run(t, 1);
 }
@@ -76,9 +76,9 @@ Future<void> page(WidgetTester t, String name) async {
 void main() {
   testWidgets('a swipe brings the next channel along with the finger', (t) async {
     final l = Demo(at: _at), all = await l.channels(group: 'Sports'), first = all.first, next = all[1];
-    await look(t, 'PlayerZap', phone, library: l, home: PlayerScreen(await l.open(channel: first)), then: () async {
-      final g = await t.startGesture(const Offset(195, 600));
-      for (var i = 0; i < 8; i++) { await g.moveBy(const Offset(0, -40)); await t.pump(const Duration(milliseconds: 16)); }
+    await look(t, 'PlayerZap', flat, library: l, home: PlayerScreen(await l.open(channel: first)), then: () async {
+      final g = await t.startGesture(const Offset(420, 330));
+      for (var i = 0; i < 8; i++) { await g.moveBy(const Offset(0, -30)); await t.pump(const Duration(milliseconds: 16)); }
       await run(t, .5);
       addTearDown(g.removePointer);
     });
@@ -87,13 +87,13 @@ void main() {
   });
   testWidgets('let go far enough it stays, and a short pull goes back', (t) async {
     final l = Demo(at: _at), all = await l.channels(group: 'Sports');
-    await look(t, 'PlayerZapped', phone, library: l, home: PlayerScreen(await l.open(channel: all.first)));
-    Future<void> pull(double by) async { final g = await t.startGesture(const Offset(195, 420)); for (var i = 0; i < 10; i++) { await g.moveBy(Offset(0, by / 10)); await t.pump(const Duration(milliseconds: 40)); } await t.pump(const Duration(milliseconds: 300)); await g.up(); await run(t, 2); }
-    await pull(-120);
+    await look(t, 'PlayerZapped', flat, library: l, home: PlayerScreen(await l.open(channel: all.first)));
+    Future<void> pull(double by) async { final g = await t.startGesture(Offset(420, by < 0 ? 340 : 60)); for (var i = 0; i < 10; i++) { await g.moveBy(Offset(0, by / 10)); await t.pump(const Duration(milliseconds: 40)); } await t.pump(const Duration(milliseconds: 300)); await g.up(); await run(t, 2); }
+    await pull(-50);
     expect(deck.playing?.channel?.id, all.first.id);
-    await pull(-380);
+    await pull(-260);
     expect(deck.playing?.channel?.id, all[1].id);
-    await pull(380);
+    await pull(260);
     expect(deck.playing?.channel?.id, all.first.id);
     await end(t);
   });
@@ -156,7 +156,7 @@ void main() {
         await look(t, 'quality$n', s, library: Maker(), home: PlayerScreen(await Maker().open(item: metropolis)), then: () async {
           await run(t, 3); Tube.stands = true; await run(t, 4); Tube.stands = false; await run(t, 2);
           await t.tapAt(Offset(t.view.physicalSize.width / t.view.devicePixelRatio / 2, 60)); await run(t, .5);
-          if (find.bySemanticsLabel('More').evaluate().isEmpty) { await t.tapAt(Offset(t.view.physicalSize.width / t.view.devicePixelRatio / 2, 60)); await run(t, .5); }
+          if (find.bySemanticsLabel('Settings').evaluate().isEmpty) { await t.tapAt(Offset(t.view.physicalSize.width / t.view.devicePixelRatio / 2, 60)); await run(t, .5); }
           await page(t, 'Picture');
         });
         expect([for (final r in t.widgetList<SideRow>(find.byType(SideRow))) (r.text, r.value, r.tone != null)], [('Automatic', 'Full HD now', false), ('As it is', '40 Mbit/s', true), ('Full HD', '8 Mbit/s', false), ('HD', '4 Mbit/s', false), ('Small', '1.5 Mbit/s', false)]);

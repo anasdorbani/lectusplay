@@ -17,6 +17,7 @@ import 'screens/player.dart';
 import 'screens/player_line.dart' show Waiting;
 import 'screens/remote.dart';
 import 'screens/search.dart';
+import 'screens/mini.dart';
 import 'screens/season.dart';
 import 'screens/services.dart';
 import 'screens/settings.dart';
@@ -77,6 +78,7 @@ abstract final class Go {
   static Future<void> play(BuildContext context, {Item? item, Episode? episode, Channel? channel, Version? version, bool fromStart = false, bool ask = true}) async {
     final Playing s;
     final mine = ++_plays;
+    Mini.one.tell();
     try {
       s = await during(context, LibraryOf.read(context).open(item: item, episode: episode, channel: channel, version: version, fromStart: fromStart));
     } catch (e) {

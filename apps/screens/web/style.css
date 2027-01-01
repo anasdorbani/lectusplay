@@ -111,29 +111,42 @@ h1 { font-size: 84px; line-height: 92px; font-weight: 700; letter-spacing: -.015
 
 /* The player */
 .player { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px }
-.player .all { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transition: opacity .2s; background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, .1) 24%, rgba(0, 0, 0, .12) 44%, rgba(0, 0, 0, .94)) }
+.player .all { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transition: opacity .2s; background: linear-gradient(180deg, rgba(0, 0, 0, .82), rgba(0, 0, 0, .1) 26%, rgba(0, 0, 0, .12) 50%, rgba(0, 0, 0, .94)) }
 .player .off { opacity: 0 }
 .player .clock { position: absolute; right: 77px; top: 54px; text-align: right; transition: opacity .2s }
 .player .clock b { display: block; font-size: 44px; line-height: 59px }
 .player .clock span { font-size: 26px; line-height: 35px; color: #C9C3D6 }
-.player .sign { position: absolute; left: 897px; top: 401px; transition: opacity .2s }
-.player .head { position: absolute; left: 77px; bottom: 187px; width: 1700px; display: flex; align-items: flex-end; transition: opacity .2s }
-.player .head .shot { width: 200px; height: 300px; border-radius: 14px; margin-right: 36px; flex-shrink: 0 }
-.player .head h1 { font-size: 64px; line-height: 72px; margin-bottom: 11px; max-width: 1400px }
-.player .head .about { max-width: 1060px; margin-top: 11px }
-.player .foot { position: absolute; left: 77px; right: 77px; bottom: 38px; height: 117px; transition: opacity .2s }
-.player .line { position: absolute; left: 0; right: 0; top: 8px; height: 8px; border-radius: 8px; background: rgba(255, 255, 255, .24) }
+.player .head { position: absolute; left: 77px; top: 54px; width: 1300px; transition: opacity .2s }
+.player .head h1 { font-size: 46px; line-height: 58px; margin-bottom: 4px; max-width: 1300px }
+.player .head .facts { font-size: 27px; line-height: 36px }
+.player .foot { position: absolute; left: 77px; right: 77px; bottom: 30px; height: 296px; transition: opacity .2s }
+.player .line { position: absolute; left: 0; right: 0; top: 54px; height: 8px; border-radius: 8px; background: rgba(255, 255, 255, .24) }
 .player .line i { position: absolute; left: 0; top: 0; height: 8px; border-radius: 8px; background: rgba(255, 255, 255, .35) }
 .player .line i.played { background: #C4A5FF }
 .player .knob { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff }
 .player .line.on .knob { top: -10px; width: 28px; height: 28px; margin-left: -14px }
-.player .time { position: absolute; left: 0; top: 58px; font-size: 26px; line-height: 35px; color: #C9C3D6 }
+.player .time { position: absolute; left: 0; top: 0; font-size: 28px; line-height: 37px; color: #C9C3D6 }
 .player .time b { color: #fff; font-weight: 600 }
-.player .icons { position: absolute; right: -19px; top: 34px; display: flex }
-.player .ic { position: relative; width: 83px; height: 83px; margin-left: 13px; border-radius: 50%; display: flex; align-items: center; justify-content: center }
+.player .icons { position: absolute; left: 0; right: 0; top: 96px; height: 108px }
+.player .icons div { display: flex; align-items: center }
+.player .icons .left, .player .icons .middle, .player .icons .right { position: absolute; top: 0; height: 108px }
+.player .icons .left { left: 0 }
+.player .icons .right { right: 0 }
+.player .icons .middle { left: 50%; transform: translateX(-50%) }
+.player .now { margin-right: 18px; padding: 3px 12px; border-radius: 8px; background: #E5283C; color: #fff; font-size: 22px; line-height: 28px; font-style: normal; font-weight: 700 }
+.player .more { position: absolute; left: 0; bottom: 0; display: flex; align-items: center; font-size: 27px; line-height: 40px; font-weight: 600; color: #C9C3D6 }
+.player .more svg { margin-left: 10px }
+.panel .story { position: absolute; left: 260px; top: 170px; width: 560px; max-height: 360px; overflow: hidden; font-size: 27px; line-height: 40px; color: #C9C3D6 }
+.panel h2.cut { width: 560px }
+.player .ic { position: relative; width: 84px; height: 84px; margin: 0 9px; border-radius: 50%; background: rgba(255, 255, 255, .14); justify-content: center }
+.player .left .ic:first-child { margin-left: 0 }
+.player .right .ic:last-child { margin-right: 0 }
+.player .ic.wide { width: auto; border-radius: 42px; padding: 0 36px; font-size: 28px; font-weight: 600 }
+.player .ic.main { width: 104px; height: 104px }
 .player .ic.on { background: #fff; color: #1B0B33 }
-.player .ic .tip { top: -52px; padding: 3px 14px; border-radius: 10px; background: rgba(12, 8, 18, .94); color: #fff }
-.player .peek { position: absolute; bottom: 150px; width: 320px; margin-left: -160px; text-align: center; font-weight: 600 }
+.player .ic .tip { top: 90px; padding: 0; text-shadow: 0 0 8px #000; color: #fff }
+.player .middle .tip { display: none }
+.player .peek { position: absolute; bottom: 300px; width: 320px; margin-left: -160px; text-align: center; font-weight: 600 }
 .player .peek div { width: 320px; border-radius: 10px; margin-bottom: 8px; background-color: #17131F; background-repeat: no-repeat }
 .player .subs { position: absolute; left: 160px; right: 160px; bottom: 76px; text-align: center; font-size: 50px; line-height: 64px; font-weight: 600; text-shadow: 0 0 6px #000, 0 2px 4px #000, 0 0 14px rgba(0, 0, 0, .8); white-space: pre-line; transition: transform .2s }
 .player .subs.up { transform: translateY(-120px) }
@@ -172,8 +185,6 @@ h1 { font-size: 84px; line-height: 92px; font-weight: 700; letter-spacing: -.015
 .programme { width: 560px; height: 54px; margin-left: -18px; padding: 0 18px; border-radius: 14px; display: flex; font-size: 26px; line-height: 54px; font-weight: 600 }
 .programme .no { width: 96px; flex-shrink: 0; color: #A39CB3 }
 .number { position: absolute; left: 50%; top: 494px; transform: translateX(-50%); padding: 0 30px; border-radius: 18px; background: rgba(12, 8, 18, .94); font-size: 56px; line-height: 92px; font-weight: 700; z-index: 4 }
-.live .head { align-items: center }
-.live .head .sign-of { margin-right: 36px; border-radius: 14px; font-size: 44px }
 .live .number { left: auto; right: 77px; top: 180px; transform: none }
 
 /* In depth */

@@ -6,15 +6,16 @@ sub init()
     m.video.observeField("state", "onState")
     m.info = mk("Group", m.top, {})
     picture(m.info, "pkg:/images/shade.png", 0, 0, 1920, 1080)
-    m.sign = mk("Poster", m.info, { "translation": [90, 800], "width": 200, "height": 130, "loadDisplayMode": "scaleToFit" })
-    m.name = words(m.info, "", 330, 790, 1400, 30, true)
+    m.sign = mk("Poster", m.info, { "translation": [90, 62], "width": 150, "height": 98, "loadDisplayMode": "scaleToFit" })
+    m.name = words(m.info, "", 270, 134, 1100, 30, false)
     m.name.color = "0xCFC9DBFF"
-    m.now = words(m.info, "", 330, 832, 1400, 50, true)
-    m.when = words(m.info, "", 330, 900, 1400, 30, false)
-    m.after = words(m.info, "", 330, 946, 1400, 28, false)
+    m.now = words(m.info, "", 270, 66, 1100, 52, true)
+    m.when = words(m.info, "", 1430, 76, 400, 30, true)
+    m.when.horizAlign = "right"
+    m.after = words(m.info, "", 90, 930, 1700, 28, false)
     m.after.color = "0xB8B2C6FF"
-    mk("Rectangle", m.info, { "translation": [330, 1000], "width": 1500, "height": 6, "color": "0xFFFFFF40" })
-    m.part = mk("Rectangle", m.info, { "translation": [330, 1000], "width": 0, "height": 6, "color": "0xA37BF5FF" })
+    mk("Rectangle", m.info, { "translation": [90, 984], "width": 1740, "height": 6, "color": "0xFFFFFF40" })
+    m.part = mk("Rectangle", m.info, { "translation": [90, 984], "width": 0, "height": 6, "color": "0xA37BF5FF" })
     m.say = words(m.top, "", 260, 500, 1400, 40, true)
     m.say.horizAlign = "center"
     m.spin = mk("BusySpinner", m.top, { "translation": [928, 508], "visible": false })
@@ -254,10 +255,10 @@ sub draw()
     if c.now <> invalid then
         m.now.text = txt(c.now.name)
         m.when.text = hour(c.now.start) + " to " + hour(c.now.stop)
-        m.part.width = 1500 * most(0, least(1, (nowSeconds() - c.now.start / 1000#) / most(1, (c.now.stop - c.now.start) / 1000#)))
+        m.part.width = 1740 * most(0, least(1, (nowSeconds() - c.now.start / 1000#) / most(1, (c.now.stop - c.now.start) / 1000#)))
     end if
     m.after.text = ""
-    if c["next"] <> invalid then m.after.text = "Next, " + hour(c["next"].start) + ": " + txt(c["next"].name)
+    if c["next"] <> invalid then m.after.text = "Live. Next, " + hour(c["next"].start) + ": " + txt(c["next"].name)
 end sub
 
 sub show()

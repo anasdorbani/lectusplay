@@ -11,10 +11,13 @@ import 'live_groups.dart' show channelsIn, groupsInOrder;
 
 /// Rises from the bottom while watching: the episodes of a season, titles like this one, or the channels of a group.
 class PlayerStrip extends StatefulWidget {
-  const PlayerStrip({super.key, required this.playing, required this.side, required this.onPick, this.similar = false, this.group, this.onGroup});
+  const PlayerStrip({super.key, required this.playing, required this.side, required this.onPick, this.similar = false, this.down = false, this.group, this.onGroup});
   final Playing playing;
   final double side;
   final bool similar;
+
+  /// Part of a page that scrolls: one below the other, the picture at the left.
+  final bool down;
 
   /// The channels chosen here last; null for all of them.
   final String? group;
@@ -46,6 +49,14 @@ class _PlayerStripState extends State<PlayerStrip> with SingleTickerProviderStat
   void didChangeDependencies() { super.didChangeDependencies(); if (_scroll == null) _load(); }
   @override
   void dispose() { _rise.dispose(); _scroll?.dispose(); super.dispose(); }
+
+  @override
+  void didUpdateWidget(PlayerStrip old) {
+    super.didUpdateWidget(old);
+    if (identical(old.playing, p)) return;
+    if (p.episode case final e? when e.season != season) { season = e.season; cards = null; }
+    _load();
+  }
 
   Future<void> _load() async {
     final mine = ++turn;
@@ -87,6 +98,13 @@ class _PlayerStripState extends State<PlayerStrip> with SingleTickerProviderStat
     final many = !posters && (p.live ? lib.groups('live').isNotEmpty : (p.item?.seasons ?? 0) > 1), words = posters ? 'More like this' : p.live ? group ?? 'All channels' : 'Season $season';
     final title = SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, children: [Text(words, style: type(small ? 18 : 22, 700)), if (many) const Padding(padding: EdgeInsets.only(left: 8), child: Ic('down', size: 20))]));
     final scale = MediaQuery.textScalerOf(context).scale(15) / 15, l = cards;
+    if (widget.down) {
+      return SliverPadding(padding: EdgeInsets.symmetric(horizontal: widget.side), sliver: SliverMainAxisGroup(slivers: [
+        SliverToBoxAdapter(child: Align(alignment: Alignment.centerLeft, child: many ? Press(label: '$words, choose another', onTap: p.live ? _groups : _seasons, child: title) : Semantics(header: true, child: title))),
+        if (l != null && l.isEmpty) SliverToBoxAdapter(child: Text(failed ? 'Your TV service did not answer. Try again.' : 'Nothing here.', style: type(16, 500, Hue.soft)))
+        else SliverList.builder(itemCount: l?.length ?? 0, itemBuilder: (_, i) => _row(l![i])),
+      ]));
+    }
     return SlideTransition(position: Tween(begin: const Offset(0, .35), end: Offset.zero).animate(CurvedAnimation(parent: _rise, curve: Curves.easeOutCubic)), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(padding: EdgeInsets.only(left: widget.side), child: many ? Press(label: '$words, choose another', onTap: p.live ? _groups : _seasons, child: title) : Semantics(header: true, child: title)),
       const SizedBox(height: 8),
@@ -97,6 +115,22 @@ class _PlayerStripState extends State<PlayerStrip> with SingleTickerProviderStat
             itemBuilder: (_, i) => Align(alignment: Alignment.topLeft, child: _card(l[i], l.indexWhere((c) => c.on) < 0 ? i == 0 : l[i].on)))),
     ]));
   }
+
+  Widget _row(_Card c) => Press(
+    label: [c.name, if (c.note.isNotEmpty) c.note, if (c.part >= 1) 'watched'].join(', '), chosen: c.on, onTap: c.tap, radius: 12,
+    child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Container(width: posters ? 76 : 148, height: posters ? 114 : 83, clipBehavior: Clip.antiAlias, decoration: BoxDecoration(borderRadius: BorderRadius.circular(10)), child: Stack(fit: StackFit.expand, children: [
+        c.picture(posters ? 76 : 148),
+        if (c.on) const ColoredBox(color: Color(0x80000000), child: Center(child: Ic('play', size: 24))),
+        if (c.part > 0) Align(alignment: Alignment.bottomCenter, child: Padding(padding: const EdgeInsets.fromLTRB(7, 0, 7, 7), child: Far(c.part))),
+      ])),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(15, 600, c.on ? Hue.lilac : const Color(0xFFFFFFFF), 20)),
+        if (c.on || c.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(c.on ? 'Playing now' : c.note, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(13, 500, Hue.soft, 18))),
+        if (c.story.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(c.story, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(13, 500, Hue.dim, 18))),
+      ])),
+    ])));
 
   Widget _card(_Card c, bool first) => Focus(
     canRequestFocus: false, skipTraversal: true,

@@ -12,6 +12,8 @@ What Google Play and the App Store need, once the features are done. Steps marke
 | **owner** Play App Signing | Decide before the first upload. People who installed the file from GitHub can only update from Play when both are signed with the same key |
 | Forms | Data safety, age rating, who it is for, and a login or sample for the people who check it |
 
+The TV app contains the audio decoder of the Jellyfin project under GPL 3.0. Google Play allows that; the source of this project is public and the licence is in the app.
+
 ## App Store
 
 | | State |
@@ -20,7 +22,7 @@ What Google Play and the App Store need, once the features are done. Steps marke
 | The Mac app | From the App Store it runs in a sandbox: folders of films need a permission that is kept, and that was not tried |
 | **owner** App Store Connect | A new app, agreements, and the answers about privacy and encryption |
 | What the check looks at | [Guidelines 5.2.2 and 5.2.3](https://developer.apple.com/app-store/review/guidelines/): what belongs to others needs their permission, and proof when asked. So the app is shown with its owner's own films and free ones, never with a TV service |
-| Libraries | FFmpeg and mpv are used under the LGPL. Look at their terms for the App Store before the first upload |
+| Libraries | mpv and FFmpeg come as media-kit's LGPL 3 build, as frameworks of their own beside the app, so they can be exchanged; licence and source are named in Settings. VLC and others are in the App Store in this way, but LGPL 3 and the store's terms do not fit perfectly. **owner** decides whether that risk is fine |
 
 ## For both
 

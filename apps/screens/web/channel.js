@@ -10,11 +10,11 @@ class LivePlayer extends Page {
     const d = (n, sort) => (this[n] = put(this.e, el('div', sort)).lastChild);
     d('shade', 'all off'); d('time', 'clock off'); d('top', 'head off'); d('foot', 'foot off'); d('wheel', 'turn');
     this.played = put(this.foot, put(el('div', 'line'), el('i', 'played'))).lastChild.firstChild;
-    this.left = put(this.foot, el('div', 'time')).lastChild; this.bar = put(this.foot, el('div', 'icons')).lastChild;
+    this.left = put(this.foot, el('div', 'time')).lastChild; this.bar = put(this.foot, el('div', 'icons')).lastChild; this.more = put(this.foot, put(el('div', 'more'), el('span', '', 'Channels'), icon('down', 28))).lastChild; this.more.onclick = () => this.others();
     this.typed = new Typed(this, n => list.find({ number: n }).then(r => { this.list = r.list; this.go(r.at); }).catch(e => { if (e.code === 404) this.typed.none(n); }));
     const v = this.v, on = (l, f) => l.split(' ').forEach(n => v.addEventListener(n, () => { if (!this.over && this.ticket) f(); }));
     on('waiting', () => this.turn(true));
-    on('playing', () => { this.turn(false); this.tries = 0; this.good = Date.now(); });
+    on('playing', () => { this.icons(); this.turn(false); this.tries = 0; this.good = Date.now(); });
     on('error ended', () => this.retry());
     this.hidden = () => { if (document.hidden) this.close(); else this.open(); };
     this.bye = () => this.close();
@@ -85,7 +85,7 @@ class LivePlayer extends Page {
   tick() {
     if (this.over || !this.ticket) return;
     const v = this.v, c = this.c;
-    if (v.readyState > 2 && !v.paused) this.good = Date.now();
+    if (v.readyState > 2) this.good = Date.now();
     else if (Date.now() - this.good > 25000) return this.retry();
     if (v.currentTime > 5 && !v.videoWidth) { if (++this.blind === 4) this.say('This TV cannot show the picture of this channel'); }
     if (v.currentTime > 8 && !this.heard) { this.heard = true; this.beats = 0; Channels.say('last', { id: c.id }).catch(() => {}); }
@@ -110,22 +110,27 @@ class LivePlayer extends Page {
     const mark = c.id + (p ? p.start : '');
     if (mark !== this.drawn) {
       this.drawn = mark;
-      put(empty(this.top), sign(c, 240, 150), put(el('div'), el('p', 'semi soft', (c.number > 0 ? c.number + '  ' : '') + c.name), el('h1', 'cut', p ? p.name : c.name),
-        p ? el('p', 'facts', Programme.time(p.start) + ' to ' + Programme.time(p.stop)) : null, p && p.about ? el('p', 'about two', p.about) : null));
-      put(empty(this.left), c.next ? el('span', '', 'Next, ' + Programme.time(c.next.start) + ': ') : null, c.next ? el('b', '', c.next.name) : null);
+      put(empty(this.top), el('h1', 'cut', p ? p.name : c.name), el('p', 'facts', [(c.number > 0 ? c.number + '  ' : '') + c.name].concat(p ? [Programme.time(p.start) + ' to ' + Programme.time(p.stop)] : []).join(', ')));
+      put(empty(this.left), el('i', 'now', 'LIVE'), c.next ? el('span', '', 'Next, ' + Programme.time(c.next.start) + ': ') : null, c.next ? el('b', '', c.next.name) : null);
     }
     this.played.style.width = Programme.part(p) * 100 + '%';
   }
   icons() {
     const c = this.c, l = [];
     if (!c) return;
-    const add = (name, tip, ok) => { const e = put(el('div', 'ic'), icon(name, 38), el('span', 'tip', tip)), k = l.length; e.onclick = () => { this.at = k; this.mark(); ok(); }; e.onmouseenter = () => { if (App.pointer) { this.at = k; this.mark(); } }; l.push({ e, ok, name }); };
-    add('episodes', 'Channels', () => this.others());
-    add(c.heart ? 'heart_full' : 'heart', c.heart ? 'Favourite' : 'Add to favourites', () => { c.heart = !c.heart; this.icons(); Channels.say('heart', { id: c.id, on: c.heart }).catch(() => { c.heart = !c.heart; this.icons(); }); });
-    this.tools = l; this.at = Math.max(0, Math.min(this.at || 0, l.length - 1));
-    empty(this.bar); l.forEach(t => put(this.bar, t.e));
+    const add = Bar.add(this, l), paused = this.v.paused && !!this.ticket, p = c.now;
+    add('left', null, 'About', () => App.show(new Panel(p ? p.name : c.name, [
+      { name: c.heart ? 'Favourite' : 'Add to favourites', picked: c.heart, ok: () => { c.heart = !c.heart; Channels.say('heart', { id: c.id, on: c.heart }).catch(() => { c.heart = !c.heart; }); } },
+      { name: 'Channels', ok: () => this.others() }], p && p.about || c.name))).classList.add('wide');
+    add('middle', 'previous', 'Previous channel', () => this.go(this.n - 1));
+    add('middle', paused ? 'play' : 'pause', paused ? 'Play' : 'Pause', () => this.toggle()).classList.add('main');
+    add('middle', 'next', 'Next channel', () => this.go(this.n + 1));
+    this.tools = l; if (this.at == null || this.at >= l.length) this.at = Bar.play(l);
+    Bar.fill(this.bar, l);
     this.mark();
   }
+  /** A channel goes on where it is now after a pause, so it is fetched anew. */
+  toggle() { if (!this.ticket) { this.turn(true); return this.open(); } if (this.v.paused) { this.close(); this.turn(true); this.open(); } else this.v.pause(); this.icons(); }
   mark() { if (App.page === this && !App.panel) App.mark(this.shown && this.tools ? this.tools[this.at].e : null); }
   show() {
     this.shown = true; this.draw(); this.mark();
@@ -146,8 +151,9 @@ class LivePlayer extends Page {
     if (k === 'previous') return this.go(this.n - 1);
     if (k === 'stop') return this.back();
     if (k === 'back') return this.shown && !this.said ? this.hide() : this.back();
-    if (k === 'up') { this.show(); return this.others(); }
-    if (!this.shown) return this.show();
+    if (k === 'toggle' || k === 'pause' && !this.v.paused || k === 'play' && this.v.paused) { this.toggle(); return this.show(); }
+    if (k === 'up' || k === 'down' && this.shown) { this.show(); return this.others(); }
+    if (!this.shown) { this.at = Bar.play(this.tools || []); return this.show(); }
     if (k === 'left') this.at = Math.max(0, this.at - 1);
     if (k === 'right') this.at = Math.min(this.tools.length - 1, this.at + 1);
     if (k === 'ok' && this.tools) { this.show(); return this.tools[this.at].ok(); }

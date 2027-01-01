@@ -388,7 +388,7 @@ public class SimulatorTest {
         java.util.List<Play.Episode> l = new java.util.ArrayList<>();
         for (int s = 1; s < 3; s++) for (int n = 1; n < 7; n++) { Play.Episode e = new Play.Episode(); e.id = "" + (s * 100 + n); e.ext = "mp4"; e.season = s; e.num = n; e.title = "Part " + n; e.plot = "What happens in " + s + "x" + n; e.secs = 1500; l.add(e); }
         app.watch(Play.episode(app.tv, show, l, 2), 0); idle();
-        press(BACK, UP);
+        press(BACK, DOWN, DOWN);
         on("3. Part 3");
         assertTrue(shows("Season 1") && shows("Playing") && shows("What happens in 1x3"));
         picture("tv-shelf-episodes");
@@ -403,7 +403,7 @@ public class SimulatorTest {
         press(UP, OK, DOWN); on("Season 2");                      // the last one: similar shows are in More
         press(BACK, BACK, DOWN);
         picture("tv-player-show");
-        tool("More"); choose("More like this");
+        tool("Settings"); choose("More like this");
         until(() -> focus() instanceof Poster);
         assertTrue(app.tv.catalog.shows.stream().anyMatch(t -> t != show && t.name.equals(label(focus()))));
         picture("tv-shelf-similar");
@@ -411,7 +411,7 @@ public class SimulatorTest {
         assertFalse(shows("More like this"));
 
         app.watch(Play.of(app.tv, app.tv.catalog.movies.get(0)), 0); idle();
-        press(BACK, UP);
+        press(BACK, DOWN, DOWN);
         until(() -> focus() instanceof Poster);
         assertTrue(shows("More like this"));
 
@@ -988,7 +988,7 @@ public class SimulatorTest {
 
     private void tool(String name) {
         assertTrue("still in the player", app.screen() instanceof PlayerScreen);
-        if (!(focus() instanceof android.widget.ImageView)) press(DOWN);      // from the picture or the line to the icons
+        if (!(focus() instanceof android.widget.ImageView) && !label(focus()).equals("About")) press(DOWN);      // from the picture or the line to the icons
         for (int i = 0; i < 20 && !label(focus()).equals(name); i++) press(RIGHT);
         for (int i = 0; i < 20 && !label(focus()).equals(name); i++) press(LEFT);
         on(name);
@@ -1020,51 +1020,53 @@ public class SimulatorTest {
         return p;
     }
 
-    /** OK pauses and shows everything with the highlight on the line, OK again plays and it fades; Back hides, then leaves. */
+    /** As on YouTube: OK pauses and shows everything with the highlight on Play, Up goes to the line, Down to what else there is; Back hides, then leaves. */
     @Test public void theKeysOfThePlayer() throws Exception {
         service();
         app.showBrowse(Item.MOVIE); idle();
         film(0);
-        int high = at("Metropolis");
-        until(() -> shows("the ruler's son"));                    // the story comes a little later, and nothing moves for it
-        assertEquals(high, at("Metropolis"));
         press(BACK); assertSame(app.screen(), focus());
         assertFalse("nothing over the picture", shows("Metropolis"));
         press(OK);
         assertTrue(engine().paused() && controls());
-        on("Timeline");
-        assertTrue("what it is", shows("Metropolis") && shows("1927") && shows("Ends ") && shows(" / "));
+        on("Play");
+        assertTrue("what it is", shows("Metropolis") && shows("1927") && shows("Ends ") && shows(" / ") && shows("More like this"));
+        picture("tv-player-film");
         press(OK);
         assertFalse(engine().paused());
         assertSame("they fade", app.screen(), focus());
         assertFalse(shows("Metropolis"));
 
-        press(DOWN);                                              // from the picture straight to the icons, without a pause
+        press(DOWN);                                              // from the picture to the buttons, without a pause
         assertFalse(engine().paused());
-        on("Versions");
-        assertTrue("its name is over it", shows("Versions"));
-        press(DOWN); on("Versions");
-        press(RIGHT, RIGHT); on("Subtitles"); assertTrue(shows("Subtitles"));
+        on("Pause");
+        press(LEFT); on("Back 10 seconds"); assertFalse("everybody knows it", shows("Back 10"));
+        press(LEFT); on("About"); press(LEFT); on("About");
+        press(OK); until(() -> app.panel() != null && shows("the ruler's son"));
+        picture("tv-player-about");
+        press(BACK); assertSame(app.screen(), focus());
+        press(DOWN); on("Pause");
+        press(RIGHT); on("Forward 10 seconds");
+        press(RIGHT); on("Versions"); press(RIGHT, RIGHT); on("Subtitles"); assertTrue(shows("Subtitles"));
         press(UP); on("Timeline");
         assertFalse(shows("Subtitles"));
-        press(DOWN, RIGHT, RIGHT, OK); assertNotNull(app.panel());
-        press(BACK); assertSame(app.screen(), focus());
-        press(DOWN); on("Subtitles");                             // back where they were
-        press(UP, UP);
-        until(() -> focus() instanceof Poster);                   // up from the line: more like this
-        assertTrue(shows("More like this"));
-        press(DOWN); on("Timeline");                              // down puts it away again
+        press(DOWN); on("Pause");
+        press(DOWN);
+        until(() -> focus() instanceof Poster);                   // down from the buttons: more like this
+        assertTrue(shows("More like this") && shows("Metropolis"));
+        press(UP); on("Pause");                                   // up goes back to them
         press(BACK); assertTrue(app.screen() instanceof PlayerScreen);
         assertSame(app.screen(), focus());
-        press(BACK); assertFalse(app.screen() instanceof PlayerScreen);
+        press(UP); on("Timeline");                                // up from the picture: the line
+        press(BACK, BACK); assertFalse(app.screen() instanceof PlayerScreen);
 
         app.tv.keep("keys.ok", "show");
         film(0);
         press(BACK, OK);
-        assertFalse(engine().paused()); on("Timeline");
-        press(OK); assertTrue(engine().paused()); on("Timeline");
+        assertFalse(engine().paused()); on("Pause");
+        press(OK); assertTrue(engine().paused()); on("Play");
         press(OK); assertFalse(engine().paused()); assertSame(app.screen(), focus());
-        press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); assertTrue(engine().paused()); on("Timeline");
+        press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); assertTrue(engine().paused()); on("Play");
         press(KeyEvent.KEYCODE_MEDIA_PLAY); assertFalse(engine().paused()); assertSame(app.screen(), focus());
     }
 
@@ -1073,7 +1075,7 @@ public class SimulatorTest {
         service();
         film(0);
         press(OK); assertTrue(engine().paused());
-        on("Timeline");
+        press(UP); on("Timeline");
         engine().seek(60000); idle();
         long at = engine().position();
         key(RIGHT, true, 0); key(RIGHT, false, 0); wait(300);
@@ -1118,26 +1120,24 @@ public class SimulatorTest {
         for (Item t : app.tv.catalog.shows) if (t.name.equals("The Keeper's Log")) show = t;
         app.watch(Play.episode(app.tv, show, Play.episodes(app.tv, show), 2), 0); idle();
         press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
-        assertTrue(shows("A Light Offshore") && shows("Season 1, episode 3, "));
-        press(DOWN); on("Audio");
-        press(LEFT); on("Next episode"); assertFalse(shows("Next episode"));
-        press(LEFT); on("Previous episode"); assertFalse(shows("Previous episode"));
-        press(LEFT); on("Previous episode");                      // the end of the row
+        assertTrue(shows("A Light Offshore") && shows("The Keeper's Log, season 1, episode 3, "));
+        on("Play");
+        press(RIGHT); on("Next episode"); assertFalse(shows("Next episode"));
+        press(LEFT, LEFT); on("Previous episode"); assertFalse(shows("Previous episode"));
         for (int i = 0; i < 9; i++) press(RIGHT);
-        on("More"); assertTrue(shows("More"));
+        on("Settings"); assertTrue(shows("Settings"));
         press(OK); assertTrue(shows("Speed") && shows("Picture shape") && shows("More like this"));
-        press(BACK, UP); on("3. A Light Offshore");
+        press(BACK, DOWN, DOWN); on("3. A Light Offshore");
 
         Play p = Play.of(app.tv, app.tv.catalog.channels.get(1));
         p.around = app.tv.catalog.channels;
         app.watch(p, 0); idle();
-        on("Timeline");
-        press(DOWN); on("Audio");
-        press(LEFT); on("Next channel"); assertFalse(shows("Next channel"));
+        on("Pause");
+        press(RIGHT); on("Next channel"); assertFalse(shows("Next channel"));
         press(OK); on("Next channel");                            // the highlight stays, so channels can be stepped through
         assertSame(app.tv.catalog.channels.get(2), playing().item);
         press(UP); on("Timeline");
-        press(UP); assertTrue(shows("All channels"));
+        press(DOWN, DOWN); assertTrue(shows("All channels"));
         press(BACK, DOWN);
         tool("Record"); idle();
         app.onBackPressed();
@@ -1152,12 +1152,12 @@ public class SimulatorTest {
         on("Continue from 1:00");
         assertFalse("the line waits", shows(" / "));
         picture("tv-player-continue");
-        press(RIGHT); on("From the start");
-        press(RIGHT); on("From the start");
+        press(LEFT); on("From the start");
+        press(LEFT); on("From the start");
         press(DOWN); on("From the start");
         press(OK);
         assertFalse(engine().paused());
-        on("Timeline");
+        on("Pause");
         app.watch(Play.of(app.tv, t).ask(), 60000); wait(300);
         on("Continue from 1:00");
         wait(8000);
@@ -2308,7 +2308,7 @@ public class SimulatorTest {
         app.watch(Play.of(app.tv, night), 2280000); rest(); press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         still(art + "/still-film.jpg"); rest(); press(BACK, DOWN, UP); picture("m-player");
         app.watch(Play.episode(app.tv, keeper, all, 2), 1140000); rest();
-        still(art + "/still-show.jpg"); press(UP); rest(); picture("m-episodes");
+        still(art + "/still-show.jpg"); press(DOWN); if (!shows("Season 1")) press(DOWN); rest(); picture("m-episodes");
         app.goHome(); idle();
         app.showPhone(null); rest(); picture("m-phone-remote");
     }

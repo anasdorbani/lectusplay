@@ -2,7 +2,18 @@
 
 ## 0.5.1
 
-Live TV begins with what is live.
+Live TV begins with what is live, and there is one new player for everything.
+
+### The player
+
+- **The same player for films, episodes and live TV**, in two forms: one for TVs, computers and tablets, one for phones. Every button has one place, on every device.
+- **On large screens** the name is at the top left, play in the middle under the line, About at the left, and audio, subtitles and settings at the right. Press Down for episodes, channels, or more like this.
+- **On a phone held upright** the picture is at the top, and below it are the story, the episodes, what is like it, or the programme and the channels. Turn the phone, or press the button, for the whole screen.
+- **It goes on, small,** over the other pages when you swipe it down.
+- **Double taps add up**, holding the picture plays twice as fast, two fingers fill the screen.
+- **Continue, Skip intro and Next episode** come at the lower right, in the same place everywhere.
+
+### Live TV and sports
 
 - **Live events first.** Live TV opens with what is on now and later today: matches, races, fights, tournaments. The one that is live plays behind its name on the TV. **All channels** is one press away.
 - **Choose a sport** at the top, with how many events each has. Below stand the competitions, one by one.

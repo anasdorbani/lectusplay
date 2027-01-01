@@ -36,10 +36,14 @@ import 'watch_together.dart';
 import 'taping.dart';
 import 'zap.dart';
 import 'live_groups.dart' show channelsIn;
+import 'down.dart' show DownButton;
+import 'mini.dart';
 
 part 'player_room.dart';
 part 'player_more.dart';
 part 'player_picture.dart';
+part 'player_view.dart';
+part 'player_page.dart';
 
 const _clear = Color(0x00000000), _white = Color(0xFFFFFFFF), _point = Color(0x24FFFFFF);
 
@@ -66,6 +70,9 @@ class PlayerScreen extends StatefulWidget {
   /// Stops whatever plays after a while; null: never. The phone remote may set it too.
   /// The sleep timer ended a channel: Live TV does not start it again below.
   static bool slept = false;
+
+  /// The time of the sleep timer has come.
+  static bool get over { final t = _PlayerScreenState.sleepAt; if (t == null || DateTime.now().isBefore(t)) return false; _PlayerScreenState.sleepAt = null; return true; }
   static void sleep(Duration? after) { _PlayerScreenState.sleepAt = after == null ? null : DateTime.now().add(after); _PlayerScreenState.sleepFor = after?.inMinutes ?? 0; }
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -105,6 +112,20 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   bool _wasShown = true;
   ({String icon, String text, double x})? mark;
   bool _phone = false, _turned = false;
+
+  // ---- the two ways it looks (player_view.dart): the one of the TV, and the one of a phone, upright above its page or over the whole screen
+  bool _small = false, _tall = false, _told = false, _minimised = false;
+  Timer? _free;
+
+  /// How far a finger pulls it up or down, how far two fingers are apart, and the speed from before a long press.
+  double _pull = 0;
+  double? _pinch, _before;
+
+  /// What double taps in a row come to.
+  int _sum = 0;
+
+  /// The page below shows the picture already, as Live TV does: then it is only the whole screen of it.
+  bool get _lent => widget.playing != null;
 
   // ---- other people and other screens (player_room.dart): the room this player is in, what somebody did a moment ago
   String? _inRoom;
@@ -187,6 +208,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     Engine.look.addListener(news.stir);
     Engine.untouched = lib.choice('untouched', 'Off') == 'On';
     if (widget.playing case final lent?) deck.adopt(lent, playing);
+    Mini.one.back();
     if (!deck.has(playing)) { asking = widget.ask && !playing.live && playing.from > Duration.zero; deck.play(playing, still: asking); } else { playing = deck.playing!; }
     _last = deck.engine!..addListener(_onEngine);
     final delay = Duration(milliseconds: int.tryParse(lib.choice('sounddelay', '')) ?? 0), shape = Fit.of(lib.choice('shape', 'Fit')), mine = _last;
@@ -206,11 +228,11 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _look2();
     if (_turned) return;
     _turned = true;
     _phone = touch && Room.of(context) == Room.phone;
-    if (touch) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    if (_phone) SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    if (_phone && _lent) SystemChrome.setPreferredOrientations(_lying);
   }
 
   @override
@@ -220,7 +242,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     deck.removeListener(_onDeck);
     _recorders.removeListener(_onPlans);
     Engine.look.removeListener(news.stir);
-    for (final t in [_hide, _clock, _tap, _markOff, _gather, _wind, _number, _shows]) { t?.cancel(); }
+    for (final t in [_free, _hide, _clock, _tap, _markOff, _gather, _wind, _number, _shows]) { t?.cancel(); }
     _answer.dispose();
     _life.dispose();
     keys.dispose();
@@ -236,7 +258,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     if (full) Engine.fullScreen?.call(false);
     if (touch) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     if (_phone) SystemChrome.setPreferredOrientations([]);
-    if (widget.playing == null && (!playing.live || !deck.kept)) { closed = true; deck.close(playing); }
+    if (_minimised) { closed = true; } else if (widget.playing == null && (!playing.live || !deck.kept)) { closed = true; deck.close(playing); }
   }
 
   Version? _versionOf(Playing p) {
@@ -449,7 +471,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     if (side) news.stir();
   }
 
-  void _over() { if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).maybePop(); }
+  void _over() { if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop(); }
 
   // ---- four times a second: what it offers, the place that is remembered, the sleep timer
   void _tick() {
@@ -567,7 +589,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     } catch (x) { if (mounted) say(context, whyNot(x)); return false; }
   }
   Future<void> _air() async { if (await _apple()) AppleEngine.pick(); }
-  Future<void> _small() async {
+  Future<void> _float() async {
     if (full) _screen();
     if (AppleEngine.floats && !await _apple()) return;
     await e.float();
@@ -585,6 +607,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     if (_tap != null && side != 0 && side == _tapSide && (!playing.live || _room > Duration.zero)) {
       _tap!.cancel();
       setState(() => shown = _wasShown);
+      _sum = (_markOff?.isActive ?? false) && mark?.text == '' && (mark!.x < 0) == (side < 0) ? _sum + _far : _far;
       _jump(side * _far);
     } else {
       _tap?.cancel();
@@ -598,7 +621,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   KeyEventResult _onKey(FocusNode _, KeyEvent k) {
     if (k is KeyUpEvent) return KeyEventResult.ignored;
     final key = k.logicalKey, board = HardwareKeyboard.instance;
-    if (key == LogicalKeyboardKey.escape) { strip ? setState(() => strip = false) : full ? _screen() : Navigator.of(context).maybePop(); return KeyEventResult.handled; }
+    if (key == LogicalKeyboardKey.escape) { strip ? setState(() => strip = false) : full ? _screen() : _over(); return KeyEventResult.handled; }
     if (strip || board.isControlPressed || board.isMetaPressed || board.isAltPressed) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.enter && asking) return KeyEventResult.ignored;
     final digit = k is KeyDownEvent ? int.tryParse(k.character ?? '') : null, once = k is KeyDownEvent;
@@ -606,7 +629,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
       LogicalKeyboardKey.space || LogicalKeyboardKey.mediaPlayPause || LogicalKeyboardKey.keyK => once ? _toggle : () {},
       LogicalKeyboardKey.mediaPlay => () { if (!e.playing) _toggle(); },
       LogicalKeyboardKey.mediaPause => () { if (e.playing) _toggle(); },
-      LogicalKeyboardKey.mediaStop => () => Navigator.of(context).maybePop(),
+      LogicalKeyboardKey.mediaStop => _over,
       LogicalKeyboardKey.mediaTrackNext => () => _step(1),
       LogicalKeyboardKey.mediaTrackPrevious => () => _step(-1),
       LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.keyJ || LogicalKeyboardKey.mediaRewind => () => _jump(-_far),
@@ -665,57 +688,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   Programme? get _now { if (!playing.live) return null; final t = lib.now.subtract(_lag); return guide.where((p) => p.on(t)).firstOrNull; }
 
   @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context), safe = MediaQuery.viewPaddingOf(context), scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final small = size.height < 500, narrow = size.width < 520 + 140 * scale, pad = narrow ? 20.0 : small ? 41.0 : 48.0;
-    final edge = EdgeInsets.fromLTRB(math.max(pad, safe.left), math.max(small ? 14 : 30, safe.top + (narrow ? 6 : 0)), math.max(pad, safe.right), math.max(small ? 14 : 24, safe.bottom));
-    final failed = deck.ready && !finished && !_changing ? e.failure : null, waiting = (!deck.ready || e.waiting || _waitsFor.isNotEmpty) && failed == null, on = (shown || strip || failed != null || asking) && !side;
-    final about = About.of(playing, now: _now, item: item, episode: episode, asking: coming);
-
-    // The middle keeps its place, and the block takes what is left between it and the line.
-    final foot = (narrow ? 24.0 + 26 * scale + 48 : 24.0 + 6 + (small ? 44 : 52)) + edge.bottom, half = small ? 40.0 : 44.0, y = math.min(size.height * (small ? .56 : narrow || size.height > size.width ? .5 : .42), size.height - foot - half - 4);
-    final hung = small && !narrow, room = hung ? y - half - 10 - edge.top : size.height - foot - 16 - y - half - 12;
-    final fit = HeadFit.of(room, hung ? math.min(size.width - edge.left - edge.right - 40, 520) : size.width - edge.left - edge.right, small: small, narrow: narrow, wide: about.wide, scale: scale, picture: about.channel != null || about.picture.isNotEmpty, story: about.story.isNotEmpty || about.asking);
-    final low = foot + (hung || fit.nothing ? 0 : fit.height + 16);
-
-    return PopScope(
-      canPop: !strip,
-      onPopInvokedWithResult: (gone, _) { if (gone) { setState(_leave); } else { setState(() => strip = false); wake(); } },
-      child: ColoredBox(color: const Color(0xFF000000), child: Focus(focusNode: keys, autofocus: true, onKeyEvent: _onKey, child: MouseRegion(
-        cursor: shown || strip || side ? MouseCursor.defer : SystemMouseCursors.none, onHover: (d) { if (d.delta != Offset.zero) wake(); },
-        child: Listener(
-          onPointerSignal: (s) { if (s is PointerScrollEvent && !strip) { wake(); _volume(e.volume - s.scrollDelta.dy.sign * .05); } },
-          child: Zap(on: playing.live && playing.channel != null && !strip && !side && !asking, onlyUp: widget.playing != null && size.height > size.width && const {TargetPlatform.iOS, TargetPlatform.android}.contains(defaultTargetPlatform), lib: lib, beside: _beside, go: (c) => _change(channel: c), onStart: () => setState(() => shown = false),
-            picture: closed ? const SizedBox() : RepaintBoundary(child: Covered(strip ? size.height * .5 : on ? low : 0, child: e.picture())),
-            child: Stack(fit: StackFit.expand, children: [
-            Semantics(label: shown ? 'Hide the controls' : 'Show the controls', child: GestureDetector(behavior: HitTestBehavior.opaque, onTapUp: asking ? null : strip ? (_) => setState(() => strip = false) : (d) => _onTap(d, size.width))),
-            _faded(on, Stack(fit: StackFit.expand, children: [
-              IgnorePointer(child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: Fade(key: ValueKey(strip), LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                colors: strip ? const [Color(0x80000000), Color(0x0D000000), Color(0xF0000000), Color(0xFF000000)] : const [Color(0xB8000000), Color(0x1A000000), Color(0x1F000000), Color(0xF0000000)], stops: strip ? const [0, .3, .62, 1] : [0, hung ? .5 : .24, .5, 1])))),
-              if (failed != null) const IgnorePointer(child: ColoredBox(color: Color(0x8C000000))),
-              Positioned(left: edge.left - 12, top: edge.top, child: Round('left', strip ? 'Close the list' : 'Back', () => Navigator.of(context).maybePop(), inner: 24, color: _clear)),
-              if (!strip) ...[
-                if (hung) Positioned(left: edge.left + 42, right: edge.right, top: edge.top, child: IgnorePointer(child: PlayerHead(about, fit, top: true)))
-                else if (failed == null) Positioned(left: edge.left, right: edge.right, bottom: foot + 16, child: IgnorePointer(child: _away(_card, PlayerHead(about, fit)))),
-                if (failed != null) Center(child: Padding(padding: EdgeInsets.symmetric(horizontal: edge.left), child: _failure(failed)))
-                else if (!asking) ...[
-                  Positioned(left: 0, right: 0, top: y - half, height: half * 2, child: _away(_card && (small || narrow), _middle(size, half * 2))),
-                  Positioned(left: edge.left, right: edge.right, bottom: edge.bottom, child: _foot(size, small, narrow)),
-                ],
-              ],
-            ])),
-            if (asking) Positioned(left: edge.left, right: edge.right, top: y - half, child: _question()),
-            Positioned(left: 0, right: 0, top: y - half - 8, height: half * 2 + 16, child: Center(child: Waiting(waiting && !asking && !strip && !side, size: half * 2 + 12))),
-            if (mark case final m?) IgnorePointer(child: Align(alignment: Alignment(m.x, m.text.isEmpty ? y / size.height * 2 - 1 : -.6), child: Container(
-              height: 72, constraints: const BoxConstraints(minWidth: 72), padding: const EdgeInsets.symmetric(horizontal: 18), decoration: BoxDecoration(color: Hue.shade, borderRadius: BorderRadius.circular(36)),
-              child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [Ic(m.icon, size: 34), if (m.text.isNotEmpty) ...[const SizedBox(width: 12), Flexible(child: Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(18, 600)))]])))),
-            if (strip) Positioned(left: 0, right: 0, bottom: math.max(small ? 14 : 26, safe.bottom), child: PlayerStrip(playing: playing, side: edge.left, similar: similar, group: group, onGroup: (g) => group = g, onPick: _change)),
-            if (_together && !strip && !side && (shown || _saidNow.isNotEmpty || _waitsFor.isNotEmpty)) Positioned(left: edge.left + 40, right: edge.right, top: edge.top, child: Align(alignment: Alignment.topRight, child: AlongSign(_rooms.room!, _waitsFor.isNotEmpty ? _waitsFor : _saidNow, () => _side(whoPage(lib, onMore: (c) { Navigator.of(c).pop(); _askAlong(); }, onOut: _out))))),
-            if (!strip && !side && failed == null && (_nextTip && !_refused || _tip != null && (_tipFor < 10 || shown))) Positioned(right: edge.right, top: edge.top + (_together ? 60 : 0), child: _suggest()),
-          ])))))));
-  }
-
-  Widget _faded(bool on, Widget child) => IgnorePointer(ignoring: !on, child: ExcludeFocus(excluding: !on, child: AnimatedOpacity(opacity: on ? 1 : 0, duration: Duration(milliseconds: on ? 140 : 260), curve: Curves.easeOut, child: child)));
+  Widget build(BuildContext context) => _whole(context);
 
   /// The picture above the line needs the room.
   bool get _card => (playing.more?.timeline != null || e.chapters.isNotEmpty) && (_aims || landing != null || _jumping);
@@ -733,71 +706,8 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     ]);
   }
 
-  Widget _suggest() => Semantics(liveRegion: true, child: Row(mainAxisSize: MainAxisSize.min, children: [
-    if (_nextTip) ...[_Offer('Next episode', 'following', () => _to(next), part: _filled), const SizedBox(width: 4), Round('remove', 'Stay here', () { setState(() => _refused = true); keys.requestFocus(); }, inner: 20, color: _clear)]
-    else _Offer(_tip!.words, 'following', _skip),
-  ]));
-
-  Widget _question() => Center(child: Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 12, children: [
-    AnimatedBuilder(animation: _answer, builder: (_, _) => _Offer('Continue from ${span(playing.from)}', 'play', _continue, part: _answer.value, autofocus: true)),
-    _Offer('From the start', 'restart', _again),
-  ]));
-
-  Widget _middle(Size size, double high) {
-    final small = size.width < 600, box = small ? 52.0 : high < 84 ? 62.0 : 72.0, gap = SizedBox(width: small ? 4 : high < 84 ? 22 : 26), glyph = high < 84 ? 56.0 : 64.0, live = playing.live, going = _together ? _rooms.room!.want : e.playing;
-    final steps = live ? playing.channel != null : playing.episode != null;
-    Widget step(String icon, String label, bool on, int by) => AnimatedOpacity(opacity: on ? 1 : .35, duration: const Duration(milliseconds: 140), child: Round(icon, label, on ? () { _step(by); wake(); } : null, size: box, inner: small ? 26 : 30, color: _clear, named: false));
-    Widget jump(String icon, String label, int by) => Round(icon, label, () { _jump(by); wake(); }, size: box, inner: small ? 32 : 36, color: _clear, named: false);
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      if (steps) ...[step('previous', live ? 'Previous channel' : 'Previous episode', live || before != null, -1), gap],
-      if (!live) ...[jump('back$_far', 'Back $_far seconds', -_far), gap],
-      Press(label: going ? 'Pause' : 'Play', onTap: _toggle, radius: high / 2, child: SizedBox.square(dimension: high, child: Center(child: PlayGlyph(going, size: glyph)))),
-      if (!live) ...[gap, jump('forward$_far', 'Forward $_far seconds', _far)],
-      if (steps) ...[gap, step('next', live ? 'Next channel' : 'Next episode', live || next != null, 1)],
-    ]);
-  }
-
   /// Digits of one width, so nothing trembles while they count; the font would make the colons wide too.
   TextSpan _time(String s, int weight, Color color, [double size = 16]) => TextSpan(children: [for (final (i, p) in s.split(':').indexed) ...[if (i > 0) TextSpan(text: ':', style: type(size, weight, color)), TextSpan(text: p, style: type(size, weight, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]))]]);
-
-  Widget _foot(Size size, bool small, bool narrow) {
-    final now = _now, live = playing.live, total = length.inMilliseconds, hit = narrow ? 48.0 : small ? 44.0 : 52.0;
-    final left = now?.end.difference(lib.now).inMinutes ?? 0, lag = _lag, late = live && lag > Duration.zero;
-    final times = Text.rich(late ? _time(_ago(lag), 600, _white) : live ? TextSpan(text: now == null ? 'Live' : left < 1 ? 'Ends now' : '${spell(left)} left', style: type(16, 600)) : TextSpan(children: [_time(span(landing ?? at), 600, _white), if (total > 0) ...[TextSpan(text: ' / ', style: type(16, 500, Hue.soft)), _time(span(length), 500, Hue.soft)]]), maxLines: 1);
-    Widget button(String icon, String label, void Function(BuildContext) tap, {bool? named, Color ink = _white}) => Builder(builder: (b) => _Pointed(child: Round(icon, label, () => tap(b), size: hit, inner: 24, color: _clear, ink: ink, named: named)));
-    final buttons = [
-      if ((playing.item?.versions.length ?? 0) > 1) button('version', 'Version', _versions),
-      touch ? button('sound', 'Audio', (_) => _side(_soundPage), named: true) : _Loud(engine: e, onOpen: (v) => held = v, child: button(e.volume == 0 ? 'off' : 'sound', 'Audio', (_) => _side(_soundPage), named: false)),
-      button('subs', 'Subtitles', (_) => _side(_subtitlePage)),
-      if (live || playing.item != null) button('episodes', live ? 'Channels' : playing.episode != null ? 'Episodes' : 'More like this', (_) => _open()),
-      // None on an iPhone, and none for who may not.
-      if (playing.channel case final c? when live) if (taping(context, c) case final on?) button('record', on.stop == null ? 'Is being recorded' : 'Stop recording', (_) { on.stop?.call(); wake(); }, named: false, ink: Hue.bad)
-        else if (mayTape(c)) button('record', 'Record', (_) { tape(context, c, guide.where((p) => p.on(lib.now)).firstOrNull); wake(); }, named: false),
-      if (_canSend) button('cast', 'Play on another screen', (_) => _playOn(), named: true),
-      if (AppleEngine.can && !narrow) button('airplay', e.elsewhere.isEmpty ? 'AirPlay' : 'AirPlay, ${e.elsewhere}', (_) => _air(), named: true),
-      button('more', 'More', (_) => _side(_morePage), named: true),
-      if (e.canFloat && !narrow) button('popup', 'Small window', (_) => _small(), named: true),
-      if (!touch) button('full', full ? 'Leave full screen' : 'Full screen', (_) => _screen(), named: false),
-    ];
-    final toLive = Press(label: 'Back to live', onTap: _live, radius: 20, child: SizedBox(height: 40, child: Center(widthFactor: 1, child: Container(
-      height: 32, padding: const EdgeInsets.symmetric(horizontal: 13), decoration: BoxDecoration(color: Hue.glass, borderRadius: BorderRadius.circular(16)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [const Ic('following', size: 16), const SizedBox(width: 7), Text('Live', style: type(15, 600))])))));
-    final all = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SizedBox(height: 24, child: live
-        ? _room > Duration.zero ? _liveLine(now) : Center(child: Far(now?.part(lib.now) ?? 1, height: 4))
-        : Line(
-            label: 'Position', part: total == 0 ? 0 : (landing ?? at).inMilliseconds / total, ahead: total == 0 ? 0 : (at + e.ahead).inMilliseconds / total, now: [span(landing ?? at), if (e.chapters.isNotEmpty && _chapterAt(landing ?? at) >= 0) _named(_chapterAt(landing ?? at))].join(', '), says: total == 0 ? null : (v) => span(length * v), dragged: landing != null || _jumping && playing.more?.timeline != null,
-            cuts: _cuts, card: total == 0 || playing.more?.timeline == null && e.chapters.isEmpty ? null : _place, cardWidth: (size.width * .21).clamp(small ? 132 : 180, 300), onAim: (v) => setState(() => _aims = v),
-            onMove: total == 0 ? null : (v) => setState(() => landing = length * v),
-            onLand: total == 0 ? null : (v) { landing = null; _seek(length * v); wake(); })),
-      if (narrow) times else const SizedBox(height: 6),
-      Transform.translate(offset: Offset(narrow ? 0 : 12, 0), child: Row(mainAxisAlignment: narrow ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start, children: [
-        if (!narrow) ...[Transform.translate(offset: const Offset(-12, 0), child: times), if (late) toLive, const Spacer()],
-        for (final (i, b) in buttons.indexed) ...[if (i > 0 && !narrow) const SizedBox(width: 8), b],
-      ])),
-    ]);
-    return narrow && late ? Stack(children: [all, Positioned(right: 0, top: 17, child: toLive)]) : all;
-  }
 
   /// From the start of the programme to its end, or as far back as it goes: lilac up to the picture, lighter up to now.
   Widget _liveLine(Programme? now) {

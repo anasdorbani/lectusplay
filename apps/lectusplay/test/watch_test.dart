@@ -8,11 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
 import 'package:lectusplay/demo.dart';
 import 'package:lectusplay/engine.dart';
+import 'package:lectusplay/go.dart';
 import 'package:lectusplay/main.dart';
 import 'package:lectusplay/screens/live_guide.dart';
+import 'package:lectusplay/screens/mini.dart';
 import 'package:lectusplay/record.dart';
 import 'package:lectusplay/screens/player.dart';
 import 'package:lectusplay/screens/player_head.dart';
+import 'package:lectusplay/screens/player_panel.dart';
 import 'package:lectusplay/shell.dart';
 
 import 'look.dart';
@@ -195,19 +198,24 @@ void main() {
     testWidgets('player, versions', (t) => look(t, 'PlayerVersions', flat, library: Full(), home: PlayerScreen(film()), then: () => t.tap(label('Version'))));
     for (final (n, s) in [('', flat), ('Up', phone), ('Desk', computer), ('Tab', tablet)]) {
       testWidgets('player, panels $n', (t) async {
-        for (final what in ['Audio', 'Subtitles', 'More']) { await look(t, 'Panel$n$what', s, library: Full(), home: PlayerScreen(film(), key: ValueKey(what)), then: () => t.tap(label(what))); await t.binding.handlePopRoute(); await settle(t); }
-        await look(t, 'Panel${n}Link', s, library: Full(), home: PlayerScreen(film(), key: const ValueKey('link')), then: () async { await t.tap(label('More')); await settle(t); await reach(t, find.text('Network and picture')); await t.tap(find.text('Network and picture')); });
+        for (final what in ['Audio', 'Subtitles', 'Settings']) { await look(t, 'Panel$n$what', s, library: Full(), home: PlayerScreen(film(), key: ValueKey(what)), then: () async { if (label(what).evaluate().isNotEmpty) { await t.tap(label(what)); } else { await t.tap(label('Settings')); await settle(t); await t.tap(label(RegExp('^$what'))); } }); for (var n = 0; n < 2 && find.byType(SidePanel).evaluate().isNotEmpty; n++) { await t.binding.handlePopRoute(); await settle(t); } }
+        await look(t, 'Panel${n}Link', s, library: Full(), home: PlayerScreen(film(), key: const ValueKey('link')), then: () async { await t.tap(label('Settings')); await settle(t); await reach(t, find.text('Network and picture')); await t.tap(find.text('Network and picture')); });
       });
       testWidgets('player, an episode $n', (t) async { final l = Full(); await look(t, 'Show$n', s, library: l, home: PlayerScreen(await episode(l, 3))); });
       testWidgets('player, a channel $n', (t) => look(t, 'Channel$n', s, library: Full(), home: PlayerScreen(Playing('', title: 'Pitch One', live: true, channel: Demo.all[2]))));
       testWidgets('player, continue $n', (t) => look(t, 'Ask$n', s, library: Full(), home: PlayerScreen(film(), ask: true)));
       testWidgets('player, shelves $n', (t) async {
         final l = Full();
-        await look(t, 'Shelf$n', s, library: l, home: PlayerScreen(await episode(l, 3)), then: () => t.tap(label('Episodes')));
+        await look(t, 'Shelf$n', s, library: l, home: PlayerScreen(await episode(l, 3)), then: () async { if (s != phone) await t.tap(label('Episodes')); });
         await t.pumpWidget(const SizedBox()); await settle(t);
-        await look(t, 'ShelfLive$n', s, library: Full(), home: PlayerScreen(Playing('', title: 'Pitch One', live: true, channel: Demo.all[2]), key: const ValueKey(2)), then: () => t.tap(label('Channels')));
+        await look(t, 'ShelfLive$n', s, library: Full(), home: PlayerScreen(Playing('', title: 'Pitch One', live: true, channel: Demo.all[2]), key: const ValueKey(2)), then: () async { if (s != phone) await t.tap(label('Channels')); });
       });
     }
+    testWidgets('player, small over the pages', (t) => look(t, 'Mini', phone, library: Full(), home: const Shell(start: 2), then: () async {
+      Navigator.of(t.element(find.byType(Shell))).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => PlayerScreen(film())));
+      await settle(t, 8); await t.binding.handlePopRoute(); await settle(t);
+      addTearDown(Mini.one.close);
+    }));
     testWidgets('player, tablet and upright', (t) async { for (final (n, s) in [('TabPlayer', tablet), ('UprightPlayer', upright)]) { await t.pumpWidget(const SizedBox()); await settle(t); await look(t, n, s, library: Full(), home: PlayerScreen(film(), key: ValueKey(n))); } });
     testWidgets('player, computer versions', (t) => look(t, 'DeskVersions', computer, library: Full(), home: PlayerScreen(film()), then: () => t.tap(label('Version'))));
     testWidgets('player, more like this', (t) => look(t, 'PlayerMore', flat, library: Full(), home: PlayerScreen(film()), then: () => t.tap(label('More like this'))));
@@ -428,8 +436,8 @@ void main() {
         deck.engine!.seek(Duration(seconds: second));
         await settle(t, 2);
         await t.tapAt(const Offset(420, 130)); await settle(t, 5);
-        if (label('More').evaluate().isEmpty || controls(t, 'Waking') == 0) { await t.tapAt(const Offset(420, 130)); await settle(t, 5); }
-        await t.tap(label('More')); await settle(t);
+        if (label('Settings').evaluate().isEmpty || controls(t, 'Waking') == 0) { await t.tapAt(const Offset(420, 130)); await settle(t, 5); }
+        await t.tap(label('Settings')); await settle(t);
         await reach(t, find.text('Intro'));
         await t.tap(find.text('Intro')); await settle(t, 2);
         await t.binding.handlePopRoute(); await settle(t);
@@ -569,7 +577,7 @@ void main() {
       await app(t, const Shell(start: 2));
       Navigator.of(t.element(find.byType(Shell))).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => PlayerScreen(film())));
       await settle(t);
-      await t.tap(label('More')); await settle(t);
+      await t.tap(label('Settings')); await settle(t);
       await t.tap(find.text('Sleep timer')); await settle(t);
       await t.tap(find.text('15 min')); await settle(t);
       expect(find.text('15 min'), findsOneWidget);
@@ -601,7 +609,7 @@ void main() {
           for (final h in [320.0, 390.0, 480.0, 560.0, 700.0, 900.0, 1300.0]) {
             await app(t, PlayerScreen(Playing('$w/$h/$scale', title: p.title, item: p.item, episode: p.episode), key: UniqueKey()), size: Size(w, h), lib: l);
             expect(t.takeException(), isNull, reason: '$w x $h, letters $scale');
-            final head = t.getRect(find.byType(PlayerHead)), play = t.getRect(label('Pause')), line = t.getRect(label('Position')), back = t.getRect(label('Back'));
+            final names = find.byType(PlayerHead), head = names.evaluate().isEmpty ? Rect.zero : t.getRect(names), play = t.getRect(label('Pause')), line = t.getRect(label('Position')), back = t.getRect(label('Back'));
             if (head.height > 0) { expect((head.overlaps(play), head.overlaps(line), head.overlaps(back)), (false, false, false), reason: '$w x $h, letters $scale: $head $play $line $back'); }
             expect((play.overlaps(line), play.overlaps(back)), (false, false), reason: '$w x $h, letters $scale: $play $line');
           }
@@ -620,7 +628,7 @@ void main() {
       await m.addPointer(location: const Offset(700, 200));
       Future<void> over(Offset to) async { await m.moveTo(to); await settle(t, 7); }
       Finder named(String s) => find.byWidgetPredicate((w) => w is Text && w.data == s);
-      for (final n in ['Subtitles', 'More like this', 'More', 'Version']) { await over(t.getCenter(label(n))); expect(named(n), findsOneWidget, reason: n); }
+      for (final n in ['Subtitles', 'Settings', 'Version']) { await over(t.getCenter(label(n))); expect(named(n), findsOneWidget, reason: n); }
       for (final n in ['Pause', 'Back 10 seconds', 'Forward 10 seconds', 'Back', 'Full screen']) { await over(t.getCenter(label(n))); expect(named(n), findsNothing, reason: n); }
       // The volume opens above its icon and stays while the pointer is on it.
       await over(t.getCenter(label('Audio')));
@@ -670,12 +678,12 @@ void main() {
 
     testWidgets('back goes up one page of the panel, then closes it, then leaves', (t) async {
       await app(t, PlayerScreen(film()));
-      await t.tap(label('More')); await settle(t);
-      await t.tap(find.text('Speed')); await settle(t);
+      await t.tap(label('Settings')); await settle(t);
+      await reach(t, find.text('Speed')); await t.tap(find.text('Speed')); await settle(t);
       await t.tap(find.text('1.5×')); await settle(t);
       expect(deck.engine!.speed, 1.5);
       await t.binding.handlePopRoute(); await settle(t);
-      expect(find.text('Picture shape'), findsOneWidget);
+      await reach(t, find.text('Picture shape'));
       await t.binding.handlePopRoute(); await settle(t);
       expect(find.text('Picture shape'), findsNothing);
       expect(find.byType(PlayerScreen), findsOneWidget);
@@ -687,8 +695,9 @@ void main() {
       final was = t.getRect(find.text('Metropolis')), play = t.getRect(label('Pause'));
       expect(find.text(m.plot), findsNothing);
       l.come.complete(); await settle(t);
-      expect(find.text(m.plot), findsOneWidget);
       expect((t.getRect(find.text('Metropolis')), t.getRect(label('Pause'))), (was, play));
+      await t.tap(label('About')); await settle(t);
+      expect(find.text(m.plot), findsOneWidget);
     });
 
     testWidgets('a connection lost at 95% counts as finished', (t) async {
@@ -727,7 +736,9 @@ void main() {
       await t.pump(const Duration(seconds: 3));
       await t.binding.handlePopRoute();
       await settle(t);
-      expect(l.seen.length, 2);
+      expect(Mini.one.playing, isNotNull);
+      Mini.one.close(); await settle(t);
+      expect(l.seen.length, greaterThan(1));
       expect(l.seen.last.$2.inSeconds, greaterThan(38 * 60 + 20));
       expect(Fake.open_, 0);
     });
@@ -770,11 +781,72 @@ void main() {
       await app(t, const Shell(start: 2), size: phone);
       Navigator.of(t.element(find.byType(Shell))).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => PlayerScreen(film())));
       await settle(t);
-      expect(calls.length, 2);
-      expect(calls.join(), allOf(contains('immersiveSticky'), contains('landscapeLeft')));
-      await t.binding.handlePopRoute();
+      // It opens upright above its page; the button fills the screen, and back leads to the page, then to the small picture.
+      expect(calls.join(), allOf(contains('edgeToEdge'), isNot(contains('landscape'))));
+      await t.tap(label('Full screen')); await settle(t);
+      expect(calls.sublist(1).join(), allOf(contains('landscapeLeft'), contains('immersiveSticky')));
+      await t.binding.handlePopRoute(); await settle(t);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await t.binding.handlePopRoute(); await settle(t);
+      expect((find.byType(PlayerScreen).evaluate().length, Mini.one.playing != null, deck.engine!.playing), (0, true, true));
+      expect(calls.last, contains('setPreferredOrientations []'));
+      await t.tap(label('Stop')); await settle(t);
+      expect((Mini.one.playing, deck.playing, Fake.open_), (null, null, 0));
+      await dark(t);
+    });
+
+    Future<Full> opened(WidgetTester t, {Playing? what}) async {
+      final l = await app(t, const Shell(start: 2), size: phone);
+      Navigator.of(t.element(find.byType(Shell))).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => PlayerScreen(what ?? film())));
       await settle(t);
-      expect(calls.sublist(2).join(), allOf(contains('edgeToEdge'), contains('setPreferredOrientations []')));
+      return l;
+    }
+
+    testWidgets('pulled down it goes on small, and a press makes it large again at the same place', (t) async {
+      await opened(t);
+      final engine = deck.engine;
+      await t.flingFrom(const Offset(200, 120), const Offset(0, 260), 1500); await settle(t);
+      expect((find.byType(PlayerScreen).evaluate().length, identical(deck.engine, engine), engine!.playing), (0, true, true));
+      await t.tapAt(t.getTopLeft(label('Open Metropolis')) + const Offset(24, 24)); await settle(t);
+      expect((find.byType(PlayerScreen).evaluate().length, identical(deck.engine, engine), Mini.one.playing, Fake.open_), (1, true, null, 1));
+      await t.flingFrom(const Offset(200, 120), const Offset(0, 260), 1500); await settle(t);
+      // Something else plays: the small one goes, and never two at once.
+      unawaited(Go.play(t.element(find.byType(Shell)), item: Demo.films[0], ask: false)); await settle(t, 6);
+      expect((Mini.one.playing, deck.playing?.item?.id, Fake.open_), (null, Demo.films[0].id, 1));
+      await dark(t);
+    });
+
+    testWidgets('the small one keeps the place', (t) async {
+      final l = await opened(t);
+      await t.binding.handlePopRoute(); await settle(t);
+      final n = l.seen.length;
+      await t.pump(const Duration(seconds: 21)); await settle(t);
+      expect(l.seen.length, greaterThan(n));
+      await t.tap(label('Stop')); await settle(t);
+      await dark(t);
+    });
+
+    testWidgets('taps in a row add up, and a long press goes twice as fast', (t) async {
+      await opened(t);
+      final was = deck.engine!.position;
+      for (var i = 0; i < 3; i++) { await t.tapAt(const Offset(340, 90)); await t.pump(const Duration(milliseconds: 60)); }
+      expect(find.text('20 seconds'), findsOneWidget);
+      await settle(t, 6);
+      expect((deck.engine!.position - was).inSeconds, inInclusiveRange(19, 22)); await t.pump(const Duration(seconds: 2));
+      final g = await t.startGesture(const Offset(40, 110)); await t.pump(const Duration(milliseconds: 700));
+      expect((deck.engine!.speed, find.text('2×').evaluate().length), (2, 1));
+      await g.up(); await settle(t);
+      expect(deck.engine!.speed, 1);
+      await t.pumpWidget(const SizedBox()); await dark(t);
+    });
+
+    testWidgets('a channel has the same page and the same buttons', (t) async {
+      await opened(t, what: Playing('', title: 'Pitch One', live: true, channel: Demo.all[2]));
+      for (final n in ['Pause', 'Previous channel', 'Next channel', 'Subtitles', 'Settings', 'Full screen', 'Back']) { expect(label(n), findsOneWidget, reason: n); }
+      expect(find.text('LIVE'), findsOneWidget);
+      await t.binding.handlePopRoute(); await settle(t);
+      if (Mini.one.playing != null) { await t.tap(label('Stop')); await settle(t); }
+      await dark(t);
     });
   });
 }

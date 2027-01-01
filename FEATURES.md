@@ -41,7 +41,7 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 | Recording on LectusPlay Home | Yes | Yes | Yes | Yes |
 | Recording on the device itself | Yes | Android only, while the app is open | While the app is open | No |
 | Small window | No | Yes | Yes | Where the browser has it |
-| Send what plays to the TV | | More, Play on the TV | More, Play on the TV | No |
+| Send what plays to the TV | | Settings in the player, Play on another screen | Settings in the player, Play on another screen | No |
 | Be the home for the others | Settings, Your devices, Use this TV as the home | The same. On an iPhone or iPad only while LectusPlay is open | The same, while LectusPlay is open | It comes from the home |
 | Websites, voice search, decoder, frame rate, another player | Yes | No | No | No |
 | Backup | By itself, or a file on your phone | By itself, or a file | By itself, or a file | No, everything is on the home |
@@ -130,9 +130,9 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Smaller groups, such as one for each sports network | OK on a group with an arrow, such as Sports. They are made from your channels' names |
 | Channels by language or region | Live TV, Languages: OK opens one line for each. Or the languages icon at the top right, which keeps every group to one language. Both only when your channels have at least two; kept for each person |
 | Your service's own categories | Live TV, Categories |
-| Watch past programmes, or start one again | In the guide, go left to an earlier programme and press OK. In the player: More, Start over. Your service must keep past programmes |
+| Watch past programmes, or start one again | In the guide, go left to an earlier programme and press OK. In the player: Settings, Start over. Your service must keep past programmes |
 | Pause and wind back | Play/Pause, or Left and Right. Works on plain channel streams, for as long as there is room on the Fire TV. Turn off in Settings, Channels and guide |
-| Change channel | In the player: Up for the list, the previous and next icons, the channel keys, or type a number |
+| Change channel | In the player: Down for the list, the previous and next icons beside play, the channel keys, or type a number |
 | Record | In the guide, hold OK on a programme, also a later one. In the player: the Record icon. LectusPlay Home records when you have it, otherwise the device itself, which must stay on. Protected streams can't be recorded |
 | Record a whole series, or a time on any channel | The same place. Only new episodes, and how many to keep. LectusPlay Home says when your service has too few screens, and which recording loses. It goes on after the connection breaks |
 | Skip adverts in a recording | A button, when LectusPlay Home has found them |
@@ -140,7 +140,7 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Reminder | In the guide, hold OK on a later programme, Remind me |
 | Recordings | Live TV, Recordings. In the order you like, and several deleted at once |
 | One stream for everyone | Settings, TV services, a service. Who watches the same channel shares one screen of the service through LectusPlay Home, and a recording of it too. For an Xtream login and a playlist. Another channel still needs a screen of its own |
-| 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens. Keep this view puts it among your groups |
+| 2 or 4 channels at once | Hold OK on a channel, or in the player Settings, Multi view. Your service must allow that many screens. Keep this view puts it among your groups |
 | A channel louder or quieter than the others | Hold OK on it |
 | Correct when earlier programmes start | Hold OK on the channel |
 | Live events first | Live TV opens with matches, races, fights and tournaments that are on now and later today, with badges and pictures. From the guide of your own channels. All channels is beside it, and Live events leads back |
@@ -150,8 +150,8 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | The next channel by swiping | In the player on a phone or a tablet, up or down |
 | Order and names of the groups and of the service's categories, two put together, and which are shown | Settings, Channels and guide, Groups |
 | Start with Home, Live TV or the last channel | Settings, Channels and guide |
-| Keep watching while you browse the guide | In the player: More, Guide |
-| Favourites | Hold OK on a channel, or in the player More, Add to favourites |
+| Keep watching while you browse the guide | In the player: Settings, Guide |
+| Favourites | Hold OK on a channel, or in the player About, Add to favourites |
 | Hide a channel, or bring it back | Hold OK on it, Hide. For each person. The page Hidden plays them too, and can ask for the PIN |
 | Another name for a channel | Hold OK on it. For the whole home; search finds the old name too |
 | Groups of your own | Live TV, in front of the groups of your service. For each person |
@@ -185,8 +185,8 @@ All of this needs LectusPlay Home. The admin finds it in Settings, Library.
 | One entry for each title | By itself, also when your service lists it once more under its name in another language. Languages, 4K and other versions are inside, and each says what is different. The name, the story and the picture are those of your language, or else English; a search finds it by all its names |
 | Choose a version | On the title's page, or while it plays with the HD button: it goes on from the same place. For a show it holds for all episodes; an episode that version does not have comes from the other one. If a version does not open, the one before plays on |
 | Continue, or from the start | OK on an episode or movie you started. It continues by itself after a few seconds |
-| Next episode by itself | A button at the top right fills up, then the next one starts. Turn off in Settings, Player |
-| Skip intro, recap or credits | A button at the top right, when the file has chapters, your service sends the times, or LectusPlay Home has found them. If not, mark them once for each show: player, More, Intro, Recap or Credits |
+| Next episode by itself | A button at the lower right fills up, then the next one starts. Turn off in Settings, Player |
+| Skip intro, recap or credits | A button at the lower right, when the file has chapters, your service sends the times, or LectusPlay Home has found them. If not, mark them once for each show: player, Settings, Intro, Recap or Credits |
 | Critic marks with logos | On the title's page. Rotten Tomatoes, IMDb, Metacritic and TVmaze need no key, but not every title has them. TMDB and Trakt: key |
 | Reviews | Title's page, Reviews. Critics' words need no key; reviews by viewers: key (TMDB or Trakt) |
 | Trailer | Title's page, Trailer. Opens YouTube |
@@ -206,25 +206,29 @@ On phones, tablets, computers and in the browser, from the folders of LectusPlay
 
 ## Player
 
-OK pauses and shows what you watch, with its poster, rating and story, the timeline and the icons. OK again plays and they fade. Left and Right jump 10 seconds, further if you hold them, and the picture lands when you let go; Back before that stays where you were. Down goes to the icons, also without a pause. Up opens episodes, channels or more like this, and Down puts them away. Back hides, then leaves.
+One player for films, episodes and channels. Large screens have the name at the top left and, under the line, About, play in the middle, and audio, subtitles and settings at the right. A phone held upright has the picture at the top and its page below.
+
+With a remote, OK pauses and shows everything, and OK again plays. Left and Right jump 10 seconds, further if you hold them, and the picture lands when you let go; Back before that stays where you were. Down goes to the buttons without a pause, and once more to the episodes, the channels or more like this. Up goes to the line. Back hides, then leaves.
 
 | Feature | How to get there |
 |---|---|
-| Previous and next episode, or channel | The first two icons |
-| Episodes, with a season list | Up, or the Episodes icon. They rise from the bottom |
+| Previous and next episode, or channel | Beside play |
+| The story, its page, and saving it to your list | About, or on a phone the page below the picture |
+| Goes on, small, over the other pages | On a phone, swipe the picture down |
+| Episodes, with a season list | Down twice, or Episodes at the bottom |
 | Channels, with a group list | The same on a live channel |
-| More like this | For a movie Up, or its icon. For a show in More |
+| More like this | For a movie the same. For a show in Settings |
 | Audio, subtitles, timing of both | Audio, Subtitles |
 | Find subtitles online | Subtitles, Find online. Needs no key; an OpenSubtitles or SubDL key finds more |
 | Subtitle size, colour, background, place | Subtitles in the player, or Settings, Subtitles |
-| Speed, 0.5x to 2x | More. Not on live channels |
-| Picture shape | More |
-| Quality, sleep timer, decoder, another player | More |
+| Speed, 0.5x to 2x | Settings. Not on live channels |
+| Picture shape | Settings |
+| Quality, sleep timer, decoder, another player | Settings |
 | What is loaded already | The lighter stretch on the timeline |
 | Chapters, and small pictures while you move along the timeline | By themselves for films of LectusPlay Home |
 | Download speed and amount | At the top right, only while the connection is too slow. Turn off in Settings, Player |
-| Everything about the network and the picture | More, Network and picture: speed over the last minute, what the film needs, seconds ahead, server, connection, screens in use, stops, frames |
-| Close other connections | More. Closes the other streams of this app. Another device, or an old connection your service still counts, can't be closed from here |
+| Everything about the network and the picture | Settings in the player, Network and picture: speed over the last minute, what the film needs, seconds ahead, server, connection, screens in use, stops, frames |
+| Close other connections | Settings in the player. Closes the other streams of this app. Another device, or an old connection your service still counts, can't be closed from here |
 | A picture that stops while the sound goes on | By itself: opened again, then with the software decoder (not for 4K) |
 | Match the film's frame rate | Settings, Player. Off at first |
 | Goes on after the internet or VPN changes | By itself. A service with 1 screen can count the old connection for 5 minutes and refuse every new one after the VPN reconnects. LectusPlay shows the time left, keeps trying and goes on by itself. OK tries at once |
