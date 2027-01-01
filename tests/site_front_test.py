@@ -28,11 +28,14 @@ def part(name):
 
 def stops(page, check):
     g = page(); g.wait_for_timeout(500); at = lambda: g.evaluate("document.querySelector('.pin').dataset.at"); shown = lambda: g.evaluate("[...document.querySelectorAll('.big img.now, .hand img.now')].map(e => e.src.split('/').pop()).join()"); seen = {shown()}
+    was = lambda: g.evaluate("app.dataset.page + app.querySelector('.words > .now b').textContent + document.querySelector('.films').style.cssText"); old = was(); g.wait_for_timeout(3000); check(was() != old, 'the app at the top does not move'); g.locator('.halt').click(); old = was(); g.wait_for_timeout(2900); check(was() == old, 'the app does not stop'); g.locator('.halt').click()
+    for k in range(10): g.evaluate('k => { clearTimeout(next); show(ACTS[k]) }', k); check(g.evaluate("document.querySelectorAll('.walls .now, .films .words .now, .sport .words .now').length") == 3, f'scene {k} of the app is not complete')
+    g.evaluate('act = 9; go()')
     g.mouse.move(700, 500)
     for k in range(1, 5):
         g.mouse.wheel(0, 700); g.wait_for_timeout(1100); check(at() == str(k), f'after {k} turns of the wheel part {at()} shows'); seen.add(shown())
         check(g.evaluate(f"Math.abs(document.querySelectorAll('.stop')[{k}].getBoundingClientRect().top - 60)") < 2, f'the page does not stop at part {k}')
-    check(len(seen) == 5, 'two parts show the same'); g.evaluate("scrollTo({ top: 0, behavior: 'instant' })"); g.wait_for_timeout(700); check(at() == '0', 'it does not go back')
+    check(len(seen) == 4, 'two parts show the same'); g.evaluate("scrollTo({ top: 0, behavior: 'instant' })"); g.wait_for_timeout(700); check(at() == '0', 'it does not go back')
     g.locator('.act .quiet').click(); g.wait_for_timeout(2000); check(abs(g.evaluate("document.querySelector('.versus').getBoundingClientRect().top") - 60) < 3, 'Compare leads somewhere else')
 
 def press(page, check):
@@ -75,11 +78,11 @@ def sizes(page, check, w, h):
     for x in g.evaluate("[...document.querySelectorAll('.duel :is(td, th)')].filter(c => c.scrollWidth > c.clientWidth + 1).map(c => 'too wide for the table: ' + c.textContent)"): check(False, x)
 
 def quiet(page, check):
-    there = "[...document.querySelectorAll('main h1, main h2, main h3, main p, main dt, main dd, main .still img')].filter(e => !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map(e => e.tagName + ' ' + (e.alt || e.innerText).slice(0, 40))"
+    there = "[...document.querySelectorAll('main h1, main h2, main h3, main p, main dt, main dd, main .still img')].filter(e => !e.closest('.demo') && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map(e => e.tagName + ' ' + (e.alt || e.innerText).slice(0, 40))"
     for what, more in (('without JavaScript', dict(java_script_enabled=False)), ('with less movement', dict(reduced_motion='reduce'))):
         for w in (390, 1440):
             g = page(w, **more)
-            if 'Java' in what: check(g.locator('.still img:visible').count() == 5 and g.locator('.duel tr:visible').count() > 20 and g.locator('.duel .us .ic').first.bounding_box()['width'] > 20 and not g.locator('.per, .arrows').locator('visible=true').count(), f'{what} at {w}: something is missing, or there are buttons that do nothing')
+            if 'Java' in what: check(g.locator('.still img:visible').count() == 4 and g.locator('.demo').is_visible() and g.locator('.duel tr:visible').count() > 20 and g.locator('.duel .us .ic').first.bounding_box()['width'] > 20 and not g.locator('.per, .arrows').locator('visible=true').count(), f'{what} at {w}: something is missing, or there are buttons that do nothing')
             else: lost = g.evaluate(there); check(not lost, f'{what} at {w}: not to be seen: {lost[:4]}'); g.evaluate('periods[0].click()'); check(g.evaluate("document.getAnimations().filter(a => a.playState === 'running').length") == 0, what + ': something moves')
 
 def keys(page, check):
