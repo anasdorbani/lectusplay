@@ -127,7 +127,7 @@ fn added_agreed_and_told() {
     assert_eq!(say(p, "POST", "/v1/plugins", &t, json!({"url": f.url})).1["why"], "address", "twice");
     assert!(secret.len() == 64 && !say(p, "GET", "/v1/plugins", &t, Value::Null).1.to_string().contains(&secret));
     let plays =
-        json!({"person": "Ada", "name": "Lamps, S1 E2", "title": "Lamps", "episode": "S1 E2", "live": false, "device": "Phone of Ada", "url": "http://tv.example/ada/secret/1.ts", "token": "abc"});
+        json!({"person": "Ada", "name": "Lamps, S1 E2", "title": "Lamps", "episode": "S1 E2", "live": false, "device": "Phone of Ada", "url": "http://tv.example/ada/secret/1.ts", "token": "ticket-of-ada"});
     r.home.care.happened("plays", plays.clone());
     assert_eq!(say(p, "PUT", &one, &t, json!({"may": ["rows"]})).0, 400, "it did not ask for that");
     assert_eq!(say(p, "PUT", &one, &t, json!({"may": ["events"], "on": true})).1["may"], json!(["events"]));
@@ -152,7 +152,7 @@ fn added_agreed_and_told() {
     assert!(f.to("/event")[2].body.contains("Phone of Ada"));
     // Nothing secret ever left, whatever was in what happened, and nothing came before it was allowed.
     for h in held(&f.heard).iter() {
-        assert!(![t.as_str(), &child, &secret, "tv.example", "abc", "Bearer"].iter().any(|w| h.all.contains(w)), "{}", h.all);
+        assert!(![t.as_str(), &child, &secret, "tv.example", "ticket-of-ada", "Bearer"].iter().any(|w| h.all.contains(w)), "{}", h.all);
         assert!(h.path == "/plugin.json" || !h.sign.is_empty());
     }
     assert!(f.to("/event")[..2].iter().all(|h| !h.all.contains("Ada")));
