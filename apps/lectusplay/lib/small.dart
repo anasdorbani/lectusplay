@@ -59,21 +59,27 @@ class _SmallFaceState extends State<SmallFace> {
   bool over = false;
   Timer? away;
   void _near() { away?.cancel(); away = Timer(const Duration(seconds: 3), () { if (mounted) setState(() => over = false); }); if (!over) setState(() => over = true); }
+  final _last = Stopwatch();
+  void _press() {
+    if (_last.isRunning && _last.elapsedMilliseconds < 300) { unawaited(SmallWindow.set(false)); return; }
+    _last..reset()..start();
+    _near();
+  }
   @override
   void dispose() { away?.cancel(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
     final e = widget.engine;
-    return MouseRegion(onHover: (_) => _near(), onExit: (_) { away?.cancel(); setState(() => over = false); }, child: GestureDetector(
-      behavior: HitTestBehavior.opaque, onPanStart: (_) => SmallWindow.drag(), onDoubleTap: () => SmallWindow.set(false), onTap: _near,
-      child: ColoredBox(color: const Color(0xFF000000), child: Stack(fit: StackFit.expand, children: [
+    return MouseRegion(onHover: (_) => _near(), onExit: (_) { away?.cancel(); setState(() => over = false); }, child: ColoredBox(color: const Color(0xFF000000), child: Stack(fit: StackFit.expand, children: [
         e.view(fit: BoxFit.contain),
+        // A double press is counted here: a recognizer for it would make the buttons wait for a second press.
+        GestureDetector(behavior: HitTestBehavior.opaque, onPanStart: (_) => SmallWindow.drag(), onTap: _press),
         IgnorePointer(ignoring: !over, child: ExcludeFocus(child: AnimatedOpacity(opacity: over ? 1 : 0, duration: const Duration(milliseconds: 140), child: Stack(fit: StackFit.expand, children: [
           const IgnorePointer(child: ColoredBox(color: Color(0x66000000))),
           Positioned(left: 10, top: 10, child: Round('popup', 'Back to the window', () => SmallWindow.set(false), size: 38, inner: 20, color: const Color(0x00000000))),
           Center(child: ListenableBuilder(listenable: e, builder: (_, _) => Round(e.playing ? 'pause' : 'play', e.playing ? 'Pause' : 'Play', () => e.playing ? e.pause() : e.play(), size: 60, inner: 34, color: const Color(0x00000000)))),
         ])))),
-      ]))));
+      ])));
   }
 }

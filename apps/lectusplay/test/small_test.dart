@@ -1,4 +1,4 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lectusplay/data.dart';
@@ -16,7 +16,7 @@ void main() {
     Engine.make = StillEngine.new;
     SmallWindow.start(); await t.pump();
     expect(SmallWindow.can, isTrue);
-    await deck.play(const Playing('x', title: 'Metropolis'));
+    deck.play(const Playing('x', title: 'Metropolis'));
     t.view.devicePixelRatio = 1; t.view.physicalSize = const Size(1200, 800); addTearDown(t.view.reset);
     Size? page;
     await t.pumpWidget(MaterialApp(home: ListenableBuilder(listenable: deck, builder: (_, _) => Stack(fit: StackFit.expand, children: [
