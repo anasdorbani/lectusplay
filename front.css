@@ -105,24 +105,25 @@ html:has(.front) { scroll-padding-top: var(--bar); scrollbar-color: #4a4652 #000
 .price p { margin-top: 32px; max-width: 46em; } .front .note { margin-top: 10px; font-size: 1rem; color: var(--dim); }
 .on .price:not(.in) dl > div { --h: 0 !important; }
 
-/* which app do you use now */
-.versus .wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 8fr); gap: clamp(28px, 5svh, 56px) clamp(32px, 5vw, 96px); align-items: start; }
-.versus h2, .more { grid-column: 1 / -1; }
-.apps { display: none; } .js .apps { display: grid; justify-items: start; }
-.front .app { border-radius: 24%; } .apps .app { width: .96em; height: .96em; }
-.apps button { position: relative; display: flex; align-items: center; gap: .36em; padding: 7px 0; border: 0; background: none; color: #8a8494; font-size: clamp(1.75rem, 2.9vw, 3rem); font-weight: 900; letter-spacing: -.035em; line-height: 1.08; cursor: pointer; transition: color .2s, transform .5s var(--out); }
-.apps .app { opacity: .72; transition: opacity .2s; } .apps :is(button:hover, [aria-selected="true"]) .app { opacity: 1; }
-.apps button:hover { color: #fff; } .apps [aria-selected="true"] { color: #fff; transform: translateX(22px); }
-.apps button::before { content: ""; position: absolute; left: -22px; top: 50%; width: 8px; height: 62%; border-radius: 4px; background: var(--purple); transform: translateY(-50%) scaleY(0); transition: transform .4s var(--out); } .apps [aria-selected="true"]::before { transform: translateY(-50%); }
-.sides { display: grid; gap: 48px; } .js .sides { gap: 0; } .js .vs { grid-area: 1 / 1; }
-.vs { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(20px, 2.6vw, 48px); align-items: start; }
-.vs[data-off] { visibility: hidden; }
-.vs > div:first-child { padding: clamp(24px, 2.4vw, 40px); border-radius: 24px; background: var(--ink); } .vs > div:last-child { padding-top: clamp(24px, 2.4vw, 40px); }
-.vs dl { display: grid; gap: 18px; margin-top: 24px; }
-.vs dt { font-size: clamp(1.125rem, 1.35vw, 1.3125rem); font-weight: 600; line-height: 1.3; color: #fff; } .vs > div:last-child dt { color: var(--soft); font-weight: 500; }
-.vs dd { font-size: 1rem; line-height: 1.4; color: #b9aacd; }
-.on .vs.come dl > div { animation: come .5s var(--out) backwards; animation-delay: calc(var(--i) * 45ms); }
-@keyframes come { from { transform: translateX(26px); opacity: 0; } }
+/* the one table: our column is lit and bold, the others are plain */
+.on .versus { display: block; }
+.duel { margin: clamp(24px, 4svh, 44px) 0 26px; }
+.duel table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.duel :is(th, td) { padding: 0 10px; height: 50px; text-align: center; vertical-align: middle; font-size: 1.0625rem; line-height: 1.25; font-weight: 500; color: var(--dim); }
+.duel tr > :first-child { width: 27%; padding-left: 0; text-align: left; color: #fff; font-weight: 600; }
+.duel .us { width: 13.5%; background: #2a1254; color: #fff; font-weight: 800; }
+.duel thead :is(th, td) { position: sticky; top: var(--bar); z-index: 2; height: 104px; background: #000; color: var(--soft); font-weight: 600; }
+.duel thead .us { border-radius: 20px 20px 0 0; background: var(--purple); color: #fff; font-size: 1.1875rem; font-weight: 800; }
+.duel .app { display: block; width: 42px; height: 42px; margin: 0 auto 9px; border-radius: 24%; } .duel .us .app { width: 46px; height: 46px; }
+.duel .sum :is(th, td) { height: 92px; font-size: clamp(1.5rem, 2.3vw, 2.25rem); letter-spacing: -.03em; }
+.duel .sum th { font-size: 1.1875rem; font-weight: 700; letter-spacing: 0; } .duel .sum .us { font-size: clamp(2.5rem, 4.2vw, 4rem); font-weight: 900; letter-spacing: -.045em; }
+.duel small { display: block; font-size: 1rem; font-weight: 500; color: var(--dim); }
+.duel .part :is(th, td) { height: 66px; padding-bottom: 8px; vertical-align: bottom; border-bottom: 1px solid var(--line); } .duel .part th { color: var(--light); font-size: 1rem; } .duel .part .us { border-color: #4a2a86; }
+.duel tbody:last-child tr:last-child .us { border-radius: 0 0 20px 20px; }
+.duel .ic { display: block; width: 24px; height: 24px; margin: auto; } .duel .us .ic { width: 30px; height: 30px; stroke-width: 3; } .duel .us .ic path { stroke-width: 3; }
+.duel [data-is="y"] { color: #fff; } .duel [data-is="n"] .ic { opacity: .62; } .duel [data-is="part"], .duel [data-is="?"] { font-size: 1rem; } .duel [data-is="part"] { color: var(--soft); }
+@media (hover: hover) { .duel tbody tr:not(.part):hover > :not(.us) { background: #121115; } .duel tbody tr:not(.part):hover .us { background: #351768; } }
+.duel .us .ic { transition: transform .5s var(--out); transition-delay: calc(var(--i, 0) * 35ms); } .on .duel:not(.in) .us .ic { transform: scale(0); }
 
 /* and all of this */
 .strip .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
@@ -144,17 +145,18 @@ html:has(.front) { scroll-padding-top: var(--bar); scrollbar-color: #4a4652 #000
 .where a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px 0 16px; border-radius: 24px; background: var(--lift); color: #fff; font-size: 1.0625rem; font-weight: 600; text-decoration: none; transition: background-color .2s, transform .25s var(--ease); } .where a:hover { background: #35323b; } .where a:active { transform: scale(.97); } .where a:focus-visible { border-radius: 24px; }
 
 @media (max-width: 1100px) {
-  .versus .wrap, .begin .wrap { grid-template-columns: minmax(0, 1fr); }
-  .js .apps { display: flex; gap: 4px 26px; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--g)); padding: 4px var(--g) 12px; } .apps::-webkit-scrollbar { display: none; }
-  .apps button { flex: none; } .apps [aria-selected="true"] { transform: none; } .apps button::before { left: 0; top: auto; bottom: 0; width: 100%; height: 5px; transform: scaleX(0); transform-origin: 0 50%; } .apps [aria-selected="true"]::before { transform: none; }
-  .apps button:focus-visible { outline-offset: -2px; }
+  .duel :is(th, td) { padding-inline: 2px; } .duel .us { width: 15%; } .duel tr > :first-child { width: 22.5%; } .duel thead :is(.us, th) { font-size: 1rem; }
+  .begin .wrap { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
-  .vs { grid-template-columns: minmax(0, 1fr); } .vs > div:last-child { padding: 4px clamp(24px, 2.4vw, 40px) 0; }
+  .duel { position: relative; overflow-x: auto; margin-inline: calc(-1 * var(--g)); padding-left: var(--g); scroll-padding-left: 254px; scroll-snap-type: x proximity; scrollbar-width: none; } .duel::-webkit-scrollbar { display: none; }
+  .duel table { width: 806px; } .duel thead :is(th, td) { top: auto; } .duel thead th:not(.us) { position: static; }
+  .duel tr > :first-child { position: sticky; left: calc(-1 * var(--g)); z-index: 1; width: 156px; padding: 0 10px 0 var(--g); background: #000; } .duel .us { position: sticky !important; left: calc(156px - var(--g)); z-index: 1; width: 98px; padding-inline: 3px; }
+  .duel thead .us { top: auto; font-size: 1rem; } .duel thead .us .app { width: 42px; height: 42px; } .duel thead th:not(.us) { scroll-snap-align: start; }
   .strip > ul { --tall: clamp(260px, 44svh, 420px); } .strip li { max-width: 86vw; } .strip li img[src*="desk-"] { width: 86vw; height: var(--tall); object-fit: cover; object-position: 0 0; }
   .where { display: flex; flex-wrap: wrap; }
   .begin .cmd pre { padding: 20px 20px 72px; } .begin .cmd button { top: auto; bottom: 9px; }
   .per { width: 100%; } .per button { flex: 1; padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .front *, .front *::before { transition: none !important; animation: none !important; } }
-@media (prefers-contrast: more) { .price dd, .apps button { color: #fff; } }
+@media (prefers-contrast: more) { .price dd, .duel td { color: #fff; } }

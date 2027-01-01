@@ -27,18 +27,9 @@ const ask = b => {
 periods.forEach(b => b.onclick = () => ask(b));
 if (on) { const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { price.classList.add('in'); seen.disconnect(); } }, { threshold: .35 }); seen.observe(price); }
 
-// The app one uses now
-const tabs = all('[role=tab]'), sides = tabs.map(t => document.getElementById(t.getAttribute('aria-controls')));
-all('.vs').forEach(v => all('dl > div', v).forEach((d, i) => d.style.setProperty('--i', i)));
-function pick(k, by) {
-  tabs.forEach((t, i) => { t.setAttribute('aria-selected', i === k); t.tabIndex = i === k ? 0 : -1; sides[i].toggleAttribute('data-off', i !== k); sides[i].classList.toggle('come', by && i === k); });
-  if (by) { const r = tabs[k].parentElement; r.scrollTo({ left: tabs[k].offsetLeft - (r.clientWidth - tabs[k].offsetWidth) / 2, behavior: on ? 'smooth' : 'instant' }); }
-}
-tabs.forEach((t, i) => {
-  t.onclick = () => pick(i, true);
-  t.onkeydown = e => { const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const k = (to + tabs.length) % tabs.length; pick(k, true); tabs[k].focus({ preventScroll: true }); };
-});
-pick(0);
+// The table: our answers come one after the other
+const duel = one('.duel'); all('.us .ic', duel).forEach((c, i) => c.style.setProperty('--i', i));
+if (on) { const look = new IntersectionObserver(([e]) => { if (e.isIntersecting) { duel.classList.add('in'); look.disconnect(); } }, { rootMargin: '0px 0px -35% 0px' }); look.observe(duel); }
 
 // Everything else, in a row
 const reel = one('.strip > ul'), cards = all('.strip > ul > li'), ways = all('.arrows button');
