@@ -110,6 +110,10 @@ final class MultiScreen extends FrameLayout implements Screen {
         TvDb.Service v = squares[0].item == null ? null : tv.service(squares[0].item.service);
         List<SidePanel.Item> l = new ArrayList<>();
         List<Item> had = new ArrayList<>();
+        if (on == 0 || s.item == null) for (org.json.JSONArray v1 : views()) {
+            if (l.isEmpty()) l.add(SidePanel.Item.head("Kept views"));
+            l.add(new SidePanel.Item(v1.optString(0), R.drawable.ic_grid, null, () -> post(() -> view(v1))));
+        }
         l.add(SidePanel.Item.head("Favourites and recent"));
         for (Item t : tv.favourites()) add(l, had, t, s);
         for (TvDb.Watched w : tv.db.recent(tv.who(), 60)) if (w.kind == Item.LIVE && had.size() < 30) add(l, had, tv.catalog.head(tv.catalog.get(w.key)), s);
@@ -126,6 +130,35 @@ final class MultiScreen extends FrameLayout implements Screen {
         return true;
     }
 
+    // ---- views that somebody kept, each with its channels in their places
+
+    private List<org.json.JSONArray> views() {
+        List<org.json.JSONArray> l = new ArrayList<>();
+        try { org.json.JSONArray a = new org.json.JSONArray(tv.set("views:" + tv.who(), "[]")); for (int i = 0; i < a.length(); i++) l.add(a.getJSONArray(i)); } catch (org.json.JSONException e) { Tv.log("views", e); }
+        return l;
+    }
+    private void put(List<org.json.JSONArray> l) { org.json.JSONArray a = new org.json.JSONArray(); for (org.json.JSONArray v : l) a.put(v); tv.keep("views:" + tv.who(), a.toString()); }
+    void keep(String name) {
+        List<org.json.JSONArray> l = views();
+        l.removeIf(v -> v.optString(0).equals(name));
+        org.json.JSONArray v = new org.json.JSONArray().put(name);
+        for (Square s : squares) v.put(s.item == null ? "" : s.item.key());
+        l.add(v);
+        put(l);
+        app.say(name + " is kept. It is in the list when you add a channel.", R.drawable.ic_ok, 4000);
+    }
+    private void view(org.json.JSONArray v) {
+        for (Square s : squares) s.clear();
+        for (int i = 0; i < 4; i++) { Item t = tv.catalog.head(tv.catalog.get(v.optString(i + 1))); if (t != null && tv.ok(t)) squares[i].set(t); }
+        for (Square s : squares) if (s.item != null) { s.requestFocus(); break; }
+    }
+    private void viewOptions(org.json.JSONArray v) {
+        List<SidePanel.Item> l = new ArrayList<>();
+        l.add(new SidePanel.Item("Open", R.drawable.ic_play, null, () -> post(() -> view(v))));
+        l.add(new SidePanel.Item("Delete", R.drawable.ic_trash, null, () -> { List<org.json.JSONArray> all = views(); all.removeIf(x -> x.optString(0).equals(v.optString(0))); put(all); }));
+        app.openPanel(v.optString(0), null, l);
+    }
+
     private void full(Square s) { Play p = Play.of(tv, s.item); p.around = tv.catalog.channels; app.pop(); app.watch(p, 0); }
 
     private void options(Square s) {
@@ -134,6 +167,10 @@ final class MultiScreen extends FrameLayout implements Screen {
         l.add(new SidePanel.Item("Full screen", R.drawable.ic_play, null, () -> full(s)));
         l.add(new SidePanel.Item("Change channel", R.drawable.ic_list, null, () -> post(() -> pick(s))));
         l.add(new SidePanel.Item("Remove", R.drawable.ic_remove, null, s::clear));
+        int on = 0;
+        for (Square x : squares) if (x.item != null) on++;
+        if (on > 1) l.add(new SidePanel.Item("Keep this view", R.drawable.ic_save, null, () -> app.ask("Name of the view", "Saturday football", "", v -> { if (!v.trim().isEmpty()) keep(v.trim()); })));
+        for (org.json.JSONArray v : views()) { if (l.get(l.size() - 1).label.equals("Keep this view") || on < 2 && l.size() == 3) l.add(SidePanel.Item.head("Kept views")); l.add(new SidePanel.Item(v.optString(0), R.drawable.ic_grid, null, () -> post(() -> viewOptions(v)))); }
         app.openPanel(t.name, null, l);
     }
 

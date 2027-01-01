@@ -436,6 +436,10 @@ final class SettingsScreen extends Page {
             Runnable flip = () -> { tv.keep("adult", !tv.on("adult", false)); tv.reload(); fill(); };
             if (tv.on("adult", false)) flip.run(); else if (tv.hasPin()) app.needPin(flip); else app.makePin(flip);
         });
+        if (tv.isAdmin() || tv.hasPin()) row(R.drawable.ic_eye_off, "PIN for hidden channels", "Live TV, Hidden", ChannelsScreen.hiddenLocked(tv) ? "On" : "Off", () -> {
+            Runnable flip = () -> { tv.keep("hiddenpin", !tv.on("hiddenpin", false)); tv.unlocked = false; if (!closed) fill(); };
+            if (tv.hasPin()) app.askPin(flip); else app.makePin(flip);
+        });
     }
 
     private void accounts() {
@@ -497,6 +501,9 @@ final class SettingsScreen extends Page {
 
     private void backup() {
         words("One file with everything, on your phone. It holds your passwords, so keep it private.");
+        final AutoBackup a = new AutoBackup(app);
+        row(R.drawable.ic_sync, "Backup by itself", !a.problem().isEmpty() ? a.problem() : a.on() && a.last() > 0 ? "Last one " + Tv.day(a.last()) + " at " + Tv.clock(a.last()) : "Every day, on this TV or on your own server", a.where().equals("here") ? "On this TV" : a.on() ? "On my server" : "Off", () -> a.choose(() -> { if (!closed) fill(); }));
+        if (a.on()) row(R.drawable.ic_history, "Go back to an earlier one", "The last five are kept", "", () -> a.back(() -> { }));
         row(R.drawable.ic_phone, "Save or restore with my phone", "Scan a code to open the page", "", () -> app.showPhone("backup"));
     }
 

@@ -168,7 +168,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         else if (tv.services.isEmpty()) { start(); own(); if (app.discover.on() && app.discover.homeOld() && tv.seated()) app.loadSuggestions(); }
         else {
             if (app.discover.on() && app.discover.homeOld() && tv.seated()) app.loadSuggestions();
-            if (tv.seated()) app.loadOwnSoon();
+            if (tv.seated()) { app.loadOwnSoon(); new AutoBackup(app).look(); }
             ready = app.discover.rowsOfHome.now();
             own();
             if (ready != null) { for (HomeRows.Row r : ready.rows.values()) if (!(r = fresh(r)).all.isEmpty()) rails.add(new Rail(r)); feature(); } else some();

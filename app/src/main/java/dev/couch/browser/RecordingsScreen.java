@@ -49,6 +49,33 @@ final class RecordingsScreen extends Page {
         left.addView(ui.text("Room for " + Tv.minutes((int) (free / 700000)) + " of HD", 26, 500, Ui.SOFT), ui.lp(-1, -2, 0, 10));
     }
 
+    private static final String[] ORDERS = {"new", "old", "name", "channel", "size"}, CALLED = {"Newest first", "Oldest first", "By name", "By channel", "Largest first"};
+    private int order() { return Math.max(0, java.util.Arrays.asList(ORDERS).indexOf(tv.set("tapeorder", "new"))); }
+    private void order(Runnable then) {
+        List<SidePanel.Item> l = new ArrayList<>();
+        for (int i = 0; i < ORDERS.length; i++) { final String k = ORDERS[i]; l.add(SidePanel.Item.check(CALLED[i], null, i == order(), () -> { tv.keep("tapeorder", k); then.run(); })); }
+        app.openPanel("Order of the recordings", null, l);
+    }
+    private static String plain(String s) { return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT); }
+
+    /** Those that are marked for deleting, or null while nobody is choosing. */
+    private java.util.Set<String> marked;
+    private void mark(String k) { if (!marked.remove(k)) marked.add(k); fill(); }
+    /** Everything that is marked goes, after one question. */
+    private void delete() {
+        final java.util.Set<String> these = new java.util.HashSet<>(marked);
+        if (these.isEmpty()) { marked = null; fill(); return; }
+        List<SidePanel.Item> l = new ArrayList<>();
+        l.add(new SidePanel.Item("Keep them", R.drawable.ic_remove, null, () -> { }));
+        l.add(new SidePanel.Item("Delete " + these.size(), R.drawable.ic_trash, null, () -> {
+            marked = null;
+            for (TvDb.Todo t : tv.db.todos(tv.limits())) if (these.contains("here/" + t.id)) Recorder.delete(tv, t);
+            for (Tapes.Tape t : tv.tapes.all().done) if (these.contains("home/" + t.id)) tv.tapes.send("DELETE", "/" + t.id, null, (o, why) -> { if (why != null) app.say(why, R.drawable.ic_alert, 5000); });
+            fill();
+        }));
+        app.openPanel(these.size() == 1 ? "Delete one recording?" : "Delete " + these.size() + " recordings?", "They cannot be brought back.", l);
+    }
+
     private void fill() {
         int had = -1;
         for (int i = 0; i < out.getChildCount(); i++) if (out.getChildAt(i).isFocused()) had = i;
@@ -67,6 +94,20 @@ final class RecordingsScreen extends Page {
         for (Tapes.Tape t : a.done) (t.now() ? now : done).add(t);
         java.util.Comparator<Tapes.Tape> first = (x, y) -> Long.compare(x.start, y.start);
         clash.sort(first); now.sort(first); soon.sort(first); done.sort(first.reversed());
+        switch (order()) {
+            case 1: done.sort(first); break;
+            case 2: done.sort((x, y) -> plain(x.title).compareTo(plain(y.title))); break;
+            case 3: done.sort((x, y) -> plain(x.name).compareTo(plain(y.name))); break;
+            case 4: done.sort((x, y) -> Long.compare(y.bytes, x.bytes)); break;
+            default:
+        }
+        int kept = 0;
+        for (Tapes.Tape t : done) if (t.mine && !t.now()) kept++;
+        for (TvDb.Todo t : all) if (!t.state.equals("wait") && !t.state.equals("now")) kept++;
+        if (kept > 1) {
+            left.addView(ui.button(CALLED[order()], R.drawable.ic_order, 64, Ui.GLASS, () -> order(this::fill)), ui.lp(-2, 64, 0, 34));
+            left.addView(ui.button(marked == null ? "Delete several" : marked.isEmpty() ? "Done" : "Delete " + marked.size(), R.drawable.ic_trash, 64, Ui.GLASS, () -> { if (marked != null) { delete(); return; } marked = new java.util.HashSet<>(); fill(); app.say("OK marks a recording", R.drawable.ic_check, 3000); }), ui.lp(-2, 64, 0, 14));
+        } else marked = null;
         tapes("Not everything fits", clash);
         now.addAll(soon.subList(0, Math.min(SOON, soon.size())));
         tapes("Now and coming up", now);
@@ -105,6 +146,7 @@ final class RecordingsScreen extends Page {
             r.words(t.title, (t.sub.isEmpty() ? "" : t.sub + ". ") + (lost && !t.words.isEmpty() ? t.words : when),
                     rule ? t.onlyNew ? "New episodes" : "Every episode" : t.now() ? "Recording now" : lost ? "Choose" : coming ? "Will record" : t.state.equals("failed") ? "Not recorded" : t.state.equals("packing") ? "Nearly ready" : t.seen ? "Watched" : Tv.bytes(t.bytes));
             Runnable more = rule ? () -> { if (t.mine) Taping.rules(app, t); } : lost ? () -> Taping.asks(app, t) : coming ? () -> Taping.plan(app, t) : () -> Taping.options(app, t);
+            if (marked != null && name.equals("Recorded") && t.mine) { boolean in = marked.contains("home/" + t.id); r.icon(in ? R.drawable.ic_ok : R.drawable.ic_trash); r.setAlpha(in ? 1 : .6f); r.press(() -> mark("home/" + t.id), () -> mark("home/" + t.id)); out.addView(r, ui.lp(-1, 124, 0, 8)); continue; }
             r.press(() -> { if (!coming && !rule && !lost && t.playable() && !t.now()) Taping.play(app, t); else more.run(); }, more);
             out.addView(r, ui.lp(-1, 124, 0, 8));
         }
@@ -113,7 +155,16 @@ final class RecordingsScreen extends Page {
     private void section(String name, List<TvDb.Todo> all, boolean coming) {
         List<TvDb.Todo> l = new ArrayList<>();
         for (TvDb.Todo t : all) if ((t.state.equals("wait") || t.state.equals("now")) == coming) l.add(t);
-        if (!coming) java.util.Collections.reverse(l);
+        if (!coming) {
+            java.util.Collections.reverse(l);
+            switch (order()) {
+                case 1: java.util.Collections.reverse(l); break;
+                case 2: l.sort((x, y) -> plain(x.title).compareTo(plain(y.title))); break;
+                case 3: l.sort((x, y) -> plain(x.channel).compareTo(plain(y.channel))); break;
+                case 4: l.sort((x, y) -> Long.compare(y.bytes, x.bytes)); break;
+                default:
+            }
+        }
         if (l.isEmpty()) return;
         out.addView(ui.text(name, 28, 600, Ui.TEXT), ui.lp(-1, -2, 20, out.getChildCount() == 0 ? 0 : 30));
         for (TvDb.Todo t : l) {
@@ -124,6 +175,7 @@ final class RecordingsScreen extends Page {
             TvDb.Watched w = coming ? null : tv.db.one(tv.who(), "rec:" + t.id);
             r.words(t.title, t.channel + ", " + Tv.day(t.start) + " at " + Tv.clock(t.start) + (coming ? "" : ", " + Tv.minutes((int) ((t.stop - t.start) / 1000))) + (t.note == null ? "" : ". " + t.note),
                     now ? "Recording now" : coming ? t.record ? "Will record" : "Reminder" : t.state.equals("failed") ? "Not recorded" : Tv.bytes(t.bytes));
+            if (marked != null && !coming) { boolean in = marked.contains("here/" + t.id); r.icon(in ? R.drawable.ic_ok : R.drawable.ic_trash); r.setAlpha(in ? 1 : .6f); r.press(() -> mark("here/" + t.id), () -> mark("here/" + t.id)); out.addView(r, ui.lp(-1, 124, 0, 8)); continue; }
             r.press(() -> { if (now || !coming && t.file != null) app.watch(Play.recorded(t), w == null || w.done ? 0 : w.pos * 1000L); else options(t, coming); }, () -> options(t, coming));
             out.addView(r, ui.lp(-1, 124, 0, 8));
         }

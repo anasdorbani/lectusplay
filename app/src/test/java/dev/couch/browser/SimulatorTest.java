@@ -1546,6 +1546,118 @@ public class SimulatorTest {
         assertEquals(MainActivity.class.getName(), all.getNextStartedActivity().getComponent().getClassName());
     }
 
+    @Test public void groupsInOnesOwnOrder() throws Exception {
+        service();
+        GroupBook b = new GroupBook(app.tv, false);
+        java.util.List<String> l = java.util.Arrays.asList("News", "Sports", "Movies", "Kids");
+        b.put(java.util.Arrays.asList("Kids", "News"));
+        assertEquals(java.util.Arrays.asList("Kids", "News", "Sports", "Movies"), b.sorted(l));
+        b.turn("News", false); b.rename("Kids", "For Leo");
+        assertEquals(java.util.Arrays.asList("Kids", "Sports", "Movies"), b.shown(l));
+        assertEquals("For Leo", b.name("Kids"));
+        b.clear(); assertFalse(b.changed());
+        app.showChannels(); until(() -> shows("Sports")); idle();
+        View v = ((View) with(app.screen(), "Sports")); v.requestFocus(); idle(); v.performLongClick(); idle();
+        choose("Name"); idle(); typed("Matches"); press(DOWN); press(OK); idle();
+        assertEquals("Matches", b.name("Sports"));
+        until(() -> with(app.screen(), "Matches") != null);
+        v = with(app.screen(), "Matches"); v.requestFocus(); idle(); v.performLongClick(); idle();
+        choose("Leave it out"); idle();
+        assertNull(with(app.screen(), "Matches"));
+        with(app.screen(), "Groups").performClick(); idle(); picture("tv-groups");
+        choose("As it was"); idle();
+        assertNotNull(with(app.screen(), "Sports"));
+        with(app.screen(), "Categories").performClick(); idle(); choose("Change order and names"); idle(); press(OK); idle(); choose("Move down"); idle();
+        assertTrue(new GroupBook(app.tv, true).changed());
+    }
+
+    @Test public void hiddenChannelsBehindThePin() throws Exception {
+        service();
+        Item t = app.tv.catalog.channels.get(0);
+        until(() -> ChannelMenu.can(app.tv, t));
+        app.tv.edit((e, f) -> e.hide(f.of(t), true), g -> { });
+        until(() -> app.tv.catalog.line() != null && !app.tv.catalog.line().hidden.isEmpty());
+        app.tv.pin("1234"); app.tv.keep("hiddenpin", true); app.tv.unlocked = false;
+        app.showChannels(); until(() -> with(app.screen(), "Hidden") != null); idle();
+        with(app.screen(), "Hidden").performClick(); idle();
+        assertTrue(app.screen() instanceof SmallScreens.Pin);
+    }
+
+    @Test public void viewsThatAreKept() throws Exception {
+        service();
+        java.util.List<Item> c = app.tv.catalog.channels;
+        app.showMulti(c.get(0)); idle();
+        MultiScreen m = (MultiScreen) app.screen();
+        press(OK); choose(c.get(1).num > 0 ? c.get(1).num + " " : c.get(1).name); idle();
+        m.keep("Evening");
+        assertTrue(app.tv.set("views:" + app.tv.who(), "").contains("Evening"));
+        m.focusFirst(); press(LEFT); idle(); press(OK); idle();
+        picture("tv-views");
+        app.closePanel();
+        app.pop(); idle(); app.showMulti(c.get(0)); idle(); press(OK); idle();
+        choose("Evening"); idle();
+        until(() -> with(app.screen(), (c.get(1).num > 0 ? c.get(1).num + " " : "") + c.get(1).name) != null || !with2("Add a channel", 3));
+    }
+    private boolean with2(String words, int n) { int k = 0; View v = app.screen() instanceof View ? (View) app.screen() : null; for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (with(((ViewGroup) v).getChildAt(i), words) != null) k++; return k >= n; }
+
+    @Test public void recordingsInOrderAndSeveralGo() throws Exception {
+        service();
+        Item c = app.tv.catalog.channels.get(0);
+        for (String[] x : new String[][]{{"Zebra", "100"}, {"Apple", "300"}, {"Middle", "200"}}) {
+            TvDb.Show s = new TvDb.Show(); s.title = x[0]; s.start = System.currentTimeMillis() - 3600000L * Integer.parseInt(x[1]); s.stop = s.start + 1800000;
+            TvDb.Todo t = Recorder.add(app, app.tv, c, s, true);
+            db().execSQL("UPDATE todo SET state='done', bytes=" + x[1] + ", file='/nowhere/" + x[0] + "' WHERE id=" + t.id);
+        }
+        app.showRecordings(); idle();
+        assertTrue(at("Zebra") < at("Middle") && at("Middle") < at("Apple"));
+        with(app.screen(), "Newest first").performClick(); ((View) with(app.screen(), "Newest first")).getParent(); idle();
+        if (app.panel == null) { ((View) with(app.screen(), "Newest first").getParent()).performClick(); idle(); }
+        choose("By name"); idle();
+        assertTrue(at("Apple") < at("Middle") && at("Middle") < at("Zebra"));
+        View d = with(app.screen(), "Delete several"); if (!d.performClick()) ((View) d.getParent()).performClick(); idle();
+        press(OK); press(DOWN); press(OK); idle();
+        picture("tv-recordings-several");
+        d = with(app.screen(), "Delete 2"); assertNotNull(d); if (!d.performClick()) ((View) d.getParent()).performClick(); idle();
+        choose("Delete 2"); idle();
+        assertEquals(1, app.tv.db.todos().size()); assertEquals("Zebra", app.tv.db.todos().get(0).title);
+    }
+
+    @Test public void backupByItself() throws Exception {
+        service();
+        AutoBackup a = new AutoBackup(app);
+        app.tv.keep("auto.where", "here");
+        a.run();
+        assertEquals(1, a.all().size());
+        String s = a.get(a.all().get(0));
+        assertFalse(s.contains("auto.where")); assertTrue(s.contains("couch-browser"));
+        java.util.Map<String, byte[]> dav = new java.util.TreeMap<>();
+        try (java.net.ServerSocket k = new java.net.ServerSocket(0)) {
+            Thread t = new Thread(() -> { while (true) try (java.net.Socket x = k.accept()) {
+                java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(x.getInputStream()));
+                String first = in.readLine(), line, pass = ""; int n = 0;
+                while ((line = in.readLine()) != null && !line.isEmpty()) { if (line.toLowerCase().startsWith("content-length:")) n = Integer.parseInt(line.substring(15).trim()); if (line.startsWith("Authorization")) pass = line; }
+                byte[] b = new byte[n]; in.readFully(b);
+                String[] f = first.split(" "); String name = java.net.URLDecoder.decode(f[1].substring(f[1].lastIndexOf('/') + 1), "UTF-8"), code = "404 no"; byte[] out = {};
+                if (!pass.endsWith("bWU6b3Blbg==")) code = "401 no";
+                else if (f[0].equals("PUT")) { dav.put(name, b); code = "201 ok"; }
+                else if (f[0].equals("GET") && dav.containsKey(name)) { out = dav.get(name); code = "200 ok"; }
+                else if (f[0].equals("DELETE")) { dav.remove(name); code = "204 ok"; }
+                else if (f[0].equals("PROPFIND")) { StringBuilder o = new StringBuilder("<d:multistatus xmlns:d=\"DAV:\">"); for (String g : dav.keySet()) o.append("<d:response><d:href>/b/").append(g.replace(" ", "%20")).append("</d:href></d:response>"); out = o.append("</d:multistatus>").toString().getBytes(); code = "207 ok"; }
+                x.getOutputStream().write(("HTTP/1.1 " + code + "\r\nConnection: close\r\nContent-Length: " + out.length + "\r\n\r\n").getBytes()); x.getOutputStream().write(out); x.getOutputStream().flush();
+            } catch (java.io.IOException e) { if (k.isClosed()) return; } });
+            t.setDaemon(true); t.start();
+            for (int i = 1; i < 7; i++) dav.put("LectusPlay 2026-01-0" + i + " 10.00.json", new byte[]{1});
+            dav.put("mine.txt", new byte[]{1});
+            app.tv.keep("auto.where", "dav"); app.tv.keep("auto.url", "http://127.0.0.1:" + k.getLocalPort() + "/b"); app.tv.keep("auto.user", "me"); app.tv.keep("auto.pass", "no");
+            try { a.run(); fail(); } catch (Sync.Problem e) { assertTrue(e.getMessage(), e.getMessage().contains("name and password")); }
+            app.tv.keep("auto.pass", "open");
+            a.run();
+            assertEquals("the last five, and nothing of anybody else", 6, dav.size());
+            assertTrue(dav.containsKey("mine.txt"));
+            assertTrue(a.get(a.all().get(0)).contains("couch-browser"));
+        }
+    }
+
     /** The same titles as in apps/core/src/events.rs. */
     @Test public void readsMatches() {
         String[][] l = {{"Harbour City v Northgate", "Harbour City", "Northgate", "", ""}, {"Live: Premier League: Harbour City vs. Northgate \u1d38\u1da6\u1d5b\u1d49", "Harbour City", "Northgate", "Premier League", "Football"},

@@ -301,7 +301,10 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         spokenPaint();
         int any = 0;
         for (Item t : tv.catalog.channels) if (!t.adult) any |= t.genres;
-        for (String g : ORDER) if ((any >> java.util.Arrays.asList(Titles.GENRES).indexOf(g) & 1) == 1) l.add(g);
+        kinds.clear();
+        for (String g : ORDER) if ((any >> java.util.Arrays.asList(Titles.GENRES).indexOf(g) & 1) == 1) kinds.add(g);
+        final GroupBook book = new GroupBook(tv, false);
+        l.addAll(book.shown(kinds));
         if (tv.adults()) l.add("Adult");
         int gone = tv.catalog.line() == null ? 0 : tv.catalog.line().hidden.size();
         if (gone > 0) l.add(HIDDEN);
@@ -327,6 +330,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         }
         add("Categories", false, this::categories);
         add("Recordings", false, app::showRecordings);
+        if (book.changed()) add("Groups", false, this::book);
         if (gone > 0) {
             add(HIDDEN, true, () -> choose(HIDDEN, ""));
             TextView t = groups.findViewWithTag(HIDDEN);
@@ -353,6 +357,18 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         if (c.subs != null || c.channels == sorting || c.channels.isEmpty()) return;
         final List<Item> of = sorting = c.channels;
         tv.ask(() -> { List<Item> l = new ArrayList<>(of); Collections.sort(l, Catalog.order("name")); if (c.channels != of) return null; if (c.named == null) c.named = l; Regions.all(c); return c.subs = Groups.all(c, ORDER); }, (m, why) -> { if (!closed && c == tv.catalog) fillGroups(); });
+    }
+
+    /** The groups by kind that this service has, in the usual order. */
+    private final List<String> kinds = new ArrayList<>();
+    /** Brings back what was left out, or everything as it was. */
+    private void book() {
+        final GroupBook b = new GroupBook(tv, false);
+        List<SidePanel.Item> l = new ArrayList<>();
+        List<String> off = b.off();
+        for (String g : b.sorted(kinds)) l.add(SidePanel.Item.check(b.name(g), null, !off.contains(g), () -> { b.turn(g, off.contains(g)); fillGroups(); book(); }));
+        l.add(new SidePanel.Item("As it was", R.drawable.ic_reload, null, () -> { b.clear(); fillGroups(); }));
+        app.openPanel("Groups", "Only for you", l);
     }
 
     private static String tag(String g, String s) { return g.equals(wide) ? g + "/" + s : g; }
@@ -385,7 +401,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     /** Shows what this line of the left column stands for. */
     private void take(View v) {
         String s = v == null ? null : (String) v.getTag();
-        if (s == null || s.startsWith("!") || s.equals("Adult")) return;
+        if (s == null || s.startsWith("!") || s.equals("Adult") || s.equals(HIDDEN) && !tv.unlocked && hiddenLocked(tv)) return;
         int i = s.startsWith("cat:") ? -1 : s.indexOf('/');
         String g = i < 0 ? s : s.substring(0, i), x = i < 0 ? "" : s.substring(i + 1);
         if (i > 0) last.put(g, x);
@@ -453,7 +469,8 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     private void add(String g, boolean live, Runnable go) {
         Lineup.Own mine = g.startsWith("own:") ? ChannelMenu.own(tv, g.substring(4)) : null;
-        TextView t = ui.text(mine != null ? mine.name : g, 28, 600, Ui.SOFT);
+        final boolean kind = live && kinds.contains(g);
+        TextView t = ui.text(mine != null ? mine.name : kind ? new GroupBook(tv, false).name(g) : g, 28, 600, Ui.SOFT);
         Ui.oneLine(t);
         Ui.press(t);
         t.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -470,6 +487,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             if (on && live && !g.equals("Adult")) settle(260, () -> { if (t.isFocused()) take(t); });
         });
         if (live) arrow(t); else paint(t, false);
+        if (kind) t.setOnLongClickListener(v -> { GroupBook b = new GroupBook(tv, false); b.menu(app, g, g, b.shown(kinds), true, () -> { if (!closed) fillGroups(); }); return true; });
         if (mine != null) {
             android.graphics.drawable.BitmapDrawable face = new android.graphics.drawable.BitmapDrawable(getResources(), Faces.get(tv.me().face, tv.me().color, ui.px(34)));
             face.setBounds(0, 0, ui.px(34), ui.px(34));
@@ -515,8 +533,8 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         if (filling != null) return filling.name + ", " + filling.channels.size();
         if (!sub.isEmpty()) return sub;
         if (group.startsWith("own:") && ChannelMenu.own(tv, group.substring(4)) != null) return ChannelMenu.own(tv, group.substring(4)).name;
-        if (group.startsWith("cat:")) for (TvDb.Cat c : tv.catalog.cats) if (("cat:" + c.service + ":" + c.id).equals(group)) return c.name;
-        return group;
+        if (group.startsWith("cat:")) for (TvDb.Cat c : tv.catalog.cats) if (("cat:" + c.service + ":" + c.id).equals(group)) return new GroupBook(tv, true).name(c.name);
+        return kinds.contains(group) ? new GroupBook(tv, false).name(group) : group;
     }
 
     // ---------------------------------------------------------------- the search
@@ -714,6 +732,8 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     private void choose(String g, String s) {
         if (g.equals("Adult") && !tv.unlocked) { app.needPin(() -> { choose("Adult", ""); guide.requestFocus(); }); return; }
+        // Somebody said that even looking at them needs the PIN.
+        if (g.equals(HIDDEN) && !tv.unlocked && hiddenLocked(tv)) { app.needPin(() -> { if (app.screen() instanceof ChannelsScreen) { ((ChannelsScreen) app.screen()).choose(HIDDEN, ""); } }); return; }
         if (!g.equals(wide)) shut();
         group = g;
         sub = s;
@@ -739,16 +759,29 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         if (!started && !l.isEmpty() && isAttachedToWindow() && !menu.isOpen()) focusFirst();
     }
 
-    private void categories() {
+    private void categories() { categories(false); }
+    /** `change`: OK on one changes its place and its name instead of opening it. */
+    private void categories(boolean change) {
+        final GroupBook b = new GroupBook(tv, true);
+        final java.util.Map<String, TvDb.Cat> by = new java.util.LinkedHashMap<>();
+        for (TvDb.Cat c : tv.catalog.cats) if (c.kind == Item.LIVE && !c.hidden && !c.adult && by.size() < 400) by.put("cat:" + c.service + ":" + c.id, c);
+        final List<String> order = b.sorted(new ArrayList<>(by.keySet()));
         List<SidePanel.Item> l = new ArrayList<>();
-        for (TvDb.Cat c : tv.catalog.cats) if (c.kind == Item.LIVE && !c.hidden && !c.adult && l.size() < 400)
-            l.add(SidePanel.Item.check(c.name + (c.lang > 0 && !c.name.contains(Titles.LANGS[c.lang]) ? ", " + Titles.LANGS[c.lang] : ""), "" + c.count, ("cat:" + c.service + ":" + c.id).equals(group), () -> { choose("cat:" + c.service + ":" + c.id, ""); if (guide.size() > 0) guide.requestFocus(); }));
-        app.openPanel("Categories", "As your service sorts them", l);
+        for (String k : order) {
+            final TvDb.Cat c = by.get(k);
+            String n = b.name(c.name) + (c.lang > 0 && !c.name.contains(Titles.LANGS[c.lang]) ? ", " + Titles.LANGS[c.lang] : "");
+            if (change) l.add(new SidePanel.Item(n, R.drawable.ic_order, null, () -> b.menu(app, k, c.name, order, false, () -> { })));
+            else l.add(SidePanel.Item.check(n, "" + c.count, k.equals(group), () -> { choose(k, ""); if (guide.size() > 0) guide.requestFocus(); }));
+        }
+        if (!change && by.size() > 1) l.add(new SidePanel.Item("Change order and names", R.drawable.ic_order, null, () -> categories(true)));
+        if (change && b.changed()) l.add(new SidePanel.Item("As it was", R.drawable.ic_reload, null, b::clear));
+        app.openPanel(change ? "Order and names" : "Categories", change ? "Only for you" : b.changed() ? "In your order" : "As your service sorts them", l);
     }
 
     // ---------------------------------------------------------------- hiding, moving, filling a group
 
     static final String HIDDEN = "Hidden";
+    static boolean hiddenLocked(Tv tv) { return tv.hasPin() && tv.on("hiddenpin", false); }
     private ChannelMenu changes;
     private ChannelMenu menuOf() { if (changes == null) changes = new ChannelMenu(app, this); return changes; }
 

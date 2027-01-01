@@ -68,6 +68,7 @@ final class Matches {
             for (String t : teams) l.add(SidePanel.Item.check(t, null, true, () -> { tv.games.follow(t, false); then.run(); }));
             final boolean bell = tv.on("teamsbell", true);
             l.add(SidePanel.Item.check("Remind me before their matches", null, bell, () -> tv.keep("teamsbell", !bell)));
+            for (SidePanel.Item i : l) if (!i.head) { i.front(); break; }
             app.openPanel("Sport", "Matches from your guide", l);
         });
     }

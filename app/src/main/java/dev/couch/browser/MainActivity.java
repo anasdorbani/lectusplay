@@ -1504,6 +1504,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** From one of its own backups. How those are made stays as it is. */
+    void restored(String text) {
+        java.util.Map<String, String> mine = new java.util.HashMap<>();
+        for (String k : new String[]{"where", "url", "user", "pass", "last"}) mine.put("auto." + k, tv.set("auto." + k, ""));
+        try { Backup.restore(tv, store.prefs(), text); } catch (org.json.JSONException e) { say("That file is not a backup from this app.", R.drawable.ic_off, 4000); return; }
+        for (java.util.Map.Entry<String, String> e : mine.entrySet()) tv.keep(e.getKey(), e.getValue());
+        tv.again(); recreate();
+    }
+
     /** The last address that did not open. */
     private String failed;
 
