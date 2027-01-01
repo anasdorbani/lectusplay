@@ -48,8 +48,8 @@ TABLE = [
         ('Limits for children', 'y Paid y y ? Paid y'), ('Watch together from two homes', 'y y y n n n ?'), ('Go on where you stopped, on any device', 'y y y y ? ? Paid')]),
     ('Where it runs', [
         ('Fire TV and Android', 'y y y y y TVs_only n'), ('Computers', 'y y y y y n Mac_only'),
-        ('App Store and Google Play', 'n y y y Google_Play Google_Play App_Store'), ('Apple TV and Roku', 'n y y y Apple_TV n Apple_TV')]),
-    ('What it costs', [('Open source', 'y n y n y n n'), ('Every feature is free', 'y n y n y n n'), ('Plug-ins', 'n n y y y n n')])]
+        ('App Store and Google Play', 'n y y y Google_Play Google_Play App_Store'), ('Apple TV and Roku', 'New y y y Apple_TV n Apple_TV')]),
+    ('What it costs', [('Open source', 'y n y n y n n'), ('Every feature is free', 'y n y n y n n'), ('Plug-ins', 'y n y y y n n')])]
 def table():
     rows, k = [v.split() for _, l in TABLE for _, v in l], len(APPS)
     assert all(len(r) == k for r in rows)
