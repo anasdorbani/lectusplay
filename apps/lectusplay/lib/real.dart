@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleSta
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64Util;
 
 import 'backup.dart';
+import 'portal.dart';
 import 'browse.dart';
 import 'channels.dart';
 import 'data.dart';

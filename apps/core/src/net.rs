@@ -292,6 +292,23 @@ pub(crate) fn send_all(url: &str, a: &Ask, p: &Post, most: u64) -> Result<(u16, 
     Ok((code, heads.iter().find(|h| h.0 == "retry-after").and_then(|h| h.1.trim().parse().ok()), o))
 }
 
+/// The same as [`send`], and goes after a redirect that stays with the same host.
+pub(crate) fn send_on(url: &str, a: &Ask, p: &Post, most: u64) -> Result<(u16, Vec<u8>), Fail> {
+    let mut u = Url::parse(url).ok_or(Fail::Bad)?;
+    for _ in 0..4 {
+        let (code, to, body) = say(&u, a, p)?;
+        if let (301..=308, Some(to)) = (code, to) {
+            let n = u.join(&to).filter(|n| n.host == u.host && (n.https || !u.https)).ok_or(Fail::Bad)?;
+            u = n;
+            continue;
+        }
+        let mut o = Vec::new();
+        unpack(body)?.take(most).read_to_end(&mut o).map_err(|e| if a.cancel.is_cancelled() { Fail::Cancelled } else { Fail::of(&e) })?;
+        return Ok((code, o));
+    }
+    Err(Fail::Bad)
+}
+
 fn once(u: &Url, a: &Ask) -> Result<(u16, Option<String>, Body), Fail> {
     say(u, a, &Post { method: "GET", headers: &[], body: "" })
 }

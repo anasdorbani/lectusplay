@@ -1369,6 +1369,9 @@ impl Core {
             .epg
             .as_deref()
             .and_then(|e| s.kept.guide.read().unwrap().get(&e.to_lowercase()).cloned());
+        // The guide of a portal begins now: what a channel keeps is asked for by itself.
+        let keeps = t.archive_days > 0 && s.client.as_ref().is_some_and(|c| c.is_portal());
+        let some = some.filter(|_| chosen || !keeps);
         let l = match (some, &s.client) {
             (Some(l), _) => l,
             // One that was chosen by hand is never filled with what the service says of the channel.
@@ -1418,7 +1421,7 @@ impl Core {
                 .map_err(words);
         }
         let url = match &s.client {
-            Some(c) => c.play_url(&t, false),
+            Some(c) => c.play(&t, false, &Cancel::new()).map_err(words)?,
             None => t.url.clone().unwrap_or_default(),
         };
         self.with_headers(&s, url)
@@ -1448,11 +1451,11 @@ impl Core {
         let url = match &s.client {
             Some(c) => {
                 let l = self.episode_list(&key)?;
-                c.episode_url(
-                    l.iter()
-                        .find(|e| e.id == episode)
-                        .ok_or("This episode is no longer there.")?,
-                )
+                let e = l
+                    .iter()
+                    .find(|e| e.id == episode)
+                    .ok_or("This episode is no longer there.")?;
+                c.play_episode(e, &Cancel::new()).map_err(words)?
             }
             None => {
                 s.lists()
@@ -1478,7 +1481,9 @@ impl Core {
         let late = self.heard(&key).1;
         let (start, stop) = (start + late as i64 * 60_000, stop + late as i64 * 60_000);
         let url = match &s.client {
-            Some(c) => c.catch_up_url(&t, start, stop, other),
+            Some(c) => c
+                .play_past(&t, start, stop, other, &Cancel::new())
+                .map_err(words)?,
             None => core::playlist_catch_up_url(&t, start, stop)
                 .ok_or("This channel keeps nothing from before.")?,
         };
@@ -1490,7 +1495,8 @@ impl Core {
             return Err("The service gives no address for it.".into());
         }
         let h = s.lists().iter().find_map(|l| l.headers_for(&url));
-        let (agent, referer) = h.map_or((String::new(), String::new()), |h| {
+        let own = s.client.as_ref().map_or("", |c| c.stream_agent());
+        let (agent, referer) = h.map_or((own.to_string(), String::new()), |h| {
             (h.user_agent, h.referer)
         });
         Ok(PlayOut {

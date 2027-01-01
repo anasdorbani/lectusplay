@@ -148,6 +148,12 @@ impl Login {
                 }
             }
         }
+        // Always in the same letters: it is the name of the login on every device.
+        if l.is_portal()
+            && let Some(mac) = crate::portal::mac_address(&l.user)
+        {
+            l.user = mac;
+        }
         l
     }
 
@@ -166,7 +172,7 @@ impl Login {
         if let Some((rest, page)) = t.rsplit_once('/') {
             let p = lower(page);
             let p = p.strip_suffix(".php").or(p.strip_suffix(".html")).unwrap_or(&p);
-            if ["get", "player_api", "panel_api", "xmltv", "c", "index"].contains(&p) {
+            if ["get", "player_api", "panel_api", "xmltv", "c", "index", "portal"].contains(&p) {
                 b = rest;
             }
         }

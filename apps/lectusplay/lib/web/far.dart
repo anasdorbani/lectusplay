@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'package:web/web.dart' as web;
 
 import '../pin_hash.dart';
+import '../portal.dart';
 import '../rust/api/channels.dart';
 import '../rust/api/discover.dart';
 import '../rust/api/home.dart';
@@ -219,7 +220,7 @@ class FarApi extends FarCalls {
       };
       if (had != null && now.entries.every((e) => jsonEncode(sorted(e.value)) == jsonEncode(sorted(had.$2[e.key] ?? (e.value is List ? const [] : ''))))) continue;
       final sid = had?.$1 ?? sidOf(switch (kind) {
-        'm3u' => 'm3u\n${s.playlist}', 'xtream' => 'xtream\n${s.user}\n${s.password}', 'jellyfin' || 'emby' => 'jellyfin\n${o!.server}\n${o.userId}', 'folder' => 'folder\n${me.id}', _ => 'link',
+        'm3u' => 'm3u\n${s.playlist}', 'xtream' => loginName(s.user, s.password, s.addresses), 'jellyfin' || 'emby' => 'jellyfin\n${o!.server}\n${o.userId}', 'folder' => 'folder\n${me.id}', _ => 'link',
       });
       tries = (sid, jsonEncode({'who': ?who(), ...?had?.$2, 'name': s.name, ...now}..remove('n')));
     }

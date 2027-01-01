@@ -10,7 +10,8 @@ mixin _Sources on Library {
   /// A TV service: only so many may watch at a time.
   static bool _isTv(Map<String, dynamic> s) => const {null, 'file'}.contains(_otherOf(s)?['kind']);
   static String _kindOf(Map<String, dynamic> s) => _otherOf(s)?['kind'] as String? ?? ((s['playlist'] as String).isEmpty ? 'xtream' : 'm3u');
-  static String _aboutOf(Map<String, dynamic> s) => switch (_kindOf(s)) { 'jellyfin' || 'emby' => s['user'] as String, 'folder' || 'file' => _otherOf(s)!['from'] as String? ?? _otherOf(s)!['path'] as String, _ => '' };
+  static String _aboutOf(Map<String, dynamic> s) => switch (_kindOf(s)) { 'jellyfin' || 'emby' => s['user'] as String, 'folder' || 'file' => _otherOf(s)!['from'] as String? ?? _otherOf(s)!['path'] as String,
+    'xtream' when isPortal(s['user'] as String, s['password'] as String) => 'Stalker portal', _ => '' };
 
   Map<String, dynamic>? _serviceOf(String key) => _lib._services.where((s) => key.startsWith('${s['id']}:')).firstOrNull;
 

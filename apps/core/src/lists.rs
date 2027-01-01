@@ -306,6 +306,19 @@ impl Writer {
         );
     }
 
+    /// A title whose parts were read elsewhere. `year` is what the service says beside the name.
+    pub fn titled(&mut self, kind: Kind, id: &str, raw: &str, year: &str, f: Facts) {
+        if id.is_empty() || trim(raw).is_empty() || is_heading(raw) {
+            return;
+        }
+        let mut n = read_name(raw, kind);
+        if n.year == 0 && kind != Kind::Live && year.len() == 4 {
+            n.year = number(Some(year)) as i32;
+            n.extra |= mark::GUESS;
+        }
+        self.put(kind, id, n, f);
+    }
+
     fn text(&mut self, s: &str) -> Span {
         if s.is_empty() || self.list.text.len() + s.len() > u32::MAX as usize {
             return Span::default();

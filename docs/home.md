@@ -112,7 +112,7 @@ Home makes no account anywhere, opens no port and asks no router for one. A devi
 - The first join merges: both sides keep everything, the rule above decides where both have the same record. What has no time of its own on the device (a service, a heart) gives way to what Home has, and counts as new where Home has nothing or a removal.
 
 ## Records
-`sid` names a service on every device: the first 16 hex of SHA-256 of `xtream\n<user>\n<password>`, `m3u\n<address>`, `jellyfin\n<server id>\n<user id>` (Emby too), `folder\n<home id>` or `link`. It is worked out once and kept with the service, so a changed password does not change it.
+`sid` names a service on every device: the first 16 hex of SHA-256 of `xtream\n<user>\n<password>` (a Stalker portal, whose user is a MAC address: `portal\n<MAC>\n<host of its first address>`), `m3u\n<address>`, `jellyfin\n<server id>\n<user id>` (Emby too), `folder\n<home id>` or `link`. It is worked out once and kept with the service, so a changed password does not change it.
 A title is `<sid>:<kind>:<xid>`, kind 0 channel, 1 film, 2 show, exactly as `service:kind:xid` on the device with the number of the service replaced. `who` is the person: `0` at first, everybody after that a random whole number (1 to 2,147,483,647) made once, so that two devices never give the same one to different people. A device takes people first, then services, then the rest.
 
 | Key | Value |

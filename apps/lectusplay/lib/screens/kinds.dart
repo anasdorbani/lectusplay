@@ -16,7 +16,7 @@ extension Kinds on Service {
 
   /// "Jellyfin, Ada" or the folder; nothing for a login of a TV service.
   String get what => switch (kind) {
-    'jellyfin' => 'Jellyfin, $about', 'emby' => 'Emby, $about', 'folder' => about, 'home' => 'LectusPlay Home', 'file' => 'Playlist file', 'm3u' => 'Playlist link', 'link' => 'Added by their address', _ => 'Xtream login',
+    'jellyfin' => 'Jellyfin, $about', 'emby' => 'Emby, $about', 'folder' => about, 'home' => 'LectusPlay Home', 'file' => 'Playlist file', 'm3u' => 'Playlist link', 'link' => 'Added by their address', _ => about.isEmpty ? 'Xtream login' : about,
   };
 
   /// A login has an address and lists; a folder has a place.

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64Util;
 
 import 'data.dart';
+import 'portal.dart';
 import 'faces.dart';
 import 'home.dart';
 import 'people.dart' show adminElsewhere;
@@ -571,7 +572,7 @@ class HomeSync extends Homes {
   /// What the name of a service is worked out from, once.
   static String _nameOf(Map<String, dynamic> s) => switch (_typeOf(s)) {
     'm3u' => 'm3u\n${s['playlist']}',
-    'xtream' => 'xtream\n${s['user']}\n${s['password']}',
+    'xtream' => loginName('${s['user']}', '${s['password']}', s['addresses'] as List? ?? const []),
     _ => 'link', // the others have it since they were added
   };
 

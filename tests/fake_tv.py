@@ -6,6 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fake_portal
 MEDIA = os.path.join(HERE, 'media')
 PORT = int(os.environ.get('PORT', 8099))
 ART = os.environ.get('ART')
@@ -218,6 +220,8 @@ class H(BaseHTTPRequestHandler):
         if not p.startswith(('/icon', '/poster')): log.append(self.path)
         user, act = q.get('username', ''), q.get('action')
         if p in ('/player_api.php', '/xmltv.php') and q.get('password') == 'wrong': return self.reply({'user_info': {'auth': 0}})
+        if p == '/portal.php': return fake_portal.answer(self, q, sys.modules[__name__])      # the same lists as a Stalker portal: fake_portal.py
+        if p == '/test/portal': return fake_portal.test(self, q)
         if p == '/player_api.php':
             if state['break'] == 'api': return self.reply('<html>502</html>', 'text/html', 502)
             if not act: return self.reply({'user_info': dict(username=user, password='x', message='', auth=1, status='Active', exp_date=str(int(time.time()) + 80 * 86400), is_trial='0', active_cons=str(used(user)), created_at='1700000000', max_connections='1' if user in ('one', 'vpn') else '4', allowed_output_formats=['m3u8', 'ts']),
@@ -316,7 +320,7 @@ class H(BaseHTTPRequestHandler):
         self.reply(H.cache[(k, icon)], 'image/png' if icon else 'image/jpeg')
 
 if __name__ == '__main__':
-    make_media()
+    if 'lists' not in sys.argv: make_media()                 # "lists": nothing plays, for tests that only ask
     if 'media' in sys.argv: sys.exit()
     s = ThreadingHTTPServer(('0.0.0.0' if 'open' in sys.argv else '127.0.0.1', PORT), H); s.daemon_threads = True
     print('ready', flush=True); s.serve_forever()

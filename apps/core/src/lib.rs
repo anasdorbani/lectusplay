@@ -27,6 +27,7 @@ mod login;
 mod names;
 mod net;
 mod news;
+mod portal;
 mod problem;
 #[allow(dead_code)] // the server has it, too, and uses the rest
 mod proof;
@@ -64,6 +65,7 @@ pub use names::{
 };
 pub use net::{Cancel, Guard, Passed, fetch, fetch_all, joined, pass, place_of};
 pub use news::{News, latest};
+pub use portal::mac_address;
 pub use problem::{Problem, ProblemKind};
 pub use records::Json;
 pub use regions::{own_languages, region_name};

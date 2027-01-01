@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Step;
 import 'package:lectusplay/data.dart';
+import 'package:lectusplay/portal.dart';
 import 'package:lectusplay/demo.dart';
 import 'package:lectusplay/main.dart';
 import 'package:lectusplay/screens/remote.dart';
@@ -79,6 +80,12 @@ void main() {
     }
     testWidgets('first sign in', (t) => look(t, 'signin-first', phone, library: Demo(at: at, empty: true)));
     testWidgets('sign in still', (t) => look(t, 'signin-still', phone, home: const SignInScreen(), then: () => fill(t)));
+    for (final (n, s) in all) {
+      testWidgets('portal on $n', (t) => look(t, 'portal-$n', s, home: const SignInScreen(), then: () async {
+        await t.tap(find.text('Stalker portal')); await wait(t);
+        await t.enterText(field('Portal address'), 'tv.example.com/c/'); await t.enterText(field('MAC address'), '00:1A:79:12:34:56');
+      }));
+    }
     testWidgets('sign in failed', (t) async {
       final lib = Desk();
       await look(t, 'signin-failed', phone, library: lib, home: const SignInScreen(), then: () async {
@@ -199,6 +206,24 @@ void main() {
       await t.tap(find.text('Sign in'));
       await t.pump();
       expect(lib.logins.single.playlist, 'http://a.example.com/list.m3u');
+    });
+    testWidgets('a Stalker portal', (t) async {
+      final lib = Desk();
+      await show(t, const SignInScreen(only: true), lib: lib);
+      expect(find.text('Playlist link'), findsNothing);
+      await t.tap(find.text('Stalker portal')); await wait(t);
+      expect(field('Username'), findsNothing);
+      await t.tap(find.text('Sign in')); await t.pump();
+      expect(find.text('Type the address of the portal'), findsOneWidget);
+      expect(find.textContaining('Type the MAC address'), findsOneWidget);
+      await t.enterText(field('Portal address'), 'http://tv.example.com/c/');
+      await t.enterText(field('MAC address'), '00-1a-79-12-34-ab');
+      await t.tap(press('It also has a username')); await t.pump();
+      await t.enterText(field('Username'), 'ann'); await t.enterText(field('Password'), 'lamp');
+      await t.ensureVisible(find.text('Sign in')); await t.tap(find.text('Sign in')); await t.pump();
+      final l = lib.logins.single;
+      expect([l.addresses.single, l.user, l.password], ['http://tv.example.com/c/', '00:1A:79:12:34:AB', 'ann:lamp']);
+      expect([macOf('001a791234ab'), macOf('00:1a:79'), macOf('ann')], ['00:1A:79:12:34:AB', null, null]);
     });
     testWidgets('steps, then stop', (t) async {
       final lib = Desk();

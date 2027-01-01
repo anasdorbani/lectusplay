@@ -36,7 +36,7 @@ class AddScreen extends StatelessWidget {
     final across = wide >= 640 ? 3 : 2, gap = room == Room.phone ? 12.0 : 18.0, small = room == Room.phone, big = MediaQuery.textScalerOf(context).scale(1);
     final high = (small ? 160.0 : 190.0) + (big - 1) * 90, rows = ((kIsWeb ? 5 : 6) / across).ceil(), all = 62 + rows * high + (rows - 1) * gap;
     final tiles = [
-      ('tv', 'TV service', 'Xtream login', () => Go.to(context, const SignInScreen(only: true))),
+      ('tv', 'TV service', 'Xtream login or Stalker portal', () => Go.to(context, const SignInScreen(only: true))),
       ('list', 'Playlist', kIsWeb ? 'M3U link' : 'M3U link or file', () => Go.to(context, const PlaylistForm())),
       ('server', 'Jellyfin or Emby', 'Your media server', () => Go.to(context, const MediaForm())),
       ('folder', 'Folder', Folders.one.there ? 'Films on this computer or your server' : 'Films on your server', () => Go.to(context, const FolderForm())),

@@ -5,6 +5,7 @@ use crate::java::{clip, number};
 use crate::json::Json;
 use crate::lists::{Headers, List, Writer, playlist};
 use crate::net::{Ask, Cancel, Fail, open, text};
+use crate::portal::{Line, Portal};
 use crate::problem::{Problem, ProblemKind};
 use crate::xmltv::{Programme, fill_ends, guide, guide_names, guide_time};
 use crate::{Kind, Title, names};
@@ -110,6 +111,7 @@ pub struct Client {
     state: Mutex<State>,
     /// Held while looking for another address: many can ask at once, only one looks.
     finding: Mutex<()>,
+    portal: Option<Portal>,
 }
 
 /// So many addresses are asked at the same time: a long list all at once is a lot for a small VPN.
@@ -132,7 +134,22 @@ impl Client {
     /// `user_agent` is what servers see; something plain, such as "LectusPlay/1.0".
     pub fn new(service: u16, login: Login, user_agent: &str) -> Client {
         let now = login.addresses.first().cloned().unwrap_or_default();
-        Client { service, login, agent: user_agent.into(), state: Mutex::new(State { now, zone: String::new(), hls: false, looked: None }), finding: Mutex::new(()) }
+        let portal = login.is_portal().then(Portal::default);
+        Client { service, login, portal, agent: user_agent.into(), state: Mutex::new(State { now, zone: String::new(), hls: false, looked: None }), finding: Mutex::new(()) }
+    }
+
+    /// The same questions at a Stalker portal, when this is one.
+    fn line<T>(&self, cancel: &Cancel, on: On, f: impl FnOnce(Line) -> T) -> Option<T> {
+        let portal = self.portal.as_ref()?;
+        Some(f(Line { login: &self.login, portal, address: &|| self.address(), find: &|tried| self.find(tried, cancel, on), cancel }))
+    }
+    /// A Stalker portal: where something plays has to be asked for each time.
+    pub fn is_portal(&self) -> bool {
+        self.portal.is_some()
+    }
+    /// What the servers of its streams want to hear, or "".
+    pub fn stream_agent(&self) -> &str {
+        if self.portal.is_some() { crate::portal::AGENT } else { "" }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -309,6 +326,9 @@ impl Client {
 
     /// The episodes of a show, in order.
     pub fn episodes(&self, show: &Title, cancel: &Cancel) -> Result<Vec<Episode>, Problem> {
+        if let Some(r) = self.line(cancel, &|_| {}, |l| l.episodes(show)) {
+            return r;
+        }
         let j = self.json(&format!("get_series_info&series_id={}", enc(&show.id)), cancel)?;
         if j.get("user_info").is_some() && j.get("episodes").is_none() {
             return Err(Problem::server("Your service did not send the episodes.", "No episodes"));
@@ -318,6 +338,9 @@ impl Client {
 
     /// More about a movie; empty where the service says nothing.
     pub fn movie(&self, movie: &Title, cancel: &Cancel) -> Result<MovieDetails, Problem> {
+        if self.is_portal() {
+            return Ok(crate::portal::movie(movie));
+        }
         let j = self.json(&format!("get_vod_info&vod_id={}", enc(&movie.id)), cancel)?;
         let Some(i) = j.get("info") else { return Ok(MovieDetails::default()) };
         let t = |k: &str| i.text(k).trim().to_string();
@@ -344,6 +367,9 @@ impl Client {
 
     /// One channel's programmes, for services without a full guide.
     pub fn channel_guide(&self, channel: &Title, cancel: &Cancel) -> Result<Vec<Programme>, Problem> {
+        if let Some(r) = self.line(cancel, &|_| {}, |l| l.channel_guide(channel)) {
+            return r;
+        }
         let id = enc(&channel.id);
         let listed = |j: &Json| if let Some(Json::List(l)) = j.get("epg_listings") { l.clone() } else { Vec::new() };
         let mut l = match self.json(&format!("get_simple_data_table&stream_id={id}"), cancel) {
@@ -382,6 +408,9 @@ impl Client {
 
     /// Fetches all channels, movies or shows with their categories. What came before a cut is given too; see [`List::complete`].
     pub fn load(&self, kind: Kind, cancel: &Cancel, on: On) -> Result<List, Problem> {
+        if let Some(r) = self.line(cancel, on, |l| l.load(self.service, kind, on)) {
+            return r;
+        }
         let (cats, titles, what) = match kind {
             Kind::Live => ("get_live_categories", "get_live_streams", "channels"),
             Kind::Movie => ("get_vod_categories", "get_vod_streams", "movies"),
@@ -411,6 +440,9 @@ impl Client {
     pub fn guide(&self, url: Option<String>, channels: &HashSet<String>, from: i64, to: i64, cancel: &Cancel, on: On) -> Result<Vec<Programme>, Problem> {
         let own = |a: &str| format!("{a}/xmltv.php?username={}&password={}", enc(&self.login.user), enc(&self.login.password));
         let elsewhere = url.is_some();
+        if let Some(r) = self.line(cancel, on, |l| l.guide(channels, from, to)).filter(|_| !elsewhere) {
+            return r;
+        }
         let address = |a: &str| url.clone().unwrap_or_else(|| own(a));
         let mut best = Vec::new();
         let once = |b: &mut dyn BufRead| read_programmes(b, channels, from, to, cancel, on, &mut best);
@@ -421,6 +453,9 @@ impl Client {
     /// The channels of the guide of this login, to choose one by hand: see [`crate::suggest_guides`]. It reads the whole guide.
     pub fn guide_names(&self, cancel: &Cancel, on: On) -> Result<Vec<crate::GuideName>, Problem> {
         let own = |a: &str| format!("{a}/xmltv.php?username={}&password={}", enc(&self.login.user), enc(&self.login.password));
+        if self.is_portal() {
+            return Ok(vec![]);
+        }
         let mut best = Vec::new();
         let r = self.whole(&own, 120, cancel, on, |b| read_names(b, cancel, on, &mut best));
         names_result(r, best, &self.address())
@@ -445,6 +480,18 @@ impl Client {
     }
 
     // ---- where things play
+
+    /// Where a channel or a film plays; a portal is asked for it, and its answer is good once.
+    pub fn play(&self, t: &Title, hls: bool, cancel: &Cancel) -> Result<String, Problem> {
+        self.line(cancel, &|_| {}, |l| l.play(t)).unwrap_or_else(|| Ok(self.play_url(t, hls)))
+    }
+    pub fn play_episode(&self, e: &Episode, cancel: &Cancel) -> Result<String, Problem> {
+        self.line(cancel, &|_| {}, |l| l.play_episode(e)).unwrap_or_else(|| Ok(self.episode_url(e)))
+    }
+    /// See [`Client::catch_up_url`].
+    pub fn play_past(&self, t: &Title, start: i64, stop: i64, other: bool, cancel: &Cancel) -> Result<String, Problem> {
+        self.line(cancel, &|_| {}, |l| l.play_past(t, start, stop, other)).unwrap_or_else(|| Ok(self.catch_up_url(t, start, stop, other)))
+    }
 
     /// Where a channel or a movie plays. Has the login in it: never log or show it.
     pub fn play_url(&self, t: &Title, hls: bool) -> String {
@@ -631,7 +678,7 @@ fn whole(url: &dyn Fn() -> String, ask: &Ask, on: On, mut read: impl FnMut(&mut 
     Err(last)
 }
 
-fn why(f: Fail, url: &str) -> Problem {
+pub(crate) fn why(f: Fail, url: &str) -> Problem {
     let host = shown(url);
     match f {
         Fail::Cancelled => Problem::cancelled(),
@@ -646,6 +693,9 @@ fn why(f: Fail, url: &str) -> Problem {
 }
 
 fn sign(login: &Login, address: &str, agent: &str, wait: u64, cancel: &Cancel) -> Result<Account, Problem> {
+    if login.is_portal() {
+        return crate::portal::sign(login, address, wait, cancel);
+    }
     let url = format!("{address}/player_api.php?username={}&password={}", enc(&login.user), enc(&login.password));
     if crate::address::Url::parse(&url).is_none() {
         return Err(Problem::server("Not a usable address.", "No answer"));
@@ -677,7 +727,7 @@ fn sign(login: &Login, address: &str, agent: &str, wait: u64, cancel: &Cancel) -
     Ok(a)
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 

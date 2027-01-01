@@ -9,6 +9,7 @@ import '../data.dart';
 import '../go.dart';
 import '../look.dart';
 import '../parts.dart';
+import '../portal.dart';
 import '../start.dart' show Arriving;
 import 'services.dart';
 
@@ -30,7 +31,15 @@ class SignInScreen extends StatefulWidget {
 class _SignInState extends State<SignInScreen> {
   final servers = [TextEditingController()], focus = [FocusNode()];
   final user = TextEditingController(), password = TextEditingController(), link = TextEditingController();
-  bool playlist = false, shown = false;
+  /// Of the three ways in: an Xtream login, a playlist, or a Stalker portal, which knows a viewer by a MAC address.
+  _Way way = _Way.login;
+  bool get playlist => way == _Way.playlist;
+  bool get portal => way == _Way.portal;
+
+  /// A portal that also has a username shows the fields for it.
+  bool named = false;
+  bool shown = false;
+  final mac = TextEditingController();
   final missing = <Object>{};
   List<Step> steps = const [];
   StreamSubscription<List<Step>>? sub;
@@ -41,15 +50,20 @@ class _SignInState extends State<SignInScreen> {
     super.initState();
     final l = widget.service == null ? null : LibraryOf.read(context).login(widget.service!);
     if (l == null) return;
-    playlist = l.playlist.isNotEmpty;
     link.text = l.playlist; user.text = l.user; password.text = l.password;
+    way = l.playlist.isNotEmpty ? _Way.playlist : isPortal(l.user, l.password) ? _Way.portal : _Way.login;
+    if (portal) {
+      final at = l.password.indexOf(':');
+      named = at > 0;
+      mac.text = l.user; user.text = named ? l.password.substring(0, at) : ''; password.text = named ? l.password.substring(at + 1) : '';
+    }
     for (final (i, a) in l.addresses.indexed) { i == 0 ? servers[0].text = a : add(a); }
   }
 
   @override
   void dispose() {
     sub?.cancel();
-    for (final c in [...servers, user, password, link]) { c.dispose(); }
+    for (final c in [...servers, user, password, link, mac]) { c.dispose(); }
     for (final f in focus) { f.dispose(); }
     super.dispose();
   }
@@ -77,13 +91,14 @@ class _SignInState extends State<SignInScreen> {
   }
 
   void start() {
-    final addresses = [for (final s in servers) if (s.text.trim().isNotEmpty) s.text.trim()];
+    final addresses = [for (final s in servers) if (s.text.trim().isNotEmpty) s.text.trim()], box = macOf(mac.text);
     setState(() => missing
       ..clear()
-      ..addAll(playlist ? [if (link.text.trim().isEmpty) 'link'] : [if (addresses.isEmpty) 'server', if (user.text.trim().isEmpty) 'user', if (password.text.isEmpty) 'password']));
+      ..addAll(playlist ? [if (link.text.trim().isEmpty) 'link'] : portal ? [if (addresses.isEmpty) 'server', if (box == null) 'mac'] : [if (addresses.isEmpty) 'server', if (user.text.trim().isEmpty) 'user', if (password.text.isEmpty) 'password']));
     if (missing.isNotEmpty) return;
     FocusScope.of(context).unfocus();
-    final login = playlist ? SignIn.playlist(link.text.trim()) : SignIn.xtream(addresses, user.text.trim(), password.text);
+    final login = playlist ? SignIn.playlist(link.text.trim())
+      : portal ? SignIn.xtream(addresses, box!, named && user.text.trim().isNotEmpty ? '${user.text.trim()}:${password.text}' : '') : SignIn.xtream(addresses, user.text.trim(), password.text);
     steps = const [];
     _login = login;
     setState(() => sub = LibraryOf.read(context).signIn(login, service: widget.service).listen(_show,
@@ -127,24 +142,31 @@ class _SignInState extends State<SignInScreen> {
           gap(46),
           Semantics(header: true, child: Text(widget.service == null ? 'Add your TV service' : 'Change login', style: type(34, 700, const Color(0xFFFFFFFF), 42, -.5))),
           gap(22),
-          if (!widget.only) Container(height: 52, padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: const Color(0x73000000), borderRadius: BorderRadius.circular(26)), child: Row(children: [_way('Xtream login', false, busy), _way('Playlist link', true, busy)])),
-          if (!widget.only) gap(22),
+          Container(height: 52, padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: const Color(0x73000000), borderRadius: BorderRadius.circular(26)), child: Row(children: [_way('Xtream login', _Way.login, busy), if (!widget.only) _way('Playlist link', _Way.playlist, busy), _way('Stalker portal', _Way.portal, busy)])),
+          gap(22),
           if (playlist)
             Entry('Playlist link', link, key: const ValueKey('link'), enabled: !busy, keyboard: TextInputType.url, hints: const [AutofillHints.url], error: missing.contains('link') ? 'Paste the link of your playlist' : null, last: true, onDone: start)
           else ...[
             for (final (i, s) in servers.indexed) ...[
               if (i > 0) gap(8),
-              Entry(i == 0 ? 'Server address' : 'Server address ${i + 1}', s, key: ObjectKey(s), focus: focus[i], named: i == 0, lines: true, enabled: !busy, keyboard: TextInputType.url, hints: const [AutofillHints.url], onChanged: (v) => split(i, v),
-                error: i == 0 && missing.contains('server') ? 'Type the server address' : null,
+              Entry(i == 0 ? portal ? 'Portal address' : 'Server address' : '${portal ? 'Portal' : 'Server'} address ${i + 1}', s, key: ObjectKey(s), focus: focus[i], named: i == 0, lines: true, enabled: !busy, keyboard: TextInputType.url, hints: const [AutofillHints.url], onChanged: (v) => split(i, v),
+                error: i == 0 && missing.contains('server') ? portal ? 'Type the address of the portal' : 'Type the server address' : null,
                 button: i == 0
                   ? Round('plus', 'Add another address', busy ? null : () { setState(add); WidgetsBinding.instance.addPostFrameCallback((_) => focus.last.requestFocus()); }, inner: 22, color: const Color(0x00000000))
                   : Round('remove', 'Remove this address', busy ? null : () => drop(i), inner: 20, color: const Color(0x00000000))),
             ],
             gap(22),
+            if (portal) ...[
+              Entry('MAC address', mac, key: const ValueKey('mac'), enabled: !busy, last: !named, onDone: named ? null : start, error: missing.contains('mac') ? 'Type the MAC address that your provider knows, such as 00:1A:79:12:34:56' : null),
+              if (!named) Padding(padding: const EdgeInsets.only(top: 6), child: Align(alignment: Alignment.centerLeft, child: Press(label: 'It also has a username', onTap: busy ? null : () => setState(() => named = true), radius: 12, child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text('It also has a username', style: type(15, 600, Hue.lilac)))))),
+              if (named) gap(22),
+            ],
+            if (!portal || named) ...[
             Entry('Username', user, key: const ValueKey('user'), enabled: !busy, hints: const [AutofillHints.username], error: missing.contains('user') ? 'Type your username' : null),
             gap(22),
             Entry('Password', password, key: const ValueKey('password'), enabled: !busy, hidden: !shown, keyboard: shown ? TextInputType.visiblePassword : TextInputType.text, hints: const [AutofillHints.password], error: missing.contains('password') ? 'Type your password' : null, last: true, onDone: start,
               button: Round(shown ? 'eye_off' : 'eye', shown ? 'Hide the password' : 'Show the password', () => setState(() => shown = !shown), inner: 22, color: const Color(0x00000000))),
+            ],
           ],
           gap(28),
           busy ? primary('Stop', stop, icon: 'stop') : primary('Sign in', start),
@@ -155,10 +177,12 @@ class _SignInState extends State<SignInScreen> {
     ]));
   }
 
-  Widget _way(String name, bool list, bool busy) => Expanded(child: Press(label: name, onTap: busy ? null : () => setState(() { playlist = list; missing.clear(); steps = const []; }), chosen: playlist == list, radius: 22, child: AnimatedContainer(
-    duration: const Duration(milliseconds: 180), curve: Curves.easeOut, alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 8), decoration: BoxDecoration(color: playlist == list ? const Color(0xFFFFFFFF) : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(22)),
-    child: FittedBox(fit: BoxFit.scaleDown, child: Text(name, style: type(16, 600, playlist == list ? Hue.ink : const Color(0xFFFFFFFF)))))));
+  Widget _way(String name, _Way to, bool busy) => Expanded(child: Press(label: name, onTap: busy ? null : () => setState(() { way = to; missing.clear(); steps = const []; }), chosen: way == to, radius: 22, child: AnimatedContainer(
+    duration: const Duration(milliseconds: 180), curve: Curves.easeOut, alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 8), decoration: BoxDecoration(color: way == to ? const Color(0xFFFFFFFF) : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(22)),
+    child: FittedBox(fit: BoxFit.scaleDown, child: Text(name, style: type(16, 600, way == to ? Hue.ink : const Color(0xFFFFFFFF)))))));
 }
+
+enum _Way { login, playlist, portal }
 
 const broken = Step('That did not work', failed: true, note: 'Look at your connection, then try again.');
 
