@@ -279,6 +279,63 @@ void main() {
     expect(l.suggestions('home').firstWhere((r) => r.title == 'New movies').items.first.id, m.id, reason: 'still the first for two weeks');
   });
 
+  test('lists of Trakt and MDBList on Home, what was seen there, and how it was', () async {
+    final d = folder();
+    var l = await signedIn(d, outside: good);
+    expect(l.signedIn('trakt'), false);
+    l.choose('trakt.id', 'C'); l.choose('trakt.token', 'T'); l.choose('trakt.until', '${DateTime.now().add(const Duration(days: 60)).millisecondsSinceEpoch}');
+    expect(await l.useKey('mdblist.key', 'bad'), contains('does not know'));
+    expect(l.signedIn('mdblist'), false);
+    expect(await l.useKey('mdblist.key', 'M'), isNull);
+    final rainy = (await l.listsAt('trakt')).firstWhere((x) => x.name == 'Rainy days'), old = (await l.listsAt('mdblist')).firstWhere((x) => x.name == 'Old and good');
+    expect([rainy.count, old.place], [3, 'MDBList']);
+    l.putOnHome([old, rainy]);
+    await until(() => l.ownRows.length == 2, 'both rows');
+    expect([for (final x in l.onHome) l.ownRows[x.key]!.map((i) => i.name).toList()], [['Metropolis'], ['Charade', 'Metropolis']]);
+    await expectLater(l.listBehind('https://example.com/a'), throwsA(contains('not the address')));
+
+    // What was seen there, at its own time; a second time brings nothing.
+    expect(await l.bringSeen('trakt'), 2);
+    final m = await film(l, 'metropolis'), show = (await l.find('keeper')).shows.first;
+    expect(l.watchedAll(m.id), true);
+    final parts = (file(d)['history'] as Map)[show.id] as Map;
+    expect((parts['parts'] as Map).keys, unorderedEquals(['1x1', '1x2']));
+    expect(DateTime.fromMillisecondsSinceEpoch(parts['when'] as int, isUtc: true).month, 6);
+    expect(await l.bringSeen('trakt'), 0);
+
+    // How it was: kept here, and told at Trakt. MDBList wants the number of a title at IMDb, which these stand-ins do not know (core/tests/discover.rs).
+    final c = await film(l, 'charade');
+    l.rate(c, 8);
+    Future<List<List>> told() async { final c = HttpClient(); try { return ((jsonDecode(await (await (await c.getUrl(Uri.parse('$good/test/told'))).close()).transform(utf8.decoder).join()) as Map)['told'] as List).cast<List>(); } finally { c.close(force: true); } }
+    await until(() async => (await told()).where((t) => (t[0] as String).contains('/sync/ratings')).length == 1, 'the mark');
+    l.rate(c, 0);
+    await until(() async => (await told()).where((t) => (t[0] as String).endsWith('/remove')).length == 1, 'taken back');
+    l.rate(m, 9);
+
+    // The rows are there at once the next time, and only for this person.
+    await l.settled();
+    final f = file(d);
+    expect(f['rows'], [['mdblist', '31', 'Old and good'], ['trakt', 'me/rainy-days', 'Rainy days']]);
+    l = await Real.start(d, outside: good);
+    await until(() => l.ownRows.length == 2, 'the rows from the last time');
+    expect(l.rated(m), 9);
+    l.savePerson(const Person(name: 'Dee'));
+    l.become(l.people.last.id);
+    expect([l.onHome.length, l.ownRows.length, l.rated(m)], [0, 0, 0]);
+  });
+
+  test('Simkl: a code, then what is watched', () async {
+    final l = await signedIn(folder(), outside: good);
+    await l.useKey('simkl.id', 'C');
+    final s = await l.simklSign();
+    expect([s.code, s.address], ['QRST', 'https://simkl.com/pin']);
+    expect(await l.simklTry(s), true);
+    await watch(l, await film(l, 'charade'));
+    await until(() async => (await asked()).any((q) => q.contains('/simkl/scrobble/start')), 'the start');
+    l.simklLeave();
+    expect(l.signedIn('simkl'), false);
+  });
+
   test('Trakt: a code, then what is watched', () async {
     final l = await signedIn(folder(), outside: good);
     await l.useKey('trakt.id', 'C');

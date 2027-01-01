@@ -644,7 +644,19 @@ impl View {
             "trakt_code" => give!(o.trakt_code(a.next()?)?),
             "trakt_try" => give!(o.trakt_try(a.next()?, a.next()?, a.next()?)?),
             "trakt_renew" => give!(o.trakt_renew(a.next()?, a.next()?, a.next()?)?),
-            "trakt_watch" => give!(o.trakt_watch(a.next()?, a.next()?, a.next()?, a.next()?, a.next()?, a.next()?, a.next()?, a.next()?)),
+            "own_lists" => give!(o.own_lists(a.next()?)?),
+            "own_link" => give!(o.own_link(a.next()?, a.next()?)?),
+            "own_row" => {
+                a.next::<String>()?;
+                give!(o.own_row(&c(), self.who(), a.next()?, a.next()?, a.next()?)?)
+            }
+            "own_seen" => give!(o.own_seen(&c(), a.next()?)?),
+            "own_rate" => give!(o.own_rate(a.next()?, a.next()?, a.next()?, a.next()?, a.next()?)),
+            "own_watch" => give!(o.own_watch(a.next()?, a.next()?, a.next()?, a.next()?, a.next()?, a.next()?, a.next()?)),
+            "check_mdblist" => give!(o.check_mdblist(a.next()?)),
+            "simkl_code" => give!(o.simkl_code(a.next()?)?),
+            "simkl_try" => give!(o.simkl_try(a.next()?, a.next()?)?),
+            "simkl_renew" => give!(o.simkl_renew(a.next()?, a.next()?)?),
             // The first thing given with it are the browser's own addresses, which say nothing here.
             "door_find" => {
                 a.next::<Vec<String>>()?;

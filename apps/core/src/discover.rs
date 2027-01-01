@@ -137,11 +137,13 @@ mod episodes;
 mod first;
 mod mark;
 mod more;
+mod own;
 mod person;
 pub use episodes::{EpisodeTold, Played, SeasonTold};
 pub use first::{First, Hero, Soon, arrived, films_on, in_lists};
 pub use mark::{Mark, sorted as sorted_marks};
 pub use more::{Award, Money, MoreTold, NextEpisode};
+pub use own::{OtherLogin, OwnList, SeenThere};
 pub use person::{PersonTold, Work};
 
 type Got<T> = Result<T, Fail>;
@@ -1289,22 +1291,6 @@ impl Discover {
         let j = read(&self.with(&format!("{}/oauth/{to}", self.trakt()), "POST", &[("Content-Type", "application/json")], &write(&body))?)?;
         let p = TraktPass { token: j.text("access_token"), refresh: j.text("refresh_token"), lasts: j.int("expires_in", 86400) };
         if p.token.is_empty() { Err(Fail::Bad) } else { Ok(p) }
-    }
-    /// `what` is start, pause or stop; `episode` its season and number. Percent of the whole.
-    pub fn trakt_watch(&self, (id, token): (&str, &str), what: &str, name: &str, y: i32, episode: Option<(i32, i32)>, percent: f32) -> bool {
-        let n = |x: i32| Json::Number(x.to_string());
-        let mut t = vec![("title".to_string(), text(name))];
-        if y > 0 {
-            t.push(("year".into(), n(y)));
-        }
-        let mut l = match episode {
-            None => vec![("movie".to_string(), Json::Object(t))],
-            Some((s, e)) => vec![("show".into(), Json::Object(t)), ("episode".into(), object([("season", n(s)), ("number", n(e))]))],
-        };
-        l.push(("progress".into(), Json::Number(format!("{:.1}", percent.clamp(0.0, 100.0)))));
-        let bearer = format!("Bearer {token}");
-        let head: Vec<_> = trakt_head(id).into_iter().chain([("Authorization", bearer.as_str())]).collect();
-        self.with(&format!("{}/scrobble/{what}", self.trakt()), "POST", &head, &write(&Json::Object(l))).is_ok()
     }
 }
 

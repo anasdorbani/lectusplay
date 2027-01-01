@@ -136,7 +136,25 @@ abstract class FarCalls implements RustLibApi {
   @override
   Future<PassOut> crateApiDiscoverOutsideTraktRenew({required Outside that, required String id, required String secret, required String refresh}) async { final x = await ask('trakt_renew', [id, secret, refresh]); return _PassOut(x as List); }
   @override
-  Future<bool> crateApiDiscoverOutsideTraktWatch({required Outside that, required String id, required String token, required String what, required String name, required int year, required int season, required int number, required double percent}) async { final x = await ask('trakt_watch', [id, token, what, name, year, season, number, percent]); return x as bool; }
+  Future<List<OwnListOut>> crateApiDiscoverOutsideOwnLists({required Outside that, required LoginIn login}) async { final x = await ask('own_lists', [_ofLoginIn(login)]); return [for (final x in x as List) _OwnListOut(x as List)]; }
+  @override
+  Future<OwnListOut> crateApiDiscoverOutsideOwnLink({required Outside that, required List<LoginIn> logins, required String link}) async { final x = await ask('own_link', [[for (final x in logins) _ofLoginIn(x)], link]); return _OwnListOut(x as List); }
+  @override
+  Future<ShelfOut> crateApiDiscoverOutsideOwnRow({required Outside that, required Core core, required String who, required List<LoginIn> logins, required OwnListOut list, required bool fetch}) async { final x = await ask('own_row', [who, [for (final x in logins) _ofLoginIn(x)], _ofOwnListOut(list), fetch]); return _ShelfOut(x as List); }
+  @override
+  Future<List<SeenThereOut>> crateApiDiscoverOutsideOwnSeen({required Outside that, required Core core, required LoginIn login}) async { final x = await ask('own_seen', [_ofLoginIn(login)]); return [for (final x in x as List) _SeenThereOut(x as List)]; }
+  @override
+  Future<bool> crateApiDiscoverOutsideOwnRate({required Outside that, required LoginIn login, required int kindOf, required String name, required int year, required int mark}) async { final x = await ask('own_rate', [_ofLoginIn(login), kindOf, name, year, mark]); return x as bool; }
+  @override
+  Future<bool> crateApiDiscoverOutsideOwnWatch({required Outside that, required LoginIn login, required String what, required String name, required int year, required int season, required int number, required double percent}) async { final x = await ask('own_watch', [_ofLoginIn(login), what, name, year, season, number, percent]); return x as bool; }
+  @override
+  Future<String?> crateApiDiscoverOutsideCheckMdblist({required Outside that, required String key}) async { final x = await ask('check_mdblist', [key]); return x == null ? null : x as String; }
+  @override
+  Future<CodeOut> crateApiDiscoverOutsideSimklCode({required Outside that, required String id}) async { final x = await ask('simkl_code', [id]); return _CodeOut(x as List); }
+  @override
+  Future<PassOut?> crateApiDiscoverOutsideSimklTry({required Outside that, required String id, required String device}) async { final x = await ask('simkl_try', [id, device]); return x == null ? null : _PassOut(x as List); }
+  @override
+  Future<PassOut> crateApiDiscoverOutsideSimklRenew({required Outside that, required String id, required String refresh}) async { final x = await ask('simkl_renew', [id, refresh]); return _PassOut(x as List); }
   @override
   Future<MediaPlace> crateApiSourcesDoorLook({required Door that, required String address}) async { final x = await ask('door_look', [address]); return _MediaPlace(x as List); }
   @override
@@ -418,6 +436,9 @@ class FarOutside implements Outside {
       .api
       .crateApiDiscoverOutsideAges(that: this, core: core, ask: ask);
   @override
+  Future<String?> checkMdblist({required String key}) => RustLib.instance.api
+      .crateApiDiscoverOutsideCheckMdblist(that: this, key: key);
+  @override
   Future<String?> checkTmdb({required String key}) => RustLib.instance.api
       .crateApiDiscoverOutsideCheckTmdb(that: this, key: key);
   @override
@@ -507,6 +528,78 @@ class FarOutside implements Outside {
     ask: ask,
   );
   @override
+  Future<OwnListOut> ownLink({
+    required List<LoginIn> logins,
+    required String link,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideOwnLink(
+    that: this,
+    logins: logins,
+    link: link,
+  );
+  @override
+  Future<List<OwnListOut>> ownLists({required LoginIn login}) => RustLib
+      .instance
+      .api
+      .crateApiDiscoverOutsideOwnLists(that: this, login: login);
+  @override
+  Future<bool> ownRate({
+    required LoginIn login,
+    required int kindOf,
+    required String name,
+    required int year,
+    required int mark,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideOwnRate(
+    that: this,
+    login: login,
+    kindOf: kindOf,
+    name: name,
+    year: year,
+    mark: mark,
+  );
+  @override
+  Future<ShelfOut> ownRow({
+    required Core core,
+    required String who,
+    required List<LoginIn> logins,
+    required OwnListOut list,
+    required bool fetch,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideOwnRow(
+    that: this,
+    core: core,
+    who: who,
+    logins: logins,
+    list: list,
+    fetch: fetch,
+  );
+  @override
+  Future<List<SeenThereOut>> ownSeen({
+    required Core core,
+    required LoginIn login,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideOwnSeen(
+    that: this,
+    core: core,
+    login: login,
+  );
+  @override
+  Future<bool> ownWatch({
+    required LoginIn login,
+    required String what,
+    required String name,
+    required int year,
+    required int season,
+    required int number,
+    required double percent,
+  }) => RustLib.instance.api.crateApiDiscoverOutsideOwnWatch(
+    that: this,
+    login: login,
+    what: what,
+    name: name,
+    year: year,
+    season: season,
+    number: number,
+    percent: percent,
+  );
+  @override
   Future<PersonOut?> person({
     required Core core,
     required String name,
@@ -561,6 +654,23 @@ class FarOutside implements Outside {
         who: who,
       );
   @override
+  Future<CodeOut> simklCode({required String id}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideSimklCode(that: this, id: id);
+  @override
+  Future<PassOut> simklRenew({required String id, required String refresh}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideSimklRenew(
+        that: this,
+        id: id,
+        refresh: refresh,
+      );
+  @override
+  Future<PassOut?> simklTry({required String id, required String device}) =>
+      RustLib.instance.api.crateApiDiscoverOutsideSimklTry(
+        that: this,
+        id: id,
+        device: device,
+      );
+  @override
   Future<ToldOut> told({
     required int kindOf,
     required String name,
@@ -595,27 +705,6 @@ class FarOutside implements Outside {
     id: id,
     secret: secret,
     device: device,
-  );
-  @override
-  Future<bool> traktWatch({
-    required String id,
-    required String token,
-    required String what,
-    required String name,
-    required int year,
-    required int season,
-    required int number,
-    required double percent,
-  }) => RustLib.instance.api.crateApiDiscoverOutsideTraktWatch(
-    that: this,
-    id: id,
-    token: token,
-    what: what,
-    name: name,
-    year: year,
-    season: season,
-    number: number,
-    percent: percent,
   );
 }
 class FarDoor implements Door {
@@ -736,11 +825,15 @@ MediaPlace _MediaPlace(List a) => MediaPlace(address: a[0] as String, id: a[1] a
 MediaPerson _MediaPerson(List a) => MediaPerson(name: a[0] as String, picture: a[1] as String, password: a[2] as bool);
 MediaPass _MediaPass(List a) => MediaPass(user: a[0] as String, userId: a[1] as String, token: a[2] as String);
 PlexServerOut _PlexServerOut(List a) => PlexServerOut(place: _MediaPlace(a[0] as List), addresses: [for (final x in a[1] as List) x as String], pass: _MediaPass(a[2] as List));
+OwnListOut _OwnListOut(List a) => OwnListOut(from: a[0] as String, id: a[1] as String, name: a[2] as String, count: a[3] as int);
+SeenThereOut _SeenThereOut(List a) => SeenThereOut(title: _TitleOut(a[0] as List), when: a[1] as String, episodes: [for (final x in a[2] as List) ((x as List)[0] as int, x[1] as int)]);
 RuleOut _RuleOut(List a) => RuleOut(key: a[0] as String, value: a[1] == null ? null : a[1] as String);
 OwnOut _OwnOut(List a) => OwnOut(id: a[0] as String, name: a[1] as String, count: a[2] as int);
 HiddenOut _HiddenOut(List a) => HiddenOut(channels: [for (final x in a[0] as List) _TitleOut(x as List)], groups: [for (final x in a[1] as List) _GroupOut(x as List)]);
 SaidOut _SaidOut(List a) => SaidOut(title: _TitleOut(a[0] as List), called: a[1] as String, name: a[2] == null ? null : a[2] as String, guide: a[3] == null ? null : a[3] as String, shift: a[4] == null ? null : a[4] as int, gain: a[5] == null ? null : a[5] as int, past: a[6] == null ? null : a[6] as int);
 GuideOut _GuideOut(List a) => GuideOut(id: a[0] as String, name: a[1] as String);
+List _ofLoginIn(LoginIn x) => [x.from, x.id, x.token];
+List _ofOwnListOut(OwnListOut x) => [x.from, x.id, x.name, x.count];
 List _ofAskOut(AskOut x) => [x.codes, x.quality, x.year, x.rating, x.order];
 List _ofWants(Wants x) => [x.merge, x.bestFirst, x.adult, x.hidden, [for (final x in x.guides) _ofGuideIn(x)], x.guideDays, x.languages];
 List _ofGuideIn(GuideIn x) => [x.service, x.link];

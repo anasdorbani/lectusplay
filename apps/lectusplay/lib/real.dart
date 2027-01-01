@@ -24,6 +24,7 @@ import 'loads_net.dart';
 import 'music.dart';
 import 'sound.dart' show sound;
 import 'pick.dart' show Folders;
+import 'own_lists.dart';
 import 'people.dart';
 import 'releases.dart';
 import 'rust/api/browse.dart' as pages;
@@ -50,13 +51,14 @@ part 'real_home.dart';
 part 'real_limits.dart';
 part 'real_live.dart';
 part 'real_loads.dart';
+part 'real_own.dart';
 part 'real_setup.dart';
 part 'real_songs.dart';
 part 'real_sources.dart';
 part 'real_told.dart';
 
 /// The library over the Rust core. The core knows the service's lists; what belongs to the person (logins, places, list, choices) is in one file here.
-class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Channels, _Home, _Sources, _Limits implements Replays, Browse {
+class Real extends Library with People, Limits, _Setup, _Own, _Depth, _Live, _Channels, _Home, _Sources, _Limits implements Replays, Browse {
   Real._(this._core, this._file, this._releases, this._standIn);
 
   /// Only for tests: a server in place of all places outside.
@@ -524,7 +526,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Channels
     if (i == null) return plans.watched(s, at, length);
     if (length.inSeconds < 1) return;
     final part = at.inSeconds / length.inSeconds, done = part > .92, old = _history[i.id] as Map?;
-    _tellTrakt(s, part);
+    _tellPlaces(s, part);
     _downs?.watched(s, at.inSeconds, length.inSeconds, done);
     if (at.inSeconds < 20 && old == null) return;
     final parts = <String, dynamic>{...?old?['parts'] as Map?};

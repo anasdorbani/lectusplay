@@ -827,7 +827,7 @@ class HomeSync extends Homes {
     if (v == null) {
       if (at >= 0 && l.length > 1 && !fresh) {
         l.removeAt(at);
-        if (r.who == '0') { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells']) { _file.remove(k); } _file..['saved'] = <String, dynamic>{}..['history'] = <String, dynamic>{}; } else { (_file['own'] as Map?)?.remove(r.who); }
+        if (r.who == '0') { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells', 'rated', 'rows']) { _file.remove(k); } _file..['saved'] = <String, dynamic>{}..['history'] = <String, dynamic>{}; } else { (_file['own'] as Map?)?.remove(r.who); }
         for (final k in const ['limits', 'pins', 'logins', 'used', 'more']) { (_file[k] as Map?)?.remove(r.who); }
         (_file['channels'] as Map?)?.removeWhere((k, _) => '$k'.split('|')[1] == r.who && !'$k'.startsWith('chan|'));
         if ('${_file['who'] ?? '0'}' == r.who) _file['who'] = '${(l.first as Map)['id']}';

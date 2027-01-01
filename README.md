@@ -46,7 +46,7 @@ On your device, in the app's own storage, and on LectusPlay Home if you have one
 
 - Logins and keys are not encrypted. A backup file holds them too, and so do the copies that LectusPlay Home makes of its data. Keep them private.
 - Removing the app removes everything it kept, recordings on a TV too.
-- What leaves the device: requests to your own service, titles looked up at the sources below, subtitles you ask for, a question to GitHub about new versions, and, if you sign in to Trakt, what you watch.
+- What leaves the device: requests to your own service, titles looked up at the sources below, subtitles you ask for, a question to GitHub about new versions, and, if you sign in to Trakt, Simkl or MDBList, what you watch and how you rate it.
 
 ## Licences and sources
 
@@ -59,7 +59,7 @@ The built TV app also contains the FFmpeg audio decoder by the Jellyfin project,
 - Letters: Schibsted Grotesk (SIL Open Font License 1.1). Most icons: Lucide (ISC licence).
 - Suggestions, marks and critics' words: Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0). Pictures without a key: Wikimedia Commons and TVmaze.
 - Subtitles without a key: the public OpenSubtitles and Cinemeta add-ons run by Stremio. They receive the name of the title, or its IMDb number and the episode.
-- With your own keys: TMDB, OMDb, Trakt, OpenSubtitles and SubDL, each under its own terms. This product uses the TMDB API but is not endorsed or certified by TMDB.
+- With your own keys: TMDB, OMDb, Trakt, Simkl, MDBList, OpenSubtitles and SubDL, each under its own terms. This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Logos of streaming services belong to their owners and only name the category in your own list. They come from Simple Icons, Wikimedia Commons, Iconify and the services' own app icons.
 - Logos of Rotten Tomatoes, IMDb, Metacritic, TMDB, Trakt and TVmaze belong to their owners and only show where a mark comes from. They come from Wikimedia Commons, except Trakt's (Simple Icons) and TVmaze's (its own website).
 

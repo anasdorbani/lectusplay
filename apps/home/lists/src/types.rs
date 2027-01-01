@@ -3,7 +3,7 @@ use crate::answer::{From, Json, Pictured, Put, Way};
 use crate::api::browse::{AppOut, AskOut, CardOut, ChoicesOut, FrontOut, PageOut, RowOut};
 use crate::api::channels::{GuideOut, HiddenOut, OwnOut, RuleIn, RuleOut, SaidOut, SidIn};
 use crate::api::depth::{AwardOut, DeepOut, EpisodeDeep, ExtraOut, MoneyOut, NextOut, PersonOut, RoleOut, SeasonDeep, SetOut, SomeoneOut, WorkOut};
-use crate::api::discover::{CodeOut, EventOut, EventPlaceOut, FirstOut, HeroOut, MarkOut, NewsOut, PassOut, ReviewOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
+use crate::api::discover::{CodeOut, EventOut, EventPlaceOut, FirstOut, HeroOut, LoginIn, MarkOut, NewsOut, OwnListOut, PassOut, ReviewOut, SeenThereOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
 use crate::api::library::{AddressOut, AiringOut, Counts, DetailsOut, EpisodeOut, Facts, FoundOut, GroupOut, PlayOut, ProgrammeOut, ScreensOut, StepOut, TitleOut};
 use crate::api::limits::AgesOut;
 use crate::api::sources::{BesideOut, ChapterOut, MediaPass, MediaPerson, MediaPlace, MoreOut, PlexServerOut, SeenOut, SessionOut, TimelineOut};
@@ -92,6 +92,8 @@ put! {
     MediaPerson { name, picture "p", password }
     MediaPass { user, user_id, token }
     PlexServerOut { place, addresses, pass }
+    OwnListOut { from, id, name, count }
+    SeenThereOut { title, when, episodes }
     RuleOut { key, value }
     OwnOut { id, name, count }
     HiddenOut { channels, groups }
@@ -99,6 +101,8 @@ put! {
     GuideOut { id, name }
 }
 from! {
+    LoginIn { from, id, token }
+    OwnListOut { from, id, name, count }
     AskOut { codes, quality, year, rating, order }
     Wants { merge, best_first, adult, hidden, guides, guide_days, languages }
     GuideIn { service, link }

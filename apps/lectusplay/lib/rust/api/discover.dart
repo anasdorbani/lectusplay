@@ -9,12 +9,15 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `kind`, `mark`, `marks`, `pass`, `review`
+// These functions are ignored because they are not marked as `pub`: `code`, `it`, `its`, `kind`, `mark`, `marks`, `own`, `pass`, `review`, `shelf`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Outside>>
 abstract class Outside implements RustOpaqueInterface {
   /// The ages of films, for the limits; `ask` when they are missing or old. True when the lists were put together anew with them.
   Future<bool> ages({required Core core, required bool ask});
+
+  /// Null when the key works, otherwise what to say.
+  Future<String?> checkMdblist({required String key});
 
   /// None when the key works, otherwise what to say.
   Future<String?> checkTmdb({required String key});
@@ -81,6 +84,50 @@ abstract class Outside implements RustOpaqueInterface {
         standIn: standIn,
       );
 
+  /// The list behind an address of Trakt, MDBList or TMDB.
+  Future<OwnListOut> ownLink({
+    required List<LoginIn> logins,
+    required String link,
+  });
+
+  /// The lists somebody has at one place. One sentence when it does not answer.
+  Future<List<OwnListOut>> ownLists({required LoginIn login});
+
+  /// What somebody thinks of a title, out of ten; 0 takes it back. `kind_of`: 1 movies, 2 shows.
+  Future<bool> ownRate({
+    required LoginIn login,
+    required int kindOf,
+    required String name,
+    required int year,
+    required int mark,
+  });
+
+  /// One of them as a row of what is there. Without `fetch` only what came before.
+  Future<ShelfOut> ownRow({
+    required Core core,
+    required String who,
+    required List<LoginIn> logins,
+    required OwnListOut list,
+    required bool fetch,
+  });
+
+  /// What was seen at Trakt or Simkl and is there.
+  Future<List<SeenThereOut>> ownSeen({
+    required Core core,
+    required LoginIn login,
+  });
+
+  /// `what` is start, pause or stop. A movie has no season and number: both 0.
+  Future<bool> ownWatch({
+    required LoginIn login,
+    required String what,
+    required String name,
+    required int year,
+    required int season,
+    required int number,
+    required double percent,
+  });
+
   /// Who somebody is, found by a title they are in. With limits of age only what is in the lists: nobody knows the ages of the rest.
   Future<PersonOut?> person({
     required Core core,
@@ -112,6 +159,13 @@ abstract class Outside implements RustOpaqueInterface {
   /// All rows as they were made last. Asks nobody.
   Future<List<ShelfOut>> shelves({required Core core, required String who});
 
+  Future<CodeOut> simklCode({required String id});
+
+  Future<PassOut> simklRenew({required String id, required String refresh});
+
+  /// None while nobody has typed the code yet.
+  Future<PassOut?> simklTry({required String id, required String device});
+
   Future<ToldOut> told({
     required int kindOf,
     required String name,
@@ -131,18 +185,6 @@ abstract class Outside implements RustOpaqueInterface {
     required String id,
     required String secret,
     required String device,
-  });
-
-  /// `what` is start, pause or stop. A movie has no season and number: both 0.
-  Future<bool> traktWatch({
-    required String id,
-    required String token,
-    required String what,
-    required String name,
-    required int year,
-    required int season,
-    required int number,
-    required double percent,
   });
 }
 
@@ -326,6 +368,27 @@ class HeroOut {
           trailer == other.trailer;
 }
 
+/// What lets the app ask at "trakt", "mdblist" or "simkl" as the viewer.
+class LoginIn {
+  final String from;
+  final String id;
+  final String token;
+
+  const LoginIn({required this.from, required this.id, required this.token});
+
+  @override
+  int get hashCode => from.hashCode ^ id.hashCode ^ token.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoginIn &&
+          runtimeType == other.runtimeType &&
+          from == other.from &&
+          id == other.id &&
+          token == other.token;
+}
+
 class MarkOut {
   final String from;
 
@@ -379,6 +442,35 @@ class NewsOut {
           key == other.key &&
           words == other.words &&
           added == other.added;
+}
+
+/// A list that somebody keeps there. 0 titles when that is not said.
+class OwnListOut {
+  final String from;
+  final String id;
+  final String name;
+  final int count;
+
+  const OwnListOut({
+    required this.from,
+    required this.id,
+    required this.name,
+    required this.count,
+  });
+
+  @override
+  int get hashCode =>
+      from.hashCode ^ id.hashCode ^ name.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OwnListOut &&
+          runtimeType == other.runtimeType &&
+          from == other.from &&
+          id == other.id &&
+          name == other.name &&
+          count == other.count;
 }
 
 /// Never show or log it.
@@ -439,6 +531,31 @@ class ReviewOut {
           day == other.day &&
           text == other.text &&
           mark == other.mark;
+}
+
+/// A title seen there, its episodes as season and number.
+class SeenThereOut {
+  final TitleOut title;
+  final String when;
+  final List<(int, int)> episodes;
+
+  const SeenThereOut({
+    required this.title,
+    required this.when,
+    required this.episodes,
+  });
+
+  @override
+  int get hashCode => title.hashCode ^ when.hashCode ^ episodes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeenThereOut &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          when == other.when &&
+          episodes == other.episodes;
 }
 
 /// A row of titles. `page` is 0 for Home, 1 movies, 2 shows.

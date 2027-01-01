@@ -308,7 +308,7 @@ All are free and optional. The easiest way is your phone: Phone remote in the me
 | OpenSubtitles, SubDL | More subtitles |
 | TMDB | More suggestions, viewers' reviews, trailers, big pictures, cast. In Settings, Library also posters and stories for your own films |
 | OMDb | IMDb, Rotten Tomatoes and Metacritic marks for more titles |
-| Trakt | Tells Trakt what you watch; adds what others watch and write. It does not read your Trakt history back |
+| Trakt, Simkl and MDBList | Phones, tablets, computers and the browser. Your lists there as rows of Home, in your order, also public lists by their link (those of TMDB too). What you watch and how you rate it is told there. What you have seen at Trakt or Simkl can be brought over. On the TV app: Trakt only, which hears what you watch |
 
 ## Left out, and why
 
@@ -316,6 +316,5 @@ All are free and optional. The easiest way is your phone: Phone remote in the me
 |---|---|
 | Plug-ins | Programs of your own can use LectusPlay Home with a key instead |
 | Accounts with us | There is nothing to sign up for. Everything stays at home, also names and passwords. Your devices share through LectusPlay Home on your own computer, or use Backup to move it |
-| Simkl | Trakt does this job |
 | Themes | One look, made for the TV |
 | Subtitles made from the sound | Too little memory on the stick. OpenSubtitles does this job |

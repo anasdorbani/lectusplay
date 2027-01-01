@@ -18,7 +18,7 @@ mixin People on Library {
 
   /// More than anybody needs; a page stays quick with so many.
   static const most = 50, first = '0';
-  static const _lists = {'saved', 'history', 'bells'};
+  static const _lists = {'saved', 'history', 'bells', 'rated'};
   bool _open = false;
 
   static const _one = {'id': first, 'name': 'Me', 'face': '', 'color': '', 'kids': false};
@@ -102,7 +102,7 @@ mixin People on Library {
     _pins.remove(id);
     for (final k in const ['limits', 'logins', 'used', 'more']) { (kept[k] as Map?)?.remove(id); } // lib/limits.dart
     (kept['channels'] as Map?)?.removeWhere((k, _) => '$k'.split('|')[1] == id && !'$k'.startsWith('chan|')); // what they hid and grouped
-    if (id == first) { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells']) { kept.remove(k); } } else { (kept['own'] as Map?)?.remove(id); }
+    if (id == first) { for (final k in const ['saved', 'history', 'recent', 'searches', 'bells', 'rated', 'rows']) { kept.remove(k); } } else { (kept['own'] as Map?)?.remove(id); }
     if (mine) { kept['who'] = _admin; _open = false; }
     keep(); changed(); notifyListeners();
   }

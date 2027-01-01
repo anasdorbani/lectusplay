@@ -210,6 +210,9 @@ class H(BaseHTTPRequestHandler):
             state['device'] += 1
             return self.reply({'access_token': 'A', 'refresh_token': 'R', 'expires_in': 7776000, 'created_at': int(time.time())}) if state['device'] > 2 else self.reply('', code=400)
         if p.startswith('/trakt/scrobble/'): state['trakt'].append([p.split('/')[-1], j]); return self.reply({'id': 1}, code=201)
+        if p.startswith(('/trakt/sync/ratings', '/simkl/scrobble/', '/simkl/sync/ratings', '/mdblist/scrobble/', '/mdblist/sync/ratings')): state.setdefault('told', []).append([p.split('?')[0], j]); return self.reply({'id': 1}, code=201)
+        if p.startswith('/simkl/oauth2/device'): return self.reply({'device_code': 'SD', 'user_code': 'QRST', 'verification_uri': 'https://simkl.com/pin', 'expires_in': 900, 'interval': 1})
+        if p.startswith('/simkl/oauth2/token'): return self.reply({'access_token': 'ST', 'refresh_token': 'SR', 'expires_in': 604800})
         self.reply({}, code=404)
     def do_HEAD(self): self.do_GET()
     def do_GET(self):
@@ -258,6 +261,17 @@ class H(BaseHTTPRequestHandler):
         if p == '/os/api/v1/subtitles': return self.reply({'data': [dict(id=str(k), attributes=dict(language=q.get('languages', 'en'), download_count=9000 // k, hearing_impaired=k == 2, release=f'Release.{k}.1080p', files=[dict(file_id=k, file_name=f'{k}.srt')], feature_details=dict(title='Metropolis', year=1927))) for k in (1, 2, 3)]}, code=200 if self.headers.get('Api-Key') else 403)
         if p.startswith('/tmdb/3/'): return self.tmdb(p[8:], q)
         if p == '/omdb/': return self.reply({'Ratings': [{'Source': 'Internet Movie Database', 'Value': '7.9/10'}, {'Source': 'Rotten Tomatoes', 'Value': '96%'}, {'Source': 'Metacritic', 'Value': '88/100'}]})
+        own = {
+            '/trakt/users/me/lists': [dict(name='Rainy days', item_count=3, ids=dict(slug='rainy-days'))], '/trakt/users/likes/lists': [],
+            '/trakt/users/me/lists/rainy-days': dict(name='Rainy days'),
+            '/trakt/users/me/lists/rainy-days/items': [dict(type='movie', movie=dict(title='Charade', year=1963)), dict(type='movie', movie=dict(title='Not Here At All', year=1950)), dict(type='movie', movie=dict(title='Metropolis', year=1927))],
+            '/trakt/sync/watched/movies': [dict(last_watched_at='2026-05-01T20:00:00.000Z', movie=dict(title='Metropolis', year=1927))],
+            '/trakt/sync/watched/shows': [dict(last_watched_at='2026-06-01T20:00:00.000Z', show=dict(title="The Keeper's Log", year=2024), seasons=[dict(number=1, episodes=[dict(number=1), dict(number=2)])])],
+            '/mdblist/user': {}, '/mdblist/lists/user': [dict(id=31, name='Old and good', items=2)], '/mdblist/lists/liked': {'lists': []},
+            '/mdblist/lists/31/items': {'movies': [dict(title='Metropolis', release_year=1927, rank=1, mediatype='movie')], 'shows': []},
+        }
+        if p in own: return self.reply(own[p] if q.get('page', '1') == '1' and q.get('apikey') != 'bad' else [], code=403 if q.get('apikey') == 'bad' else 200)
+        if p == '/test/told': return self.reply({'told': state.get('told', [])})
         if p.startswith('/trakt/') and p.endswith('/trending'): return self.reply([{'movie' if 'movies' in p else 'show': dict(title=n, year=y, overview='On Trakt.', rating=8.0, genres=['drama'], ids=dict(tmdb=0))} for n, y in ((('Safety Last!', 1923), ('The General', 1926)) if 'movies' in p else (("The Keeper's Log", 2024),))])
         if p.startswith(('/trakt/movies/', '/trakt/shows/')): return self.reply([dict(comment='Better than I remembered, and shorter.', created_at='2024-05-05T00:00:00Z', user=dict(username='dee'), user_stats=dict(rating=8))] if '/comments' in p else dict(rating=8.4))
         if p.startswith('/tmdbimg/'): return self.picture('7' + str(sum(map(ord, p)) % 97) + '.jpg', False, '/w1280/' in p)

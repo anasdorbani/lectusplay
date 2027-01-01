@@ -9,7 +9,10 @@ Not in a release yet.
 - **Your Plex server**: type a short code at plex.tv/link, and its films and shows stand with everything else. Where you stopped goes both ways.
 - **Stalker portals**, with the MAC address your service has on file for you.
 
-Both on phones, tablets, computers and in the browser.
+- **Your lists from Trakt, MDBList and Simkl** as rows of Home, in your order, and public lists by their link.
+- **What you have seen** at Trakt or Simkl, brought over with one tap. What you watch and how you rate it goes back.
+
+All on phones, tablets, computers and in the browser.
 
 ### Watching TV
 

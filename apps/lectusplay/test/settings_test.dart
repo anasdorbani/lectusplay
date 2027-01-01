@@ -9,6 +9,8 @@ import 'package:lectusplay/look.dart';
 import 'package:lectusplay/main.dart';
 import 'package:lectusplay/screens/marks.dart';
 import 'package:lectusplay/screens/admin.dart' show ServicesSeen;
+import 'package:lectusplay/own_lists.dart' show OwnList;
+import 'package:lectusplay/screens/own_lists.dart';
 import 'package:lectusplay/screens/people.dart';
 import 'package:lectusplay/screens/pin.dart';
 import 'package:lectusplay/screens/services.dart';
@@ -21,6 +23,12 @@ import 'look.dart';
 final at = DateTime(2026, 12, 28, 20, 59);
 const pages = ['services', 'devices', 'people', 'away', 'home', 'player', 'subtitles', 'channels', 'look', 'accounts', 'about'];
 
+Demo listed() {
+  final d = three();
+  for (final k in const ['trakt.token', 'simkl.token', 'mdblist.key']) { d.choose(k, 'T'); }
+  d.putOnHome(const [OwnList('trakt', 'watchlist', 'Watchlist'), OwnList('mdblist', '31', 'Old and good')]);
+  return d;
+}
 Demo three() {
   final d = Demo(at: at);
   d.savePerson(d.me.but(name: 'Ada'));
@@ -59,6 +67,9 @@ void main() {
       for (final (n, s) in const [('phone', phone), ('computer', computer)]) { testWidgets('$p on $n', (t) => look(t, 'set-$p-$n', s, library: three(), home: SettingsScreen(page: p))); }
     }
     for (final (n, s) in sizes) {
+      testWidgets('own lists on $n', (t) => look(t, 'set-lists-$n', s, library: listed(), home: const OwnListsScreen()));
+      testWidgets('no own lists on $n', (t) => look(t, 'set-lists-none-$n', s, library: three(), home: const OwnListsScreen()));
+      testWidgets('ten numbers on $n', (t) => look(t, 'set-rate-$n', s, library: listed(), home: Scaffold(body: Builder(builder: (c) => Center(child: TextButton(onPressed: () => rateIt(c, Demo.films.first), child: const Text('rate'))))), then: () => tap(t, 'rate')));
       testWidgets('settings on $n', (t) => look(t, 'set-$n', s, library: three(), home: const SettingsScreen()));
       testWidgets('person on $n', (t) => look(t, 'set-person-$n', s, library: three(), home: const PersonEdit(null)));
       testWidgets('categories on $n', (t) => look(t, 'set-sorts-$n', s, library: three(), home: SortsScreen(three().services.first), then: () => tap(t, 'Single categories')));

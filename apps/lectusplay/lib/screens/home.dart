@@ -10,6 +10,7 @@ import '../home_data.dart';
 import '../live_data.dart';
 import '../loading.dart';
 import '../look.dart';
+import '../own_lists.dart' show ownListsOf;
 import '../parts.dart';
 import '../shell.dart' show barSpace;
 import '../start.dart' show Who;
@@ -115,6 +116,7 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
       if (mineToday) sport,
       Lane('top', 'Top 10 this week', cut: Cut.top, slots: items(lib.top.take(10))),
       mineLane('films', 'Films for you', Kind.movie), mineLane('shows', 'Shows for you', Kind.show),
+      if (ownListsOf(lib) case final own?) for (final l in own.onHome) Lane('list ${l.key}', l.name, note: l.place, slots: items(own.ownRows[l.key] ?? const [])),
       Lane('soon', 'Soon in cinemas', cut: Cut.soon, slots: [for (final s in lib.soon) Slot(soon: s, trailer: s.trailer)]),
       Lane('now', 'On now', cut: Cut.station, slots: [for (final c in now) Slot(channel: c)], chips: regions.isEmpty ? const [] : ['All', for (final r in regions) r.name], chip: regions.indexWhere((r) => r.name == lib.region) + 1, onChip: (i) => lib.region = i == 0 ? '' : regions[i - 1].name),
       if (!mineToday) sport,

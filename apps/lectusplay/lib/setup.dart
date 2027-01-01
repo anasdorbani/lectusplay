@@ -59,4 +59,4 @@ class TraktSign {
 }
 
 /// Choices that are never shown, sent to other devices, or part of the settings that are kept together: keys and what they lead to.
-const secrets = {'tmdb.key', 'omdb.key', 'trakt.id', 'trakt.secret', 'trakt.token', 'trakt.refresh', 'trakt.until', 'os.key', 'os.user', 'os.pass', 'subdl.key'};
+const secrets = {'tmdb.key', 'omdb.key', 'trakt.id', 'trakt.secret', 'trakt.token', 'trakt.refresh', 'trakt.until', 'mdblist.key', 'simkl.id', 'simkl.token', 'simkl.refresh', 'simkl.until', 'os.key', 'os.user', 'os.pass', 'subdl.key'};

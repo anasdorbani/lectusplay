@@ -2,7 +2,7 @@
 use super::library::{Core, TitleOut, plain};
 use flutter_rust_bridge::frb;
 use lectusplay_core as core;
-use lectusplay_core::{Discover, Kind};
+use lectusplay_core::{Catalog, Discover, Kind, OtherLogin, OwnList, TraktCode};
 use std::collections::HashSet;
 
 /// A row of titles. `page` is 0 for Home, 1 movies, 2 shows.
@@ -99,6 +99,29 @@ pub(crate) fn review(r: core::Review) -> ReviewOut {
         mark: r.mark,
     }
 }
+fn shelf(c: &Catalog, s: core::Shelf) -> ShelfOut {
+    let (titles, notes) = s
+        .titles
+        .iter()
+        .filter_map(|(k, n)| {
+            c.find_key(k)
+                .and_then(|t| c.head(t.number))
+                .filter(|t| !t.adult)
+                .map(|t| (plain(t), n.clone()))
+        })
+        .unzip();
+    ShelfOut {
+        page: s.page,
+        name: s.name,
+        note: s.note,
+        group: s
+            .genre
+            .and_then(|g| core::GENRES.get(g as usize))
+            .map_or(String::new(), |g| g.to_string()),
+        titles,
+        notes,
+    }
+}
 fn pass(p: core::TraktPass) -> PassOut {
     PassOut {
         token: p.token,
@@ -167,31 +190,8 @@ impl Outside {
                 .map_or(0, |i| i + 1);
             l.splice(at..at, mine);
         }
-        let one = |s: core::Shelf| {
-            let (titles, notes) = s
-                .titles
-                .iter()
-                .filter_map(|(k, n)| {
-                    c.find_key(k)
-                        .and_then(|t| c.head(t.number))
-                        .filter(|t| !t.adult)
-                        .map(|t| (plain(t), n.clone()))
-                })
-                .unzip();
-            ShelfOut {
-                page: s.page,
-                name: s.name,
-                note: s.note,
-                group: s
-                    .genre
-                    .and_then(|g| core::GENRES.get(g as usize))
-                    .map_or(String::new(), |g| g.to_string()),
-                titles,
-                notes,
-            }
-        };
         l.into_iter()
-            .map(one)
+            .map(|s| shelf(&c, s))
             .filter(|s| !s.titles.is_empty())
             .collect()
     }
@@ -249,13 +249,7 @@ impl Outside {
 
     // ---- Trakt
     pub fn trakt_code(&self, id: String) -> Result<CodeOut, String> {
-        self.d.trakt_code(&id).map(|c| CodeOut {
-            device: c.device,
-            code: c.code,
-            address: c.address,
-            every: c.every,
-            lasts: c.lasts,
-        })
+        self.d.trakt_code(&id).map(code)
     }
     /// None while nobody has typed the code yet.
     pub fn trakt_try(
@@ -274,12 +268,72 @@ impl Outside {
     ) -> Result<PassOut, String> {
         self.d.trakt_renew(&id, &secret, &refresh).map(pass)
     }
+    // ---- the viewer's own lists, and telling what is watched
+
+    /// The lists somebody has at one place. One sentence when it does not answer.
+    pub fn own_lists(&self, login: LoginIn) -> Result<Vec<OwnListOut>, String> {
+        Ok(self
+            .d
+            .lists_at(&login.it())?
+            .into_iter()
+            .map(own)
+            .collect())
+    }
+    /// The list behind an address of Trakt, MDBList or TMDB.
+    pub fn own_link(&self, logins: Vec<LoginIn>, link: String) -> Result<OwnListOut, String> {
+        self.d.list_of_link(&its(logins), &link).map(own)
+    }
+    /// One of them as a row of what is there. Without `fetch` only what came before.
+    pub fn own_row(
+        &self,
+        core: &Core,
+        who: String,
+        logins: Vec<LoginIn>,
+        list: OwnListOut,
+        fetch: bool,
+    ) -> Result<ShelfOut, String> {
+        let c = core.all();
+        let l = OwnList {
+            from: list.from,
+            id: list.id,
+            name: list.name,
+            count: list.count,
+        };
+        Ok(shelf(
+            &c,
+            self.d.own_row(&c, &its(logins), &who, &l, fetch)?,
+        ))
+    }
+    /// What was seen at Trakt or Simkl and is there.
+    pub fn own_seen(&self, core: &Core, login: LoginIn) -> Result<Vec<SeenThereOut>, String> {
+        let c = core.all();
+        let l = self.d.seen_there(&c, &login.it())?;
+        Ok(l.into_iter()
+            .filter_map(|s| {
+                Some(SeenThereOut {
+                    title: plain(c.find_key(&s.key)?),
+                    when: s.when,
+                    episodes: s.episodes,
+                })
+            })
+            .collect())
+    }
+    /// What somebody thinks of a title, out of ten; 0 takes it back. `kind_of`: 1 movies, 2 shows.
+    pub fn own_rate(
+        &self,
+        login: LoginIn,
+        kind_of: u8,
+        name: String,
+        year: i32,
+        mark: i32,
+    ) -> bool {
+        self.d.rate(&login.it(), kind(kind_of), &name, year, mark)
+    }
     /// `what` is start, pause or stop. A movie has no season and number: both 0.
     #[allow(clippy::too_many_arguments)]
-    pub fn trakt_watch(
+    pub fn own_watch(
         &self,
-        id: String,
-        token: String,
+        login: LoginIn,
         what: String,
         name: String,
         year: i32,
@@ -287,14 +341,77 @@ impl Outside {
         number: i32,
         percent: f32,
     ) -> bool {
-        self.d.trakt_watch(
-            (&id, &token),
+        self.d.watch(
+            &login.it(),
             &what,
             &name,
             year,
             (number > 0).then_some((season, number)),
             percent,
         )
+    }
+    /// Null when the key works, otherwise what to say.
+    pub fn check_mdblist(&self, key: String) -> Option<String> {
+        self.d.check_mdblist(&key)
+    }
+    pub fn simkl_code(&self, id: String) -> Result<CodeOut, String> {
+        self.d.simkl_code(&id).map(code)
+    }
+    /// None while nobody has typed the code yet.
+    pub fn simkl_try(&self, id: String, device: String) -> Result<Option<PassOut>, String> {
+        Ok(self.d.simkl_try(&id, &device)?.map(pass))
+    }
+    pub fn simkl_renew(&self, id: String, refresh: String) -> Result<PassOut, String> {
+        self.d.simkl_renew(&id, &refresh).map(pass)
+    }
+}
+
+/// What lets the app ask at "trakt", "mdblist" or "simkl" as the viewer.
+pub struct LoginIn {
+    pub from: String,
+    pub id: String,
+    pub token: String,
+}
+impl LoginIn {
+    fn it(self) -> OtherLogin {
+        OtherLogin {
+            from: self.from,
+            id: self.id,
+            token: self.token,
+        }
+    }
+}
+fn its(l: Vec<LoginIn>) -> Vec<OtherLogin> {
+    l.into_iter().map(LoginIn::it).collect()
+}
+/// A list that somebody keeps there. 0 titles when that is not said.
+pub struct OwnListOut {
+    pub from: String,
+    pub id: String,
+    pub name: String,
+    pub count: i32,
+}
+fn own(l: OwnList) -> OwnListOut {
+    OwnListOut {
+        from: l.from,
+        id: l.id,
+        name: l.name,
+        count: l.count,
+    }
+}
+/// A title seen there, its episodes as season and number.
+pub struct SeenThereOut {
+    pub title: TitleOut,
+    pub when: String,
+    pub episodes: Vec<(i32, i32)>,
+}
+fn code(c: TraktCode) -> CodeOut {
+    CodeOut {
+        device: c.device,
+        code: c.code,
+        address: c.address,
+        every: c.every,
+        lasts: c.lasts,
     }
 }
 

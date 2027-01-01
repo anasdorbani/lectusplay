@@ -1,10 +1,11 @@
 import 'data.dart';
 import 'demo.dart';
+import 'own_lists.dart';
 import 'people.dart';
 import 'setup.dart';
 
 /// The samples for Settings, suggestions, marks and reviews.
-mixin DemoSetup on Library, People implements Setup {
+mixin DemoSetup on Library, People implements Setup, OwnLists {
   @override
   void keep() {}
   @override
@@ -90,6 +91,37 @@ mixin DemoSetup on Library, People implements Setup {
   Future<bool> traktTry(TraktSign sign) async { if (++_asked < 2) return false; choose('trakt.token', 'T'); return true; }
   @override
   void traktLeave() => choose('trakt.token', '');
+
+  // ---- lists of one's own
+  @override
+  bool signedIn(String from) => choice(const {'trakt': 'trakt.token', 'mdblist': 'mdblist.key', 'simkl': 'simkl.token'}[from] ?? '', '').isNotEmpty;
+  var _home = const <OwnList>[];
+  @override
+  List<OwnList> get onHome => _home;
+  @override
+  void putOnHome(List<OwnList> all) { _home = all; notifyListeners(); }
+  @override
+  Map<String, List<Item>> get ownRows => {for (final (i, l) in _home.indexed) l.key: Demo.films.skip(i * 2).take(7).toList()};
+  @override
+  Future<List<OwnList>> listsAt(String from) async => [for (final (id, n, c) in switch (from) {
+    'trakt' => const [('watchlist', 'Watchlist', 0), ('recommended', 'Recommended', 0), ('me/rainy-days', 'Rainy days', 24), ('dee/silent', 'The best silent films', 61)],
+    'mdblist' => const [('watchlist', 'Watchlist', 0), ('31', 'Old and good', 120)],
+    _ => const [('plantowatch', 'Plan to watch', 0), ('watching', 'Watching', 0)] }) OwnList(from, id, n, count: c)];
+  @override
+  Future<OwnList> listBehind(String link) async => link.contains('/lists/') ? const OwnList('mdblist', 'dee/top-films', 'Top films', count: 50) : throw 'This is not the address of a list at Trakt, MDBList or TMDB.';
+  @override
+  Future<int> bringSeen(String from, {void Function(int done, int all)? tell}) async { tell?.call(3, 40); await Future<void>.delayed(const Duration(milliseconds: 600)); return 38; }
+  final _rated = <String, int>{};
+  @override
+  int rated(Item item) => _rated[item.id] ?? 0;
+  @override
+  void rate(Item item, int mark) { mark == 0 ? _rated.remove(item.id) : _rated[item.id] = mark; notifyListeners(); }
+  @override
+  Future<TraktSign> simklSign() async => const TraktSign('D', 'QRST', 'https://simkl.com/pin', Duration(seconds: 5), Duration(minutes: 10));
+  @override
+  Future<bool> simklTry(TraktSign sign) async { choose('simkl.token', 'T'); return true; }
+  @override
+  void simklLeave() => choose('simkl.token', '');
 
   @override
   String backup() => '{"app":"couch-browser","version":1}';

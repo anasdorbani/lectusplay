@@ -4,6 +4,7 @@ import '../browse.dart';
 import '../data.dart';
 import '../go.dart';
 import '../outside.dart';
+import '../own_lists.dart' show ownListsOf;
 import '../parts.dart';
 import '../thing.dart';
 import '../version_pick.dart';
@@ -15,6 +16,7 @@ import 'remote_now.dart' show openRemote;
 import 'watch_together.dart' show startTogether;
 import 'lib_edit.dart' show changeTitle, changedAt;
 import 'library.dart' show Choice, choose;
+import 'own_lists.dart' show rateIt;
 
 Resume? resumeOf(Library lib, String id) => lib.resume.where((r) => r.item.id == id).firstOrNull;
 
@@ -84,6 +86,7 @@ Future<void> options(BuildContext context, Item item, {VoidCallback? all, String
     (Choice(saved ? 'Remove from my list' : 'Save to my list', icon: saved ? 'heart_full' : 'heart'), () => lib.save(item.id, !saved)),
     if (lib.downs.there && !show) lib.downs.of(item) == null ? (const Choice('Download', icon: 'download'), () => takeAlong(context, item, version: version)) : (const Choice('Your download', icon: 'download'), () => downMenu(context, lib.downs.of(item)!)),
     (Choice(done ? 'Mark as not watched' : 'Mark as watched', icon: done ? 'eye_off' : 'eye'), () => watched()),
+    if (ownListsOf(lib) case final own?) (Choice('Rate', icon: 'star', note: own.rated(item) == 0 ? '' : '${own.rated(item)} of 10'), () => rateIt(context, item)),
     if (item.versions.length > 1) (const Choice('Versions', icon: 'version'), () => versions()),
     (const Choice('Trailer', icon: 'trailer'), () => Outside.trailer(context, item: item)),
     if (canSend(lib, item)) (const Choice('Play on another screen', icon: 'cast'), () => sendItem(context, item, version: version)),

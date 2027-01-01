@@ -870,9 +870,65 @@
    "expand": "fill",
    "radius": 12
   },
-  "EventsDesk.dc.html": {
+  "NewPlexCodePhone.dc.html": {
    "x": 0,
    "y": 31988,
+   "w": 390,
+   "h": 844,
+   "title": "Plex, phone: the code, and a button that opens the page",
+   "radius": 36
+  },
+  "NewPlexCodeDesk.dc.html": {
+   "x": 470,
+   "y": 31988,
+   "w": 1440,
+   "h": 900,
+   "title": "The same, computer",
+   "radius": 24
+  },
+  "NewPlexWho.dc.html": {
+   "x": 1990,
+   "y": 31988,
+   "w": 390,
+   "h": 844,
+   "title": "A Plex Home: who it is",
+   "radius": 36
+  },
+  "NewPlexServers.dc.html": {
+   "x": 2460,
+   "y": 31988,
+   "w": 390,
+   "h": 844,
+   "title": "More than one server. With only one this page never shows",
+   "radius": 36
+  },
+  "NewOwnListsPhone.dc.html": {
+   "x": 2930,
+   "y": 31988,
+   "w": 390,
+   "h": 844,
+   "title": "Settings, Connected accounts, Your lists, phone",
+   "radius": 36
+  },
+  "NewOwnListsDesk.dc.html": {
+   "x": 3400,
+   "y": 31988,
+   "w": 1440,
+   "h": 900,
+   "title": "The same, computer",
+   "radius": 24
+  },
+  "NewRatePhone.dc.html": {
+   "x": 4920,
+   "y": 31988,
+   "w": 390,
+   "h": 844,
+   "title": "More, Rate: ten numbers, the chosen one again takes it back",
+   "radius": 36
+  },
+  "EventsDesk.dc.html": {
+   "x": 0,
+   "y": 33308,
    "w": 1440,
    "h": 960,
    "title": "Sport: matches found in the guide, each once, with every channel that shows it",
@@ -880,7 +936,7 @@
   },
   "EventsPhone.dc.html": {
    "x": 1520,
-   "y": 31988,
+   "y": 33308,
    "w": 390,
    "h": 844,
    "title": "Sport, phone",
@@ -888,7 +944,7 @@
   },
   "EventPhone.dc.html": {
    "x": 1990,
-   "y": 31988,
+   "y": 33308,
    "w": 390,
    "h": 844,
    "title": "A match: which channels show it, and the teams to follow",
@@ -896,7 +952,7 @@
   },
   "TeamsPhone.dc.html": {
    "x": 2460,
-   "y": 31988,
+   "y": 33308,
    "w": 390,
    "h": 844,
    "title": "My teams: typed once, then found in every guide",
@@ -904,7 +960,7 @@
   },
   "ViewKeepDesk.dc.html": {
    "x": 2930,
-   "y": 31988,
+   "y": 33308,
    "w": 1440,
    "h": 900,
    "title": "Multi view: kept with one press, and it stands in Live TV from then on",
@@ -912,7 +968,7 @@
   },
   "ViewsPhone.dc.html": {
    "x": 4450,
-   "y": 31988,
+   "y": 33308,
    "w": 390,
    "h": 844,
    "title": "Live TV, phone: kept views among your own groups",
@@ -920,7 +976,7 @@
   },
   "ZapPhone.dc.html": {
    "x": 4920,
-   "y": 31988,
+   "y": 33308,
    "w": 844,
    "h": 390,
    "title": "Player, phone: swipe up or down for the next channel; it comes along with the finger",
@@ -928,7 +984,7 @@
   },
   "LoudPhone.dc.html": {
    "x": 5844,
-   "y": 31988,
+   "y": 33308,
    "w": 390,
    "h": 844,
    "title": "Louder or quieter: kept for this channel, for everyone here",
@@ -936,7 +992,7 @@
   },
   "GroupsSetDesk.dc.html": {
    "x": 6314,
-   "y": 31988,
+   "y": 33308,
    "w": 1440,
    "h": 900,
    "title": "Settings, Channels and guide: the order of groups, which are shown, and which ask for the PIN",
@@ -944,7 +1000,7 @@
   },
   "NewLibDesk.dc.html": {
    "x": 0,
-   "y": 33368,
+   "y": 34688,
    "w": 1440,
    "h": 900,
    "title": "Library, computer: the folders, what they hold, who sees them",
@@ -952,7 +1008,7 @@
   },
   "NewLibPhone.dc.html": {
    "x": 1520,
-   "y": 33368,
+   "y": 34688,
    "w": 390,
    "h": 844,
    "title": "Library, phone",
@@ -960,7 +1016,7 @@
   },
   "NewLibTv.dc.html": {
    "x": 1990,
-   "y": 33368,
+   "y": 34688,
    "w": 1920,
    "h": 1080,
    "title": "Library, TV: the same page",
@@ -968,7 +1024,7 @@
   },
   "NewLibMore.dc.html": {
    "x": 3990,
-   "y": 33368,
+   "y": 34688,
    "w": 1440,
    "h": 900,
    "title": "Library: More",
@@ -976,7 +1032,7 @@
   },
   "NewLibFolder.dc.html": {
    "x": 5510,
-   "y": 33368,
+   "y": 34688,
    "w": 1440,
    "h": 900,
    "title": "One folder, computer: press a face, and it no longer sees the folder",
@@ -984,7 +1040,7 @@
   },
   "NewLibFolderPhone.dc.html": {
    "x": 7030,
-   "y": 33368,
+   "y": 34688,
    "w": 390,
    "h": 844,
    "title": "One folder, phone",
@@ -992,7 +1048,7 @@
   },
   "NewLibKind.dc.html": {
    "x": 7500,
-   "y": 33368,
+   "y": 34688,
    "w": 1440,
    "h": 900,
    "title": "Add a folder: what is in it?",
@@ -1000,7 +1056,7 @@
   },
   "NewLibKindPhone.dc.html": {
    "x": 9020,
-   "y": 33368,
+   "y": 34688,
    "w": 390,
    "h": 844,
    "title": "Add a folder, phone: what is in it?",
@@ -1008,7 +1064,7 @@
   },
   "NewLibKindTv.dc.html": {
    "x": 9490,
-   "y": 33368,
+   "y": 34688,
    "w": 1920,
    "h": 1080,
    "title": "Add a folder, TV",
@@ -1016,7 +1072,7 @@
   },
   "NewLibPlace.dc.html": {
    "x": 11490,
-   "y": 33368,
+   "y": 34688,
    "w": 1440,
    "h": 900,
    "title": "Add a folder: where is it? A press goes in, the button takes this one",
@@ -1024,7 +1080,7 @@
   },
   "NewLibPlacePhone.dc.html": {
    "x": 13010,
-   "y": 33368,
+   "y": 34688,
    "w": 390,
    "h": 844,
    "title": "Add a folder, phone: where is it?",
@@ -1032,7 +1088,7 @@
   },
   "NewNeedDesk.dc.html": {
    "x": 0,
-   "y": 34868,
+   "y": 36188,
    "w": 1440,
    "h": 900,
    "title": "A title that needs you, computer: a picture out of the file helps. One press on a poster, and the next one comes",
@@ -1040,7 +1096,7 @@
   },
   "NewNeedPhone.dc.html": {
    "x": 1520,
-   "y": 34868,
+   "y": 36188,
    "w": 390,
    "h": 844,
    "title": "A title that needs you, phone",
@@ -1048,7 +1104,7 @@
   },
   "NewEditDesk.dc.html": {
    "x": 1990,
-   "y": 34868,
+   "y": 36188,
    "w": 1440,
    "h": 900,
    "title": "Change a title, computer: from More on its page",
@@ -1056,7 +1112,7 @@
   },
   "NewEditPhone.dc.html": {
    "x": 3510,
-   "y": 34868,
+   "y": 36188,
    "w": 390,
    "h": 844,
    "title": "Change a title, phone",
@@ -1064,7 +1120,7 @@
   },
   "NewPicture.dc.html": {
    "x": 3980,
-   "y": 34868,
+   "y": 36188,
    "w": 1440,
    "h": 900,
    "title": "Another picture for a title, computer. The same for the wide picture and the name as a drawing",
@@ -1072,7 +1128,7 @@
   },
   "NewJoin.dc.html": {
    "x": 5500,
-   "y": 34868,
+   "y": 36188,
    "w": 1440,
    "h": 900,
    "title": "Join: two entries of the same movie become one title with versions",
@@ -1080,7 +1136,7 @@
   },
   "NewPart.dc.html": {
    "x": 7020,
-   "y": 34868,
+   "y": 36188,
    "w": 1440,
    "h": 900,
    "title": "Take apart: a file that does not belong gets its own title",
@@ -1088,7 +1144,7 @@
   },
   "NewTitleDesk.dc.html": {
    "x": 0,
-   "y": 36188,
+   "y": 37508,
    "w": 1440,
    "h": 1900,
    "title": "A movie, computer (scrolls): its own drawing of the name when there is one",
@@ -1096,7 +1152,7 @@
   },
   "NewTitleVersions.dc.html": {
    "x": 1520,
-   "y": 36188,
+   "y": 37508,
    "w": 1440,
    "h": 900,
    "title": "Editions and versions, computer: one button, one list",
@@ -1104,7 +1160,7 @@
   },
   "NewTitleTv.dc.html": {
    "x": 3040,
-   "y": 36188,
+   "y": 37508,
    "w": 1920,
    "h": 1080,
    "title": "A movie, TV",
@@ -1112,7 +1168,7 @@
   },
   "NewTitleTvDown.dc.html": {
    "x": 5040,
-   "y": 36188,
+   "y": 37508,
    "w": 1920,
    "h": 1080,
    "title": "A movie, TV: further down, the picture becomes light",
@@ -1120,7 +1176,7 @@
   },
   "NewTitlePhone.dc.html": {
    "x": 7040,
-   "y": 36188,
+   "y": 37508,
    "w": 390,
    "h": 1590,
    "title": "A movie, phone (scrolls)",
@@ -1128,7 +1184,7 @@
   },
   "NewPersonFilms.dc.html": {
    "x": 7510,
-   "y": 36188,
+   "y": 37508,
    "w": 1440,
    "h": 900,
    "title": "A person, computer: from a round face",
@@ -1136,7 +1192,7 @@
   },
   "NewPersonFilmsPhone.dc.html": {
    "x": 9030,
-   "y": 36188,
+   "y": 37508,
    "w": 390,
    "h": 844,
    "title": "A person, phone",
@@ -1144,7 +1200,7 @@
   },
   "NewPersonFilmsTv.dc.html": {
    "x": 9500,
-   "y": 36188,
+   "y": 37508,
    "w": 1920,
    "h": 1080,
    "title": "A person, TV",
@@ -1152,7 +1208,7 @@
   },
   "NewCollection.dc.html": {
    "x": 11500,
-   "y": 36188,
+   "y": 37508,
    "w": 1440,
    "h": 900,
    "title": "A collection, computer",
@@ -1160,7 +1216,7 @@
   },
   "NewCollectionPhone.dc.html": {
    "x": 13020,
-   "y": 36188,
+   "y": 37508,
    "w": 390,
    "h": 844,
    "title": "A collection, phone",
@@ -1168,7 +1224,7 @@
   },
   "NewCollectionTv.dc.html": {
    "x": 13490,
-   "y": 36188,
+   "y": 37508,
    "w": 1920,
    "h": 1080,
    "title": "A collection, TV",
@@ -1176,7 +1232,7 @@
   },
   "NewMoveFrom.dc.html": {
    "x": 0,
-   "y": 38508,
+   "y": 39828,
    "w": 1440,
    "h": 900,
    "title": "Moving over, computer: a server at home is found by itself",
@@ -1184,7 +1240,7 @@
   },
   "NewMoveWho.dc.html": {
    "x": 1520,
-   "y": 38508,
+   "y": 39828,
    "w": 1440,
    "h": 900,
    "title": "Moving over, computer: who is who. The same names are found by themselves",
@@ -1192,7 +1248,7 @@
   },
   "NewMoveWhat.dc.html": {
    "x": 3040,
-   "y": 38508,
+   "y": 39828,
    "w": 1440,
    "h": 900,
    "title": "Moving over, computer: what comes along",
@@ -1200,7 +1256,7 @@
   },
   "NewMoveOn.dc.html": {
    "x": 4560,
-   "y": 38508,
+   "y": 39828,
    "w": 1440,
    "h": 900,
    "title": "Moving over, computer: a ring closes around everybody whose things are here",
@@ -1208,7 +1264,7 @@
   },
   "NewMoveEnd.dc.html": {
    "x": 6080,
-   "y": 38508,
+   "y": 39828,
    "w": 1440,
    "h": 900,
    "title": "Moving over, computer: the end, and what could not be brought",
@@ -1216,7 +1272,7 @@
   },
   "NewMoveLeft.dc.html": {
    "x": 7600,
-   "y": 38508,
+   "y": 39828,
    "w": 1440,
    "h": 900,
    "title": "What could not be brought: each with whose it is",
@@ -1224,7 +1280,7 @@
   },
   "NewMoveFromPhone.dc.html": {
    "x": 9120,
-   "y": 38508,
+   "y": 39828,
    "w": 390,
    "h": 844,
    "title": "Moving over, phone",
@@ -1232,7 +1288,7 @@
   },
   "NewMoveWhoPhone.dc.html": {
    "x": 9590,
-   "y": 38508,
+   "y": 39828,
    "w": 390,
    "h": 844,
    "title": "Moving over, phone: who is who. A press on the face shows the others",
@@ -1240,7 +1296,7 @@
   },
   "NewMoveWhatPhone.dc.html": {
    "x": 10060,
-   "y": 38508,
+   "y": 39828,
    "w": 390,
    "h": 844,
    "title": "Moving over, phone: what comes along",
@@ -1248,7 +1304,7 @@
   },
   "NewMoveOnPhone.dc.html": {
    "x": 10530,
-   "y": 38508,
+   "y": 39828,
    "w": 390,
    "h": 844,
    "title": "Moving over, phone: on its way",
@@ -1256,7 +1312,7 @@
   },
   "NewMoveEndPhone.dc.html": {
    "x": 11000,
-   "y": 38508,
+   "y": 39828,
    "w": 390,
    "h": 844,
    "title": "Moving over, phone: the end",
@@ -1264,7 +1320,7 @@
   },
   "NewQualityDesk.dc.html": {
    "x": 0,
-   "y": 39828,
+   "y": 41148,
    "w": 1440,
    "h": 900,
    "title": "The player, computer: Picture, behind the HD icon. What needs more than you have is orange",
@@ -1272,7 +1328,7 @@
   },
   "NewQualityPhone.dc.html": {
    "x": 1520,
-   "y": 39828,
+   "y": 41148,
    "w": 844,
    "h": 390,
    "title": "The player, phone",
@@ -1280,7 +1336,7 @@
   },
   "NewQualityTv.dc.html": {
    "x": 2444,
-   "y": 39828,
+   "y": 41148,
    "w": 1920,
    "h": 1080,
    "title": "The player, TV: the same list",
@@ -1288,7 +1344,7 @@
   },
   "NewConvert.dc.html": {
    "x": 4444,
-   "y": 39828,
+   "y": 41148,
    "w": 1440,
    "h": 900,
    "title": "Home itself, Smaller movies, computer: it chose the chip and tested it by itself",
@@ -1296,7 +1352,7 @@
   },
   "NewConvertBad.dc.html": {
    "x": 5964,
-   "y": 39828,
+   "y": 41148,
    "w": 1440,
    "h": 900,
    "title": "The same when the chip does not answer: one sentence, and what to do",
@@ -1304,7 +1360,7 @@
   },
   "NewConvertPhone.dc.html": {
    "x": 7484,
-   "y": 39828,
+   "y": 41148,
    "w": 390,
    "h": 844,
    "title": "Smaller movies, phone, while it tests",
@@ -1312,7 +1368,7 @@
   },
   "NewDownButton.dc.html": {
    "x": 0,
-   "y": 41328,
+   "y": 42648,
    "w": 900,
    "h": 200,
    "title": "The button: not here, on its way (press to stop), here (press for: take away), waiting for Wi-Fi",
@@ -1320,7 +1376,7 @@
   },
   "NewDownTitle.dc.html": {
    "x": 980,
-   "y": 41328,
+   "y": 42648,
    "w": 390,
    "h": 844,
    "title": "A movie on its way, phone",
@@ -1328,7 +1384,7 @@
   },
   "NewDownAsk.dc.html": {
    "x": 1450,
-   "y": 41328,
+   "y": 42648,
    "w": 390,
    "h": 844,
    "title": "The first download asks once how large. After that it never asks again",
@@ -1336,7 +1392,7 @@
   },
   "NewDownPhone.dc.html": {
    "x": 1920,
-   "y": 41328,
+   "y": 42648,
    "w": 390,
    "h": 844,
    "title": "Downloads, phone: what is on its way, what is here, how much room is left",
@@ -1344,7 +1400,7 @@
   },
   "NewDownShow.dc.html": {
    "x": 2390,
-   "y": 41328,
+   "y": 42648,
    "w": 390,
    "h": 844,
    "title": "Downloads of one show, phone: the next ones come by themselves, seen ones go",
@@ -1352,7 +1408,7 @@
   },
   "NewOfflinePhone.dc.html": {
    "x": 2860,
-   "y": 41328,
+   "y": 42648,
    "w": 390,
    "h": 844,
    "title": "Home without a connection, phone: what is here, and nothing that would not work",
@@ -1360,7 +1416,7 @@
   },
   "NewDownDesk.dc.html": {
    "x": 3330,
-   "y": 41328,
+   "y": 42648,
    "w": 1440,
    "h": 900,
    "title": "Downloads, computer",
@@ -1368,7 +1424,7 @@
   },
   "NewOfflineDesk.dc.html": {
    "x": 4850,
-   "y": 41328,
+   "y": 42648,
    "w": 1440,
    "h": 900,
    "title": "Home without a connection, computer",
@@ -1376,7 +1432,7 @@
   },
   "NewRecAskTv.dc.html": {
    "x": 0,
-   "y": 42648,
+   "y": 43968,
    "w": 1920,
    "h": 1080,
    "title": "From the guide, TV: OK on a programme that comes later",
@@ -1384,7 +1440,7 @@
   },
   "NewRecTv.dc.html": {
    "x": 2000,
-   "y": 42648,
+   "y": 43968,
    "w": 1920,
    "h": 1080,
    "title": "Recordings, TV",
@@ -1392,7 +1448,7 @@
   },
   "NewRecClashTv.dc.html": {
    "x": 4000,
-   "y": 42648,
+   "y": 43968,
    "w": 1920,
    "h": 1080,
    "title": "Three at once, TV",
@@ -1400,7 +1456,7 @@
   },
   "NewRecRulesTv.dc.html": {
    "x": 6000,
-   "y": 42648,
+   "y": 43968,
    "w": 1920,
    "h": 1080,
    "title": "The rules of a series, TV",
@@ -1408,7 +1464,7 @@
   },
   "NewRecAskPhone.dc.html": {
    "x": 8000,
-   "y": 42648,
+   "y": 43968,
    "w": 390,
    "h": 844,
    "title": "From the guide, phone",
@@ -1416,7 +1472,7 @@
   },
   "NewRecPhone.dc.html": {
    "x": 8470,
-   "y": 42648,
+   "y": 43968,
    "w": 390,
    "h": 844,
    "title": "Recordings, phone",
@@ -1424,7 +1480,7 @@
   },
   "NewRecClashPhone.dc.html": {
    "x": 8940,
-   "y": 42648,
+   "y": 43968,
    "w": 390,
    "h": 844,
    "title": "Three at once, phone: one sentence, and the other time is the button",
@@ -1432,7 +1488,7 @@
   },
   "NewRecRulesPhone.dc.html": {
    "x": 9410,
-   "y": 42648,
+   "y": 43968,
    "w": 390,
    "h": 844,
    "title": "The rules of a series, phone",
@@ -1440,7 +1496,7 @@
   },
   "NewRecDesk.dc.html": {
    "x": 9880,
-   "y": 42648,
+   "y": 43968,
    "w": 1440,
    "h": 900,
    "title": "Recordings, computer: what is there, what comes, how much room",
@@ -1448,7 +1504,7 @@
   },
   "NewTimelineTv.dc.html": {
    "x": 11400,
-   "y": 42648,
+   "y": 43968,
    "w": 1920,
    "h": 1080,
    "title": "Moving in time, TV: Left and Right. One picture above the place, small gaps are the chapters",
@@ -1456,7 +1512,7 @@
   },
   "NewTimelineDesk.dc.html": {
    "x": 13400,
-   "y": 42648,
+   "y": 43968,
    "w": 1440,
    "h": 900,
    "title": "Moving in time, computer: the same under the pointer",
@@ -1464,7 +1520,7 @@
   },
   "NewMusicTv.dc.html": {
    "x": 0,
-   "y": 44148,
+   "y": 45468,
    "w": 1920,
    "h": 1080,
    "title": "Music, TV: the highlighted cover lights the page",
@@ -1472,7 +1528,7 @@
   },
   "NewNowTv.dc.html": {
    "x": 2000,
-   "y": 44148,
+   "y": 45468,
    "w": 1920,
    "h": 1080,
    "title": "Listening, TV: nothing but the cover, its light and the words. The line and the signs come with a key",
@@ -1480,7 +1536,7 @@
   },
   "NewMusicDesk.dc.html": {
    "x": 4000,
-   "y": 44148,
+   "y": 45468,
    "w": 1440,
    "h": 1180,
    "title": "Music, computer, with the small bar",
@@ -1488,7 +1544,7 @@
   },
   "NewAlbumDesk.dc.html": {
    "x": 5520,
-   "y": 44148,
+   "y": 45468,
    "w": 1440,
    "h": 900,
    "title": "An album, computer",
@@ -1496,7 +1552,7 @@
   },
   "NewArtistDesk.dc.html": {
    "x": 7040,
-   "y": 44148,
+   "y": 45468,
    "w": 1440,
    "h": 900,
    "title": "An artist, computer",
@@ -1504,7 +1560,7 @@
   },
   "NewNowDesk.dc.html": {
    "x": 8560,
-   "y": 44148,
+   "y": 45468,
    "w": 1440,
    "h": 900,
    "title": "Listening, computer: the cover fills the page with its light, the words run along",
@@ -1512,7 +1568,7 @@
   },
   "NewMusicPhone.dc.html": {
    "x": 10080,
-   "y": 44148,
+   "y": 45468,
    "w": 390,
    "h": 844,
    "title": "Music, phone, with the small bar",
@@ -1520,7 +1576,7 @@
   },
   "NewAlbumPhone.dc.html": {
    "x": 10550,
-   "y": 44148,
+   "y": 45468,
    "w": 390,
    "h": 844,
    "title": "An album, phone",
@@ -1528,7 +1584,7 @@
   },
   "NewNowPhone.dc.html": {
    "x": 11020,
-   "y": 44148,
+   "y": 45468,
    "w": 390,
    "h": 844,
    "title": "Listening, phone",
@@ -1536,7 +1592,7 @@
   },
   "NewWordsPhone.dc.html": {
    "x": 11490,
-   "y": 44148,
+   "y": 45468,
    "w": 390,
    "h": 844,
    "title": "The words of the song, phone: a press on a line goes there",
@@ -1544,7 +1600,7 @@
   },
   "NewPhotosTv.dc.html": {
    "x": 0,
-   "y": 45748,
+   "y": 47068,
    "w": 1920,
    "h": 1080,
    "title": "Photos, TV",
@@ -1552,7 +1608,7 @@
   },
   "NewSlidesTv.dc.html": {
    "x": 2000,
-   "y": 45748,
+   "y": 47068,
    "w": 1920,
    "h": 1080,
    "title": "The slide show, TV: the photos move slowly, music goes on. The day stands in the corner, then fades",
@@ -1560,7 +1616,7 @@
   },
   "NewPhotosDesk.dc.html": {
    "x": 4000,
-   "y": 45748,
+   "y": 47068,
    "w": 1440,
    "h": 1180,
    "title": "Photos, computer",
@@ -1568,7 +1624,7 @@
   },
   "NewPhotoDesk.dc.html": {
    "x": 5520,
-   "y": 45748,
+   "y": 47068,
    "w": 1440,
    "h": 900,
    "title": "One photo, computer: left and right go on, everything goes after two seconds",
@@ -1576,7 +1632,7 @@
   },
   "NewPhotosPhone.dc.html": {
    "x": 7040,
-   "y": 45748,
+   "y": 47068,
    "w": 390,
    "h": 844,
    "title": "Photos, phone",
@@ -1584,7 +1640,7 @@
   },
   "NewPhotoPhone.dc.html": {
    "x": 7510,
-   "y": 45748,
+   "y": 47068,
    "w": 390,
    "h": 844,
    "title": "One photo, phone",
@@ -1592,7 +1648,7 @@
   },
   "NewBooksDesk.dc.html": {
    "x": 0,
-   "y": 47348,
+   "y": 48668,
    "w": 1440,
    "h": 960,
    "title": "Books, computer",
@@ -1600,7 +1656,7 @@
   },
   "NewReadDesk.dc.html": {
    "x": 1520,
-   "y": 47348,
+   "y": 48668,
    "w": 1440,
    "h": 900,
    "title": "Reading, computer: two pages, the arrow keys turn them",
@@ -1608,7 +1664,7 @@
   },
   "NewListenDesk.dc.html": {
    "x": 3040,
-   "y": 47348,
+   "y": 48668,
    "w": 1440,
    "h": 900,
    "title": "An audiobook, computer",
@@ -1616,7 +1672,7 @@
   },
   "NewListenTv.dc.html": {
    "x": 4560,
-   "y": 47348,
+   "y": 48668,
    "w": 1920,
    "h": 1080,
    "title": "An audiobook, TV",
@@ -1624,7 +1680,7 @@
   },
   "NewBooksPhone.dc.html": {
    "x": 6560,
-   "y": 47348,
+   "y": 48668,
    "w": 390,
    "h": 844,
    "title": "Books, phone",
@@ -1632,7 +1688,7 @@
   },
   "NewReadPhone.dc.html": {
    "x": 7030,
-   "y": 47348,
+   "y": 48668,
    "w": 390,
    "h": 844,
    "title": "Reading, phone: a press at the side turns the page, in the middle shows the signs",
@@ -1640,7 +1696,7 @@
   },
   "NewReadLook.dc.html": {
    "x": 7500,
-   "y": 47348,
+   "y": 48668,
    "w": 390,
    "h": 844,
    "title": "Reading, phone: the signs. Size, paper, chapters",
@@ -1648,7 +1704,7 @@
   },
   "NewListenPhone.dc.html": {
    "x": 7970,
-   "y": 47348,
+   "y": 48668,
    "w": 390,
    "h": 844,
    "title": "An audiobook, phone: the line is the chapter",
@@ -1656,7 +1712,7 @@
   },
   "NewAwayNone.dc.html": {
    "x": 0,
-   "y": 48848,
+   "y": 50168,
    "w": 1440,
    "h": 900,
    "title": "Away from home, nothing set up yet",
@@ -1664,7 +1720,7 @@
   },
   "NewAwayHalf.dc.html": {
    "x": 1520,
-   "y": 48848,
+   "y": 50168,
    "w": 1440,
    "h": 900,
    "title": "Away from home: Home is ready, this computer is not. Seen by itself",
@@ -1672,7 +1728,7 @@
   },
   "NewAwayReady.dc.html": {
    "x": 3040,
-   "y": 48848,
+   "y": 50168,
    "w": 1440,
    "h": 900,
    "title": "Away from home: ready. Devices change the way by themselves",
@@ -1680,7 +1736,7 @@
   },
   "NewAwayOwn.dc.html": {
    "x": 4560,
-   "y": 48848,
+   "y": 50168,
    "w": 1440,
    "h": 900,
    "title": "An address of your own, for people with a reverse proxy. Off until it is switched on here",
@@ -1688,7 +1744,7 @@
   },
   "NewAwayPhone.dc.html": {
    "x": 6080,
-   "y": 48848,
+   "y": 50168,
    "w": 390,
    "h": 844,
    "title": "Away from home, phone",
@@ -1696,7 +1752,7 @@
   },
   "NewAwayReadyPhone.dc.html": {
    "x": 6550,
-   "y": 48848,
+   "y": 50168,
    "w": 390,
    "h": 844,
    "title": "Away from home, phone: ready",
@@ -1704,7 +1760,7 @@
   },
   "NewTogetherAskTv.dc.html": {
    "x": 0,
-   "y": 50168,
+   "y": 51488,
    "w": 1920,
    "h": 1080,
    "title": "Somebody asks, TV: over what is on, gone after a while",
@@ -1712,7 +1768,7 @@
   },
   "NewTogetherTv.dc.html": {
    "x": 2000,
-   "y": 50168,
+   "y": 51488,
    "w": 1920,
    "h": 1080,
    "title": "Together in the player, TV",
@@ -1720,7 +1776,7 @@
   },
   "NewTogetherDesk.dc.html": {
    "x": 4000,
-   "y": 50168,
+   "y": 51488,
    "w": 1440,
    "h": 900,
    "title": "Together in the player: the faces at the top, and for a moment who did what",
@@ -1728,7 +1784,7 @@
   },
   "NewTogetherWho.dc.html": {
    "x": 5520,
-   "y": 50168,
+   "y": 51488,
    "w": 1440,
    "h": 900,
    "title": "A press on the faces: who is in it, one more, and out",
@@ -1736,7 +1792,7 @@
   },
   "NewScreensDesk.dc.html": {
    "x": 7040,
-   "y": 50168,
+   "y": 51488,
    "w": 1440,
    "h": 900,
    "title": "Play on another screen, computer: in the player",
@@ -1744,7 +1800,7 @@
   },
   "NewGuestDesk.dc.html": {
    "x": 8560,
-   "y": 50168,
+   "y": 51488,
    "w": 1440,
    "h": 900,
    "title": "A link for a guest, computer",
@@ -1752,7 +1808,7 @@
   },
   "NewTogetherStart.dc.html": {
    "x": 10080,
-   "y": 50168,
+   "y": 51488,
    "w": 390,
    "h": 844,
    "title": "Watch together, phone: from the title, or from More in the player",
@@ -1760,7 +1816,7 @@
   },
   "NewScreensPhone.dc.html": {
    "x": 10550,
-   "y": 50168,
+   "y": 51488,
    "w": 390,
    "h": 844,
    "title": "Play on another screen, phone: one list for all of them",
@@ -1768,7 +1824,7 @@
   },
   "NewScreensNow.dc.html": {
    "x": 11020,
-   "y": 50168,
+   "y": 51488,
    "w": 390,
    "h": 844,
    "title": "It plays over there, phone: the phone is the remote",
@@ -1776,7 +1832,7 @@
   },
   "NewGuestPhone.dc.html": {
    "x": 11490,
-   "y": 50168,
+   "y": 51488,
    "w": 390,
    "h": 844,
    "title": "A link for a guest, phone",
@@ -1784,7 +1840,7 @@
   },
   "NewGuestSees.dc.html": {
    "x": 11960,
-   "y": 50168,
+   "y": 51488,
    "w": 390,
    "h": 844,
    "title": "What the guest sees: the film, who sends it, and until when",
@@ -1792,7 +1848,7 @@
   },
   "NewServerDesk.dc.html": {
    "x": 0,
-   "y": 51668,
+   "y": 52988,
    "w": 1440,
    "h": 1180,
    "title": "Home itself, computer: who watches now, the week, and the rare things",
@@ -1800,7 +1856,7 @@
   },
   "NewBackup.dc.html": {
    "x": 1520,
-   "y": 51668,
+   "y": 52988,
    "w": 1440,
    "h": 900,
    "title": "Backup: the last copy, one now, one put back",
@@ -1808,7 +1864,7 @@
   },
   "NewBackupBack.dc.html": {
    "x": 3040,
-   "y": 51668,
+   "y": 52988,
    "w": 1440,
    "h": 900,
    "title": "Put a copy back: what it does, in two sentences",
@@ -1816,7 +1872,7 @@
   },
   "NewAppsKeys.dc.html": {
    "x": 4560,
-   "y": 51668,
+   "y": 52988,
    "w": 1440,
    "h": 900,
    "title": "Other apps and keys",
@@ -1824,7 +1880,7 @@
   },
   "NewKeyMade.dc.html": {
    "x": 6080,
-   "y": 51668,
+   "y": 52988,
    "w": 1440,
    "h": 900,
    "title": "A new key: seen once",
@@ -1832,7 +1888,7 @@
   },
   "NewNews.dc.html": {
    "x": 7600,
-   "y": 51668,
+   "y": 52988,
    "w": 1440,
    "h": 900,
    "title": "News to other programs: where to, and what about",
@@ -1840,7 +1896,7 @@
   },
   "NewLog.dc.html": {
    "x": 9120,
-   "y": 51668,
+   "y": 52988,
    "w": 1440,
    "h": 900,
    "title": "What happened, in plain words. The whole record for experts is one press",
@@ -1848,7 +1904,7 @@
   },
   "NewServerPhone.dc.html": {
    "x": 10640,
-   "y": 51668,
+   "y": 52988,
    "w": 390,
    "h": 1160,
    "title": "Home itself, phone",
@@ -1856,7 +1912,7 @@
   },
   "NewBackupPhone.dc.html": {
    "x": 11110,
-   "y": 51668,
+   "y": 52988,
    "w": 390,
    "h": 844,
    "title": "Backup, phone",
@@ -1864,7 +1920,7 @@
   },
   "NewLogPhone.dc.html": {
    "x": 11580,
-   "y": 51668,
+   "y": 52988,
    "w": 390,
    "h": 844,
    "title": "What happened, phone",
@@ -1872,7 +1928,7 @@
   },
   "NewWhoTv.dc.html": {
    "x": 0,
-   "y": 53268,
+   "y": 54588,
    "w": 1920,
    "h": 1080,
    "title": "Who is watching, TV: more than six, in two rows, the last one first",
@@ -1880,7 +1936,7 @@
   },
   "NewPeopleDesk.dc.html": {
    "x": 2000,
-   "y": 53268,
+   "y": 54588,
    "w": 1440,
    "h": 900,
    "title": "People, computer: any number, several admins",
@@ -1888,7 +1944,7 @@
   },
   "NewPersonRights.dc.html": {
    "x": 3520,
-   "y": 53268,
+   "y": 54588,
    "w": 1440,
    "h": 900,
    "title": "One person: what they may do. An admin can make others admins; the last one cannot be taken away",
@@ -1896,7 +1952,7 @@
   },
   "NewPeoplePhone.dc.html": {
    "x": 5040,
-   "y": 53268,
+   "y": 54588,
    "w": 390,
    "h": 844,
    "title": "People, phone",
@@ -1904,7 +1960,7 @@
   },
   "NewMenuTv.dc.html": {
    "x": 0,
-   "y": 54768,
+   "y": 56088,
    "w": 1920,
    "h": 1080,
    "title": "The menu, TV, open: six places, then the rest",
@@ -1912,7 +1968,7 @@
   },
   "NewYoursTv.dc.html": {
    "x": 2000,
-   "y": 54768,
+   "y": 56088,
    "w": 1920,
    "h": 1080,
    "title": "Yours, TV: it opens where it was left; right goes along the words, down goes in",
@@ -1920,7 +1976,7 @@
   },
   "NewMenuGives.dc.html": {
    "x": 4000,
-   "y": 54768,
+   "y": 56088,
    "w": 1920,
    "h": 1080,
    "title": "The menu where nobody has live TV or shows: Music and Photos move up into the free places",
@@ -1928,7 +1984,7 @@
   },
   "NewMenuDesk.dc.html": {
    "x": 6000,
-   "y": 54768,
+   "y": 56088,
    "w": 1440,
    "h": 900,
    "title": "The menu, computer, open: with room, each has its own place",
@@ -1936,7 +1992,7 @@
   },
   "NewYoursPhone.dc.html": {
    "x": 7520,
-   "y": 54768,
+   "y": 56088,
    "w": 390,
    "h": 844,
    "title": "Yours, phone: the words slide, the chosen one stands first",
@@ -1944,7 +2000,7 @@
   },
   "NewMenuGivesPhone.dc.html": {
    "x": 7990,
-   "y": 54768,
+   "y": 56088,
    "w": 390,
    "h": 844,
    "title": "The same home on the phone",
@@ -1952,7 +2008,7 @@
   },
   "NewChHoldTv.dc.html": {
    "x": 0,
-   "y": 56268,
+   "y": 57588,
    "w": 1920,
    "h": 1080,
    "title": "Hold OK on a channel, TV: above what the programme can do, then what is only yours, then what counts for everyone (admins)",
@@ -1960,7 +2016,7 @@
   },
   "NewChGroupTv.dc.html": {
    "x": 2000,
-   "y": 56268,
+   "y": 57588,
    "w": 1920,
    "h": 1080,
    "title": "In a group, TV: as many as you like; Back is enough",
@@ -1968,7 +2024,7 @@
   },
   "NewChHiddenTv.dc.html": {
    "x": 4000,
-   "y": 56268,
+   "y": 57588,
    "w": 1920,
    "h": 1080,
    "title": "Hidden, TV: for a moment its row stays as Undo; moving on closes the gap",
@@ -1976,7 +2032,7 @@
   },
   "NewHiddenTv.dc.html": {
    "x": 6000,
-   "y": 56268,
+   "y": 57588,
    "w": 1920,
    "h": 1080,
    "title": "Bringing hidden channels back, TV: OK, and it stands in its old place again",
@@ -1984,7 +2040,7 @@
   },
   "NewGroupsTv.dc.html": {
    "x": 8000,
-   "y": 56268,
+   "y": 57588,
    "w": 1920,
    "h": 1080,
    "title": "Groups, TV: your own first with your face, then a thin line, then the service\u2019s. Hidden at the end",
@@ -1992,7 +2048,7 @@
   },
   "NewGroupOrderTv.dc.html": {
    "x": 10000,
-   "y": 56268,
+   "y": 57588,
    "w": 1920,
    "h": 1080,
    "title": "Ordering, TV: OK picked the group up, up and down move it, OK puts it down",
@@ -2000,7 +2056,7 @@
   },
   "NewGroupFillTv.dc.html": {
    "x": 12000,
-   "y": 56268,
+   "y": 57588,
    "w": 1920,
    "h": 1080,
    "title": "What is in a group, TV: ticks at the left, the order at the right",
@@ -2008,7 +2064,7 @@
   },
   "NewChHoldDesk.dc.html": {
    "x": 14000,
-   "y": 56268,
+   "y": 57588,
    "w": 1440,
    "h": 960,
    "title": "A right press on a channel, computer: the same two lists",
@@ -2016,7 +2072,7 @@
   },
   "NewGroupsDesk.dc.html": {
    "x": 15520,
-   "y": 56268,
+   "y": 57588,
    "w": 1440,
    "h": 960,
    "title": "Groups, computer: under the name of the group; a right press on your own changes it",
@@ -2024,7 +2080,7 @@
   },
   "NewGroupFillDesk.dc.html": {
    "x": 17040,
-   "y": 56268,
+   "y": 57588,
    "w": 1440,
    "h": 900,
    "title": "Your groups, computer: groups, all channels, and the order by dragging",
@@ -2032,7 +2088,7 @@
   },
   "NewChHoldPhone.dc.html": {
    "x": 18560,
-   "y": 56268,
+   "y": 57588,
    "w": 390,
    "h": 844,
    "title": "Hold a channel, phone",
@@ -2040,7 +2096,7 @@
   },
   "NewChGroupPhone.dc.html": {
    "x": 19030,
-   "y": 56268,
+   "y": 57588,
    "w": 390,
    "h": 844,
    "title": "In a group, phone",
@@ -2048,7 +2104,7 @@
   },
   "NewChHiddenPhone.dc.html": {
    "x": 19500,
-   "y": 56268,
+   "y": 57588,
    "w": 390,
    "h": 844,
    "title": "Hidden, phone: its row stays as Undo for a moment",
@@ -2056,7 +2112,7 @@
   },
   "NewHiddenPhone.dc.html": {
    "x": 19970,
-   "y": 56268,
+   "y": 57588,
    "w": 390,
    "h": 844,
    "title": "Bringing hidden channels back, phone",
@@ -2064,7 +2120,7 @@
   },
   "NewGroupsPhone.dc.html": {
    "x": 20440,
-   "y": 56268,
+   "y": 57588,
    "w": 390,
    "h": 844,
    "title": "Groups, phone: your own first",
@@ -2072,7 +2128,7 @@
   },
   "NewGroupOrderPhone.dc.html": {
    "x": 20910,
-   "y": 56268,
+   "y": 57588,
    "w": 390,
    "h": 844,
    "title": "Your groups, phone: hold and drag; a press opens what is in it",
@@ -2080,7 +2136,7 @@
   },
   "NewGroupFillPhone.dc.html": {
    "x": 21380,
-   "y": 56268,
+   "y": 57588,
    "w": 390,
    "h": 844,
    "title": "What is in a group, phone",
@@ -2088,7 +2144,7 @@
   },
   "NewChNameTv.dc.html": {
    "x": 0,
-   "y": 57768,
+   "y": 59088,
    "w": 1920,
    "h": 1080,
    "title": "Another name, TV: for everyone here; search still finds the old one",
@@ -2096,7 +2152,7 @@
   },
   "NewGuidePickTv.dc.html": {
    "x": 2000,
-   "y": 57768,
+   "y": 59088,
    "w": 1920,
    "h": 1080,
    "title": "Which guide belongs to it, TV: the likeliest first; what each says is on now stands under the running picture",
@@ -2104,7 +2160,7 @@
   },
   "NewGuideTimeTv.dc.html": {
    "x": 4000,
-   "y": 57768,
+   "y": 59088,
    "w": 1920,
    "h": 1080,
    "title": "The guide is an hour off, TV: left and right move it by half an hour, the programmes move along",
@@ -2112,7 +2168,7 @@
   },
   "NewChannelDesk.dc.html": {
    "x": 6000,
-   "y": 57768,
+   "y": 59088,
    "w": 1440,
    "h": 900,
    "title": "A channel, computer: name, guide and hours on one page, the running picture beside them",
@@ -2120,7 +2176,7 @@
   },
   "NewChannelsDesk.dc.html": {
    "x": 7520,
-   "y": 57768,
+   "y": 59088,
    "w": 1440,
    "h": 900,
    "title": "Settings, Channels and guide: everything that was changed, to bring it back",
@@ -2128,7 +2184,7 @@
   },
   "NewChNamePhone.dc.html": {
    "x": 9040,
-   "y": 57768,
+   "y": 59088,
    "w": 390,
    "h": 844,
    "title": "Another name, phone",
@@ -2136,7 +2192,7 @@
   },
   "NewGuidePickPhone.dc.html": {
    "x": 9510,
-   "y": 57768,
+   "y": 59088,
    "w": 390,
    "h": 844,
    "title": "Which guide belongs to it, phone: compare with the running picture",
@@ -2144,7 +2200,7 @@
   },
   "NewGuideTimePhone.dc.html": {
    "x": 9980,
-   "y": 57768,
+   "y": 59088,
    "w": 390,
    "h": 844,
    "title": "Hours of the guide, phone",
@@ -2152,7 +2208,7 @@
   },
   "NewEpisodesTv.dc.html": {
    "x": 0,
-   "y": 59268,
+   "y": 60588,
    "w": 1920,
    "h": 1080,
    "title": "A show, TV: one icon turns the episodes round, and this show stays so for you",
@@ -2160,7 +2216,7 @@
   },
   "NewEpisodesDesk.dc.html": {
    "x": 2000,
-   "y": 59268,
+   "y": 60588,
    "w": 1440,
    "h": 900,
    "title": "A show, computer",
@@ -2168,7 +2224,7 @@
   },
   "NewEpisodesPhone.dc.html": {
    "x": 3520,
-   "y": 59268,
+   "y": 60588,
    "w": 390,
    "h": 844,
    "title": "A show, phone",
@@ -2176,7 +2232,7 @@
   },
   "NewFilmDesk.dc.html": {
    "x": 0,
-   "y": 60768,
+   "y": 62088,
    "w": 1440,
    "h": 1560,
    "title": "A movie in depth, computer (scrolls): name, one line, marks, story. The rest comes by going down",
@@ -2184,7 +2240,7 @@
   },
   "NewMarks.dc.html": {
    "x": 1520,
-   "y": 60768,
+   "y": 62088,
    "w": 1440,
    "h": 900,
    "title": "Marks: five, two, one, none. Each only when it really exists, always with where it comes from",
@@ -2192,7 +2248,7 @@
   },
   "NewFilmTv.dc.html": {
    "x": 3040,
-   "y": 60768,
+   "y": 62088,
    "w": 1920,
    "h": 1080,
    "title": "A movie in depth, TV: the first glance",
@@ -2200,7 +2256,7 @@
   },
   "NewFilmTvDown.dc.html": {
    "x": 5040,
-   "y": 60768,
+   "y": 62088,
    "w": 1920,
    "h": 1080,
    "title": "A movie in depth, TV: further down",
@@ -2208,7 +2264,7 @@
   },
   "NewFilmPhone.dc.html": {
    "x": 7040,
-   "y": 60768,
+   "y": 62088,
    "w": 390,
    "h": 1760,
    "title": "A movie in depth, phone (scrolls)",
@@ -2216,7 +2272,7 @@
   },
   "NewShowDesk.dc.html": {
    "x": 0,
-   "y": 62948,
+   "y": 64268,
    "w": 1440,
    "h": 1800,
    "title": "A show in depth, computer (scrolls): one dot for each episode, the better the larger. A press on a dot leads to the episode, on Season 2 to the season",
@@ -2224,7 +2280,7 @@
   },
   "NewShowTv.dc.html": {
    "x": 1520,
-   "y": 62948,
+   "y": 64268,
    "w": 1920,
    "h": 1080,
    "title": "A show in depth, TV: the first glance",
@@ -2232,7 +2288,7 @@
   },
   "NewShowTvDown.dc.html": {
    "x": 3520,
-   "y": 62948,
+   "y": 64268,
    "w": 1920,
    "h": 1080,
    "title": "A show in depth, TV: the highlight goes along the dots, beside them stands which episode it is",
@@ -2240,7 +2296,7 @@
   },
   "NewShowPhone.dc.html": {
    "x": 5520,
-   "y": 62948,
+   "y": 64268,
    "w": 390,
    "h": 2050,
    "title": "A show in depth, phone (scrolls)",
@@ -2248,7 +2304,7 @@
   },
   "NewShowLong.dc.html": {
    "x": 5990,
-   "y": 62948,
+   "y": 64268,
    "w": 390,
    "h": 844,
    "title": "A very long show, phone: one sees at once where it is good. A press on a row leads to its season",
@@ -2256,7 +2312,7 @@
   },
   "NewSeasonDesk.dc.html": {
    "x": 0,
-   "y": 65418,
+   "y": 66738,
    "w": 1440,
    "h": 1860,
    "title": "A season, computer (scrolls): one logo above the marks says where they are from. The best has a small star; the story of an episode not seen yet melts away",
@@ -2264,7 +2320,7 @@
   },
   "NewSeasonTv.dc.html": {
    "x": 1520,
-   "y": 65418,
+   "y": 66738,
    "w": 1920,
    "h": 1080,
    "title": "A season, TV: OK plays, holding OK opens the page of the episode",
@@ -2272,7 +2328,7 @@
   },
   "NewSeasonPhone.dc.html": {
    "x": 3520,
-   "y": 65418,
+   "y": 66738,
    "w": 390,
    "h": 1300,
    "title": "A season, phone (scrolls): a press plays, the i opens the page of the episode",
@@ -2280,7 +2336,7 @@
   },
   "NewEpisodeDesk.dc.html": {
    "x": 0,
-   "y": 67698,
+   "y": 69018,
    "w": 1440,
    "h": 1480,
    "title": "An episode, computer (scrolls): everything about it, once it was seen",
@@ -2288,7 +2344,7 @@
   },
   "NewEpisodeNextDesk.dc.html": {
    "x": 1520,
-   "y": 67698,
+   "y": 69018,
    "w": 1440,
    "h": 900,
    "title": "An episode not seen yet, computer: the story begins and melts away, nobody\u2019s part is told, and what people wrote waits",
@@ -2296,7 +2352,7 @@
   },
   "NewEpisodeTv.dc.html": {
    "x": 3040,
-   "y": 67698,
+   "y": 69018,
    "w": 1920,
    "h": 1080,
    "title": "An episode, TV: behind holding OK. The two beside it stand at the end of the row",
@@ -2304,7 +2360,7 @@
   },
   "NewEpisodeNextTv.dc.html": {
    "x": 5040,
-   "y": 67698,
+   "y": 69018,
    "w": 1920,
    "h": 1080,
    "title": "An episode not seen yet, TV",
@@ -2312,7 +2368,7 @@
   },
   "NewEpisodeTvDown.dc.html": {
    "x": 7040,
-   "y": 67698,
+   "y": 69018,
    "w": 1920,
    "h": 1080,
    "title": "An episode, TV: further down",
@@ -2320,7 +2376,7 @@
   },
   "NewEpisodePhone.dc.html": {
    "x": 9040,
-   "y": 67698,
+   "y": 69018,
    "w": 390,
    "h": 1364,
    "title": "An episode, phone (scrolls): a sweep to the side goes to the one beside it",
@@ -2328,7 +2384,7 @@
   },
   "NewEpisodeNextPhone.dc.html": {
    "x": 9510,
-   "y": 67698,
+   "y": 69018,
    "w": 390,
    "h": 990,
    "title": "An episode not seen yet, phone",
@@ -2336,7 +2392,7 @@
   },
   "NewLifeDesk.dc.html": {
    "x": 0,
-   "y": 69598,
+   "y": 70918,
    "w": 1440,
    "h": 1660,
    "title": "A person in depth, computer (scrolls): what is here first, then everything, by year. White is here, grey is not",
@@ -2344,7 +2400,7 @@
   },
   "NewLifeTv.dc.html": {
    "x": 1520,
-   "y": 69598,
+   "y": 70918,
    "w": 1920,
    "h": 1080,
    "title": "A person in depth, TV",
@@ -2352,7 +2408,7 @@
   },
   "NewLifeTvDown.dc.html": {
    "x": 3520,
-   "y": 69598,
+   "y": 70918,
    "w": 1920,
    "h": 1080,
    "title": "A person in depth, TV: further down, everything by year",
@@ -2360,7 +2416,7 @@
   },
   "NewLifePhone.dc.html": {
    "x": 5520,
-   "y": 69598,
+   "y": 70918,
    "w": 390,
    "h": 1670,
    "title": "A person in depth, phone (scrolls)",
@@ -2368,7 +2424,7 @@
   },
   "NewOnNowTv.dc.html": {
    "x": 0,
-   "y": 71688,
+   "y": 73008,
    "w": 1920,
    "h": 1080,
    "title": "On now, TV: a movie on a channel has its poster and its marks. Holding OK has About as its first row then, which opens its page",
@@ -2376,7 +2432,7 @@
   },
   "NewOnNowPageTv.dc.html": {
    "x": 2000,
-   "y": 71688,
+   "y": 73008,
    "w": 1920,
    "h": 1080,
    "title": "On now, its page, TV: Watch goes to the channel. From the start plays it from the beginning, wherever it is there",
@@ -2384,7 +2440,7 @@
   },
   "NewOnNowDesk.dc.html": {
    "x": 4000,
-   "y": 71688,
+   "y": 73008,
    "w": 1440,
    "h": 960,
    "title": "On now, computer: marks and one line under the name; a press on the name opens its page",
@@ -2392,7 +2448,7 @@
   },
   "NewOnNowPhone.dc.html": {
    "x": 5520,
-   "y": 71688,
+   "y": 73008,
    "w": 390,
    "h": 844,
    "title": "On now, phone",
@@ -2400,7 +2456,7 @@
   },
   "NewOnNowPagePhone.dc.html": {
    "x": 5990,
-   "y": 71688,
+   "y": 73008,
    "w": 390,
    "h": 1010,
    "title": "On now, its page, phone",
@@ -2408,7 +2464,7 @@
   },
   "NewAlbumMoreDesk.dc.html": {
    "x": 0,
-   "y": 73188,
+   "y": 74508,
    "w": 1440,
    "h": 1540,
    "title": "An album in depth, computer (scrolls)",
@@ -2416,7 +2472,7 @@
   },
   "NewAlbumMoreTv.dc.html": {
    "x": 1520,
-   "y": 73188,
+   "y": 74508,
    "w": 1920,
    "h": 1080,
    "title": "An album in depth, TV: OK on a song plays it",
@@ -2424,7 +2480,7 @@
   },
   "NewAlbumMorePhone.dc.html": {
    "x": 3520,
-   "y": 73188,
+   "y": 74508,
    "w": 390,
    "h": 1750,
    "title": "An album in depth, phone (scrolls)",
@@ -2432,7 +2488,7 @@
   },
   "NewBookDesk.dc.html": {
    "x": 3990,
-   "y": 73188,
+   "y": 74508,
    "w": 1440,
    "h": 1440,
    "title": "A book in depth, computer (scrolls): also the movie that was made from it",
@@ -2440,7 +2496,7 @@
   },
   "NewBookTv.dc.html": {
    "x": 5510,
-   "y": 73188,
+   "y": 74508,
    "w": 1920,
    "h": 1080,
    "title": "A book in depth, TV: it is listened to here, reading is for the other screens",
@@ -2448,7 +2504,7 @@
   },
   "NewBookPhone.dc.html": {
    "x": 7510,
-   "y": 73188,
+   "y": 74508,
    "w": 390,
    "h": 1840,
    "title": "A book in depth, phone (scrolls)",
@@ -2563,6 +2619,13 @@
   "DeskSearch.dc.html",
   "DeskMotion.dc.html",
   "DeskPlayer.dc.html",
+  "NewPlexCodePhone.dc.html",
+  "NewPlexCodeDesk.dc.html",
+  "NewPlexWho.dc.html",
+  "NewPlexServers.dc.html",
+  "NewOwnListsPhone.dc.html",
+  "NewOwnListsDesk.dc.html",
+  "NewRatePhone.dc.html",
   "EventsDesk.dc.html",
   "EventsPhone.dc.html",
   "EventPhone.dc.html",
@@ -2864,181 +2927,188 @@
   "row14": {
    "x": 0,
    "y": 31758,
+   "text": "What you can add",
+   "kind": "title1",
+   "maxW": 5310
+  },
+  "row15": {
+   "x": 0,
+   "y": 33078,
    "text": "Live TV: sport, kept views, swiping",
    "kind": "title1",
    "maxW": 7754
   },
-  "row15": {
+  "row16": {
    "x": 0,
-   "y": 33138,
+   "y": 34458,
    "text": "New, 1: the library, for the admin",
    "kind": "title1",
    "maxW": 13400
   },
-  "row16": {
+  "row17": {
    "x": 0,
-   "y": 34638,
+   "y": 35958,
    "text": "New, 2: titles that need you, and putting them right",
    "kind": "title1",
    "maxW": 8460
   },
-  "row17": {
+  "row18": {
    "x": 0,
-   "y": 35958,
+   "y": 37278,
    "text": "New, 3: a title, a person, a collection",
    "kind": "title1",
    "maxW": 15410
   },
-  "row18": {
+  "row19": {
    "x": 0,
-   "y": 38278,
+   "y": 39598,
    "text": "New, 4: moving over from Jellyfin, Emby or Plex",
    "kind": "title1",
    "maxW": 11390
   },
-  "row19": {
+  "row20": {
    "x": 0,
-   "y": 39598,
+   "y": 40918,
    "text": "New, 5: playing, and what Home does for it",
    "kind": "title1",
    "maxW": 7874
   },
-  "row20": {
+  "row21": {
    "x": 0,
-   "y": 41098,
+   "y": 42418,
    "text": "New, 6: downloads, and Home without a connection",
    "kind": "title1",
    "maxW": 6290
   },
-  "row21": {
+  "row22": {
    "x": 0,
-   "y": 42418,
+   "y": 43738,
    "text": "New, 7: recordings on Home, and pictures along the timeline",
    "kind": "title1",
    "maxW": 14840
   },
-  "row22": {
+  "row23": {
    "x": 0,
-   "y": 43918,
+   "y": 45238,
    "text": "New, 8: music",
    "kind": "title1",
    "maxW": 11880
   },
-  "row23": {
+  "row24": {
    "x": 0,
-   "y": 45518,
+   "y": 46838,
    "text": "New, 8: photos",
    "kind": "title1",
    "maxW": 7900
   },
-  "row24": {
+  "row25": {
    "x": 0,
-   "y": 47118,
+   "y": 48438,
    "text": "New, 8: books and audiobooks",
    "kind": "title1",
    "maxW": 8360
   },
-  "row25": {
+  "row26": {
    "x": 0,
-   "y": 48618,
+   "y": 49938,
    "text": "New, 9: away from home",
    "kind": "title1",
    "maxW": 6940
   },
-  "row26": {
+  "row27": {
    "x": 0,
-   "y": 49938,
+   "y": 51258,
    "text": "New, 10: together, other screens, guests",
    "kind": "title1",
    "maxW": 12350
   },
-  "row27": {
+  "row28": {
    "x": 0,
-   "y": 51438,
+   "y": 52758,
    "text": "New, 10: Home itself, for admins",
    "kind": "title1",
    "maxW": 11970
   },
-  "row28": {
+  "row29": {
    "x": 0,
-   "y": 53038,
+   "y": 54358,
    "text": "New, 10: people",
    "kind": "title1",
    "maxW": 5430
   },
-  "row29": {
+  "row30": {
    "x": 0,
-   "y": 54538,
+   "y": 55858,
    "text": "New, 11: the menu",
    "kind": "title1",
    "maxW": 8380
   },
-  "row30": {
+  "row31": {
    "x": 0,
-   "y": 56038,
+   "y": 57358,
    "text": "New, 12: live TV, what is only yours",
    "kind": "title1",
    "maxW": 21770
   },
-  "row31": {
+  "row32": {
    "x": 0,
-   "y": 57538,
+   "y": 58858,
    "text": "New, 12: live TV, what counts for everyone",
    "kind": "title1",
    "maxW": 10370
   },
-  "row32": {
+  "row33": {
    "x": 0,
-   "y": 59038,
+   "y": 60358,
    "text": "New, 12: newest or oldest episode first",
    "kind": "title1",
    "maxW": 3910
   },
-  "row33": {
+  "row34": {
    "x": 0,
-   "y": 60538,
+   "y": 61858,
    "text": "New, 13: in depth, a movie and its marks",
    "kind": "title1",
    "maxW": 7430
   },
-  "row34": {
+  "row35": {
    "x": 0,
-   "y": 62718,
+   "y": 64038,
    "text": "New, 13: in depth, a show",
    "kind": "title1",
    "maxW": 6380
   },
-  "row35": {
+  "row36": {
    "x": 0,
-   "y": 65188,
+   "y": 66508,
    "text": "New, 13: in depth, a season",
    "kind": "title1",
    "maxW": 3910
   },
-  "row36": {
+  "row37": {
    "x": 0,
-   "y": 67468,
+   "y": 68788,
    "text": "New, 13: in depth, an episode",
    "kind": "title1",
    "maxW": 9900
   },
-  "row37": {
+  "row38": {
    "x": 0,
-   "y": 69368,
+   "y": 70688,
    "text": "New, 13: in depth, a person",
    "kind": "title1",
    "maxW": 5910
   },
-  "row38": {
+  "row39": {
    "x": 0,
-   "y": 71458,
+   "y": 72778,
    "text": "New, 13: in depth, what is on now",
    "kind": "title1",
    "maxW": 6380
   },
-  "row39": {
+  "row40": {
    "x": 0,
-   "y": 72958,
+   "y": 74278,
    "text": "New, 13: in depth, an album and a book",
    "kind": "title1",
    "maxW": 7900

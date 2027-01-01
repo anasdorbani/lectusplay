@@ -114,6 +114,7 @@ mixin _Setup on Library, People implements Setup {
   Future<String?> useKey(String name, String key) async {
     final to = key.trim();
     if (name == 'tmdb.key' && to.isNotEmpty) { if (await _outside?.checkTmdb(key: to) case final why?) return why; }
+    if (name == 'mdblist.key' && to.isNotEmpty) { if (await _outside?.checkMdblist(key: to) case final why?) return why; }
     choose(name, to);
     _tellKeys();
     if (const {'tmdb.key', 'omdb.key', 'trakt.id'}.contains(name)) { _told.clear(); _deep.clear(); _marks.clear(); unawaited(_prepare(again: true)); }
@@ -153,6 +154,7 @@ mixin _Setup on Library, People implements Setup {
       await _forMe();
       final shows = {for (final r in _rows['home'] ?? const <Suggested>[]) if (r.title == 'New episodes') for (final i in r.items.take(12)) i.id, for (final i in list) if (i.kind == Kind.show) i.id};
       await o.news(core: core, keys: shows.take(24).toList(), ask: true);
+      await _me._bringLists(true);
       await _read();
     } catch (_) { /* the rows stay as they were */ } finally {
       _preparing = false;
@@ -178,6 +180,7 @@ mixin _Setup on Library, People implements Setup {
     final news = {for (final n in await o.news(core: core, keys: shows.toList(), ask: false)) n.key: _when(n)};
     await _bells();
     await _evening();
+    await _me._bringLists(false);
     if (who != me.id) return;
     _news = news;
     _rows = {
@@ -310,44 +313,19 @@ mixin _Setup on Library, People implements Setup {
     }
   }();
 
-  // ---- Trakt
+  // ---- Trakt; what is told there is in real_own.dart
 
+  static TraktSign _sign(out.CodeOut c) => TraktSign(c.device, c.code, c.address, Duration(seconds: max(1, c.every)), Duration(seconds: c.lasts));
   @override
-  Future<TraktSign> traktSign() async {
-    final c = await _outside!.traktCode(id: choice('trakt.id', ''));
-    return TraktSign(c.device, c.code, c.address, Duration(seconds: max(1, c.every)), Duration(seconds: c.lasts));
-  }
-  void _pass(out.PassOut p) {
-    _keys..['trakt.token'] = p.token..['trakt.refresh'] = p.refresh..['trakt.until'] = '${now.add(Duration(seconds: p.lasts)).millisecondsSinceEpoch}';
-    keep(); notifyListeners();
-  }
+  Future<TraktSign> traktSign() async => _sign(await _outside!.traktCode(id: choice('trakt.id', '')));
   @override
   Future<bool> traktTry(TraktSign sign) async {
     final p = await _outside!.traktTry(id: choice('trakt.id', ''), secret: choice('trakt.secret', ''), device: sign.device);
-    if (p != null) _pass(p);
+    if (p != null) _me._keepPass('trakt', p);
     return p != null;
   }
   @override
-  void traktLeave() { for (final k in const ['trakt.token', 'trakt.refresh', 'trakt.until']) { _keys.remove(k); } keep(); notifyListeners(); }
-
-  String _at4 = '';
-  bool _ended = false;
-
-  /// Tells Trakt what plays: once when it begins, and once when it was seen to the end.
-  void _tellTrakt(Playing s, double part) {
-    final i = s.item, e = s.episode;
-    if (i == null || _outside == null || choice('trakt.token', '').isEmpty || me.kids) return;
-    final key = '${i.id} ${e?.id}', done = part > .92;
-    if (key == _at4 && (_ended || !done)) return;
-    if (key != _at4 && done) return; // it was over before
-    _at4 = key; _ended = done;
-    unawaited(() async {
-      if ((int.tryParse(choice('trakt.until', '')) ?? 0) < now.add(const Duration(days: 1)).millisecondsSinceEpoch) {
-        _pass(await _outside!.traktRenew(id: choice('trakt.id', ''), secret: choice('trakt.secret', ''), refresh: choice('trakt.refresh', '')));
-      }
-      await _outside!.traktWatch(id: choice('trakt.id', ''), token: choice('trakt.token', ''), what: done ? 'stop' : 'start', name: i.name, year: i.year ?? 0, season: e?.season ?? 0, number: e?.number ?? 0, percent: part * 100);
-    }().catchError((_) {}));
-  }
+  void traktLeave() => _me._leave('trakt');
 
   // ---- backup
 

@@ -48,8 +48,8 @@ pub use catalog::{AppShelf, Catalog, CatalogOptions, CategoryKey, ChannelGroup, 
 pub use channels::{Channel, ChannelEdit, ChannelRules, Group, GuideName, OwnGroup, Said, Seen, Spot, TooMany, channel_entry, channels_of, suggest_guides};
 pub use client::{Account, AddressState, Client, Episode, MovieDetails, Progress, load_guide, load_guide_names, load_playlist, playlist_catch_up_url, read_episodes};
 pub use discover::{
-    Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, PersonTold, Played, Review, SeasonTold, Shelf, Soon, Told, TraktCode, TraktPass, Work, arrived, films_on,
-    in_lists, sorted_marks,
+    Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, OtherLogin, OwnList, PersonTold, Played, Review, SeasonTold, SeenThere, Shelf, Soon, Told, TraktCode,
+    TraktPass, Work, arrived, films_on, in_lists, sorted_marks,
 };
 pub use events::{Event, Match, event_channel, find_events, read_match, team_key};
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};

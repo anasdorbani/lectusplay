@@ -19,7 +19,7 @@ The app plays more kinds of film as they are, takes films along, and can use the
 - Requests to your own service or server.
 - Titles, to look up stories, pictures, marks and subtitles at the [sources named in the README](../../README.md#licences-and-sources).
 - Once a day a question to GitHub about a new version.
-- If you sign in to Trakt, what you watch.
+- If you sign in to Trakt, Simkl or MDBList, what you watch and how you rate it.
 
 Nothing comes to us.
 

@@ -97,6 +97,7 @@ fn rules() -> Vec<(&'static str, String)> {
         ("/tmdb/3/search/movie", r#"{"results":[{"id":7}]}"#.into()),
         ("/tmdb/3/movie/7/recommendations", r#"{"results":[{"id":8,"title":"Safety Last!","release_date":"1923-04-01"},{"id":9,"title":"Nobody Has This","release_date":"1950-01-01"}]}"#.into()),
         ("/tmdb/3/movie/7", r#"{"overview":"A city in two halves.","vote_average":8.2,"vote_count":3,"backdrop_path":"/wide.jpg","external_ids":{"imdb_id":"tt0017136"},"credits":{"cast":[{"name":"Brigitte Helm"}],"crew":[{"job":"Director","name":"Fritz Lang"}]},"videos":{"results":[{"site":"YouTube","type":"Clip","key":"c"},{"site":"YouTube","type":"Trailer","key":"t1"}]},"reviews":{"results":[{"author":"ann","content":"**Great**","author_details":{"rating":9},"created_at":"2024-01-02T00:00:00Z"}]}}"#.into()),
+        ("/tmdb/3/list/55", r#"{"name":"Cities","items":[{"media_type":"movie","title":"Metropolis","release_date":"1927-02-06"},{"media_type":"tv","name":"The Tidemark","first_air_date":""}]}"#.into()),
         ("/tmdb/", r#"{"results":[]}"#.into()),
         ("/omdb/", r#"{"Ratings":[{"Source":"Internet Movie Database","Value":"8.3/10"},{"Source":"Metacritic","Value":"98/100"}]}"#.into()),
         ("/trakt/oauth/device/code", r#"{"device_code":"D","user_code":"AB12","verification_url":"https://trakt.tv/activate","interval":1,"expires_in":600}"#.into()),
@@ -104,6 +105,34 @@ fn rules() -> Vec<(&'static str, String)> {
         ("/trakt/oauth/", r#"{"access_token":"T","refresh_token":"R","expires_in":100}"#.into()),
         ("/trakt/scrobble/", "{}".into()),
         ("/comments/", r#"[{"comment":"Better than I remembered, and shorter.","created_at":"2024-05-05T00:00:00Z","user":{"username":"dee"},"user_stats":{"rating":8}},{"comment":"The butler did it, the butler did it.","spoiler":true}]"#.into()),
+        ("/trakt/users/me/lists?", r#"[{"name":"Rainy days","ids":{"slug":"rainy-days"},"item_count":4}]"#.into()),
+        ("/trakt/users/likes/lists", r#"[{"type":"list","list":{"name":"Silent","item_count":9,"ids":{"slug":"silent"},"user":{"ids":{"slug":"dee"}}}}]"#.into()),
+        ("/trakt/users/dee/lists/silent/items", r#"[{"type":"movie","movie":{"title":"The General","year":1926}},{"type":"person","person":{"name":"Nobody"}},{"type":"episode","episode":{"number":1},"show":{"title":"Fog Signal","year":2020}},{"type":"movie","movie":{"title":"Nosferatu","year":1922,"ids":{"tmdb":5}}},{"type":"movie","movie":{"title":"Nobody Has This","year":1950}}]"#.into()),
+        ("/trakt/users/dee/lists/silent", r#"{"name":"Silent"}"#.into()),
+        ("/trakt/users/dee/lists/", "!404".into()),
+        ("/trakt/sync/watchlist?page=1", format!("[{}]", vec![r#"{"movie":{"title":"Metropolis","year":1927}}"#; 250].join(","))),
+        ("/trakt/sync/watchlist?page=2", "[]".into()),
+        ("/trakt/sync/watched/movies", r#"[{"plays":2,"last_watched_at":"2026-05-01T20:00:00.000Z","movie":{"title":"Nosferatu","year":1922}},{"movie":{"title":"Nobody Has This","year":1950}}]"#.into()),
+        ("/trakt/sync/watched/shows", r#"[{"last_watched_at":"2026-06-01T20:00:00.000Z","show":{"title":"The Tidemark"},"seasons":[{"number":0,"episodes":[{"number":1}]},{"number":1,"episodes":[{"number":1},{"number":2}]}]}]"#.into()),
+        ("/trakt/sync/ratings", "{}".into()),
+        ("/mdblist/user?apikey=bad", "!403".into()),
+        ("/mdblist/user?", "{}".into()),
+        ("/mdblist/lists/user?", r#"[{"id":31,"name":"Old and good","slug":"old","items":3}]"#.into()),
+        ("/mdblist/lists/liked", r#"{"lists":[{"id":31,"name":"Old and good"},{"id":32,"name":"Liked","items":1}]}"#.into()),
+        ("/mdblist/lists/31/items", r#"{"movies":[{"title":"Nosferatu","release_year":1922,"rank":3,"mediatype":"movie"},{"title":"Metropolis","release_year":1927,"rank":1,"mediatype":"movie"}],"shows":[{"title":"Harbour Lights","rank":2,"mediatype":"show"}]}"#.into()),
+        ("/mdbpage/lists/dee/top-films/json", r#"[{"title":"Metropolis","release_year":1927,"rank":1,"mediatype":"movie"}]"#.into()),
+        ("/mdblist/scrobble/start", "{}".into()),
+        ("/mdblist/sync/ratings", "{}".into()),
+        ("/simkl/oauth2/device", r#"{"device_code":"SD","user_code":"QRST","verification_uri":"https://simkl.com/pin","expires_in":900,"interval":1}"#.into()),
+        ("device_code=later", r#"{"error":"authorization_pending"}"#.into()),
+        ("/simkl/oauth2/token", r#"{"access_token":"ST","refresh_token":"SR","expires_in":604800}"#.into()),
+        ("/simkl/sync/activities", "{}".into()),
+        ("/simkl/sync/all-items/movies/plantowatch", r#"{"movies":[{"status":"plantowatch","movie":{"title":"The General","year":1926}}]}"#.into()),
+        ("/simkl/sync/all-items/movies/completed", r#"{"movies":[{"last_watched_at":"2026-01-02T00:00:00Z","movie":{"title":"Metropolis","year":1927}}]}"#.into()),
+        ("/simkl/sync/all-items/shows/plantowatch", r#"{"shows":[{"show":{"title":"Fog Signal"}}]}"#.into()),
+        ("/simkl/sync/all-items/shows?extended=full", r#"{"shows":[{"show":{"title":"Fog Signal"},"seasons":[{"number":1,"episodes":[{"number":1}]}]}]}"#.into()),
+        ("/simkl/sync/all-items/anime", "null".into()),
+        ("/simkl/scrobble/stop", "!409".into()),
         ("/trending", "[]".into()),
         ("/trakt/movies/", r#"{"rating":8.4}"#.into()),
     ]
@@ -193,6 +222,75 @@ fn marks_and_reviews() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+fn login(from: &str) -> OtherLogin {
+    OtherLogin { from: from.into(), id: "C".into(), token: "T".into() }
+}
+
+#[test]
+fn lists_of_ones_own() {
+    let (at, log) = serve(rules());
+    let (dir, c) = (folder("own"), catalog());
+    let d = Discover::open(&dir, &at);
+    d.set_keys(Keys { tmdb: "K".into(), ..Default::default() });
+    let all: Vec<OtherLogin> = ["trakt", "mdblist", "simkl"].map(login).into();
+    let names = |l: &[OwnList]| l.iter().map(|l| format!("{} {}", l.id, l.name)).collect::<Vec<_>>();
+    assert_eq!(names(&d.lists_at(&all[0]).unwrap()), ["watchlist Watchlist", "recommended Recommended", "me/rainy-days Rainy days", "dee/silent Silent"]);
+    assert_eq!(names(&d.lists_at(&all[1]).unwrap()), ["watchlist Watchlist", "31 Old and good", "32 Liked"]);
+    assert_eq!(names(&d.lists_at(&all[2]).unwrap())[0], "plantowatch Plan to watch");
+
+    let of = |from: &str, id: &str| OwnList { from: from.into(), id: id.into(), name: "Mine".into(), count: 0 };
+    let row = |l: &OwnList, fetch: bool| d.own_row(&c, &all, "7", l, fetch).map(|s| (s.note, s.titles.iter().map(|t| c.find_key(&t.0).unwrap().name).collect::<Vec<_>>()));
+    let silent = of("trakt", "dee/silent");
+    assert_eq!(row(&silent, false).unwrap().1.len(), 0, "nothing before it was asked for");
+    assert_eq!(row(&silent, true).unwrap(), ("Trakt".to_string(), vec!["The General".to_string(), "Fog Signal".into(), "Nosferatu".into()]), "in its order, only what is there");
+    let n = log.lock().unwrap().len();
+    assert_eq!(row(&silent, false).unwrap().1.len(), 3);
+    row(&silent, true).unwrap();
+    assert_eq!(log.lock().unwrap().len(), n, "kept for some hours");
+    assert_eq!(row(&of("trakt", "watchlist"), true).unwrap().1, ["Metropolis"], "each once, over all pages");
+    assert_eq!(row(&of("mdblist", "31"), true).unwrap().1, ["Metropolis", "Harbour Lights", "Nosferatu"], "by its rank");
+    assert_eq!(row(&of("simkl", "plantowatch"), true).unwrap().1, ["The General", "Fog Signal"]);
+    assert_eq!(row(&of("tmdb", "55"), true).unwrap().1, ["Metropolis", "The Tidemark"]);
+    assert_eq!(row(&of("trakt", "dee/private"), true).unwrap_err(), "Trakt does not have this list, or it is private.");
+
+    // By an address, also without an account.
+    let by = |with: &[OtherLogin], s: &str| d.list_of_link(with, s).map(|l| format!("{} {} {} {}", l.from, l.id, l.name, l.count));
+    assert_eq!(by(&all, "https://trakt.tv/users/dee/lists/silent?sort=rank").unwrap(), "trakt dee/silent Silent 4");
+    assert_eq!(by(&[], "mdblist.com/lists/dee/top-films").unwrap(), "mdblist dee/top-films Top films 1");
+    assert_eq!(by(&[], "https://www.themoviedb.org/list/55-cities").unwrap(), "tmdb 55 Cities 2");
+    assert!(by(&[], "https://trakt.tv/users/dee/lists/silent").unwrap_err().contains("client ID"));
+    assert!(by(&all, "https://example.com/list/1").unwrap_err().contains("not the address"));
+
+    // What was seen there.
+    let seen = |i: usize| d.seen_there(&c, &all[i]).unwrap().into_iter().map(|s| (c.find_key(&s.key).unwrap().name, s.when.get(..10).unwrap_or("").to_string(), s.episodes)).collect::<Vec<_>>();
+    assert_eq!(seen(0), [("Nosferatu".to_string(), "2026-05-01".to_string(), vec![]), ("The Tidemark".into(), "2026-06-01".into(), vec![(1, 1), (1, 2)])]);
+    assert_eq!(seen(2), [("Metropolis".to_string(), "2026-01-02".to_string(), vec![]), ("Fog Signal".into(), "".into(), vec![(1, 1)])]);
+
+    // What one thinks of it, and what plays.
+    let last = || log.lock().unwrap().last().unwrap().clone();
+    assert!(d.rate(&all[0], Kind::Movie, "Metropolis", 1927, 8));
+    assert!(last().ends_with(r#"{"movies":[{"title":"Metropolis","year":1927,"ids":{"imdb":"tt0017136"},"rating":8}]}"#), "{}", last());
+    assert!(d.rate(&all[1], Kind::Movie, "Metropolis", 1927, 0));
+    assert!(last().starts_with("POST /mdblist/sync/ratings/remove?apikey=T ") && !last().contains("rating\":") && !last().contains("Authorization"));
+    assert!(d.watch(&all[1], "start", "Metropolis", 1927, None, 3.0));
+    assert!(last().ends_with(r#"{"movie":{"title":"Metropolis","year":1927,"ids":{"imdb":"tt0017136"}},"progress":3.0}"#), "{}", last());
+    assert!(d.watch(&all[2], "stop", "Fog Signal", 0, Some((1, 1)), 95.0), "known already is fine");
+    assert!(last().starts_with("POST /simkl/scrobble/stop?client_id=C&app-name=lectusplay&app-version=1.0 ") && last().contains("Authorization: Bearer T\r\n"));
+
+    let p = d.simkl_code("C").unwrap();
+    assert_eq!((p.code.as_str(), p.address.as_str()), ("QRST", "https://simkl.com/pin"));
+    assert!(d.simkl_try("C", "later").unwrap().is_none());
+    assert_eq!(d.simkl_try("C", &p.device).unwrap().unwrap().token, "ST");
+    assert_eq!(d.simkl_renew("C", "SR").unwrap().refresh, "SR");
+    assert_eq!(d.check_mdblist("good"), None);
+    assert!(d.check_mdblist("bad").unwrap().contains("does not know"));
+    for f in std::fs::read_dir(&dir).unwrap() {
+        let s = std::fs::read_to_string(f.unwrap().path()).unwrap();
+        assert!(!s.contains("apikey") && !s.contains("client_id"));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn keys_and_trakt() {
     let (at, log) = serve(rules());
@@ -207,7 +305,7 @@ fn keys_and_trakt() {
     assert!(d.trakt_try("C", "S", "wait").unwrap().is_none());
     assert_eq!(d.trakt_try("C", "S", "D").unwrap().unwrap().token, "T");
     assert_eq!(d.trakt_renew("C", "S", "R").unwrap().refresh, "R");
-    assert!(d.trakt_watch(("C", "T"), "stop", "The Tidemark", 0, Some((1, 2)), 93.44));
+    assert!(d.watch(&login("trakt"), "stop", "The Tidemark", 0, Some((1, 2)), 93.44));
     let q = log.lock().unwrap().last().unwrap().clone();
     assert!(q.starts_with("POST /trakt/scrobble/stop") && q.contains("Authorization: Bearer T\r\n"));
     assert!(q.ends_with(r#"{"show":{"title":"The Tidemark"},"episode":{"season":1,"number":2},"progress":93.4}"#), "{q}");

@@ -11,11 +11,13 @@ import '../engine.dart' show Fit, WordsLook;
 import '../faces.dart' show RoundChoice, ringed;
 import '../go.dart';
 import '../look.dart';
+import '../own_lists.dart' show ownListsOf;
 import '../outside.dart';
 import '../parts.dart';
 import '../setup.dart';
 import '../subtitles.dart' show Online;
 import '../version.dart';
+import 'own_lists.dart' show OwnListsScreen, PlaceIcon, placeMenu;
 import 'marks.dart' show Source;
 import 'recordings.dart';
 import 'channels_pane.dart';
@@ -162,8 +164,8 @@ class AccountsPane extends StatelessWidget {
       if (!kIsWeb) ...[ // Home asks for everybody, without a key
       key(_logo('TMDB'), 'TMDB', 'Pictures, trailers, reviews', 'https://www.themoviedb.org/settings/api', const [('tmdb.key', 'API key', false)]),
       key(_logo('IMDb'), 'OMDb', 'Marks', 'https://www.omdbapi.com/apikey.aspx', const [('omdb.key', 'API key', false)])],
-      Line(null, 'Trakt', lead: _logo('Trakt'), value: signed ? 'Signed in' : ready ? 'Sign in' : 'What you watched', onTap: () async {
-        if (signed) { if (await sure(context, 'Sign out of Trakt?', 'What you watch is no longer told there.', 'Sign out')) set.traktLeave(); return; }
+      Line(null, 'Trakt', lead: _logo('Trakt'), value: signed ? 'Signed in' : ready ? 'Sign in' : 'Lists and what you watch', onTap: () async {
+        if (signed) return placeMenu(context, 'trakt', set.traktLeave);
         if (!ready) {
           await typed(context, 'Trakt', const [('Client ID', '', false), ('Client secret', '', true)], (l) async {
             if (l.any((s) => s.isEmpty)) return 'Both are needed.';
@@ -172,8 +174,24 @@ class AccountsPane extends StatelessWidget {
           }, other: ('Get them for free', () => Outside.open('https://trakt.tv/oauth/applications')));
           if (!context.mounted || !has('trakt.id')) return;
         }
-        if (context.mounted) await panel<void>(context, 'Sign in to Trakt', (_) => TraktCode(set));
+        if (context.mounted) await panel<void>(context, 'Sign in to Trakt', (_) => TraktCode(set.traktSign, set.traktTry));
       }),
+      if (ownListsOf(lib) case final own?) ...[
+        Line(null, 'Simkl', lead: const PlaceIcon('simkl'), value: has('simkl.token') ? 'Signed in' : has('simkl.id') ? 'Sign in' : 'Lists and what you watch', onTap: () async {
+          if (has('simkl.token')) return placeMenu(context, 'simkl', own.simklLeave);
+          if (!has('simkl.id')) {
+            await typed(context, 'Simkl', const [('Client ID', '', false)], (l) async {
+              if (l[0].isEmpty) return 'Type the client ID.';
+              lib.choose('simkl.id', l[0]);
+              return null;
+            }, other: ('Get one for free', () => Outside.open('https://simkl.com/settings/developer/')));
+            if (!context.mounted || !has('simkl.id')) return;
+          }
+          if (context.mounted) await panel<void>(context, 'Sign in to Simkl', (_) => TraktCode(own.simklSign, own.simklTry));
+        }),
+        key(const PlaceIcon('mdblist'), 'MDBList', 'Lists and what you watch', 'https://mdblist.com/preferences/', const [('mdblist.key', 'API key', false)]),
+        Line(null, 'Your lists', lead: const PlaceIcon('list'), value: switch (own.onHome.length) { 0 => 'As rows of Home', final n => '$n on Home' }, onTap: () => Go.to(context, const OwnListsScreen()), end: const Ic('right', size: 20, color: Hue.dim)),
+      ],
       if (!kIsWeb) ...[const Rule(8, 8),
       key(null, 'OpenSubtitles', 'More subtitles', 'https://www.opensubtitles.com/consumers', const [('os.key', 'API key', false), ('os.user', 'Username', false), ('os.pass', 'Password', true)]),
       key(null, 'SubDL', 'More subtitles', 'https://subdl.com/panel/api', const [('subdl.key', 'API key', false)])],
@@ -181,10 +199,11 @@ class AccountsPane extends StatelessWidget {
   }
 }
 
-/// The code to type at Trakt; closes by itself once that is done.
+/// The code to type at Trakt or Simkl; closes by itself once that is done.
 class TraktCode extends StatefulWidget {
-  const TraktCode(this.lib, {super.key});
-  final Setup lib;
+  const TraktCode(this.ask, this.tried, {super.key});
+  final Future<TraktSign> Function() ask;
+  final Future<bool> Function(TraktSign) tried;
   @override
   State<TraktCode> createState() => _TraktState();
 }
@@ -203,7 +222,7 @@ class _TraktState extends State<TraktCode> {
   Future<void> _ask() async {
     setState(() { sign = null; wrong = ''; });
     try {
-      final s = await widget.lib.traktSign();
+      final s = await widget.ask();
       if (!mounted) return;
       until = DateTime.now().add(s.lasts);
       setState(() => sign = s);
@@ -213,7 +232,7 @@ class _TraktState extends State<TraktCode> {
 
   void _wait() => again = Timer(sign!.every, () async {
     try {
-      if (await widget.lib.traktTry(sign!)) { if (mounted) Navigator.pop(context); return; }
+      if (await widget.tried(sign!)) { if (mounted) Navigator.pop(context); return; }
       if (!mounted) return;
       if (DateTime.now().isAfter(until)) { setState(() => wrong = 'That code ran out.'); } else { _wait(); }
     } catch (e) { if (mounted) setState(() => wrong = whyNot(e)); }
