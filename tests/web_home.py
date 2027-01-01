@@ -186,15 +186,23 @@ class Page:
             await self.g.screenshot(path=f'{pics}/{name}.png')
 
     async def sign_in(self, name, password, wrong=False):
-        """Once more when the page stays: a field may have the keys a moment before the app listens to it."""
+        """Once more when the page stays: a field may have the keys a moment before the app listens to it. While Home is asked there is no button;
+        a busy computer takes its time there, and whoever types again then looks for the fields of a page that is left."""
+        page, button = self.at('Get the apps'), self.at('Sign in', exact=True)
         for more in range(4):
             await self.type('Name', name)
             await self.type('Password', password)
             await self.tap('Sign in', exact=True)
             if wrong: return
-            try: return await expect(self.at('Get the apps')).to_have_count(0, timeout=8000)
-            except AssertionError:
-                if more == 3: raise
+            free, until = 0, time.time() + LONG / 1000
+            while free < 80 and time.time() < until:          # the button is there for 8 seconds: nothing was asked, or it was refused
+                if not await page.count(): return
+                free = free + 1 if await button.count() else 0
+                await self.g.wait_for_timeout(100)
+            if free < 80: break
+            print('        signing in once more', flush=True)
+        await self.snap('missing')
+        raise AssertionError(f'{name} does not get in')
 
 
 async def new_page(chrome, home, errors, w=1440, h=900, state=None):
