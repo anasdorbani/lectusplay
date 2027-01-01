@@ -18,7 +18,7 @@ mixin DemoSetup on Library, People implements Setup, OwnLists {
     final f = Demo.films, s = Demo.showsAll;
     return _none ? const [] : switch (section) {
       'home' => [Suggested('Popular movies', f), Suggested('New movies', [f[2], f[0], f[4], f[6]]), Suggested('New episodes', s, notes: {s[0].id: 'S2 E3  today', s[2].id: 'S1 E6  yesterday'})],
-      'movies' => [Suggested('Popular now', f, note: 'This week'), Suggested('For you', f.reversed.toList(), note: 'Because you watched Safety Last!'), Suggested('Horror', [f[5], f[7]], group: 'Horror')],
+      'movies' => [Suggested('Popular now', f, note: 'This week'), Suggested('For you', f.reversed.toList(), note: 'Because you watched ${f.last.name}'), Suggested('Horror', [f[5], f[7]], group: 'Horror')],
       _ => [Suggested('New episodes', s, notes: {s[0].id: 'S2 E3  today'}), Suggested('For you', s.reversed.toList(), note: 'Because you watched The Keeper’s Log')],
     };
   }

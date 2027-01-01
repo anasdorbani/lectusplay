@@ -1,0 +1,288 @@
+[
+ {
+  "name": "Formula 1",
+  "words": "formula 1|formula one|f1",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/g8cofl1513623681.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/hreocd1620552411.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/wtpwup1463223855.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/17brr81520017442.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/f2tfhm1567664262.jpg"
+  ]
+ },
+ {
+  "name": "MotoGP",
+  "words": "motogp|moto gp|moto2|moto3",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/gg3c201768486075.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/vvwuxq1432213976.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/srvrsu1432342683.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/uvyqqv1432603197.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/xtqyvq1432214108.jpg"
+  ]
+ },
+ {
+  "name": "UFC",
+  "words": "ufc",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/bewnz31717531281.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/vrutwv1463859748.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/uwryvq1448323238.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/qtrutt1448323197.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/sxxwrp1448322767.jpg"
+  ]
+ },
+ {
+  "name": "Boxing",
+  "words": "boxing|boxe|title fight|world title",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/n1cbms1796722370.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/xcz8th1503953153.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/b49nkd1570522186.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/f6jyk21570522164.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/roe3w71570522124.jpg"
+  ]
+ },
+ {
+  "name": "NASCAR Cup Series",
+  "words": "nascar",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/spqryk1581101437.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/uqqtsw1421618402.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/wtpxxw1421619900.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/xpqvqt1421673263.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ruxrxu1421686012.jpg"
+  ]
+ },
+ {
+  "name": "IndyCar Series",
+  "words": "indycar|indy car|indy 500",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/m9xm9w1552216863.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/wttyur1431994800.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/sqrpsv1481021448.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/wtxvsr1481021507.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/sxvsux1481021544.jpg"
+  ]
+ },
+ {
+  "name": "WWE",
+  "words": "wwe|smackdown|monday night raw|wrestlemania|royal rumble|summerslam",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/ywtxyv1453504109.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/rpvvrr1448285329.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ry2g1c1652713866.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/xrvppt1448285269.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/rrsrqq1474052798.jpg"
+  ]
+ },
+ {
+  "name": "AEW",
+  "words": "aew",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/zb3zn01708517335.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/sw5kmu1582130686.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/3wunhq1574635292.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/6ziwno1574635622.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/hi2kfz1582130704.jpg"
+  ]
+ },
+ {
+  "name": "WRC",
+  "words": "wrc|world rally",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/xj0p1n1534589660.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/wqrtsr1421443672.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/vspyyv1421444119.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/rqtupu1421500942.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/turwts1421501080.jpg"
+  ]
+ },
+ {
+  "name": "Formula E",
+  "words": "formula e",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/v91pho1674317051.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/0mfrpd1793913712.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/k6ky5s1793913795.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/l5elkw1793913988.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/qy1d8p1793913899.jpg"
+  ]
+ },
+ {
+  "name": "WTA Tour",
+  "words": "wta",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/bddhun1768230678.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/y6opcq1549450360.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/pmpc2e1549450367.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ekuvrt1549450374.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/blieqk1549450381.jpg"
+  ]
+ },
+ {
+  "name": "ATP World Tour",
+  "words": "atp|tennis|roland garros|wimbledon|us open|australian open|davis cup",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/q7aej51769857150.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/vqcuyh1487422744.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/rklwf21487677095.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/o8rncn1487677053.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/mu92cb1487677014.jpg"
+  ]
+ },
+ {
+  "name": "PGA Tour",
+  "words": "pga",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/quvqqr1423564787.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/yvspsq1423572855.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ttvptq1423572926.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/qrxqwy1423572978.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/uwtsxy1423573063.jpg"
+  ]
+ },
+ {
+  "name": "UCI World Tour",
+  "words": "tour de france",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/igahc11535183469.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/0lpzsn1487659285.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/9728ea1617736988.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/r7wrvs1621065100.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/zmu7x11621065875.jpg"
+  ]
+ },
+ {
+  "name": "NBA",
+  "words": "nba",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/frdjqy1536585083.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/wtqwqq1453033773.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/srdqlb1619946305.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/qwupvt1421973508.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ak8cfj1635065731.jpg"
+  ]
+ },
+ {
+  "name": "NFL",
+  "words": "nfl|super bowl",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/0z0j131793688031.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/mle56m1631264965.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/il1x7f1631264828.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/cofxkn1631264748.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ltl4mb1659698829.jpg"
+  ]
+ },
+ {
+  "name": "NHL",
+  "words": "nhl|stanley cup",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/4cem2k1619616539.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/m4f49k1622281416.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/typuvs1421795648.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/suyvxy1421831588.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ytxxsq1422290318.jpg"
+  ]
+ },
+ {
+  "name": "MLB",
+  "words": "mlb|world series",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/c5r83j1521893739.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/9ppjtt1521040145.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/xyvvtv1423694425.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/sprvyw1442207499.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/ewfwzm1521039743.jpg"
+  ]
+ },
+ {
+  "name": "English Premier League",
+  "words": "premier league",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/gasy9d1737743125.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/odberp1725731801.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/s0ozu31725731959.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/44vpk61725732073.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/grmbt01725731922.jpg"
+  ]
+ },
+ {
+  "name": "Spanish La Liga",
+  "words": "la liga|laliga",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/ja4it51687628717.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/6am8r81707716890.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/wxprwf1707716890.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/klw16y1707716891.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/1vjufr1707716892.jpg"
+  ]
+ },
+ {
+  "name": "UEFA Champions League",
+  "words": "champions league",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/facv1u1742998896.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/r4805d1784729827.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/r7p9ws1785690428.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/efylo91772298268.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/syi51h1772298269.jpg"
+  ]
+ },
+ {
+  "name": "German Bundesliga",
+  "words": "bundesliga",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/teqh1b1679952008.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/uststt1422059550.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/twwvrw1422059590.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/yxpxuv1422059608.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/yxtxvv1422059748.jpg"
+  ]
+ },
+ {
+  "name": "Italian Serie A",
+  "words": "serie a",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/67q3q21679951383.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/spqxtv1425356374.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/wyqqrr1422395165.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/tutrut1425376629.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/xuwyqy1425376691.jpg"
+  ]
+ },
+ {
+  "name": "French Ligue 1",
+  "words": "ligue 1",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/9f7z9d1742983155.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/aed3181711691515.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/3cs32m1711691515.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/bnww741711691515.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/o3p6211711691516.jpg"
+  ]
+ },
+ {
+  "name": "UEFA Europa League",
+  "words": "europa league",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/mlsr7d1718774547.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/o6ornh1718779133.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/vffu4i1785690270.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/13a0f11785690270.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/szisq91785690271.jpg"
+  ]
+ },
+ {
+  "name": "American Major League Soccer",
+  "words": "mls|major league soccer",
+  "badge": "https://r2.thesportsdb.com/images/media/league/badge/dqo6r91549878326.png",
+  "backs": [
+   "https://r2.thesportsdb.com/images/media/league/fanart/rsypuy1422060998.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/yrpswv1422061048.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/yuwxqr1422265356.jpg",
+   "https://r2.thesportsdb.com/images/media/league/fanart/wxsqxt1422265392.jpg"
+  ]
+ }
+]

@@ -874,7 +874,7 @@ public class MainActivity extends Activity {
         main.postDelayed(() -> { for (Store.Page p : store.sites) brands.fetch(p.url, () -> brandChanged(p.url)); }, 1500);
     }
 
-    void redrawHome(HomeScreen old) { show(new HomeScreen(this, old.web)); }
+    void redrawHome(HomeScreen old) { if (old.live()) showLive(); else show(new HomeScreen(this, old.web)); }
 
     // ---------------------------------------------------------------- page previews
 
@@ -1033,7 +1033,28 @@ public class MainActivity extends Activity {
         media("pause");
         show(new SearchScreen(this, scope));
     }
-    void showChannels() { media("pause"); show(new ChannelsScreen(this)); }
+    /** Live TV: first what is live, when the guide knows of anything; otherwise all channels. */
+    void showLive() {
+        media("pause");
+        HomeScreen.sport = "";
+        if (tv.me().kids || !tv.on("livefirst", true)) { showChannels(); return; }
+        tv.atOnce(() -> {
+            tv.games.begin();
+            // The very first time nothing is known yet: a moment for the guide, and then the channels, which show the way here as soon as it is read.
+            if (tv.games.coming().isEmpty()) {
+                Thread t = new Thread(() -> tv.games.week());
+                t.start();
+                t.join(3000);
+            }
+            List<HomeRows.Entry> l = new ArrayList<>();
+            for (Games.Game g : tv.games.coming()) if (l.size() < 220) l.add(HomeRows.entry(g));
+            return l;
+        }, (l, why) -> {
+            if (l == null || l.isEmpty()) showChannels(); else show(new HomeScreen(this, false, l));
+        });
+        tv.ask(() -> tv.games.week().size(), (n, why) -> { });      // read again for the next time, when the guide is a new one
+    }
+    void showChannels() { ChannelsScreen.fromLive = false; media("pause"); show(new ChannelsScreen(this)); }
     void showSettings(String part) { media("pause"); show(new SettingsScreen(this, part)); }
     /** Everything is drawn anew in that colour, and the highlight stays on it. */
     void theme(String name) {

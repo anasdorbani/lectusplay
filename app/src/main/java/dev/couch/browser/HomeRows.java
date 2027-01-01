@@ -42,10 +42,13 @@ final class HomeRows {
         int tone, icon;
         float part;
         boolean channel;
+        /** Which sport a match is of. */
+        String sport = "";
         /** What is on there, as far as it is known. */
         TvDb.Show show;
         Soon.Film film;
         Soon.Airing airing;
+        Games.Game game;
         From app;
         byte kind;
         Runnable press, more, play;
@@ -417,22 +420,25 @@ final class HomeRows {
     }
 
     /** A match: its two sides are in `label` and `note`, the sport or league in `sub`, and the first place that shows it in `airing`. */
-    private static Entry entry(Games.Game g) {
+    static Entry entry(Games.Game g) {
         Entry e = new Entry();
         Soon.Airing b = g.best(System.currentTimeMillis()), a = new Soon.Airing();
         a.channel = b.channel; a.show = new TvDb.Show();
         a.show.start = g.start; a.show.stop = g.stop; a.show.title = g.name(); a.show.text = b.show.text;
+        e.game = g;
         e.airing = a; e.kind = Item.LIVE; e.key = "match/" + g.start + "/" + g.name();
-        e.name = g.name(); e.label = g.home; e.note = g.away; e.sub = g.league.isEmpty() ? g.sport : g.league;
+        e.name = g.name(); e.label = g.home; e.note = g.away; e.sport = g.sport; if (g.now(System.currentTimeMillis())) e.preview = b.channel; e.sub = g.league.isEmpty() ? g.sport : g.league;
         e.story = a.show.text == null ? "" : a.show.text;
         e.tone = Games.colour(g.home);
-        e.badge = (e.sub.isEmpty() ? "" : e.sub + ", ") + a.channel.name + (g.on.size() > 1 ? " and " + (g.on.size() - 1) + " more" : "");
+        e.badge = (e.sub.isEmpty() ? "" : e.sub + ", ") + Games.place(a.channel.name) + (g.on.size() > 1 ? " and " + (g.on.size() - 1) + " more" : "");
         return e;
     }
+    /** "Harbour Sport and 2 more". */
+    static String where(Entry e) { return e.sub.isEmpty() ? e.badge : e.badge.substring(e.sub.length() + 2); }
     /** "Since 19:45, Harbour Sport and 2 more". */
     static String when(Entry e, long now) {
         TvDb.Show s = e.airing.show;
-        String on = e.sub.isEmpty() ? e.badge : e.badge.substring(e.sub.length() + 2);
+        String on = where(e);
         return s.start == 0 ? on : (s.at(now) ? "Since " : "") + Tv.clock(s.start) + ", " + on;
     }
 

@@ -123,6 +123,10 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         orderPaint();
         spoken = ui.tool("", R.drawable.ic_languages, 60, 0x66000000, this::languages);
         menu(spoken);
+        // The way back to what is live: here, first in the groups, and with the Back key for who came from there.
+        Runnable way = () -> { View b = ui.button(LIVE, R.drawable.ic_left, 60, 0x66000000, app::showLive); menu(b); LinearLayout.LayoutParams p = ui.lp(-2, 60, 0, 0); p.rightMargin = ui.px(14); tools.addView(b, 0, p); };
+        if (liveThere()) way.run();
+        else if (tv.on("livefirst", true) && !tv.me().kids) tv.ask(() -> tv.games.week().size(), (n, why) -> { if (isAttachedToWindow() && liveThere()) { way.run(); fillGroups(); } });
         tools.addView(spoken, ui.lp(-2, 60, 0, 0));
         tools.addView(order, ui.lp(-2, 60, 14, 0));
         tools.addView(seek, ui.lp(-2, 60, 14, 0));
@@ -286,6 +290,10 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
 
     static final String[] ORDER = {"News", "Sports", "Movies", "Kids", "Family", "Documentaries", "Music", "Drama", "Comedy", "Reality", "Faith", "General"};
 
+    private static final String LIVE = "Live events";
+    /** Opened from the page of what is live. */
+    static boolean fromLive;
+    private boolean liveThere() { return tv.on("livefirst", true) && !tv.me().kids && !tv.games.coming().isEmpty(); }
     private void fillGroups() {
         View at = groups.getFocusedChild();
         Object had = at == null ? null : at.getTag() == null ? "" : at.getTag();
@@ -316,6 +324,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             if (!there) sub = "";
             if (subs(group).isEmpty()) wide = null;
         }
+        if (liveThere()) add(LIVE, false, app::showLive);
         boolean named = !tv.sids().isEmpty();
         for (String g : l) {
             if (g.equals(HIDDEN)) continue;
@@ -486,7 +495,11 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             paint(t, on);
             if (on && live && !g.equals("Adult")) settle(260, () -> { if (t.isFocused()) take(t); });
         });
-        if (live) arrow(t); else paint(t, false);
+        if (live) arrow(t);
+        else {
+            if (g.equals(LIVE)) { android.graphics.drawable.Drawable d = app.getDrawable(R.drawable.ic_left); d.setBounds(0, 0, ui.px(28), ui.px(28)); d.setTint(Ui.LINE); t.setCompoundDrawablePadding(ui.px(10)); t.setCompoundDrawables(d, null, null, null); }
+            paint(t, false);
+        }
         if (kind) t.setOnLongClickListener(v -> { GroupBook b = new GroupBook(tv, false); b.menu(app, g, g, b.shown(kinds), true, () -> { if (!closed) fillGroups(); }); return true; });
         if (mine != null) {
             android.graphics.drawable.BitmapDrawable face = new android.graphics.drawable.BitmapDrawable(getResources(), Faces.get(tv.me().face, tv.me().color, ui.px(34)));
@@ -1084,6 +1097,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
             shut();
             return true;
         }
+        if (liveThere() && (groups.hasFocus() || fromLive && guide.isFocused() && !guide.deep() && day == 0)) { app.showLive(); return true; }
         if (date.isFocused()) { pick(0); if (guide.size() > 0) guide.requestFocus(); return true; }
         if (!guide.isFocused()) return false;
         if (day != 0) { pick(0); return true; }

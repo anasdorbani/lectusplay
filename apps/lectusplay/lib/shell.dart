@@ -6,7 +6,7 @@ import 'parts.dart';
 import 'screens/devices.dart' show homeOf;
 import 'screens/home.dart';
 import 'screens/library.dart';
-import 'screens/live.dart';
+import 'screens/matches.dart' show LiveFront;
 import 'screens/music_bar.dart' show OverBar;
 import 'screens/no_tv.dart';
 import 'screens/add.dart';
@@ -65,7 +65,7 @@ class _ShellState extends State<Shell> {
     if (lib.services.isEmpty) return const AddScreen(first: true);
     final places = IndexedStack(index: at, sizing: StackFit.expand, children: [
       for (var i = 0; i < 5; i++) FocusScope(node: scopes[i], autofocus: i == widget.start, canRequestFocus: i == at, child: !seen.contains(i) ? const SizedBox.shrink() : TickerMode(enabled: i == at, child: ExcludeFocus(excluding: i != at, child: switch (i) {
-        0 => const HomeScreen(), 1 => hasTv(lib) ? const LiveScreen() : const NoTv(), 2 => const LibraryScreen(kind: Kind.movie), 3 => const LibraryScreen(kind: Kind.show), _ => const YoursScreen(),
+        0 => const HomeScreen(), 1 => hasTv(lib) ? const LiveFront() : const NoTv(), 2 => const LibraryScreen(kind: Kind.movie), 3 => const LibraryScreen(kind: Kind.show), _ => const YoursScreen(),
       }))),
     ]);
     Widget faded(Widget bar) => ValueListenableBuilder(valueListenable: barsGone, builder: (_, gone, bar) => IgnorePointer(ignoring: gone > .5, child: Opacity(opacity: 1 - gone, child: bar)), child: bar);

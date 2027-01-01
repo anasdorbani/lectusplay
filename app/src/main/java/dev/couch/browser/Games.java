@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Finds matches in the guide: "Cup: Harbour City v Northgate" on three channels is one match with three channels. The same rules as in apps/core/src/events.rs. */
@@ -35,7 +36,8 @@ final class Games {
     static { for (int i = 0; i < TELLS.length; i++) TELLS[i] = words(SPORTS[i][1]); }
     /** Not the match itself. */
     private static final Pattern NOT = words("highlights|classic|classics|replay|rewind|review|preview|best of|greatest|magazine|repeat|build up|build-up|countdown|post match|post-match|pre match|pre-match|documentary|r\u00e9sum\u00e9|the story|press conference");
-    private static final Pattern RACE = words("grand prix|race|qualifying|sprint|practice"), TIME = Pattern.compile("\\d[\\d:]*(:[\\d:]*[apmhuket]*|[apmhuket]+)");
+    private static final Pattern RACE = words("grand prix|race|qualifying|sprint|practice"),
+            FIGHT = words("ufc \\d+|ufc on|fight night|fight week|main card|prelims|undercard|title fight|world title|boxing live|live boxing|championship boxing|wrestlemania|smackdown|monday night raw|wwe raw|wwe nxt|aew dynamite|aew collision|royal rumble|summerslam"), ROUND = words("round \\d|day \\d+|stage \\d+|final|finals|semi-final|semi-finals|semifinal|semifinals|quarter-final|quarter-finals|open|masters|championship|invitational|tour"), TIME = Pattern.compile("\\d[\\d:]*(:[\\d:]*[apmhuket]*|[apmhuket]+)");
     private static final Set<String> PLAIN = new HashSet<>(Arrays.asList("fc", "afc", "cf", "sc", "ac", "bc", "the", "utd", "united", "club", "de")), LIVE = new HashSet<>(Arrays.asList("live", "live:", "live!", "new:", "uhd", "4k", "hd", "fhd"));
     private static Pattern words(String l) { return Pattern.compile("(?<![\\p{L}\\p{N}])(?:" + l + ")(?![\\p{L}\\p{N}])"); }
 
@@ -62,11 +64,38 @@ final class Games {
             if (c == '(' || c == '[') deep++;
             else if (c == ')' || c == ']') deep = Math.max(0, deep - 1);
             else if (deep > 0 || c >= '\u02b0' && c <= '\u02ff' || c >= '\u1d2c' && c <= '\u1d6a' || c >= '\u1d9b' && c <= '\u1dbf' || c >= '\u2070' && c <= '\u209f') continue;
-            else b.append(c == '\u2013' || c == '\u2014' || c == '|' ? '-' : Character.isWhitespace(c) ? ' ' : c);
+            else if (c == '|') b.append(" - "); else b.append(c == '\u2013' || c == '\u2014' ? '-' : Character.isWhitespace(c) ? ' ' : c);
         }
         StringBuilder o = new StringBuilder();
         for (String w : b.toString().split(" ")) if (!w.isEmpty() && !LIVE.contains(w.toLowerCase(Locale.ROOT))) o.append(o.length() > 0 ? " " : "").append(w);
         return o.toString();
+    }
+
+    /** "ACE EV 22 - NFL: ..." and "EVENT 04: ...": the number of the channel is no part of the match. */
+    private static String unnumbered(String s) {
+        String[] w = s.split(" ");
+        for (int i = 0; i < 3 && i + 2 < w.length; i++) if (SLOT.contains(w[i].toLowerCase(Locale.ROOT)) && w[i + 1].matches("\\d+[-:]*"))
+            return trim(s.substring(s.indexOf(w[i + 1], s.indexOf(w[i]) + w[i].length()) + w[i + 1].length()), " -:");
+        return s;
+    }
+    private static final Pattern NUMBER = Pattern.compile("^.{0,16}?\\b(?:ev|evt|event|ppv) \\d+\\b", Pattern.CASE_INSENSITIVE);
+    private static final Set<String> SLOT = new HashSet<>(Arrays.asList("ev", "evt", "event", "ppv"));
+    private static final Pattern WHEN = Pattern.compile("(20\\d\\d)-(\\d\\d)-(\\d\\d) (\\d\\d):(\\d\\d)");
+    /** When the event begins that a channel is there for, or 0. Services write this in world time: "... (2026-12-27 21:05:00)". */
+    static long when(String channel) {
+        Matcher m = WHEN.matcher(channel);
+        if (!m.find()) return 0;
+        java.util.Calendar c = new java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"));
+        c.clear();
+        c.set(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) - 1, Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)), Integer.parseInt(m.group(5)));
+        return c.getTimeInMillis();
+    }
+    /** What to call such a channel beside its event, which its name says all over again: "ACE EV 22". */
+    static String place(String channel) {
+        Matcher n = NUMBER.matcher(channel);
+        if (n.find() && channel.length() > n.end() + 6) return n.group().trim();
+        int a = channel.indexOf('|'), b = channel.indexOf(':'), i = a < 0 ? b : b < 0 ? a : Math.min(a, b);
+        return i > 2 && i < 24 && channel.length() > 24 && (WHEN.matcher(channel).find() || channel.toLowerCase(Locale.ROOT).contains(" v") || channel.contains(" @ ")) ? channel.substring(0, i).trim() : channel;
     }
 
     private static boolean time(String w) { return TIME.matcher(w.toLowerCase(Locale.ROOT)).matches(); }
@@ -78,26 +107,38 @@ final class Games {
     }
     private static String trim(String s, String of) { int a = 0, b = s.length(); while (a < b && of.indexOf(s.charAt(a)) >= 0) a++; while (b > a && of.indexOf(s.charAt(b - 1)) >= 0) b--; return s.substring(a, b); }
 
+    /** An evening or a day of sport that is not one side against another. */
+    private static boolean single(String kind, String low) {
+        return kind.equals("Racing") ? RACE.matcher(low).find() : kind.equals("Fighting") ? FIGHT.matcher(low).find() : (kind.equals("Tennis") || kind.equals("Golf") || kind.equals("Cycling")) && ROUND.matcher(low).find();
+    }
+
     /** Reads a title. `more` is what the guide says below it, `sure` that the channel is one for sports: elsewhere "Kramer vs. Kramer" is a film. */
     static Game read(String title, String more, boolean sure) {
-        String s = clean(title), low = s.toLowerCase(Locale.ROOT);
+        String s = unnumbered(clean(title)), low = s.toLowerCase(Locale.ROOT);
         if (low.length() != s.length() || NOT.matcher(low).find()) return null;
         String of = sport(low), kind = !of.isEmpty() || more == null ? of : sport(more.substring(0, Math.min(160, more.length())).toLowerCase(Locale.ROOT));
         int from = -1, to = 0;
         for (String w : new String[]{" vs. ", " vs ", " v. ", " v ", " @ "}) if ((from = low.indexOf(w)) >= 0) { to = from + w.length(); break; }
         if (from >= 0) { if (!sure && of.isEmpty()) return null; }
         // "Fussball: Hafenstadt - Nordtor": a line between two names says it only together with a sport.
-        else if (sure && !of.isEmpty() && s.contains(": ") && low.split(" - ", -1).length == 2) { from = low.indexOf(" - "); to = from + 3; }
-        else if (sure && kind.equals("Racing") && RACE.matcher(low).find()) {
+        else if (sure && !of.isEmpty() && !of.equals("Racing") && s.contains(": ") && low.split(" - ", -1).length == 2) { from = low.indexOf(" - "); to = from + 3; }
+        else if (sure && single(kind, low)) {
             Game g = new Game();
             g.home = side(s);
-            if (g.home == null) g.home = side(s.substring(s.lastIndexOf(": ") + 1));
+            int at = s.lastIndexOf(": ");
+            if (g.home == null) g.home = side(s.substring(at + 1));
+            // "FIA F1 World Championship 2026: Harbour Grand Prix - Friday practice"
+            if (g.home == null && s.indexOf(" - ", at + 1) > 0) g.home = side(s.substring(at + 1, s.indexOf(" - ", at + 1)));
+            if (g.home != null && g.home.length() < s.length() - 12 && at > 0) { String rest = s.substring(s.indexOf(g.home) + g.home.length()); g.league = trim(s.substring(0, at) + (rest.length() > 3 ? ", " + trim(rest, " -:,") : ""), " -:,"); if (g.league.length() > 60) g.league = g.league.substring(0, 60); }
             g.sport = kind;
             return g.home == null ? null : g;
         } else return null;
         String left = s.substring(0, from), right = s.substring(to), before = "", after = "";
         int cut = Math.max(left.lastIndexOf(": ") < 0 ? -1 : left.lastIndexOf(": ") + 2, left.lastIndexOf(" - ") < 0 ? -1 : left.lastIndexOf(" - ") + 3);
         if (cut > 0) { before = left.substring(0, cut); left = left.substring(cut); }
+        // "NHL 7pm Redmoor v Vale", "UFC 6/8PM Hale v Brook": the hour stands before the names.
+        String[] l = left.split(" ");
+        for (int i = l.length - 2; i >= 0; i--) if (time(l[i].substring(l[i].lastIndexOf('/') + 1))) { left = android.text.TextUtils.join(" ", Arrays.copyOfRange(l, i + 1, l.length)); break; }
         int end = -1, skip = 0;
         for (String w : new String[]{": ", " - ", ", ", " @ ", ". "}) { int i = right.indexOf(w); if (i >= 0 && (end < 0 || i < end)) { end = i; skip = w.length(); } }
         if (end >= 0) { after = right.substring(end + skip); right = right.substring(0, end); }
@@ -110,7 +151,7 @@ final class Games {
             x = trim(x, " -:,");
             boolean no = x.isEmpty();
             for (String w : x.split(" ")) no |= time(w);
-            if (!no) { g.league = x.substring(0, Math.min(60, x.length())); break; }
+            if (!no) { g.league = x.substring(0, Math.min(60, x.length())).replaceFirst(" - \\d{1,3}$", ""); break; }
         }
         return g;
     }
@@ -124,20 +165,31 @@ final class Games {
 
     // ---------------------------------------------------------------- from the guide
 
-    private static final long NEAR = 75 * 60000, DAY = 86400000L;
+    private static final long NEAR = 75 * 60000, DAY = 86400000L, LONG = 4 * 3600000L;
     private final Tv tv;
-    private List<Game> week = new ArrayList<>();
+    private volatile List<Game> week = new ArrayList<>();
     private Catalog of;
     private String stamp = "";
     Games(Tv tv) { this.tv = tv; }
 
+    private Catalog begun;
+    /** What was found the last time, until the guide is read: that takes a while after the start. Not on the screen's thread. */
+    void begin() {
+        synchronized (Keep.class) {
+            Catalog c = tv.catalog;
+            if (begun == c) return;
+            begun = c;
+            List<Game> l = week.isEmpty() ? Keep.games(c) : null;
+            if (l != null && week.isEmpty()) week = l;
+        }
+    }
     /** All of the next seven days, the soonest first. Read again when the guide is another, and every few hours. Not on the screen's thread. */
     synchronized List<Game> week() {
         final Catalog c = tv.catalog;
         final long now = System.currentTimeMillis();
         StringBuilder b = new StringBuilder().append(now / (6 * 3600000L));
         for (TvDb.Service s : tv.services) b.append(',').append(tv.set("guide:" + s.id, ""));
-        if (of != c || !stamp.equals(b.toString())) { week = find(c, now); of = c; stamp = b.toString(); }
+        if (of != c || !stamp.equals(b.toString())) { begin(); week = find(c, now); of = c; stamp = b.toString(); Keep.games(c, week); }
         List<Game> l = new ArrayList<>();
         for (Game g : week) if (g.start == 0 || g.stop > now) l.add(g);
         return l;
@@ -156,7 +208,9 @@ final class Games {
             }
             // A channel that is there for one match and is called like it: "EVENT 4: Harbour City vs Northgate 8pm".
             Game g = (t.genres & Titles.SPORTS) == 0 ? null : read(t.name, "", true);
-            if (g != null && !g.away.isEmpty()) { Soon.Airing a = new Soon.Airing(); a.channel = t; a.show = new TvDb.Show(); a.show.title = g.name(); a.show.stop = now + DAY; g.stop = a.show.stop; g.on.add(a); put(by, g); }
+            final long begins = g == null ? 0 : when(t.name);
+            if (begins > 0 && (begins + LONG < now || begins > now + 7 * DAY)) continue;      // the service left it there from last week
+            if (g != null && (!g.away.isEmpty() || begins > 0)) { Soon.Airing a = new Soon.Airing(); a.channel = t; a.show = new TvDb.Show(); a.show.title = g.name(); a.show.start = begins; a.show.stop = begins > 0 ? begins + LONG : now + DAY; g.start = begins; g.stop = a.show.stop; g.on.add(a); put(by, g); }
         }
         for (Map.Entry<Short, Set<String>> s : guides.entrySet()) {
             List<String> l = new ArrayList<>(s.getValue());
@@ -164,7 +218,7 @@ final class Games {
                 String[] some = l.subList(i, Math.min(i + 400, l.size())).toArray(new String[0]);
                 // A quick look that leaves out nearly all titles: a guide has hundreds of thousands.
                 try (Cursor q = tv.db.getReadableDatabase().rawQuery("SELECT epg,start,stop,title,text FROM prog WHERE service=" + s.getKey() + " AND epg IN (?" + new String(new char[some.length - 1]).replace("\0", ",?") + ") AND stop>" + (now - 12 * 3600000L) + " AND start<" + (now + 7 * DAY)
-                        + " AND (title LIKE '% v%' OR title LIKE '% @ %' OR title LIKE '% - %' OR title LIKE '%rand prix%' OR title LIKE '%formula%' OR title LIKE '%moto%' OR title LIKE '%nascar%' OR title LIKE '%indy%' OR title LIKE '%rally%' OR title LIKE '%f1%')", some)) {
+                        + " AND (title LIKE '% v%' OR title LIKE '% @ %' OR title LIKE '% - %' OR title LIKE '%rand prix%' OR title LIKE '%formula%' OR title LIKE '%moto%' OR title LIKE '%nascar%' OR title LIKE '%indy%' OR title LIKE '%rally%' OR title LIKE '%f1%' OR title LIKE '%ufc%' OR title LIKE '%fight%' OR title LIKE '%boxing%' OR title LIKE '%main card%' OR title LIKE '%prelims%' OR title LIKE '%wwe%' OR title LIKE '%aew%' OR title LIKE '%tennis%' OR title LIKE '%golf%' OR title LIKE '%cycling%' OR title LIKE '%tour%' OR title LIKE '%atp%' OR title LIKE '%wta%' OR title LIKE '%pga%')", some)) {
                     while (q.moveToNext()) {
                         Item t = channels.get(s.getKey() + "/" + q.getString(0));
                         Game g = t == null ? null : read(q.getString(3), q.getString(4), (t.genres & Titles.SPORTS) != 0);
@@ -208,14 +262,27 @@ final class Games {
 
     /** What is on or comes until five in the morning, the followed teams first. */
     List<Game> today() {
-        final long now = System.currentTimeMillis();
         java.util.Calendar k = java.util.Calendar.getInstance();
         k.add(java.util.Calendar.HOUR_OF_DAY, -5);
-        final long end = Tv.midnight(k) + DAY + 5 * 3600000L;
+        return until(week(), Tv.midnight(k) + DAY + 5 * 3600000L);
+    }
+    /** All that comes, from what was read last and so at once; nothing when it was not read yet. */
+    List<Game> coming() { return until(week, Long.MAX_VALUE); }
+
+    private List<Game> until(List<Game> all, long end) {
+        final long now = System.currentTimeMillis();
         List<Game> mine = new ArrayList<>(), rest = new ArrayList<>();
         List<String> teams = teams();
-        for (Game g : week()) { for (int i = g.on.size() - 1; i >= 0; i--) if (!tv.ok(g.on.get(i).channel)) { Game x = new Game(); x.home = g.home; x.away = g.away; x.league = g.league; x.sport = g.sport; x.start = g.start; x.stop = g.stop; for (Soon.Airing a : g.on) if (tv.ok(a.channel)) x.on.add(a); g = x; break; }
-            if (!g.on.isEmpty() && g.start < end) (g.has(teams) ? mine : rest).add(g); }
+        for (Game g : all) {
+            if (g.start >= end || g.start > 0 && g.stop <= now) continue;
+            Game x = g;
+            for (Soon.Airing a : g.on) if (!tv.ok(a.channel)) { x = null; break; }
+            if (x == null) {                                         // without the channels this person does not see
+                x = new Game(); x.home = g.home; x.away = g.away; x.league = g.league; x.sport = g.sport; x.start = g.start; x.stop = g.stop;
+                for (Soon.Airing a : g.on) if (tv.ok(a.channel)) x.on.add(a);
+            }
+            if (!x.on.isEmpty()) (x.has(teams) ? mine : rest).add(x);
+        }
         mine.addAll(rest);
         return mine;
     }
@@ -271,39 +338,61 @@ final class Games {
         private final String a, b;
         private final int left, right;
         private final float round;
-        Duel(Ui ui, String home, String away, float round) {
-            a = letters(home); b = letters(away); left = colour(home);
-            right = away.isEmpty() ? left : colour(away) == left ? Ui.mix(colour(away), 0xFF000000, .45f) : colour(away);
+        private final boolean two;
+        Duel(Ui ui, String home, String away, SportArt.Look k, float round) {
+            two = !away.isEmpty();
+            a = k.home == null ? letters(home) : ""; b = k.away == null ? letters(away) : ""; left = k.one; right = two ? k.two : k.one;
             this.round = round;
             p.setTypeface(ui.title("", 20).getTypeface());
             p.setTextAlign(android.graphics.Paint.Align.CENTER);
         }
+        /** Mixed as light is, so that the middle of two colours is not mud. */
+        static int mix(int a, int b, float t) {
+            int o = 0xFF;
+            for (int n = 16; n >= 0; n -= 8) { int x = a >> n & 255, y = b >> n & 255; o = o << 8 | (int) Math.round(Math.sqrt(x * x * (1 - t) + y * y * t)); }
+            return o;
+        }
         @Override public void draw(android.graphics.Canvas c) {
             android.graphics.Rect r = getBounds();
-            float w = r.width(), h = r.height(), x = w / 2, by = h * .16f;
+            float w = r.width(), h = r.height(), x = w / 2;
             c.save();
             c.translate(r.left, r.top);
             android.graphics.Path all = new android.graphics.Path();
             all.addRoundRect(0, 0, w, h, round, round, android.graphics.Path.Direction.CW);
             p.setColor(right);
+            if (two) p.setShader(new android.graphics.LinearGradient(0, h * .25f, w, h * .75f, new int[]{left, mix(left, right, .16f), mix(left, right, .5f), mix(left, right, .84f), right}, new float[]{.16f, .33f, .5f, .67f, .84f}, android.graphics.Shader.TileMode.CLAMP));
             c.drawPath(all, p);
-            if (!b.isEmpty()) {
-                android.graphics.Path half = new android.graphics.Path(), cut = new android.graphics.Path();
-                half.moveTo(0, 0); half.lineTo(x + by, 0); half.lineTo(x - by, h); half.lineTo(0, h); half.close();
-                half.op(all, android.graphics.Path.Op.INTERSECT);
-                p.setColor(left);
-                c.drawPath(half, p);
-                float t = h / 80;
-                cut.moveTo(x + by - t, 0); cut.lineTo(x + by + t, 0); cut.lineTo(x - by + t, h); cut.lineTo(x - by - t, h); cut.close();
-                p.setColor(0xFF000000);
-                c.drawPath(cut, p);
+            // A light of its own behind each side: from above on the left, from below on the right.
+            if (two) for (int i = 0; i < 2; i++) {
+                int l = androidx.core.graphics.ColorUtils.blendARGB(i == 0 ? left : right, 0xFFFFFFFF, .3f) & 0xFFFFFF;
+                p.setColor(0xFFFFFFFF);
+                p.setShader(new android.graphics.RadialGradient(w * (i == 0 ? .16f : .84f), i == 0 ? 0 : h, w * .46f, 0x99000000 | l, l, android.graphics.Shader.TileMode.CLAMP));
+                c.drawPath(all, p);
             }
             p.setColor(0xFFFFFFFF);
-            p.setTextSize(h * .42f);
-            float y = h / 2 - (p.ascent() + p.descent()) / 2;
-            c.drawText(a, b.isEmpty() ? x : w / 4, y, p);
-            if (!b.isEmpty()) c.drawText(b, w * 3 / 4, y, p);
+            p.setShader(new android.graphics.LinearGradient(0, 0, 0, h, new int[]{0x14FFFFFF, 0, 0x66000000}, null, android.graphics.Shader.TileMode.CLAMP));
+            c.drawPath(all, p);
+            p.setShader(null);
+            crest(c, a, two ? w / 4 : x, h);
+            crest(c, b, w * 3 / 4, h);
             c.restore();
+        }
+        /** Who has no badge gets a shield with the letters, so that every card looks alike. */
+        private void crest(android.graphics.Canvas c, String s, float x, float h) {
+            if (s.isEmpty()) return;
+            float r = h * .25f, top = h * .2f, low = h * .76f;
+            android.graphics.Path q = new android.graphics.Path();
+            q.moveTo(x - r, top); q.quadTo(x, top - h * .05f, x + r, top);
+            q.lineTo(x + r, h * .5f); q.cubicTo(x + r, h * .64f, x + r * .45f, h * .71f, x, low); q.cubicTo(x - r * .45f, h * .71f, x - r, h * .64f, x - r, h * .5f); q.close();
+            p.setColor(0x33FFFFFF);
+            c.drawPath(q, p);
+            p.setColor(0xFFFFFFFF);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeWidth(h * .016f);
+            c.drawPath(q, p);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            p.setTextSize(h * (s.length() > 2 ? .17f : .22f));
+            c.drawText(s, x, h * .46f - (p.ascent() + p.descent()) / 2, p);
         }
         @Override public void setAlpha(int a) { }
         @Override public void setColorFilter(android.graphics.ColorFilter f) { }

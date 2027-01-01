@@ -51,7 +51,7 @@ pub use discover::{
     Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, OtherLogin, OwnList, PersonTold, Played, Review, SeasonTold, SeenThere, Shelf, Soon, Told, TraktCode,
     TraktPass, Work, arrived, films_on, in_lists, sorted_marks,
 };
-pub use events::{Event, Match, event_channel, find_events, read_match, team_key};
+pub use events::{EVENT_LONG, Event, Match, event_channel, event_start, find_events, read_match, team_key};
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};
 pub use home::{
     HOME_PORT, Home, HomeAsk, HomeAsked, HomeCame, HomeChange, HomeCode, HomeDevice, HomeFound, HomeLogin, HomeNews, HomeProblem, HomeRecord, HomeStatus, find_home, hello, home_address, is_near,

@@ -261,6 +261,7 @@ public class SimulatorTest {
 
     @Test public void theMenuWithAService() throws Exception {
         service();
+        app.tv.keep("livefirst", false);      // what Live TV opens with otherwise: liveEventsFirst
         picture("tv-home");
         press(RIGHT, RIGHT);
         menuAndBack("Home");
@@ -1663,7 +1664,7 @@ public class SimulatorTest {
         String[][] l = {{"Harbour City v Northgate", "Harbour City", "Northgate", "", ""}, {"Live: Premier League: Harbour City vs. Northgate \u1d38\u1da6\u1d5b\u1d49", "Harbour City", "Northgate", "Premier League", "Football"},
                 {"Premier League - Harbour City v Northgate (Live)", "Harbour City", "Northgate", "Premier League", "Football"}, {"NBA Basketball: Lakeside @ Eastferry", "Lakeside", "Eastferry", "NBA Basketball", "Basketball"},
                 {"Lakeside vs Eastferry, NHL", "Lakeside", "Eastferry", "NHL", "Ice hockey"}, {"Fussball: Hafenstadt - Nordtor", "Hafenstadt", "Nordtor", "Fussball", "Football"},
-                {"\u00c9toile du Port v Saint-Aubin \u2013 Ligue 1", "\u00c9toile du Port", "Saint-Aubin", "Ligue 1", "Football"}, {"Formula 1: Harbour Grand Prix", "Formula 1: Harbour Grand Prix", "", "", "Racing"}, {"EVENT 04: Redmoor vs Vale 20:00", "Redmoor", "Vale", "EVENT 04", ""}};
+                {"\u00c9toile du Port v Saint-Aubin \u2013 Ligue 1", "\u00c9toile du Port", "Saint-Aubin", "Ligue 1", "Football"}, {"Formula 1: Harbour Grand Prix", "Formula 1: Harbour Grand Prix", "", "", "Racing"}, {"EVENT 04: Redmoor vs Vale 20:00", "Redmoor", "Vale", "", ""}};
         for (String[] x : l) { Games.Game g = Games.read(x[0], "", true); assertNotNull(x[0], g); assertEquals(x[0], java.util.Arrays.asList(x).subList(1, 5), java.util.Arrays.asList(g.home, g.away, g.league, g.sport)); }
         for (String t : new String[]{"Harbour City v Northgate Highlights", "Classic Match: Redmoor v Vale", "Sports Tonight", "Racing Today - The Studio", "v", "A v B", "Redmoor v Redmoor", "Football - The Weekend"}) assertNull(t, Games.read(t, "", true));
         assertNull(Games.read("Kramer vs. Kramer", "A film", false));
@@ -1690,6 +1691,87 @@ public class SimulatorTest {
         assertEquals(n, app.tv.db.todos().size());
         new Matches(app, () -> { }).week(); until(() -> app.panel != null && shows("Your teams"));
         picture("tv-sport-week");
+    }
+
+    /** Live TV opens with what is live, its badges come in, and all channels are one step away. */
+    @Test public void liveEventsFirst() throws Exception {
+        HomeRows.Kept.quiet = 0;
+        service();
+        app.tv.keep("test.sportsdb", "http://127.0.0.1:8099/sportsdb");
+        app.showLive(); until(() -> app.screen() instanceof ChannelsScreen || app.screen() instanceof HomeScreen && ((HomeScreen) app.screen()).live());
+        until(() -> !app.tv.games.week().isEmpty());
+        app.showLive(); until(() -> app.screen() instanceof HomeScreen && ((HomeScreen) app.screen()).live()); idle();
+        HomeScreen h = (HomeScreen) app.screen();
+        // The test service has a match every few hours: what is on top depends on the clock.
+        final long now = System.currentTimeMillis();
+        boolean on = app.tv.games.coming().stream().anyMatch(g -> g.start > 0 && g.now(now));
+        assertEquals(h.lines().toString(), on ? "Live now" : "Later today", h.lines().get(0));
+        until(() -> app.tv.sportArt.look("Harbour City", "Northgate", "", "").away != null);
+        idle(); picture("tv-live-events");
+        if (on) assertEquals("Watch", label(focus()));
+        press(DOWN); idle(); picture("tv-live-events-row");
+        press(UP); press(RIGHT); press(OK);
+        until(() -> app.screen() instanceof ChannelsScreen); idle();
+        // And back: the first thing in the list, and the Back key from there.
+        assertTrue(shows("Live events")); picture("tv-channels-back");
+        press(BACK); idle();
+        until(() -> app.screen() instanceof HomeScreen && ((HomeScreen) app.screen()).live());
+    }
+
+    private Games.Game game(String sport, String home, String away, String league, double from, double to) {
+        long now = System.currentTimeMillis();
+        Games.Game g = new Games.Game();
+        g.home = home; g.away = away; g.sport = sport; g.league = league; g.start = now + (long) (from * 3600000); g.stop = now + (long) (to * 3600000);
+        Soon.Airing a = new Soon.Airing();
+        a.channel = app.tv.catalog.channels.get(0); a.show = new TvDb.Show(); a.show.title = g.name(); a.show.start = g.start; a.show.stop = g.stop;
+        g.on.add(a);
+        return g;
+    }
+    /** Every sport has its place, each competition its row, and each card says how it stands. */
+    @Test public void liveEventsBySport() throws Exception {
+        HomeRows.Kept.quiet = 0;
+        service();
+        app.tv.keep("test.sportsdb", "http://127.0.0.1:8099/sportsdb"); app.tv.keep("test.scores", "http://127.0.0.1:8099/scores");
+        java.util.List<HomeRows.Entry> l = new java.util.ArrayList<>();
+        for (Games.Game g : new Games.Game[]{game("Football", "Redmoor", "Saint Alba", "", 1, 3), game("Football", "Vale Rovers", "Eastferry", "", 1, 3), game("Football", "Harbour City", "Northgate", "", -1, 1), game("Football", "Old Mill", "Brook", "Cup", 2, 4),
+                game("Basketball", "Lakeside Kites", "Ferry Lights", "", -1, 1), game("Ice hockey", "Ice Owls", "North Bears", "", 2, 4), game("Racing", "Formula 1: Harbour Grand Prix", "", "", -1, 1)}) l.add(HomeRows.entry(g));
+        app.show(new HomeScreen(app, false, l)); idle();
+        HomeScreen h = (HomeScreen) app.screen();
+        assertEquals("[All sports, Football, Basketball, Ice hockey, Racing]", names(h.cards("Sports")));
+        until(() -> app.tv.scores.of("Northgate", "Harbour City", "Football", 0) != null);
+        assertEquals("1 - 2", app.tv.scores.of("Northgate", "Harbour City", "Football", 0).says());
+        assertNull(app.tv.scores.of("Harbour City", "Northgate", "Football", System.currentTimeMillis() - 9 * 3600000L));
+        until(() -> shows("102 - 98")); idle();
+        picture("tv-live-sports");
+        press(DOWN); press(RIGHT); idle(); press(OK); idle();
+        assertEquals("Football", HomeScreen.sport);
+        until(() -> ((HomeScreen) app.screen()).names().contains("Premier Division")); idle();
+        h = (HomeScreen) app.screen();
+        assertEquals("[Harbour City v Northgate]", names(h.cards("Live now")));
+        assertEquals(2, h.count("Premier Division"));
+        picture("tv-live-football");
+        press(DOWN); press(DOWN); idle(); picture("tv-live-competition");
+        HomeScreen.sport = "";
+    }
+    private static String names(java.util.List<HomeRows.Entry> l) { java.util.List<String> n = new java.util.ArrayList<>(); for (HomeRows.Entry e : l) n.add(e.name); return n.toString(); }
+
+    @Test public void readsEventsWithOneSide() {
+        for (String t : new String[]{"UFC 310: Main Card", "WWE SmackDown", "Boxing: World Title Fight", "ATP Tennis: Harbour Open", "PGA Tour Golf: The Harbour Open", "Cycling: Tour of the Vale, Stage 4"}) { Games.Game g = Games.read(t, "", true); assertNotNull(t, g); assertEquals("", g.away); }
+        for (String t : new String[]{"UFC Countdown", "Boxing Classics", "Tennis", "Golf Today", "WWE Magazine"}) assertNull(t, Games.read(t, "", true));
+        assertNull(Games.read("Boxing: World Title Fight", "", false));
+        // Channels that are there for one event.
+        Games.Game g = Games.read("ACE EV 22| NFL: Redmoor City vs Vale - Arabic Audio | Pitch One (2026-12-27 21:05:00)", "", true);
+        assertEquals("Redmoor City v Vale, NFL", g.name() + ", " + g.league);
+        g = Games.read("EV 034| FIA F1 World Championship 2026: Great Harbour Grand Prix De Vale - Friday practice (2026-06-05 11:10:00)", "", true);
+        assertEquals("Great Harbour Grand Prix De Vale, FIA F1 World Championship 2026, Friday practice", g.name() + ", " + g.league);
+        assertEquals(1798405500000L, Games.when("EV 22| Redmoor vs Vale (2026-12-27 21:05:00)"));
+        g = Games.read("NHL | 03 - 7pm Redmoor @ Vale", "", true);
+        assertEquals("Redmoor v Vale, NHL", g.name() + ", " + g.league);
+        assertEquals("Hale v Brook", Games.read("LIVE EVENT 2 UFC 6/8PM Hale v Brook", "", true).name());
+        assertEquals("LIVE EVENT 2", Games.place("LIVE EVENT 2 UFC 6/8PM Hale v Brook"));
+        assertEquals("NHL", Games.place("NHL | 03 - 7pm Redmoor @ Vale of Harbour"));
+        assertEquals("ACE EV 22", Games.place("ACE EV 22| NFL: Redmoor City vs Vale (2026-12-27 21:05:00)"));
+        assertEquals("Harbour Sport: The Evening", Games.place("Harbour Sport: The Evening"));
     }
 
     /** Lists of Trakt, MDBList and Simkl are rows of Home; what was seen there comes along, and they hear what plays and how it was. */

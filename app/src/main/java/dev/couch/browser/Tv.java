@@ -48,6 +48,8 @@ final class Tv {
     final OwnLists own = new OwnLists(this);
     final Online online = new Online(this);
     final Games games = new Games(this);
+    final SportArt sportArt = new SportArt(this);
+    final Scores scores = new Scores(this);
     final Rooms rooms = new Rooms(this);
     final Yours yours = new Yours(this);
     final Music music = new Music(this);

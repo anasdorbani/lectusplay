@@ -257,7 +257,17 @@ class H(BaseHTTPRequestHandler):
             h = '#EXTM3U url-tvg="http://HOST/xmltv.php?username=m3u&password=x"\n'
             return self.reply(h + ''.join(f'#EXTINF:-1 tvg-id="{c["epg_channel_id"] or ""}" tvg-logo="{c["stream_icon"] or ""}" group-title="{LCATS[int(c["category_id"])-1][0]}",{c["name"]}\nhttp://HOST/live/m3u/x/{c["stream_id"]}.ts\n' for c in live())
                 + '#EXTINF:-1 group-title="EN | HORROR",EN - Nosferatu (1922)\nhttp://HOST/movie/m3u/x/1003.mkv\n' + "".join(f'#EXTINF:-1 group-title="EN | DRAMA",The Tidemark S01E{e:02d}\nhttp://HOST/series/m3u/x/{e}.mp4\n' for e in (1, 2, 3)), 'audio/x-mpegurl')
-        if parts[0] in ('icon', 'poster'): return self.picture(parts[-1], parts[0] == 'icon')
+        if p.endswith('/searchteams.php'):                                                       # badges of teams, as TheSportsDB has them
+            t = q.get('t', ''); c = {'Harbour City': '#C8102E', 'Northgate': '#034694'}.get(t)
+            return self.reply({'teams': [dict(strTeam=t + ' Ladies', strSport='Soccer'), dict(strTeam=t, strSport='Soccer', strBadge=f'http://HOST/icon/{sum(map(ord, t)) % 90}.png', strFanart1=f'http://HOST/poster/{sum(map(ord, t)) % 90}.jpg', strColour1=c, strColour2='#FFFFFF')] if c else None})
+        if p.startswith('/scores/'):                                                             # a scoreboard as ESPN has it
+            at = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() - 3600)); later = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() + 3600))
+            side = lambda n, k, where, c: dict(homeAway=where, score=k, team=dict(displayName=n, shortDisplayName=n.split()[0], name=n, location=n, color=c, logo=f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'))
+            game = lambda a, x, b, y, cup, state, say, when: dict(name=f'{b} at {a}', competitions=[dict(date=when, altGameNote=cup, status=dict(type=dict(state=state, shortDetail=say)), competitors=[side(b, y, 'away', '8a6611'), side(a, x, 'home', '123a7a')])])
+            on = {'soccer/all': [game('Harbour City', '2', 'Northgate FC', '1', 'Premier Division', 'in', "67'", at), game('Redmoor', '0', 'Saint Alba', '0', 'Premier Division', 'pre', 'Scheduled', later), game('Vale Rovers', '0', 'Eastferry', '0', 'Premier Division', 'pre', 'Scheduled', later)],
+                  'basketball/nba': [game('Lakeside Kites', '102', 'Ferry Lights', '98', '', 'in', '4:12 - 4th', at)]}.get(p[len('/scores/apis/site/v2/sports/'):-len('/scoreboard')], [])
+            return self.reply({'leagues': [dict(name='National League', abbreviation='NL')], 'events': on})
+        if parts[0] in ('icon', 'poster'): return self.picture(parts[-2] if parts[-1] == 'small' else parts[-1], parts[0] == 'icon')
         if p == '/os/api/v1/subtitles': return self.reply({'data': [dict(id=str(k), attributes=dict(language=q.get('languages', 'en'), download_count=9000 // k, hearing_impaired=k == 2, release=f'Release.{k}.1080p', files=[dict(file_id=k, file_name=f'{k}.srt')], feature_details=dict(title='Metropolis', year=1927))) for k in (1, 2, 3)]}, code=200 if self.headers.get('Api-Key') else 403)
         if p.startswith('/tmdb/3/'): return self.tmdb(p[8:], q)
         if p == '/omdb/': return self.reply({'Ratings': [{'Source': 'Internet Movie Database', 'Value': '7.9/10'}, {'Source': 'Rotten Tomatoes', 'Value': '96%'}, {'Source': 'Metacritic', 'Value': '88/100'}]})

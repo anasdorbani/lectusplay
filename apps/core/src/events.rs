@@ -131,12 +131,26 @@ fn clean(title: &str) -> String {
             ')' | ']' => deep = (deep - 1i32).max(0),
             _ if deep > 0 => {}
             '\u{2b0}'..='\u{2ff}' | '\u{1d2c}'..='\u{1d6a}' | '\u{1d9b}'..='\u{1dbf}' | '\u{2070}'..='\u{209f}' => {}
-            '–' | '—' | '|' => s.push('-'),
+            '–' | '—' => s.push('-'),
+            '|' => s.push_str(" - "),
             c if c.is_whitespace() => s.push(' '),
             c => s.push(c),
         }
     }
     s.split(' ').filter(|w| !w.is_empty() && !["live", "live:", "live!", "new:", "en direct", "uhd", "4k", "hd", "fhd"].contains(&lower(w).as_str())).collect::<Vec<_>>().join(" ")
+}
+
+/// "ACE EV 22 - NFL: ..." and "EVENT 04: ...": the number of the channel is no part of the match.
+fn unnumbered(s: &str) -> &str {
+    let w: Vec<(usize, &str)> = s.split(' ').map(|w| (w.as_ptr() as usize - s.as_ptr() as usize, w)).collect();
+    for p in w.windows(2).take(3) {
+        let n = p[1].1.trim_end_matches(['-', ':']);
+        if ["ev", "evt", "event", "ppv"].contains(&lower(p[0].1).as_str()) && !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) {
+            let rest = s[p[1].0 + p[1].1.len()..].trim_matches([' ', '-', ':']);
+            return if rest.is_empty() { s } else { rest };
+        }
+    }
+    s
 }
 
 /// "20:00", "8pm": everything from there on is no name.
@@ -146,11 +160,83 @@ fn is_time(w: &str) -> bool {
     n.starts_with(|c: char| c.is_ascii_digit()) && (n.contains(':') || n.len() < w.len()) && n.chars().all(|c| c.is_ascii_digit() || c == ':')
 }
 
+/// An evening or a day of sport that is not one side against another.
+fn single(kind: &str, low: &str) -> bool {
+    let any = |l: &[&str]| l.iter().any(|w| has(low, w));
+    // "UFC 312", "Round 3", "Stage 12"
+    let counted = |l: &[&str]| l.iter().any(|w| low.match_indices(w).any(|(i, _)| has(&low[i..], w) && low[i + w.len()..].trim_start().starts_with(|c: char| c.is_ascii_digit())));
+    match kind {
+        "Racing" => any(&["grand prix", "race", "qualifying", "sprint", "practice"]),
+        "Fighting" => counted(&["ufc"]) || any(&FIGHT),
+        "Tennis" | "Golf" | "Cycling" => counted(&["round", "day", "stage"]) || any(&ROUND),
+        _ => false,
+    }
+}
+const FIGHT: [&str; 21] = [
+    "ufc on",
+    "fight night",
+    "fight week",
+    "main card",
+    "prelims",
+    "undercard",
+    "title fight",
+    "world title",
+    "boxing live",
+    "live boxing",
+    "championship boxing",
+    "wrestlemania",
+    "smackdown",
+    "monday night raw",
+    "wwe raw",
+    "wwe nxt",
+    "aew dynamite",
+    "aew collision",
+    "royal rumble",
+    "summerslam",
+    "survivor series",
+];
+const ROUND: [&str; 13] =
+    ["final", "finals", "semi-final", "semi-finals", "semifinal", "semifinals", "quarter-final", "quarter-finals", "open", "masters", "championship", "tour de france", "ryder cup"];
+
 /// A quick look that leaves out nearly all titles: a guide has hundreds of thousands.
 fn may_be(title: &str, sure: bool) -> bool {
     let b = title.as_bytes();
     b.windows(3).any(|w| w[0] == b' ' && (w[1] | 32 == b'v' && matches!(w[2] | 32, b's' | b'.' | b' ') || w[1] == b'@'))
-        || sure && (b.windows(3).any(|w| w == b" - ") || !title.is_ascii() || !["rand prix", "RAND PRIX", "ormula", "ORMULA", "oto", "ASCAR", "ndy", "ally", "F1"].iter().all(|w| !title.contains(w)))
+        || sure
+            && (b.windows(3).any(|w| w == b" - ")
+                || !title.is_ascii()
+                || ![
+                    "rand prix",
+                    "RAND PRIX",
+                    "ormula",
+                    "ORMULA",
+                    "oto",
+                    "ASCAR",
+                    "ndy",
+                    "ally",
+                    "F1",
+                    "UFC",
+                    "ight",
+                    "IGHT",
+                    "oxing",
+                    "OXING",
+                    "ain card",
+                    "AIN CARD",
+                    "ain Card",
+                    "relims",
+                    "WWE",
+                    "AEW",
+                    "restle",
+                    "ound ",
+                    "ay ",
+                    "tage ",
+                    "inal",
+                    "INAL",
+                    "pen",
+                    "asters",
+                ]
+                .iter()
+                .all(|w| !title.contains(w)))
 }
 
 fn side(s: &str) -> Option<String> {
@@ -165,6 +251,7 @@ pub fn read_match(title: &str, more: &str, sure: bool) -> Option<Match> {
         return None;
     }
     let s = clean(title);
+    let s = unnumbered(&s).to_string();
     let low = lower(&s);
     if NOT.iter().any(|w| has(&low, w)) {
         return None;
@@ -179,19 +266,29 @@ pub fn read_match(title: &str, more: &str, sure: bool) -> Option<Match> {
     let (from, to) = match clear {
         Some(x) if sure || !sport(&low).is_empty() => x,
         // "Fussball: Hafenstadt - Nordtor": a line between two names says it only together with a sport.
-        None if sure && !sport(&low).is_empty() && s.contains(": ") && low.matches(" - ").count() == 1 => at(" - ")?,
-        None if sure && kind == "Racing" && ["grand prix", "race", "qualifying", "sprint", "practice"].iter().any(|w| has(&low, w)) => {
-            return Some(Match { home: side(&s).or_else(|| side(s.rsplit(": ").next()?))?, sport: kind, ..Default::default() });
+        None if sure && !matches!(sport(&low), "" | "Racing") && s.contains(": ") && low.matches(" - ").count() == 1 => at(" - ")?,
+        None if sure && single(kind, &low) => {
+            let (of, last) = s.rsplit_once(": ").unwrap_or(("", &s));
+            // "FIA F1 World Championship 2026: Harbour Grand Prix - Friday practice"
+            let (home, rest) = side(&s).map(|h| (h, None)).or_else(|| side(last).map(|h| (h, Some("")))).or_else(|| last.split_once(" - ").and_then(|(h, r)| Some((side(h)?, Some(r)))))?;
+            let league = rest.map_or(String::new(), |r| [of, r].into_iter().map(|x| x.trim_matches([' ', '-', ':', ','])).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", "));
+            return Some(Match { home, league: league.chars().take(60).collect(), sport: kind, ..Default::default() });
         }
         _ => return None,
     };
     let (left, right) = (&s[..from], &s[to..]);
     let cut = [": ", " - "].iter().filter_map(|w| left.rfind(w).map(|i| (i, i + w.len()))).max();
     let (before, home) = cut.map_or(("", left), |(a, b)| (&left[..a], &left[b..]));
+    // "NHL 7pm Redmoor v Vale", "UFC 6/8PM Hale v Brook": the hour stands before the names.
+    let words: Vec<&str> = home.split(' ').collect();
+    let hour = words[..words.len() - 1].iter().rposition(|w| is_time(w.rsplit('/').next().unwrap_or(w)));
+    let home = &words[hour.map_or(0, |i| i + 1)..].join(" ");
     let end = [": ", " - ", ", ", " @ ", ". "].iter().filter_map(|w| right.find(w).map(|i| (i, i + w.len()))).min();
     let (away, after) = end.map_or((right, ""), |(a, b)| (&right[..a], &right[b..]));
     let away = away.split(' ').take_while(|w| !is_time(w)).collect::<Vec<_>>().join(" ");
     let league = [before, after].into_iter().map(|x| x.trim_matches([' ', '-', ':', ','])).find(|x| !x.is_empty() && !x.split(' ').any(is_time)).unwrap_or("");
+    // "NHL - 03": the number of the channel
+    let league = league.rsplit_once(" - ").filter(|(_, n)| n.len() < 4 && n.bytes().all(|c| c.is_ascii_digit())).map_or(league, |(l, _)| l);
     let (home, away) = (side(home)?, side(&away)?);
     (lower(&home) != lower(&away)).then(|| Match { home, away, league: league.chars().take(60).collect(), sport: kind })
 }
@@ -242,7 +339,19 @@ pub fn find_events<'a, K: Copy>(guide: impl IntoIterator<Item = (K, bool, &'a Pr
 /// A channel that is there for one match and is called like it: "EVENT 4: Harbour City vs Northgate 8pm".
 pub fn event_channel(name: &str) -> Option<Match> {
     let m = read_match(name, "", true)?;
-    (!m.away.is_empty()).then_some(m)
+    (!m.away.is_empty() || event_start(name).is_some()).then_some(m)
+}
+
+/// How long an event is taken to be when only its beginning is known.
+pub const EVENT_LONG: i64 = 4 * 3_600_000;
+
+/// When the event begins that a channel is there for. Services write this in world time: "... (2026-12-27 21:05:00)".
+pub fn event_start(name: &str) -> Option<i64> {
+    name.as_bytes().windows(16).find_map(|w| {
+        let fits = w.iter().zip(b"2000-00-00 00:00").all(|(c, like)| if *like == b'0' || *like == b'2' { c.is_ascii_digit() } else { c == like }) && w[0] == b'2';
+        let digits: String = w.iter().filter(|c| c.is_ascii_digit()).map(|c| *c as char).collect();
+        Some(crate::xmltv::guide_time(&format!("{digits}00 +0000"))).filter(|t| fits && *t > 0)
+    })
 }
 
 #[cfg(test)]
@@ -266,12 +375,41 @@ mod tests {
         is("Fussball: Hafenstadt - Nordtor", "Hafenstadt", "Nordtor", "Fussball", "Football");
         is("Étoile du Port v Saint-Aubin – Ligue 1", "Étoile du Port", "Saint-Aubin", "Ligue 1", "Football");
         is("Formula 1: Harbour Grand Prix", "Formula 1: Harbour Grand Prix", "", "", "Racing");
-        is("EVENT 04: Redmoor vs Vale 20:00", "Redmoor", "Vale", "EVENT 04", "");
+        is("UFC 312: Main Card", "UFC 312: Main Card", "", "", "Fighting");
+        is("UFC Fight Night Prelims", "UFC Fight Night Prelims", "", "", "Fighting");
+        is("World Title Boxing", "World Title Boxing", "", "", "Fighting");
+        is("Tennis: Harbour Open, Day 3", "Tennis: Harbour Open, Day 3", "", "", "Tennis");
+        is("EVENT 04: Redmoor vs Vale 20:00", "Redmoor", "Vale", "", "");
+        is("NHL | 03 - 7pm Redmoor @ Vale", "Redmoor", "Vale", "NHL", "Ice hockey");
+        is("LIVE EVENT 2 UFC 6/8PM Hale v Brook", "Hale", "Brook", "", "Fighting");
+        is("ACE EV 22| NFL: Redmoor City vs Vale - Arabic Audio | Pitch One (2026-12-27 21:05:00)", "Redmoor City", "Vale", "NFL", "American football");
+        is(
+            "EV 034| FIA F1 World Championship 2026: Great Harbour Grand Prix De Vale - Friday practice (2026-06-05 11:10:00)",
+            "Great Harbour Grand Prix De Vale",
+            "",
+            "FIA F1 World Championship 2026, Friday practice",
+            "Racing",
+        );
+        assert_eq!(event_start("EV 22| Redmoor vs Vale (2026-12-27 21:05:00)"), Some(1_798_405_500_000));
+        assert_eq!(event_start("EVENT 04: Redmoor vs Vale 20:00"), None);
     }
 
     #[test]
     fn what_is_none() {
-        for t in ["Harbour City v Northgate Highlights", "Classic Match: Redmoor v Vale", "Sports Tonight", "Racing Today - The Studio", "v", "A v B", "Redmoor v Redmoor", "Football - The Weekend"] {
+        for t in [
+            "Harbour City v Northgate Highlights",
+            "Classic Match: Redmoor v Vale",
+            "Sports Tonight",
+            "Racing Today - The Studio",
+            "v",
+            "A v B",
+            "Redmoor v Redmoor",
+            "Football - The Weekend",
+            "UFC Unleashed",
+            "Boxing Stories",
+            "Tennis Today",
+            "Evening News",
+        ] {
             assert_eq!(m(t), None, "{t}");
         }
         assert_eq!(read_match("Kramer vs. Kramer", "A film", false), None);

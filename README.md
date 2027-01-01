@@ -59,6 +59,9 @@ The built TV app also contains the FFmpeg audio decoder by the Jellyfin project,
 - Letters: Schibsted Grotesk (SIL Open Font License 1.1). Most icons: Lucide (ISC licence).
 - Suggestions, marks and critics' words: Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0). Pictures without a key: Wikimedia Commons and TVmaze.
 - Subtitles without a key: the public OpenSubtitles and Cinemeta add-ons run by Stremio. They receive the name of the title, or its IMDb number and the episode.
+- Badges and pictures in sport: TheSportsDB. It receives the name of a team.
+- Scores, and the badges beside them: the public scoreboard of ESPN. It is not a documented service and may end one day; then the events stand there without scores. It receives the name of a sport. The list of teams and their badges that the apps carry was made from it (`apps/pack/teams.py`).
+- Names and badges of teams and competitions belong to their owners and only show who plays.
 - With your own keys: TMDB, OMDb, Trakt, Simkl, MDBList, OpenSubtitles and SubDL, each under its own terms. This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Logos of streaming services belong to their owners and only name the category in your own list. They come from Simple Icons, Wikimedia Commons, Iconify and the services' own app icons.
 - Logos of Rotten Tomatoes, IMDb, Metacritic, TMDB, Trakt and TVmaze belong to their owners and only show where a mark comes from. They come from Wikimedia Commons, except Trakt's (Simple Icons) and TVmaze's (its own website).

@@ -81,10 +81,32 @@ final class Keep {
     static void evening(Catalog c, String of, List<Soon.Airing> l) { write(c.beside("evening"), stamp(c, of), o -> { o.n(l.size()); for (Soon.Airing a : l) put(o, a); }); }
     static List<Soon.Airing> evening(Catalog c, String of) { return read(c.beside("evening"), stamp(c, of), in -> { List<Soon.Airing> l = new ArrayList<>(); for (int n = (int) in.n(); n > 0; n--) l.add(airing(in, c)); return l; }); }
 
+    // ---------------------------------------------------------------- sport of the next days
+
+    /** Also counts when the guide is a newer one by now: what has ended is left out anyway, and the new guide is read behind it. */
+    static void games(Catalog c, List<Games.Game> l) {
+        write(c.beside("games"), stamp(c, "1"), o -> {
+            o.n(l.size());
+            for (Games.Game g : l) { for (String s : new String[]{g.home, g.away, g.league, g.sport}) o.s(s); o.n(g.start); o.n(g.stop); o.n(g.on.size()); for (Soon.Airing a : g.on) put(o, a); }
+        });
+    }
+    static List<Games.Game> games(Catalog c) {
+        return read(c.beside("games"), stamp(c, "1"), in -> {
+            List<Games.Game> l = new ArrayList<>();
+            for (int n = (int) in.n(); n > 0; n--) {
+                Games.Game g = new Games.Game();
+                g.home = in.s(); g.away = in.s(); g.league = in.s(); g.sport = in.s(); g.start = in.n(); g.stop = in.n();
+                for (int i = (int) in.n(); i > 0; i--) g.on.add(airing(in, c));
+                l.add(g);
+            }
+            return l;
+        });
+    }
+
     // ---------------------------------------------------------------- Home
 
     static void home(Catalog c, int who, String stamp, boolean kids, List<HomeRows.Entry> hero, Map<String, HomeRows.Row> rows) {
-        write(c.beside("home." + who), stamp(c, kids ? "k" : ""), o -> {
+        write(c.beside("home." + who), stamp(c, kids ? "k2" : "2"), o -> {
             o.s(stamp);
             entries(o, hero);
             o.n(rows.size());
@@ -97,7 +119,7 @@ final class Keep {
 
     /** The stamp it was made with, or null when there is nothing for these lists. */
     static String home(Catalog c, int who, boolean kids, List<HomeRows.Entry> hero, Map<String, HomeRows.Row> rows) {
-        return read(c.beside("home." + who), stamp(c, kids ? "k" : ""), in -> {
+        return read(c.beside("home." + who), stamp(c, kids ? "k2" : "2"), in -> {
             String stamp = in.s();
             List<HomeRows.Entry> top = entries(in, c);
             Map<String, HomeRows.Row> all = new LinkedHashMap<>();
@@ -114,7 +136,7 @@ final class Keep {
     private static void entries(Snapshot.Out o, List<HomeRows.Entry> l) throws IOException {
         o.n(l.size());
         for (HomeRows.Entry e : l) {
-            for (String s : new String[]{e.key, e.name, e.label, e.sub, e.story, e.picture, e.note, e.logo, e.badge}) put(o, s);
+            for (String s : new String[]{e.key, e.name, e.label, e.sub, e.story, e.picture, e.note, e.logo, e.badge, e.sport}) put(o, s);
             o.n(e.tone); o.n(e.icon); o.n(e.kind); o.n(e.channel ? 1 : 0); o.n(e.app == null ? 0 : 1);
             put(o, e.item); put(o, e.preview); put(o, e.fresh);
             put(o, e.card); put(o, e.show); put(o, e.airing);
@@ -128,7 +150,7 @@ final class Keep {
         List<HomeRows.Entry> l = new ArrayList<>();
         for (int n = (int) in.n(); n > 0; n--) {
             HomeRows.Entry e = new HomeRows.Entry();
-            e.key = text(in); e.name = text(in); e.label = text(in); e.sub = text(in); e.story = text(in); e.picture = text(in); e.note = text(in); e.logo = text(in); e.badge = text(in);
+            e.key = text(in); e.name = text(in); e.label = text(in); e.sub = text(in); e.story = text(in); e.picture = text(in); e.note = text(in); e.logo = text(in); e.badge = text(in); e.sport = text(in); if (e.sport == null) e.sport = "";
             e.tone = (int) in.n(); e.icon = (int) in.n(); e.kind = (byte) in.n(); e.channel = in.n() == 1;
             if (in.n() == 1) e.app = From.ALL[e.icon];
             e.item = item(in, c); e.preview = item(in, c); e.fresh = item(in, c);

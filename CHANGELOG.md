@@ -1,5 +1,22 @@
 # Changes
 
+## 0.5.1
+
+Live TV begins with what is live.
+
+- **Live events first.** Live TV opens with what is on now and later today: matches, races, fights, tournaments. The one that is live plays behind its name on the TV. **All channels** is one press away.
+- **Choose a sport** at the top, with how many events each has. Below stand the competitions, one by one.
+- **Live scores**: how it stands and in which minute, on the cards, in the list and above the match.
+- **Badges and pictures** for teams and series, where there were only letters. The colours of two teams run into each other, and who has no badge gets a shield.
+- **The way back** from all channels to the live events: a button at the top, the first line of the groups on the TV, and the Back key.
+- **It opens at once** on the TV, also right after the start: what was found in the guide is kept.
+- **One match, one card**, also when the guide and the name of a channel call it differently. An event channel without an hour stands in a row of its own and no longer claims to be live.
+- **Channels that are there for one event** show only while it is on or still to come. Services leave those of last month in their lists.
+- **Races, fight nights and tournaments** are found in your guide, and not only matches of two sides.
+- All of it can be turned off: Settings, **Channels and guide** on phones and computers, and **Live TV** on the TV.
+
+Scores come from ESPN's public scoreboard, which is asked for a sport and never for a team. The badges of the large leagues are known to the apps and come from there too. For other teams TheSportsDB is asked for the name. A browser shows neither.
+
 ## 0.5.0
 
 More places to bring your films and channels from, and more that stays yours.

@@ -111,7 +111,7 @@ final class SideMenu extends FrameLayout {
         add("Search", scope == null ? "Search" : "Search " + scope.toLowerCase(java.util.Locale.ROOT), R.drawable.ic_search, y, now, () -> app.showSearch(scope));
         add("Home", "Home", R.drawable.ic_home, y += STEP, now, app::goHome);
         if (tvOn) {
-            add("Live TV", "Live TV", R.drawable.ic_tv, y += STEP, now, app::showChannels);
+            add("Live TV", "Live TV", R.drawable.ic_tv, y += STEP, now, app::showLive);
             add("Movies", "Movies", R.drawable.ic_film, y += STEP, now, () -> app.showBrowse(Item.MOVIE));
             add("Shows", "Shows", R.drawable.ic_shows, y += STEP, now, () -> app.showBrowse(Item.SERIES));
         }

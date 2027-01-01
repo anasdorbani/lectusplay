@@ -237,6 +237,7 @@ extension _Broad on _LiveScreenState {
       Positioned(right: right, top: 30 * k, child: Focus(focusNode: wide.tools, child: Row(children: [
         tool('order', lib.byName ? 'Order: by name' : 'Order: by number', () { lib.byName = !lib.byName; say(context, lib.byName ? 'By name' : 'By number'); }), const SizedBox(width: 10),
         if (!searching && level == 0 && (ownOf(lib)?.ownGroups.isNotEmpty ?? false)) ...[tool('layers', 'Your groups', () => _push(const OwnGroupsScreen())), const SizedBox(width: 10)],
+        if (!searching && widget.events != null) ...[Pill('Live events', widget.events!), const SizedBox(width: 10)],       // where "All channels" stands on the other page
         if (!searching) ...[tool('calendar', level == 2 ? 'Close the guide' : 'Guide', () => _level(level == 2 ? 1 : 2), on: level == 2), const SizedBox(width: 10), tool('search', 'Search channels and programmes', _open)]
         else tool('search', 'Close the search', _close, on: true),
       ]))),

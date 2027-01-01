@@ -143,7 +143,10 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | 2 or 4 channels at once | Hold OK on a channel, or in the player More, Multi view. Your service must allow that many screens. Keep this view puts it among your groups |
 | A channel louder or quieter than the others | Hold OK on it |
 | Correct when earlier programmes start | Hold OK on the channel |
-| Sport today | At the top of the groups. From the guide of your own channels |
+| Live events first | Live TV opens with matches, races, fights and tournaments that are on now and later today, with badges and pictures. From the guide of your own channels. All channels is beside it, and Live events leads back |
+| Sports and competitions | Choose a sport at the top of Live events. Each competition of today has its own row |
+| Live scores | On the cards and in the list: how it stands and in which minute, for football, American football, basketball, ice hockey, baseball, tennis and fights. Not in a browser |
+| Sport of the week | At the top of the groups, or the calendar beside All channels on the TV |
 | The next channel by swiping | In the player on a phone or a tablet, up or down |
 | Order and names of the groups and of the service's categories, two put together, and which are shown | Settings, Channels and guide, Groups |
 | Start with Home, Live TV or the last channel | Settings, Channels and guide |

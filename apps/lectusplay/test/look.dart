@@ -25,9 +25,9 @@ Future<void> fonts() async {
 
 /// With [still] the picture is taken in the middle of what [then] began.
 /// Opens [home] at [size], lets pictures load, and saves what it looks like to build/look/[name].png. Fails on any overflow or error.
-Future<void> look(WidgetTester t, String name, Size size, {Widget? home, Library? library, Future<void> Function()? then, bool still = false, int? at}) async {
+Future<void> look(WidgetTester t, String name, Size size, {Widget? home, Library? library, Future<void> Function()? then, bool still = false, int? at, double? sharp}) async {
   debugDefaultTargetPlatformOverride = size == computer || size == small || size == large ? TargetPlatform.linux : TargetPlatform.iOS;
-  t.view.physicalSize = size * 1.5; t.view.devicePixelRatio = 1.5;
+  t.view.physicalSize = size * (sharp ?? 1.5); t.view.devicePixelRatio = sharp ?? 1.5;
   if (size == phone) t.view.padding = t.view.viewPadding = const FakeViewPadding(top: 54 * 1.5, bottom: 26 * 1.5);
   addTearDown(t.view.reset);
   final key = GlobalKey();
@@ -38,7 +38,7 @@ Future<void> look(WidgetTester t, String name, Size size, {Widget? home, Library
   if (at != null) { await t.pump(); await t.pump(Duration(milliseconds: at)); await t.pump(const Duration(microseconds: 1)); } else { await settle(); }
   if (then != null) { await then(); if (!still) await settle(); }
   await t.runAsync(() async {
-    final image = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: size.width > 1000 ? 1 : 1.5);
+    final image = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: sharp ?? (size.width > 1000 ? 1 : 1.5));
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     await (await File('build/look/$name.png').create(recursive: true)).writeAsBytes(bytes!.buffer.asUint8List());
   });

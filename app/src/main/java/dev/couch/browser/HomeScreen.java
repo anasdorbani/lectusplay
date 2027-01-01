@@ -63,13 +63,13 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         int y, place;
         Rail(HomeRows.Row r) { this(r.name, r.note, r.type, r.all); }
         Rail(String name, String note, int type, List<Entry> all) { this.name = name; this.note = note; this.type = type; this.all = new ArrayList<>(all); }
-        int head() { return langs.isEmpty() ? HEAD : CHIPS; }
+        int head() { return type == HomeTile.PILL ? 0 : langs.isEmpty() ? HEAD : CHIPS; }
         int high() { return head() + GAP + HomeTile.H[type] + 2 * Poster.GAP; }
 
         void fill() {
             if (list != null) return;
             LinearLayout h = ui.line();
-            h.addView(ui.text(name, 28, 600, Ui.TEXT), ui.lp(-2, -2, 0, 0));
+            if (type != HomeTile.PILL) h.addView(ui.text(name, 28, 600, Ui.TEXT), ui.lp(-2, -2, 0, 0));
             if (note != null) h.addView(ui.text(note, 24, 500, Ui.SOFT), ui.lp(-2, -2, 18, 0));
             if (!langs.isEmpty()) h.addView(chips = chips(this), ui.lp(-2, CHIPS, 28, 0));
             head = h;
@@ -113,9 +113,17 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     private Entry at;
     private int line = -2;
 
-    HomeScreen(MainActivity app, boolean web) {
-        super(app, web ? "Websites" : "Home");
+    /** Live TV as it opens: what is live now fills the screen, then what comes, then the channels. Null on the other pages. */
+    private List<Entry> events;
+    private final boolean apart;
+    private static String lastEvent;
+
+    HomeScreen(MainActivity app, boolean web) { this(app, web, null); }
+    HomeScreen(MainActivity app, boolean web, List<Entry> events) {
+        super(app, web ? "Websites" : events != null ? "Live TV" : "Home");
         this.web = web;
+        this.events = events;
+        apart = web || events != null;
         List<Discover.Row> all = app.discover.home;
         suggested = all != null && app.discover.homeKids == tv.me().kids ? all : null;
         backdrop(false);
@@ -165,6 +173,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         addView(rows, ui.at(0, 0, -1, 7000));
         pool.setMaxRecycledViews(HomeTile.POSTER, 24);
         if (web) { sites(); pages(); }
+        else if (events != null) events();
         else if (tv.services.isEmpty()) { start(); own(); if (app.discover.on() && app.discover.homeOld() && tv.seated()) app.loadSuggestions(); }
         else {
             if (app.discover.on() && app.discover.homeOld() && tv.seated()) app.loadSuggestions();
@@ -178,7 +187,9 @@ final class HomeScreen extends Page implements MainActivity.Shows {
             app.discover.rowsOfHome.refresh(watched, () -> { View s = app.screen(); if (s instanceof HomeScreen) ((HomeScreen) s).weave(false); else if (s instanceof WhoScreen) ((WhoScreen) s).weave(); });
         }
         stand();
+        if (!apart) postDelayed(crests, 1200);
     }
+    private final Runnable crests = () -> { Rail r = rail(HomeRows.SPORT); if (r != null && !closed) badges(r.all); };
 
     /** What was begun or watched, also a moment ago: the rows may be from before that, and it is not suggested any more. */
     private final Works.Once begun = new Works.Once();
@@ -209,7 +220,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     /** The rows are made, or made anew: they come in around the highlight, which stays where it is. Until somebody pressed a key it goes to the best place. `under`: this page still waits below "Who's watching?", which keeps the highlight. */
     void weave(boolean under) {
         HomeRows now = app.discover.rowsOfHome.now();
-        if (closed || web || now == null || now == ready || tv.services.isEmpty()) return;
+        if (closed || apart || now == null || now == ready || tv.services.isEmpty()) return;
         if (empty() && !under) { if (now.rows.isEmpty() && now.hero.isEmpty()) ready = now; else app.redrawHome(this); return; }
         ready = now;
         final Rail here = line >= 0 && line < rails.size() ? rails.get(line) : null;
@@ -250,24 +261,149 @@ final class HomeScreen extends Page implements MainActivity.Shows {
 
     /** A film with a bell came into the lists: said once. */
     private void arrived() {
-        String s = web || !tv.seated() ? null : app.discover.soon.arrived();
+        String s = apart || !tv.seated() ? null : app.discover.soon.arrived();
         if (s != null) app.say(s + " is here. You can watch it now", R.drawable.ic_bell, 6000);
     }
 
     // ---------------------------------------------------------------- what is on the page
 
+    /** The sport that Live TV shows alone, or "" for all of them. */
+    static String sport = "";
+    private static final String SPORTS = "Sports";
+
+    private Scores.Score score(Entry e) { return tv.scores.of(e.label, e.note, e.sport, e.airing.show.start); }
+    /** The competition: what the scoreboard says, otherwise the guide. */
+    private String cup(Entry e) { Scores.Score s = score(e); return s != null && !s.league.isEmpty() ? s.league : e.sub.equals(e.sport) ? "" : e.sub; }
+    private static String sportOf(Entry e) { return e.sport.isEmpty() ? "Other" : e.sport; }
+
+    /** The sports to choose from, what is live, what comes today by sport or by competition, the channels, then the coming days. */
+    private void events() {
+        List<Entry> live = arrange();
+        for (Entry e : live) if (featured.size() < 6) featured.add(e);
+        if (featured.isEmpty() && !events.isEmpty()) featured.add(events.get(0));
+        slide = 0;
+        feature();
+        badges(events);
+        post(scored);
+    }
+    /** What a sport has to show: the one that is live, otherwise the next. */
+    private void preview(String of) {
+        Entry best = null;
+        for (Entry x : events) if (of.equals("All sports") || sportOf(x).equals(of)) { if (best == null || onAir(x) && !onAir(best)) best = x; }
+        if (best != null) present(best);
+    }
+    /** A match that the guide and the name of a channel call differently is one match, when the scoreboard says so. */
+    private static List<Entry> once(Tv tv, List<Entry> l) {
+        List<Entry> out = new ArrayList<>();
+        Map<Scores.Score, Integer> had = new java.util.IdentityHashMap<>();
+        for (Entry e : l) {
+            Scores.Score s = e.game == null ? null : tv.scores.of(e.label, e.note, e.sport, e.airing.show.start);
+            Integer i = s == null ? null : had.get(s.match());
+            if (i == null) { if (s != null) had.put(s.match(), out.size()); out.add(e); continue; }
+            Games.Game a = out.get(i).game, b = e.game, of = a.start > 0 || b.start == 0 ? a : b, g = new Games.Game();
+            g.home = of.home; g.away = of.away; g.league = of.league; g.sport = of.sport; g.start = of.start; g.stop = of.stop;
+            g.on.addAll(of.on);
+            g.on.addAll(of == a ? b.on : a.on);
+            out.set(i, HomeRows.entry(g));
+        }
+        return out;
+    }
+    /** Makes the rows, and says what belongs on top. */
+    private List<Entry> arrange() {
+        events = once(tv, events);
+        final long now = System.currentTimeMillis();
+        java.util.Calendar k = java.util.Calendar.getInstance();
+        k.add(java.util.Calendar.HOUR_OF_DAY, -5);
+        final long night = Tv.midnight(k) + 86400000L + 5 * 3600000L;
+        Map<String, Integer> many = new java.util.LinkedHashMap<>();
+        for (Entry e : events) { Integer n = many.get(sportOf(e)); many.put(sportOf(e), n == null ? 1 : n + 1); }
+        if (!many.containsKey(sport)) sport = "";
+        if (many.size() > 1) {
+            List<String> names = new ArrayList<>(many.keySet());
+            java.util.Collections.sort(names, (a, b) -> a.equals("Other") != b.equals("Other") ? a.equals("Other") ? 1 : -1 : many.get(b) - many.get(a));
+            names.add(0, "");
+            List<Entry> pills = new ArrayList<>();
+            for (String n : names) {
+                Entry p = new Entry();
+                p.key = "sport/" + n; p.name = n.isEmpty() ? "All sports" : n; p.label = "" + (n.isEmpty() ? events.size() : many.get(n)); p.part = n.equals(sport) ? 1 : 0;
+                p.press = () -> { if (!sport.equals(n)) { sport = n; app.show(new HomeScreen(app, false, events)); } };
+                pills.add(p);
+            }
+            rails.add(new Rail(SPORTS, null, HomeTile.PILL, pills));
+        }
+        List<Entry> live = new ArrayList<>(), later = new ArrayList<>(), named = new ArrayList<>();
+        Map<String, List<Entry>> days = new java.util.LinkedHashMap<>(), parts = new java.util.LinkedHashMap<>();
+        for (Entry e : events) {
+            if (!sport.isEmpty() && !sportOf(e).equals(sport)) continue;
+            long at = e.airing.show.start;
+            if (onAir(e)) live.add(e);
+            else if (at == 0 || at <= now) named.add(e);          // only the name of a channel tells of it, and not when
+            else if (at < night) later.add(e);
+            else { String d = cap(Tv.day(at)); List<Entry> l = days.get(d); if (l == null) days.put(d, l = new ArrayList<>()); if (l.size() < 40) l.add(e); }
+        }
+        // What is played this minute first, what has ended last.
+        final Map<Entry, Integer> rank = new java.util.IdentityHashMap<>();
+        for (Entry e : live) { Scores.Score s = score(e); rank.put(e, s == null ? 1 : s.live() ? 0 : s.over() ? 3 : 2); }
+        java.util.Collections.sort(live, (a, b) -> rank.get(a) - rank.get(b));
+        if (!live.isEmpty()) rails.add(new Rail("Live now", null, HomeTile.MATCH, live));
+        for (Entry e : later) { String p = sport.isEmpty() ? sportOf(e) : cup(e); List<Entry> l = parts.get(p); if (l == null) parts.put(p, l = new ArrayList<>()); l.add(e); }
+        List<Entry> rest = new ArrayList<>();
+        for (Map.Entry<String, List<Entry>> p : parts.entrySet())
+            if (parts.size() > 1 && !p.getKey().isEmpty() && !p.getKey().equals("Other") && (sport.isEmpty() || p.getValue().size() > 1)) rails.add(new Rail(p.getKey(), "Later today", HomeTile.MATCH, p.getValue())); else rest.addAll(p.getValue());
+        if (!rest.isEmpty()) rails.add(new Rail("Later today", null, HomeTile.MATCH, rest));
+        if (!named.isEmpty()) rails.add(new Rail("Event channels", null, HomeTile.MATCH, named));
+        HomeRows had = app.discover.rowsOfHome.now();
+        if (sport.isEmpty()) for (String s : new String[]{HomeRows.CHANNELS, HomeRows.NOW}) { HomeRows.Row r = had == null ? null : had.rows.get(s); if (r != null && !r.all.isEmpty()) rails.add(new Rail(r)); }
+        for (Map.Entry<String, List<Entry>> d : days.entrySet()) rails.add(new Rail(d.getKey(), null, HomeTile.MATCH, d.getValue()));
+        return !live.isEmpty() ? live : !later.isEmpty() ? later : named;
+    }
+    /** How it stands, asked again every minute while the page is open. The first answer also knows the competitions. */
+    private final Runnable scored = this::scores;
+    private boolean told;
+    private void scores() {
+        removeCallbacks(scored);
+        if (closed || !tv.scores.on()) return;
+        tv.ask(() -> tv.scores.load(events), (any, why) -> {
+            if (closed) return;
+            if (any != null && any) {
+                if (!told && line == -1) { for (Rail r : rails) away(r); rails.clear(); arrange(); stand(); line = -3; shift(-1); }
+                told = true;
+                again(rails);
+                if (at != null && match(at)) { detail(at); if (at.picture == null && look(at)) paint(); }
+            }
+            postDelayed(scored, 60000);
+        });
+    }
+    private void again(List<Rail> l) { for (Rail r : l) if (r.type == HomeTile.MATCH && r.list != null) for (int i = 0; i < r.list.getChildCount(); i++) ((HomeTile) r.list.getChildAt(i)).again(); }
+    /** Badges that are not known yet come in one after the other. */
+    private void badges(List<Entry> l) {
+        tv.sportArt.want(l, () -> {
+            if (closed) return;
+            again(rails);
+            if (at != null && at.airing != null && at.key.startsWith("match/") && at.picture == null) { Entry e = at; if (look(e)) paint(); }
+        });
+    }
+    private boolean look(Entry e) { e.picture = tv.sportArt.look(e.label, e.note, e.sub, e.sport, score(e)).back; return e.picture != null; }
+    private static boolean match(Entry e) { return e.airing != null && e.key.startsWith("match/"); }
+
     /** The new titles, with what can be done with them. */
     private void feature() {
-        featured.clear();
-        if (ready != null) featured.addAll(ready.hero);
+        if (events == null) { featured.clear(); if (ready != null) featured.addAll(ready.hero); }
         if (feature != null) { removeView(feature); removeView(dots); feature = null; }
         if (featured.isEmpty()) return;
         slide %= featured.size();
         feature = ui.line();
+        if (events != null) {
+            play = tool(ui.button("Watch", R.drawable.ic_play, 68, Ui.GLASS, () -> play(featured.get(slide))), "f", 0);
+            tool(ui.button("All channels", R.drawable.ic_tv, 68, Ui.GLASS, () -> { app.showChannels(); ChannelsScreen.fromLive = true; }), "f:all", 16);
+            tool(ui.tool("Search", R.drawable.ic_search, 68, Ui.GLASS, () -> app.showSearch("Channels")), "f:search", 16);
+            tool(ui.tool("Sport of the week", R.drawable.ic_calendar, 68, Ui.GLASS, () -> new Matches(app, this::again).week()), "f:week", 16);
+        } else {
         play = tool(ui.button("Play", R.drawable.ic_play, 68, Ui.GLASS, () -> play(featured.get(slide))), "f", 0);
         tool(ui.tool("Trailer", R.drawable.ic_trailer, 68, Ui.GLASS, () -> trailer(featured.get(slide))), "f:trailer", 16);
         tool(ui.tool("My list", R.drawable.ic_heart, 68, Ui.GLASS, () -> { Item t = featured.get(slide).item; app.save(t, TvDb.MINE); heart(t); }), "f:list", 16);
         tool(ui.tool("More", R.drawable.ic_more, 68, Ui.GLASS, () -> more(featured.get(slide))), "f:more", 16);
+        }
         addView(feature, ui.at(Ui.LEFT, 462, -2, 68));
         dots = ui.line();
         for (int i = 0; i < featured.size(); i++) {
@@ -292,7 +428,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         b.setOnFocusChangeListener((v, on) -> {
             had.onFocusChange(v, on);
             if (!on) { rest(false); return; }
-            lastFocused = "f";
+            if (events != null) lastEvent = "f"; else lastFocused = "f";
             shift(-1);
             turnTo(slide, false);
         });
@@ -301,6 +437,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     }
 
     private void heart(Item t) {
+        if (events != null) return;
         ImageView i = (ImageView) ((LinearLayout) feature.getChildAt(2)).getChildAt(0);
         i.setImageResource(tv.db.has(tv.who(), TvDb.MINE, t.key()) ? R.drawable.ic_heart_full : R.drawable.ic_heart);
     }
@@ -313,7 +450,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
 
     /** It moves by itself only while the highlight is on Play and nothing lies over the page. */
     private boolean still() {
-        return closed || feature == null || featured.size() < 2 || !play.isFocused() || app.panel() != null || !isAttachedToWindow() || turns >= ROUNDS * featured.size()
+        return closed || feature == null || events != null && tv.on("preview", true) || featured.size() < 2 || !play.isFocused() || app.panel() != null || !isAttachedToWindow() || turns >= ROUNDS * featured.size()
                 || android.os.Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled();
     }
 
@@ -343,7 +480,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         back.animate().scaleX(s).scaleY(s).setDuration(STAY + 700).setInterpolator(new LinearInterpolator()).start();
         // The next one is fetched ahead, so that turning is instant.
         Entry n = featured.get((slide + 1) % featured.size());
-        postDelayed(() -> { String p = n.card.wide != null ? n.card.wide : n.picture; if (!closed && p != null) app.pics.ahead(p); }, 1500);
+        postDelayed(() -> { String p = n.card != null && n.card.wide != null ? n.card.wide : n.picture; if (!closed && p != null) app.pics.ahead(p); }, 1500);
         postDelayed(turn, STAY);
     }
 
@@ -377,6 +514,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
 
     private void play(Entry e) {
         if (e.play != null) e.play.run();
+        else if (match(e) && e.preview != null) app.playTitle(e.airing.channel);
         else if (e.item != null && e.airing == null && e.press == null) app.playTitle(e.item);
         else press(e);
     }
@@ -492,7 +630,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     private final Runnable look = this::look;
     private void look() {
         removeCallbacks(look);
-        if (closed || web) return;
+        if (closed || apart) return;
         final List<Entry> l = new ArrayList<>();
         for (Rail r : rails) if (r.type == HomeTile.CHANNEL) l.addAll(r.all);
         if (l.isEmpty()) return;
@@ -628,7 +766,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
 
     /** Something came from another device: the row changes in place, and the highlight stays on its title. */
     void continued() {
-        if (closed || web) return;
+        if (closed || apart) return;
         Rail r = rail(HomeRows.CONTINUE);
         heads.clear();
         List<Entry> now = started(tv.db.recent(tv.who(), 120));
@@ -756,6 +894,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (line < 0 && feature != null) turnTo(slide, false); else { Rail r = rails.get(Math.max(0, line)); present(r.all.get(Math.min(r.place, r.all.size() - 1))); }
     }
 
+    boolean live() { return events != null; }
     /** How many cards are in a row; for the tests. */
     int count(String row) { Rail r = rail(row); return r == null ? 0 : r.all.size(); }
     /** The rows from top to bottom; for the tests. */
@@ -810,8 +949,8 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (unseen) { unseen = false; postDelayed(tvPreview, 900); }
         post(this::arrived);
         post(look);
-        String s = web ? lastSite : lastFocused;
-        if (s != null && (web || moved || feature == null) && !s.startsWith("f")) {
+        String s = web ? lastSite : events != null ? lastEvent : lastFocused;
+        if (s != null && (apart || moved || feature == null) && !s.startsWith("f")) {
             int cut = s.indexOf('|');
             for (Rail r : rails) {
                 if (!s.substring(0, cut).equals(r.name)) continue;
@@ -823,7 +962,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
                 Lists.focus(r.list, i);
                 return;
             }
-            if (!web && ready == null) wish = s;
+            if (!apart && ready == null) wish = s;
         }
         if (rails.isEmpty() && feature == null) {               // the titles are still being read
             title.setText(tv.first() == null ? "LectusPlay" : tv.first().name);
@@ -855,8 +994,29 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         int n = e.name.length();
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(n > 44 ? 52 : n > 30 ? 60 : n > 16 ? 72 : n > 12 ? 92 : 116));
     }
+    private boolean onAir(Entry e) { Scores.Score s = score(e); return s != null && s.live() || e.airing.show.start > 0 && e.airing.show.at(System.currentTimeMillis()); }
+    private static CharSequence live(String rest) {
+        android.text.SpannableString s = new android.text.SpannableString("LIVE   " + rest);
+        s.setSpan(new android.text.style.ForegroundColorSpan(0xFFFF5D6C), 0, 4, 0);
+        return s;
+    }
+    /** "Since 19:45, 48 min to go", or when it begins. */
+    private static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
+    private static String time(Entry e) {
+        TvDb.Show s = e.airing.show;
+        if (s.start == 0) return "";
+        long now = System.currentTimeMillis(), left = Math.max(1, (s.stop - now + 59999) / 60000);
+        if (!s.at(now)) return cap(Tv.day(s.start)) + ", " + Tv.clock(s.start);
+        return "Since " + Tv.clock(s.start) + ", " + (left < 60 ? "" : left / 60 + " h ") + (left % 60 == 0 ? "" : left % 60 + " min ") + "to go";
+    }
+    /** "2 - 1, 67', English Premier League", or since when it is on. */
+    private String stands(Entry e) {
+        Scores.Score s = score(e);
+        if (s == null || s.says().isEmpty()) return time(e);
+        return s.says() + (s.minute.isEmpty() ? "" : ", " + s.minute) + (s.league.isEmpty() ? "" : ", " + s.league);
+    }
     private void detail(Entry e) {
-        String s = e.film != null ? "" : e.sub;                      // a film that is not out yet says it above its name
+        String s = e.film != null ? "" : match(e) ? stands(e) : e.sub;                      // a film that is not out yet says it above its name
         detail.setText(s);
         Ui.gone(detail, s.isEmpty());
         story.setText(e.story);
@@ -867,7 +1027,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (e == at) return;
         final boolean first = at == null;
         at = e;
-        badge.setText(e.badge);
+        badge.setText(match(e) && onAir(e) ? live(e.badge) : e.badge);
         Ui.gone(badge, e.badge.isEmpty());
         title(e);
         detail(e);
@@ -875,7 +1035,10 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         for (ImageView v : wall) if (v != null) Ui.gone(v, e.scene == null);
         if (e.fresh != null) tv.news.want(e.fresh, x -> { if (at == e && !closed) detail.setText(x.words() + (x.dates().isEmpty() ? "" : ". " + x.dates())); });
 
-        boolean panel = e.url != null || e.preview != null;
+        final boolean match = match(e);
+        if (match) look(e);
+        back.plain = match;                                          // a match has a wide picture, or none
+        boolean panel = !match && (e.url != null || e.preview != null);
         final int tone = HomeTile.tone(ui, e);
         art.setVisibility(panel ? VISIBLE : INVISIBLE);
         words("");
@@ -888,6 +1051,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         live.setAlpha(0);
         app.livePreview(e.url, live);
 
+        if (match && e.picture == null) e.tone = tv.sportArt.look(e.label, e.note, e.sub, e.sport, score(e)).one;
         if (panel || e.picture == null && e.card == null && e.scene == null) { removeCallbacks(paint); noPicture(); ground(tone); return; }
         // While the highlight is moving only the words change; the picture follows once it rests.
         removeCallbacks(paint);
@@ -964,10 +1128,10 @@ final class HomeScreen extends Page implements MainActivity.Shows {
             t.setOnLongClickListener(v -> { more(e); return true; });
             t.focus = on -> {
                 if (!on) return;
-                if (web) lastSite = (String) t.getTag(); else lastFocused = (String) t.getTag();
+                if (web) lastSite = (String) t.getTag(); else if (events != null) lastEvent = (String) t.getTag(); else lastFocused = (String) t.getTag();
                 r.place = lastPlace = r.all.indexOf(e);
                 shift(rails.indexOf(r));
-                present(e);
+                if (r.type != HomeTile.PILL) present(e); else preview(e.name);
             };
         }
     }

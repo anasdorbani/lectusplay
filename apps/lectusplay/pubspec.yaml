@@ -1,7 +1,7 @@
 name: lectusplay
 description: LectusPlay, a TV player for your own service, on phones, tablets and computers.
 publish_to: none
-version: 0.5.0+10
+version: 0.5.1+11
 
 environment:
   sdk: ^3.14.4
@@ -51,6 +51,7 @@ flutter:
     - assets/fonts/OFL.txt
     - assets/licences/
     - assets/read/
+    - assets/sport/
     - assets/start/
     - assets/logos/
   fonts:

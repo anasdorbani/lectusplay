@@ -59,9 +59,9 @@ class Demo extends Library with DemoLive, DemoChannels, People, Limits, DemoSetu
   ];
   @override
   List<Channel> get samples => all;
-  static const _day = {
+  static final _day = {
     'c1': ['Evening news', 'Sport', 'Business tonight'], 'c2': ['Morning on the river', 'Afternoon', 'Evening'], 'c3': ['Harbour City v Northgate', 'Full time', 'Rowing'], 'c5': ['Open final, set three', 'Rowing', 'Table tennis'],
-    'c6': ['Safety Last!', 'Shorts', 'The General'], 'c7': ['Bedtime stories', 'Lullabies', 'Night light'], 'c8': ['Rivers of ice', 'The bridge', 'Salt'], 'c9': ['The quiet hour', 'Night music', 'Encore'], 'c10': ['Tide tables', 'Sailing', 'The pier'],
+    'c6': [films[9].name, 'Shorts', films[0].name], 'c7': ['Bedtime stories', 'Lullabies', 'Night light'], 'c8': ['Rivers of ice', 'The bridge', 'Salt'], 'c9': ['The quiet hour', 'Night music', 'Encore'], 'c10': ['Tide tables', 'Sailing', 'The pier'],
   };
   static const _names = ['The first night', 'Fog warning', 'A fair wind', 'Northeaster', 'Eight bells', 'The long watch'];
 
@@ -83,7 +83,7 @@ class Demo extends Library with DemoLive, DemoChannels, People, Limits, DemoSetu
   Future<List<Shelf>> shelves(Kind kind) async {
     final l = _all(kind), noir = l.where((i) => i.genre != 'comedy').toList();
     return empty ? const [] : [
-      Shelf('For you', note: 'Because you watched ${kind == Kind.movie ? 'Safety Last!' : 'The Keeper’s Log'}', items: [...noir.reversed, ...l.where((i) => i.genre == 'comedy')]),
+      Shelf('For you', note: 'Because you watched ${kind == Kind.movie ? films[9].name : 'The Keeper’s Log'}', items: [...noir.reversed, ...l.where((i) => i.genre == 'comedy')]),
       Shelf('Streaming services', apps: [for (final (i, (n, c)) in const [('Netflix', 4210), ('HBO Max', 1804), ('Disney+', 1377), ('Prime Video', 3920), ('Apple TV+', 212), ('Paramount+', 640), ('ARD', 88)].indexed) App('a$i', n, c, l.skip(i % 3).take(3).toList())]),
       Shelf('Popular', items: l, ask: const Ask(all: true)),
       Shelf('Added lately', items: l.reversed.toList(), ask: const Ask(all: true, sort: 1)),

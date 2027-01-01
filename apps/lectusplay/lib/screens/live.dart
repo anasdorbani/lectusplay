@@ -37,7 +37,10 @@ part 'live_wide.dart';
 class LiveScreen extends StatefulWidget {
   /// Live TV was opened since the app began: only the first time may start the last channel.
   static bool begun = false;
-  const LiveScreen({super.key});
+  const LiveScreen({super.key, this.events});
+
+  /// The way back to what is live, for who came from there.
+  final VoidCallback? events;
   @override
   State<LiveScreen> createState() => _LiveScreenState();
 }
@@ -399,6 +402,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   /// The group, the order and the search; or the field to search in.
   Widget _head(double size) => Row(children: [
+    if (widget.events case final back?) Padding(padding: const EdgeInsets.only(right: 10), child: Round('back', 'Live events', back)),
     Expanded(child: Align(alignment: Alignment.centerLeft, child: Press(
       label: '${group.name}, choose a group', onTap: _groups,
       child: SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(size, 700))), const SizedBox(width: 8), Ic('down', size: size)]))))),
@@ -503,7 +507,7 @@ class _LiveScreenState extends State<LiveScreen> {
     final page = switch (room) { Room.phone when size.width > size.height => _side(home, safe), Room.phone => _phone(home, size), Room.upright => _upright(home), _ => _broadPage(home, size, safe) };
     final level = room == Room.wide || room == Room.desk ? wide.level : 1;
     return PopScope(
-      canPop: !searching && level == 1, onPopInvokedWithResult: (gone, _) { if (!gone) searching ? _close() : _level(1); },
+      canPop: !searching && level == 1 && widget.events == null, onPopInvokedWithResult: (gone, _) { if (!gone) searching ? _close() : level != 1 ? _level(1) : widget.events!(); },
       child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: ColoredBox(color: const Color(0xFF000000), child: TweenAnimationBuilder<Rect?>(
         // It glides to its new place when the search opens, but is simply there when the window changes.
         key: ValueKey((size, safe)), tween: RectTween(end: home), duration: still ? Duration.zero : glideTime, curve: glide, child: page,

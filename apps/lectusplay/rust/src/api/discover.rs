@@ -3,7 +3,7 @@ use super::library::{Core, TitleOut, plain};
 use flutter_rust_bridge::frb;
 use lectusplay_core as core;
 use lectusplay_core::{Catalog, Discover, Kind, OtherLogin, OwnList, TraktCode};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// A row of titles. `page` is 0 for Home, 1 movies, 2 shows.
 pub struct ShelfOut {
@@ -575,14 +575,26 @@ impl Core {
     pub fn events(&self, from: i64, to: i64) -> Vec<EventOut> {
         let (channels, l) = self.shown(from - 8 * 3_600_000, to);
         let sports: Vec<bool> = channels.iter().map(|t| t.genres >> 1 & 1 == 1).collect();
+        let told: HashSet<usize> = l.iter().map(|x| x.0).collect();
+        // A channel that is there for one event and says when: as good as a line of the guide. Services leave those of last week there.
+        let dated: HashMap<usize, core::Programme> = (0..channels.len())
+            .filter(|i| sports[*i])
+            .filter_map(|i| {
+                let t = &channels[i];
+                let start = core::event_start(&t.name)?;
+                core::event_channel(&t.name)?;
+                Some((i, core::Programme { channel: String::new(), start, stop: start + core::EVENT_LONG, title: t.name.clone(), text: None }))
+            })
+            .collect();
         let found = core::find_events(
             l.iter()
+                .map(|(i, p)| (*i, p))
+                .chain(dated.iter().filter(|(i, p)| !told.contains(i) && p.start < to).map(|(i, p)| (*i, p)))
                 .filter(|(_, p)| p.stop > from)
-                .map(|(i, p)| (*i, sports[*i], p)),
+                .map(|(i, p)| (i, sports[i], p)),
         );
-        let told: HashSet<usize> = l.iter().map(|x| x.0).collect();
         let named = channels.iter().enumerate().filter_map(|(i, t)| {
-            let what = (sports[i] && !told.contains(&i)).then(|| core::event_channel(&t.name))??;
+            let what = (sports[i] && !told.contains(&i) && !dated.contains_key(&i)).then(|| core::event_channel(&t.name))??;
             Some(core::Event {
                 what,
                 start: 0,
