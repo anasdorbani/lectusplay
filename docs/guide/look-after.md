@@ -17,7 +17,7 @@ Settings, **Home itself**, **Backup**. A copy has your people, lists, services a
 
 Settings, **Library** says how films are made smaller for a device or a slow connection. There you can test it, choose when it may prepare films, and set the largest size away from home.
 
-- The Docker image has all it needs. Without Docker, LectusPlay Home gets FFmpeg when you allow it, about 80 MB.
+- The Docker image has all it needs. Without Docker, LectusPlay Home gets FFmpeg when you allow it, up to 70 MB.
 - **A graphics chip** makes it many times faster. With Docker you have to give it to the container: [compose.yaml](../../apps/home/compose.yaml) says how. We tried Intel chips only.
 
 ## Who watches

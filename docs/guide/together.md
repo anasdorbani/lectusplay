@@ -24,6 +24,6 @@ A link works at home. For friends elsewhere LectusPlay Home needs [an address of
 
 ## Play on another screen
 
-**More choices**, **Play on another screen** sends a film to a Chromecast or to a TV that knows DLNA. LectusPlay Home sends the film, so it goes on when your phone sleeps. This works only at home.
+**More choices**, **Play on another screen** sends a film to a Chromecast or to a TV that knows DLNA. LectusPlay Home sends the film, so it goes on when your phone sleeps. Films and channels of a TV service work too, but shows only from your own library. This works only at home.
 
 We tried it with programs that act like such screens, not with every real one. If yours does not work, [tell us](https://github.com/anasdorbani/lectusplay/issues). Is LectusPlay on your TV? Then **Play on the TV** is the better way.

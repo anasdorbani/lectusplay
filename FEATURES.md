@@ -219,7 +219,7 @@ These are for films of LectusPlay Home.
 |---|---|
 | Watch together, everybody on their own device, at the same second | More choices on a title, Watch together. Not on a TV yet |
 | A link for a guest: one film or show, for some days, without an account | On the title's page, More, A link for a guest. Settings, Home itself takes it back |
-| Send a film to a Chromecast or a DLNA TV | More choices, Play on another screen. At home only. Tried with programs that act like such screens |
+| Send a film to a Chromecast or a DLNA TV | More choices, Play on another screen. Also films and channels of a TV service, but shows only from your own library. At home only. Tried with programs that act like such screens |
 
 ## Search and history
 
