@@ -2509,6 +2509,38 @@
    "h": 1840,
    "title": "A book in depth, phone (scrolls)",
    "radius": 36
+  },
+  "NewKeepDesk.dc.html": {
+   "x": 0,
+   "y": 76768,
+   "w": 1440,
+   "h": 900,
+   "title": "The same, computer",
+   "radius": 24
+  },
+  "NewKeepPhone.dc.html": {
+   "x": 1520,
+   "y": 76768,
+   "w": 390,
+   "h": 844,
+   "title": "Settings, Backup: one by itself, phone",
+   "radius": 36
+  },
+  "NewKeepWherePhone.dc.html": {
+   "x": 1990,
+   "y": 76768,
+   "w": 390,
+   "h": 844,
+   "title": "Where the backup goes",
+   "radius": 36
+  },
+  "NewAirPhone.dc.html": {
+   "x": 2460,
+   "y": 76768,
+   "w": 390,
+   "h": 844,
+   "title": "The player while the picture is on another screen",
+   "radius": 36
   }
  },
  "order": [
@@ -2823,7 +2855,11 @@
   "NewAlbumMorePhone.dc.html",
   "NewBookDesk.dc.html",
   "NewBookTv.dc.html",
-  "NewBookPhone.dc.html"
+  "NewBookPhone.dc.html",
+  "NewKeepDesk.dc.html",
+  "NewKeepPhone.dc.html",
+  "NewKeepWherePhone.dc.html",
+  "NewAirPhone.dc.html"
  ],
  "notes": {
   "row0": {
@@ -3112,6 +3148,13 @@
    "text": "New, 13: in depth, an album and a book",
    "kind": "title1",
    "maxW": 7900
+  },
+  "row41": {
+   "x": 0,
+   "y": 76538,
+   "text": "New, 14: a backup by itself, and AirPlay",
+   "kind": "title1",
+   "maxW": 2850
   }
  },
  "designSystems": []

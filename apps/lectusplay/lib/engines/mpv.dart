@@ -13,6 +13,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../engine.dart';
 import '../small.dart';
 import '../subtitles.dart' show Said;
+import 'apple.dart';
 import 'steady.dart';
 
 /// Computers, iPhone and iPad: libmpv through media_kit.
@@ -286,7 +287,7 @@ class MpvEngine extends Steady {
   String get soundCodec => _sound.isEmpty ? '' : codecName(_of('audio').where((t) => t.on).firstOrNull?.codec ?? _sound);
 
   @override
-  bool get canFloat => SmallWindow.can;
+  bool get canFloat => SmallWindow.can || AppleEngine.floats;
   @override
   bool get floating => SmallWindow.on.value;
   @override

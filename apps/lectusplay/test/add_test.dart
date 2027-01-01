@@ -53,7 +53,7 @@ class Picks extends Folders {
   final ({String path, String mark})? folder;
   final ({String path, String name})? file;
   @override
-  Future<({String path, String mark})?> choose() async => broken ? throw 'no' : folder;
+  Future<({String path, String mark})?> choose({bool write = false}) async => broken ? throw 'no' : folder;
   @override
   Future<({String path, String name})?> playlist() async => broken ? throw 'no' : file;
 }

@@ -12,15 +12,16 @@ class Folders {
   /// Phones and tablets keep every app in its own corner, so only computers have folders to choose.
   bool get there => !kIsWeb && (Platform.isLinux || Platform.isMacOS || Platform.isWindows);
 
-  Future<({String path, String mark})?> choose() async {
-    if (Platform.isMacOS) return _of(await _mac.invokeMapMethod<String, String>('choose'));
-    final u = await FilePicker.pickDirectory(dialogTitle: 'Folder with films');
+  /// [write] is for backups: the app then also writes there, and an iPhone or iPad has folders, too.
+  Future<({String path, String mark})?> choose({bool write = false}) async {
+    if (Platform.isMacOS || Platform.isIOS) return _of(await _mac.invokeMapMethod<String, String>('choose', write));
+    final u = await FilePicker.pickDirectory(dialogTitle: write ? 'Folder for the backup' : 'Folder with films');
     return u == null ? null : (path: u.toFilePath().replaceFirst(RegExp(r'(?<=.)[/\\]$'), ''), mark: '');
   }
 
   /// Lets the app into a folder that was chosen before. [mark] comes back changed when macOS wants a new one.
   static Future<({String path, String mark})?> open(String mark) async {
-    if (kIsWeb || !Platform.isMacOS) return null;
+    if (kIsWeb || !Platform.isMacOS && !Platform.isIOS) return null;
     try { return _of(await _mac.invokeMapMethod<String, String>('open', mark)); } catch (_) { return null; }
   }
 

@@ -204,8 +204,9 @@ class _ChoicesState extends State<_Choices> {
           constraints: const BoxConstraints(minHeight: 52), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), decoration: BoxDecoration(color: i == widget.on ? Hue.here : null, borderRadius: BorderRadius.circular(16)),
           child: Row(children: [
             if (c.icon != null) ...[Ic(c.icon!, color: Hue.soft), const SizedBox(width: 16)],
-            Expanded(child: Text(c.text, style: type(17, 600))),
-            if (c.note.isNotEmpty) Text(c.note, style: type(14, 500, Hue.dim)),
+            // A long note goes under it, where there is room for it.
+            Expanded(child: c.note.length < 24 ? Text(c.text, style: type(17, 600)) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(c.text, style: type(17, 600)), Text(c.note, style: type(14, 500, Hue.dim, 19))])),
+            if (c.note.isNotEmpty && c.note.length < 24) Text(c.note, style: type(14, 500, Hue.dim)),
             if (i == widget.on) const Ic('check', size: 20),
           ])))),
     ])),

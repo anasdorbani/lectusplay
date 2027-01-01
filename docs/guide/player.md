@@ -37,7 +37,7 @@ The lighter stretch on the line is loaded already. More, **Network and picture**
 - **Quality**, for films of LectusPlay Home, Jellyfin and Emby: as it is, or smaller for a slow connection. On a TV it is under Picture.
 - **Chapters**, when the file has them. Small pictures show where you land on the line.
 - **Picture shape** and **sleep timer**.
-- **Small window**, on Android, keeps the film in a corner while you do something else.
+- **Small window**, on Android, iPhone and iPad, keeps the film in a corner while you do something else.
 - **Play on the TV**, on a phone or computer, sends what you watch to your TV.
 
 Something does not play? See [It stops or does not play](wrong-playing.md).

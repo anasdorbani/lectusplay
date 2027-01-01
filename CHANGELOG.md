@@ -14,6 +14,10 @@ Not in a release yet.
 
 All on phones, tablets, computers and in the browser.
 
+### Your things, safe
+
+- **Automatic backup**, every day or week: to a folder, also one of iCloud Drive, Google Drive or Dropbox, to a file in Google Drive on Android, or to Nextcloud and other WebDAV servers. Locked with your password if you like.
+
 ### Watching TV
 
 - **Sport today**: matches found in the guide of your own channels, with their times, and the teams you follow first. Phones, tablets, computers and the browser.
@@ -27,6 +31,7 @@ All on phones, tablets, computers and in the browser.
 
 ### In the player
 
+- **AirPlay** on iPhone, iPad and Mac, and **a small window** on iPhone and iPad. Apple's own player takes over at the same second and hands back afterwards.
 - **A small window that stays on top** of other programs, on Windows, Mac and Linux.
 - "4K", "HDR" and "Dolby Vision" beside the facts of a film, also when there is only one version.
 - On computers, Dolby and DTS can go straight to an amplifier.

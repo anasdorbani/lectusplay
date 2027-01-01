@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'auto_backup.dart';
 import 'data.dart';
 import 'demo.dart';
 import 'demo_music.dart';
 import 'engine.dart';
+import 'engines/apple.dart';
 import 'engines/media3.dart';
 import 'engines/media3_sound.dart';
 import 'engines/mpv.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
@@ -20,6 +22,7 @@ import 'links.dart';
 import 'listen.dart';
 import 'look.dart';
 import 'notices_system.dart' if (dart.library.js_interop) 'web/no_notices.dart';
+import 'pick.dart';
 import 'pictures.dart';
 import 'real.dart';
 import 'record.dart';
@@ -46,6 +49,7 @@ Future<void> main(List<String> args) async {
   await Faces.one.load();
   if (const bool.fromEnvironment('DEMO')) { final d = Demo(); demoMusic(d); return runApp(LectusPlay(library: d, start: true)); }
   Platform.isAndroid ? Media3Engine.start() : MpvEngine.start();
+  AppleEngine.start();
   Platform.isAndroid ? Media3Sounder.start() : MpvSounder.start();
   LicenseRegistry.addLicense(licences);
   await RustLib.init();
@@ -55,6 +59,7 @@ Future<void> main(List<String> args) async {
   await library.takeAlong(await getApplicationSupportDirectory());
   plans = await Plans.start(library, await getApplicationSupportDirectory());
   listen(library);
+  AutoBackup.one = AutoBackup(() => library.kept, library.keep, library.backup, (mark) async => (await Folders.open(mark))?.path);
   Theme8.one.begin(library.choice('theme', 'Purple'));
   unawaited(SystemNotices.start());
   runApp(LectusPlay(library: library, start: true));
@@ -63,9 +68,10 @@ Future<void> main(List<String> args) async {
 
 /// Now, each time the app comes back to the front, and every hour while it stays open: [Real.begin] knows what is due.
 void keepFresh(Real library) {
-  AppLifecycleListener(onResume: () { HomeHere.one.awake(); library.begin(); });
-  Timer.periodic(const Duration(hours: 1), (_) => library.begin());
+  AppLifecycleListener(onResume: () { HomeHere.one.awake(); library.begin(); AutoBackup.one?.look(); });
+  Timer.periodic(const Duration(hours: 1), (_) { library.begin(); AutoBackup.one?.look(); });
   library.begin();
+  AutoBackup.one?.look();
 }
 
 /// What Flutter does not find by itself: the font and the player. The first line of a file names what it is about.

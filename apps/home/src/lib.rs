@@ -5,6 +5,10 @@
 mod away;
 mod films;
 mod keep;
+#[path = "care/lock.rs"]
+#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+mod lock;
+pub use lock::{locked, opened};
 #[path = "../../core/src/login.rs"]
 mod login;
 mod logins;

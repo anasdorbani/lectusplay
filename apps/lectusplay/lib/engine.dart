@@ -149,6 +149,9 @@ abstract class Engine extends ChangeNotifier {
   bool get floating => false;
   Future<void> float();
 
+  /// The name of another screen that has the picture now, such as an Apple TV; "" while it is here.
+  String get elsewhere => '';
+
   /// The bare picture, no controls. The stream goes on when it moves to another page,
   /// and it may be shown in two places for a moment, while a small picture grows to the full screen.
   /// Without [fit] it follows the viewer's choice in [Engine.fit].
@@ -164,6 +167,9 @@ class Covered extends InheritedWidget {
   @override
   bool updateShouldNotify(Covered old) => old.by != by;
 }
+
+/// The address of a title for a player that cannot take every kind of file.
+typedef Way = ({String url, Map<String, String> headers});
 
 /// The one thing that plays. The service allows a single connection, so the old one is always closed before the next opens.
 class Deck extends ChangeNotifier {
@@ -190,7 +196,34 @@ class Deck extends ChangeNotifier {
   void play(Playing s, {bool still = false}) {
     playing = s;
     _still = still;
+    _first = _at = null;
     engine ??= Engine.make();
+    _tell();
+    _work();
+  }
+
+  // ---- in another player for a while, which is there for AirPlay
+  Future<Way> Function(Playing)? _through;
+  Way? _first;
+  Duration? _at;
+
+  /// A word for whoever watches, about what just happened here; read once.
+  String _word = '';
+  String get word { final w = _word; _word = ''; return w; }
+
+  /// What plays goes on in an engine of [make], from where it is, and what is played after it too: [through] says how that one gets it, [first] is the answer for what plays now.
+  void over(Engine Function() make, Way first, Future<Way> Function(Playing) through) { if (engine == null) return; _through = through; _first = first; _swap(make()); }
+
+  /// It goes on in the usual one.
+  void back([String why = '']) { if (_through == null) return; _through = _first = null; _word = why; _swap(Engine.make()); }
+
+  void _swap(Engine to) {
+    final was = engine!, s = playing!;
+    _still = !was.playing && !was.waiting;
+    if (!s.live) { _at = was.position > Duration.zero ? was.position : null; to.speed = was.speed; }
+    to..volume = was.volume..fit = was.fit;
+    _old.add(was);
+    engine = to; _open = null;
     _tell();
     _work();
   }
@@ -209,6 +242,7 @@ class Deck extends ChangeNotifier {
     if (engine == null || only != null && !identical(playing, only)) return;
     _old.add(engine!);
     engine = playing = _open = null;
+    _through = _first = _at = null;
     _tell();
     _work();
   }
@@ -229,10 +263,21 @@ class Deck extends ChangeNotifier {
         await _stop(engine!);
       } else {
         final s = _open = playing!;
+        var (:url, :headers) = (url: s.url, headers: s.headers);
+        if (_through case final way?) {
+          try { (:url, :headers) = _first ?? await way(s); } catch (_) {
+            // This one only goes the usual way.
+            if (engine != null && identical(s, playing)) { _through = null; _old.add(engine!); engine = Engine.make(); _tell(); }
+          }
+          _first = null;
+          if (engine == null || !identical(s, playing)) continue;
+        }
+        final from = _at ?? s.from;
+        _at = null;
         final wide = s.item?.wide ?? '';
         engine!.gain = s.gain;
-        engine!.beside(s.more, s.headers);
-        unawaited(engine!.open(s.url, s.from, live: s.live, poster: s.channel?.picture ?? (wide.isEmpty ? s.episode?.picture ?? '' : wide), about: Duration(minutes: s.episode?.minutes ?? s.item?.minutes ?? 0), headers: s.headers));
+        engine!.beside(s.more, headers);
+        unawaited(engine!.open(url, from, live: s.live, poster: s.channel?.picture ?? (wide.isEmpty ? s.episode?.picture ?? '' : wide), about: Duration(minutes: s.episode?.minutes ?? s.item?.minutes ?? 0), headers: headers));
         if (_still) engine!.pause();
       }
     }

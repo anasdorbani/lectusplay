@@ -38,11 +38,11 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 | Playlist | Link | Link or file | Link or file | Link |
 | Recording on LectusPlay Home | Yes | Yes | Yes | Yes |
 | Recording on the device itself | Yes | Android only, while the app is open | While the app is open | No |
-| Small window | No | Android | Yes | Where the browser has it |
+| Small window | No | Yes | Yes | Where the browser has it |
 | Send what plays to the TV | | More, Play on the TV | More, Play on the TV | No |
 | Be the home for the others | Settings, Your devices, Use this TV as the home | The same. On an iPhone or iPad only while LectusPlay is open | The same, while LectusPlay is open | It comes from the home |
 | Websites, voice search, decoder, frame rate, another player | Yes | No | No | No |
-| Backup | A file on your phone | A file | A file | No, everything is on the home |
+| Backup | A file on your phone | By itself, or a file | By itself, or a file | No, everything is on the home |
 
 **LG and Samsung TVs** open LectusPlay in their own browser, at the address of LectusPlay Home with `/tv/` behind it: films, shows, live TV, music and photos. It is new and was not tried on a real TV. More in the [guide](docs/guide/lg-samsung.md).
 
@@ -227,6 +227,7 @@ These are for films of LectusPlay Home.
 |---|---|
 | Watch together, everybody on their own device, at the same second | More choices on a title, Watch together. Not on a TV yet |
 | A link for a guest: one film or show, for some days, without an account | On the title's page, More, A link for a guest. Settings, Home itself takes it back |
+| AirPlay | iPhone, iPad and Mac: the AirPlay button of the player. Apple's own player takes over at the same second and hands back afterwards. It knows MP4 and HLS; other films need LectusPlay Home, Jellyfin or Emby, which change them on the way |
 | Send a film to a Chromecast or a DLNA TV | More choices, Play on another screen. Also films and channels of a TV service, but shows only from your own library. At home only. Tried with programs that act like such screens |
 
 ## Search and history
@@ -291,6 +292,7 @@ All your devices keep the same place, lists, people and services. It needs a hom
 - Kids profiles never see adult titles and start with titles up to 12, without recording and without Settings beyond the look and subtitles.
 - A PIN also guards adult titles, which are hidden at first, and leaving a Kids profile.
 - Backup and restore: Settings, Backup. On a TV, scan the code with your phone; it works only while that code is on the TV. The file holds your passwords.
+- On phones, tablets and computers a backup is also made by itself, every day or week: to a folder (also one of iCloud Drive, Google Drive or Dropbox), on Android to a file (also in Google Drive), or to a WebDAV server such as Nextcloud. With a password it is locked. The newest five stay; the one file on Android is written over each time.
 - LectusPlay Home makes a copy of its data each week and before a new version: Settings, Home itself, Backup. There you also take one along with a password, or put one back.
 - Settings, Home itself also has: who watches now and what was watched, what happened in plain words, the disks, keys for your own programs, and news to Discord, ntfy, Gotify or your own address.
 - A new version: LectusPlay says so on Home, with what is new. Turn off in Settings, About.

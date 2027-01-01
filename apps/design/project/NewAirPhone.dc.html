@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The player while the picture is on another screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif}.breath{animation:breath 1.6s ease-in-out infinite alternate}@keyframes breath{from{opacity:.45}to{opacity:1}}
+a{color:#C4A5FF}a:hover{color:#fff}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #000; color: #fff; font-family: 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif">
+<div style="position: absolute; left: 0px; top: 250px; width: 390px; "><div style="display: flex; flex-direction: column; align-items: center; gap: 14px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 40px; height: 40px; display: block; flex-shrink: 0"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1M12 15l5 6H7z" fill="none" stroke="#C9C3D6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p style="margin: 0; font-size: 20px; line-height: 27px; font-weight: 700; color: #fff; ">Plays on Living room</p></div></div><div style="position: absolute; left: 20px; top: 54px;  "><button aria-label="Back" style="width: 44px; height: 44px; flex-shrink: 0; border: 0; padding: 0; border-radius: 22px; background: rgba(255,255,255,0.12); color: #fff; display: flex; align-items: center; justify-content: center; "><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 22px; height: 22px; display: block; flex-shrink: 0"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div style="position: absolute; left: 326px; top: 54px;  "><button aria-label="AirPlay" style="width: 44px; height: 44px; flex-shrink: 0; border: 0; padding: 0; border-radius: 22px; background: #7C3AED; color: #fff; display: flex; align-items: center; justify-content: center; "><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 22px; height: 22px; display: block; flex-shrink: 0"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1M12 15l5 6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div style="position: absolute; left: 20px; top: 690px; width: 350px; "><div style="display: flex; align-items: center; gap: 12px; "><p style="margin: 0; font-size: 14px; line-height: 19px; font-weight: 600; color: #C9C3D6; ">12:40</p><div style="flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.2)"><div style="width: 34%; height: 4px; border-radius: 4px; background: #C9A7FF"></div></div><p style="margin: 0; font-size: 14px; line-height: 19px; font-weight: 600; color: #C9C3D6; ">1:28:10</p></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

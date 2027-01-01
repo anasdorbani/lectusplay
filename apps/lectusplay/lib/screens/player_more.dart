@@ -91,6 +91,7 @@ extension _More on _PlayerScreenState {
     void go(VoidCallback then) { side.close(); then(); }
     return [
       if (!live && playing.episode != null) SideRow('More like this', () => go(() => _open(similar: true)), icon: 'layers'),
+      if (AppleEngine.can) SideRow('AirPlay', () => go(_air), icon: 'airplay', value: e.elsewhere),
       if (e.canFloat) SideRow('Small window', () => go(_small), icon: 'popup'),
       if (!kIsWeb) SideRow('Play on the TV', () => go(_remote), icon: 'remote'),
       if (_canAsk && !_together) SideRow('Watch together', () => go(_askAlong), icon: 'users'),

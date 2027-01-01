@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../auto_backup.dart';
 import '../data.dart' hide Source;
 import '../engine.dart' show Fit, WordsLook;
 import '../faces.dart' show RoundChoice, ringed;
@@ -13,6 +14,7 @@ import '../go.dart';
 import '../look.dart';
 import '../own_lists.dart' show ownListsOf;
 import '../outside.dart';
+import '../pick.dart' show Folders;
 import '../parts.dart';
 import '../setup.dart';
 import '../subtitles.dart' show Online;
@@ -22,6 +24,7 @@ import 'marks.dart' show Source;
 import 'recordings.dart';
 import 'channels_pane.dart';
 import 'service_groups.dart';
+import 'library.dart' show Choice, choose;
 import 'services.dart';
 import 'sign_in.dart' show Turning;
 import '../tapes.dart';
@@ -251,10 +254,10 @@ class _TraktState extends State<TraktCode> {
 /// Where a backup is written and read: the system's own window. The tests put something else in its place.
 abstract final class BackupFile {
   static Future<bool> Function(String name, String text) save = (name, text) async => await FilePicker.saveFile(fileName: name, bytes: utf8.encode(text), mimeType: 'application/json') != null;
-  static Future<String?> Function() open = () async {
+  static Future<Uint8List?> Function() open = () async {
     final any = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
-    final f = await FilePicker.pickFile(type: any ? FileType.any : FileType.custom, allowedExtensions: any ? null : const ['json']);
-    return f == null ? null : utf8.decode(await f.readAsBytes(), allowMalformed: true);
+    final f = await FilePicker.pickFile(type: any ? FileType.any : FileType.custom, allowedExtensions: any ? null : const ['json', 'locked']);
+    return f?.readAsBytes();
   };
 }
 
@@ -269,24 +272,93 @@ class BackupPane extends StatelessWidget {
     } catch (_) { if (context.mounted) say(context, 'The backup could not be saved there.'); }
   }
 
-  Future<void> _open(BuildContext context, Setup lib) async {
+  Future<void> _open(BuildContext context, Setup lib, Future<Uint8List?> Function() from, {String password = ''}) async {
     try {
-      final text = await BackupFile.open();
+      final file = await from();
+      if (file == null || !context.mounted) return;
+      final text = await AutoBackup.read(file, password, (tries) async {
+        String? open;
+        if (context.mounted) await typed(context, 'This backup is locked', const [('Its password', '', true)], (l) async => (open = await tries(l.first)) == null ? 'That is not its password.' : null, button: 'Open it');
+        return open;
+      });
       if (text == null || !context.mounted || !await sure(context, 'Use this backup?', 'It takes the place of the services, people, lists and settings that are here now.', 'Use it')) return;
       await lib.restore(text);
       Theme8.one.use((lib as Library).choice('theme', 'Purple'));
       if (context.mounted) say(context, 'Everything is back.');
-    } on FormatException { if (context.mounted) say(context, 'This is not a backup of LectusPlay.'); } catch (_) { if (context.mounted) say(context, 'The file could not be read.'); }
+    } on FormatException { if (context.mounted) say(context, 'This is not a backup of LectusPlay.'); } on String catch (s) { if (context.mounted) say(context, s); } catch (_) { if (context.mounted) say(context, 'The file could not be read.'); }
   }
+
+  /// Where to, then the password, then the first one is made at once.
+  Future<void> _begin(BuildContext context, AutoBackup auto) async {
+    final phone = Platform.isAndroid, apple = Platform.isIOS;
+    final n = await choose(context, title: 'Where should it go?', choices: [
+      phone ? const Choice('A file', icon: 'save', note: 'On this device or in Google Drive') : Choice('A folder', icon: 'folder', note: apple ? 'Also in iCloud Drive' : 'Also one that Google Drive, iCloud or Dropbox keeps'),
+      const Choice('A server with WebDAV', icon: 'server', note: 'Nextcloud, or a disk at home'),
+    ]);
+    if (n == null || !context.mounted) return;
+    Map<String, String>? to;
+    if (n == 0) {
+      try {
+        if (phone) {
+          final f = await FileShelf.choose();
+          if (f != null) to = {'where': 'file', 'uri': f.uri, 'place': f.name};
+        } else {
+          final f = await Folders.one.choose(write: true);
+          if (f != null) to = {'where': 'folder', 'path': f.path, 'mark': f.mark, 'place': f.path.split(RegExp(r'[/\\]')).last};
+        }
+      } catch (_) { if (context.mounted) say(context, 'This place cannot be used.'); return; }
+    } else {
+      await typed(context, 'A server with WebDAV', const [('Address of the folder', '', false), ('Name', '', false), ('Password', '', true)], (l) async {
+        final u = Uri.tryParse(l[0].contains('://') ? l[0] : 'https://${l[0]}');
+        if (u == null || u.host.isEmpty || !const {'http', 'https'}.contains(u.scheme)) return 'This is not an address.';
+        await DavShelf('$u', l[1], l[2]).all();
+        to = {'where': 'dav', 'url': '$u', 'user': l[1], 'pass': l[2], 'place': u.host};
+        return null;
+      }, button: 'Next', words: 'A folder on it that is there already.', keyboard: TextInputType.url);
+    }
+    if (to == null || !context.mounted) return;
+    Future<String?> start(String p) async {
+      if (p.isNotEmpty && p.length < 8) return 'It needs 8 characters or more.';
+      await auto.begin(to!, password: p);
+      return null;
+    }
+    await typed(context, 'A password for the backup', const [('Password', '', true)], (l) => start(l.first), button: 'Start', words: 'Your logins are in it. With a password nobody else can open it, and nobody can help when you forget it. Leave it empty for none.');
+    if (context.mounted && auto.on) say(context, 'The first backup is made.');
+  }
+
+  List<Widget> _auto(BuildContext context, AutoBackup a, Setup lib, DateTime now) => [
+    if (!a.on) Line('sync', 'Automatic backup', value: 'Off', onTap: () => _begin(context, a)) else ...[
+      Line('sync', 'Automatic backup', value: a.weekly ? 'Every week' : 'Every day', onTap: () async {
+        final n = await choose(context, title: 'How often?', on: a.weekly ? 1 : 0, choices: const [Choice('Every day'), Choice('Every week')]);
+        if (n != null) a.often(week: n == 1);
+      }),
+      Line('check', 'Make one now', value: switch (a.last) { final d? => ago(now.difference(d)), _ => '' }, end: a.busy ? const SizedBox(width: 24, height: 24, child: Turning()) : null, onTap: a.busy ? null : () async {
+        try { await a.run(); if (context.mounted) say(context, 'Backup saved.'); } catch (e) { if (context.mounted) say(context, whyNot(e)); }
+      }),
+      Line('reload', 'Put one back', onTap: () async {
+        try {
+          final all = await a.all();
+          if (!context.mounted) return;
+          if (all.isEmpty) return say(context, 'There is no backup yet.');
+          final n = all.length == 1 ? 0 : await choose(context, title: 'Which one?', choices: [for (final f in all) Choice(f.replaceFirst('LectusPlay ', '').replaceFirst(RegExp(r'\.\w+$'), '').replaceAll('.', ':'))]);
+          if (n != null && context.mounted) await _open(context, lib, () => a.get(all[n]), password: a.password);
+        } catch (e) { if (context.mounted) say(context, whyNot(e)); }
+      }),
+      Line('remove', 'Stop making backups', onTap: () async { if (await sure(context, 'Stop making backups?', 'Those that are there stay.', 'Stop')) a.off(); }),
+      Padding(padding: const EdgeInsets.only(top: 6), child: Text(a.problem.isNotEmpty ? a.problem : 'They go to ${a.place}${a.hasPassword ? ', locked with your password' : ', without a password'}.', style: type(15, 500, a.problem.isNotEmpty ? Hue.wait : Hue.dim, 21))),
+    ],
+    const Rule(8, 8),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final lib = LibraryOf.of(context), set = lib as Setup;
-    return _rows([
+    final lib = LibraryOf.of(context), set = lib as Setup, auto = kIsWeb ? null : AutoBackup.one;
+    return ListenableBuilder(listenable: auto ?? const AlwaysStoppedAnimation(0), builder: (context, _) => _rows([
+      if (auto != null) ..._auto(context, auto, set, lib.now),
       Line('save', 'Save a backup', onTap: () => _save(context, set, lib.now)),
-      Line('folder', 'Open a backup', value: 'Also one of the TV', said: 'Open a backup', onTap: () => _open(context, set)),
-      Padding(padding: const EdgeInsets.only(top: 10), child: Text('The file has your passwords in it, so keep it to yourself.', style: type(15, 500, Hue.dim, 21))),
-    ]);
+      Line('folder', 'Open a backup', value: 'Also one of the TV', said: 'Open a backup', onTap: () => _open(context, set, BackupFile.open)),
+      Padding(padding: const EdgeInsets.only(top: 10), child: Text('A file you save here has your passwords in it, so keep it to yourself.', style: type(15, 500, Hue.dim, 21))),
+    ]));
   }
 }
 

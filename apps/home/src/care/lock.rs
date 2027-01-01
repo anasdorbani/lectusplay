@@ -118,10 +118,34 @@ pub fn open(password: &str, from: &mut dyn Read, to: &mut dyn Write) -> Result<(
     Err(No::Broken)
 }
 
+/// A small thing that is in memory: the backup of an app. None when the password is too short.
+pub fn locked(password: &str, plain: &[u8]) -> Option<Vec<u8>> {
+    if password.chars().count() < SHORT {
+        return None;
+    }
+    let mut to = vec![];
+    Lock::new(password)?.lock(&mut &plain[..], &mut to).ok()?;
+    Some(to)
+}
+/// The other way. None for a wrong password, and for a file that is damaged.
+pub fn opened(password: &str, file: &[u8]) -> Option<Vec<u8>> {
+    let mut to = vec![];
+    open(password, &mut &file[..], &mut to).ok()?;
+    Some(to)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn in_memory() {
+        assert!(locked("short", b"x").is_none());
+        let l = locked("eight letters", b"all of it").unwrap();
+        assert!(l.starts_with(MARK) && !l.windows(3).any(|w| w == b"all"));
+        assert_eq!(opened("eight letters", &l).unwrap(), b"all of it");
+        assert!(opened("other letters", &l).is_none() && opened("eight letters", &l[..l.len() - 1]).is_none());
+    }
     #[test]
     fn there_and_back() {
         for size in [0, 1, PIECE - 1, PIECE, PIECE + 1, 3 * PIECE] {

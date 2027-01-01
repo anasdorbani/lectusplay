@@ -21,6 +21,8 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     Loads.one.register(engineBridge.applicationRegistrar.messenger())
     Playing.register(engineBridge.applicationRegistrar.messenger())
+    Places.one.register(engineBridge.applicationRegistrar.messenger())
+    if let r = engineBridge.pluginRegistry.registrar(forPlugin: "Away") { Away.one.register(engineBridge.applicationRegistrar.messenger(), r) }
     // lib/outside.dart: a page such as a trailer, in the browser or its own app
     FlutterMethodChannel(name: "lectusplay/install", binaryMessenger: engineBridge.applicationRegistrar.messenger()).setMethodCallHandler { call, result in
       guard call.method == "web", let url = URL(string: call.arguments as? String ?? "") else { return result(FlutterMethodNotImplemented) }

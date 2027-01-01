@@ -33,6 +33,7 @@ class MainActivity : FlutterActivity() {
         Recording.listen(this, m)
         HomeHere.listen(this, m)
         Loading.listen(this, m)
+        Keeping.listen(this, m)
         MethodChannel(m, "lectusplay/install").setMethodCallHandler { c, r ->
             when (c.method) {
                 "store" -> r.success(fromStore())
@@ -50,6 +51,12 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(asked: Int, result: Int, data: Intent?) {
+        super.onActivityResult(asked, result, data)
+        if (asked == Keeping.ASKED) Keeping.chosen(this, result == RESULT_OK, data?.data)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

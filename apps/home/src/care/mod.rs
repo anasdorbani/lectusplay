@@ -10,7 +10,6 @@ mod guests_tests;
 mod help;
 mod hooks;
 pub mod keys;
-mod lock;
 mod pack;
 mod page;
 mod tend;
@@ -20,6 +19,7 @@ pub mod watched;
 
 use super::{Ask, Home, No, map, say, text, why, word};
 use crate::keep::{hash, hex, now, random};
+use crate::lock;
 use copies::Set;
 use diary::Diary;
 use hooks::Hooks;

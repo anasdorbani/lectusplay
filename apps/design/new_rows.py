@@ -23,4 +23,5 @@ NEW=[('What you can add',['NewPlexCodePhone','NewPlexCodeDesk','NewPlexWho','New
  ('New, 13: in depth, an episode',['NewEpisodeDesk','NewEpisodeNextDesk','NewEpisodeTv','NewEpisodeNextTv','NewEpisodeTvDown','NewEpisodePhone','NewEpisodeNextPhone']),
  ('New, 13: in depth, a person',['NewLifeDesk','NewLifeTv','NewLifeTvDown','NewLifePhone']),
  ('New, 13: in depth, what is on now',['NewOnNowTv','NewOnNowPageTv','NewOnNowDesk','NewOnNowPhone','NewOnNowPagePhone']),
- ('New, 13: in depth, an album and a book',['NewAlbumMoreDesk','NewAlbumMoreTv','NewAlbumMorePhone','NewBookDesk','NewBookTv','NewBookPhone'])]
+ ('New, 13: in depth, an album and a book',['NewAlbumMoreDesk','NewAlbumMoreTv','NewAlbumMorePhone','NewBookDesk','NewBookTv','NewBookPhone']),
+ ('New, 14: a backup by itself, and AirPlay',['NewKeepDesk','NewKeepPhone','NewKeepWherePhone','NewAirPhone'])]

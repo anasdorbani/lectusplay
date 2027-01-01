@@ -9,6 +9,18 @@ At the end you have a copy of your services, lists, places and settings, or the 
 
 **The file also has your passwords. Keep it private.** Your films are not in it: copy those yourself.
 
+## Let it happen by itself
+
+On a phone, tablet or computer: Settings, Backup, **Automatic backup**. Choose where it goes:
+
+- **A folder**, on a computer, iPhone or iPad. It can be one that iCloud Drive, Google Drive or Dropbox keeps in step.
+- **A file**, on Android: on the device, or in Google Drive.
+- **A server with WebDAV**, such as Nextcloud or a disk at home.
+
+Then type a password, or none. With one nobody else can open the backup, and **nobody can help when you forget it**. The first backup is made at once, then one every day or every week while the app is open. **Put one back** brings yesterday's again.
+
+Are you signed in to a home and look after it? Then this page is the backup of your home instead.
+
 ## Save the server
 
 LectusPlay Home makes a copy of its data every week, and one before a new version starts. You can take one along as a file, and put one back: Settings, Home itself, Backup. More in [Look after your server](look-after.md#copies).

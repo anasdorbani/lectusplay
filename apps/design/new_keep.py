@@ -1,0 +1,9 @@
+# A backup that makes itself, and a film on another screen over AirPlay.
+from new_kit import *
+def kl(i,n,v='',s=''): return line(f'<span style="width: 44px; display: flex; justify-content: center">{icon(i)}</span><div style="flex: 1">{t(n,17,600)}{t(s,15,500,DIM) if s else ""}</div>'+(t(v,15,500,SOFT) if v else ''),6,'min-height: 58px')
+def auto(): return (kl('sync','Automatic backup','Every day','Google Drive, LectusPlay')+kl('check','Make one now','2 h ago')+kl('reload','Put one back','5')+kl('remove','Stop making backups')
+  +'<div style="height: 20px"></div>'+kl('save','Save a backup')+kl('folder','Open a backup')+'<div style="height: 10px"></div>'+note('The backup by itself is locked with your password. One you save by hand is not, so keep it to yourself.'))
+page('NewKeepPhone','Settings, Backup: one by itself, phone',390,844,phone('Backup',at(20,160,auto(),350)))
+page('NewKeepDesk','The same, computer',1440,900,strip('')+at(104,66,line(btn('left','Back',46)+t('Backup',34,700,tag='h1',extra=HEAD),16),1230)+at(104,150,auto(),720))
+page('NewKeepWherePhone','Where the backup goes',390,844,phone('Backup',at(20,160,auto(),350))+sheet(t('Where should it go?',26,700,tag='h2',extra=HEAD)+'<div style="height: 14px"></div>'+kl('folder','A folder','','Also in iCloud Drive')+kl('server','A server with WebDAV','','Nextcloud, or a disk at home')))
+page('NewAirPhone','The player while the picture is on another screen',390,844,at(0,250,f'<div style="display: flex; flex-direction: column; align-items: center; gap: 14px">{ic(have("airplay"),40,SOFT)}{t("Plays on Living room",20,700)}</div>',390)+at(20,54,btn('left','Back',44))+at(326,54,btn('airplay','AirPlay',44,PURPLE))+at(20,690,line(t('12:40',14,600,SOFT)+'<div style="flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.2)"><div style="width: 34%; height: 4px; border-radius: 4px; background: #C9A7FF"></div></div>'+t('1:28:10',14,600,SOFT),12),350))

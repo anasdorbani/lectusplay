@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Step;
+import 'package:lectusplay/auto_backup.dart';
 import 'package:lectusplay/data.dart' hide Source;
+import 'package:lectusplay/pick.dart';
 import 'package:lectusplay/demo.dart';
 import 'package:lectusplay/demo_home.dart';
 import 'package:lectusplay/faces.dart';
@@ -237,7 +240,7 @@ void main() {
     addTearDown(() { BackupFile.save = save; BackupFile.open = open; });
     (String, String)? kept;
     BackupFile.save = (n, s) async { kept = (n, s); return true; };
-    BackupFile.open = () async => 'no backup';
+    BackupFile.open = () async => utf8.encode('no backup');
     await show(t, const SettingsScreen(page: 'backup'), lib: d);
     await tap(t, 'Save a backup');
     expect(kept!.$1, 'lectusplay-2026-12-28.json');
@@ -246,6 +249,34 @@ void main() {
     await tap(t, 'Use it');
     expect(find.text('This is not a backup of LectusPlay.'), findsOneWidget);
     await t.pump(const Duration(seconds: 8));
+  });
+
+  Map<String, dynamic> keeps(WidgetTester t) {
+    DemoHome.one.joined = false; final folders = Folders.one, file = <String, dynamic>{'services': [1]};
+    Folders.one = _OneFolder();
+    AutoBackup.one = AutoBackup(() => file, () {}, () => '{}', (_) async => null, now: () => DateTime(2026, 12, 28, 9));
+    addTearDown(() { DemoHome.one.joined = true; Folders.one = folders; AutoBackup.one = null; });
+    return file;
+  }
+  testWidgets('automatic backup: where to, and a password', (t) async {
+    keeps(t);
+    await show(t, const SettingsScreen(page: 'backup'), lib: three());
+    await tap(t, 'Automatic backup, Off');
+    expect(find.text('A server with WebDAV'), findsOneWidget);
+    await tap(t, 'A folder, Also one that Google Drive, iCloud or Dropbox keeps');
+    expect(find.text('A password for the backup'), findsOneWidget);
+    await t.enterText(find.byType(EditableText).last, 'short'); await tap(t, 'Start');
+    expect(find.text('It needs 8 characters or more.'), findsOneWidget);
+  });
+  testWidgets('automatic backup: how it stands, how often, and stopped', (t) async {
+    final file = keeps(t);
+    file['auto'] = {'where': 'folder', 'path': '/x', 'place': 'Copies', 'lock': 'a long password', 'last': DateTime(2026, 12, 28, 8).millisecondsSinceEpoch};
+    await show(t, const SettingsScreen(page: 'backup'), lib: three());
+    expect(find.text('They go to Copies, locked with your password.'), findsOneWidget);
+    await tap(t, 'Automatic backup, Every day'); await tap(t, 'Every week');
+    expect(file['auto']['often'], 'week');
+    await tap(t, 'Stop making backups'); await tap(t, 'Stop');
+    expect(file.containsKey('auto'), isFalse);
   });
 
   testWidgets('marks lead to what was said, and a press opens all of it', (t) async {
@@ -272,4 +303,9 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft); await t.pump();
     expect(inPane(), isFalse);
   });
+}
+
+class _OneFolder extends Folders {
+  @override
+  Future<({String path, String mark})?> choose({bool write = false}) async => (path: '/home/ada/Copies', mark: '');
 }

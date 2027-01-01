@@ -9,7 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
+import '../apple_way.dart';
 import '../engine.dart';
+import '../engines/apple.dart';
 import '../go.dart';
 import '../live_data.dart' show LiveLibrary;
 import '../look.dart';
@@ -192,7 +194,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     deck.addListener(_onDeck);
     _recorders.addListener(_onPlans);
     _clock = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
-    _life = AppLifecycleListener(onPause: () { _tellWatched(); if (!e.floating) e.pause(); }, onHide: () { if (kIsWeb) _tellWatched(); });
+    _life = AppLifecycleListener(onPause: () { _tellWatched(); if (!e.floating && e.elsewhere.isEmpty) e.pause(); }, onHide: () { if (kIsWeb) _tellWatched(); });
     _beginOthers();
     if (_together) asking = false;
     if (asking) _answer.forward();
@@ -420,6 +422,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     // A recording began or ended: the same channel goes on through another address.
     if (deck.playing case final p? when p.live && playing.live && !identical(p, playing) && p.channel != null && p.channel!.id == playing.channel?.id) playing = p;
     if (deck.engine != null && deck.engine != _last) { _last.removeListener(_onEngine); _last = deck.engine!..addListener(_onEngine); }
+    if (deck.word case final w when w.isNotEmpty) say(context, w);
     setState(() {});
     news.stir();
   }
@@ -550,7 +553,24 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   void _screen() { setState(() => full = !full); Engine.fullScreen?.call(full); }
-  void _small() { if (full) _screen(); e.float(); }
+  // ---- Apple's own player, for AirPlay and the small window of an iPhone
+  Future<bool> _apple() async {
+    if (e is AppleEngine) return true;
+    final s = playing, home = canOthers(lib) ? homeOf(lib) : null;
+    Future<Way> way(Playing p) => appleWay(lib, p, home: home);
+    try {
+      final w = await Go.during(context, way(s));
+      if (!mounted || left || !identical(playing, s) || !identical(deck.playing, s)) return false;
+      deck.over(AppleEngine.new, w, way);
+      return true;
+    } catch (x) { if (mounted) say(context, whyNot(x)); return false; }
+  }
+  Future<void> _air() async { if (await _apple()) AppleEngine.pick(); }
+  Future<void> _small() async {
+    if (full) _screen();
+    if (AppleEngine.floats && !await _apple()) return;
+    await e.float();
+  }
   void _open({bool similar = false}) => setState(() { strip = true; this.similar = similar; });
 
   void _onTap(TapUpDetails d, double width) {
@@ -753,6 +773,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
       if (playing.channel case final c? when live) if (taping(context, c) case final on?) button('record', on.stop == null ? 'Is being recorded' : 'Stop recording', (_) { on.stop?.call(); wake(); }, named: false, ink: Hue.bad)
         else if (mayTape(c)) button('record', 'Record', (_) { tape(context, c, guide.where((p) => p.on(lib.now)).firstOrNull); wake(); }, named: false),
       if (_canSend) button('cast', 'Play on another screen', (_) => _playOn(), named: true),
+      if (AppleEngine.can && !narrow) button('airplay', e.elsewhere.isEmpty ? 'AirPlay' : 'AirPlay, ${e.elsewhere}', (_) => _air(), named: true),
       button('more', 'More', (_) => _side(_morePage), named: true),
       if (e.canFloat && !narrow) button('popup', 'Small window', (_) => _small(), named: true),
       if (!touch) button('full', full ? 'Leave full screen' : 'Full screen', (_) => _screen(), named: false),

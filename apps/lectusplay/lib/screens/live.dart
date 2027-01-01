@@ -94,7 +94,7 @@ class _LiveScreenState extends State<LiveScreen> {
     stage.addListener(_grew);
     _tick = Timer.periodic(const Duration(seconds: 30), (_) { if (mounted && _seen) setState(() {}); });
     _life = AppLifecycleListener(
-      onPause: () { if (_seen && deck.playing?.live == true && !(deck.engine?.floating ?? false)) deck.close(); },
+      onPause: () { if (_seen && deck.playing?.live == true && !(deck.engine?.floating ?? false) && (deck.engine?.elsewhere ?? '').isEmpty) deck.close(); },
       onResume: () { if (_seen) _again(); });
   }
 

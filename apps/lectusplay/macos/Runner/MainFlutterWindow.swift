@@ -17,6 +17,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: contentViewController as! FlutterViewController)
     Folders.register((contentViewController as! FlutterViewController).engine.binaryMessenger)
     Playing.register((contentViewController as! FlutterViewController).engine.binaryMessenger)
+    Away.one.register((contentViewController as! FlutterViewController).engine.binaryMessenger, (contentViewController as! FlutterViewController).registrar(forPlugin: "Away"))
     NetworkKind.register((contentViewController as! FlutterViewController).engine.binaryMessenger)
     (NSApp.delegate as? AppDelegate)?.hear((contentViewController as! FlutterViewController).engine.binaryMessenger)  // links
     FlutterMethodChannel(name: "lectusplay/small", binaryMessenger: (contentViewController as! FlutterViewController).engine.binaryMessenger).setMethodCallHandler { [weak self] call, answer in

@@ -1,5 +1,6 @@
 pub mod browse;
 pub mod channels;
+pub mod copies;
 pub mod depth;
 pub mod discover;
 pub mod home;

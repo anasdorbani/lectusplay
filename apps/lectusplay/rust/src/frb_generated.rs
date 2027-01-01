@@ -44,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -288777190;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 741349301;
 
 // Section: executor
 
@@ -9876,6 +9876,41 @@ fn wire__crate__api__live__live_smaller_impl(
         },
     )
 }
+fn wire__crate__api__copies__lock_copy_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "lock_copy",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::copies::lock_copy(api_password, api_text))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__sources__look_again_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -10077,6 +10112,41 @@ fn wire__crate__api__home__near_address_impl(
                 let output_ok = Ok::<_, ()>(crate::api::home::near_address(api_at))?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__copies__open_copy_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "open_copy",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            let api_file = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::copies::open_copy(api_password, api_file))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
         },
     )
 }
@@ -13122,6 +13192,17 @@ impl SseDecode for Option<Vec<u16>> {
     }
 }
 
+impl SseDecode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u8>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::sources::OtherIn {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14153,19 +14234,21 @@ fn pde_ffi_dispatcher_primary_impl(
         188 => wire__crate__api__channels__live_say_impl(port, ptr, rust_vec_len, data_len),
         189 => wire__crate__api__channels__live_shown_impl(port, ptr, rust_vec_len, data_len),
         190 => wire__crate__api__live__live_smaller_impl(port, ptr, rust_vec_len, data_len),
-        191 => wire__crate__api__sources__look_again_impl(port, ptr, rust_vec_len, data_len),
-        192 => {
+        191 => wire__crate__api__copies__lock_copy_impl(port, ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__sources__look_again_impl(port, ptr, rust_vec_len, data_len),
+        193 => {
             wire__crate__api__sources__look_into_playlist_impl(port, ptr, rust_vec_len, data_len)
         }
-        193 => wire__crate__api__home__make_login_impl(port, ptr, rust_vec_len, data_len),
-        194 => wire__crate__api__sources__mark_impl(port, ptr, rust_vec_len, data_len),
-        196 => wire__crate__api__sources__other_in_default_impl(port, ptr, rust_vec_len, data_len),
-        197 => wire__crate__api__home__pin_hash_impl(port, ptr, rust_vec_len, data_len),
-        200 => wire__crate__api__channels__say_newest_first_impl(port, ptr, rust_vec_len, data_len),
-        201 => wire__crate__api__sources__seen_impl(port, ptr, rust_vec_len, data_len),
-        204 => wire__crate__api__sources__tell_impl(port, ptr, rust_vec_len, data_len),
-        206 => wire__crate__api__wants__wants_default_impl(port, ptr, rust_vec_len, data_len),
-        207 => wire__crate__api__library__write_private_impl(port, ptr, rust_vec_len, data_len),
+        194 => wire__crate__api__home__make_login_impl(port, ptr, rust_vec_len, data_len),
+        195 => wire__crate__api__sources__mark_impl(port, ptr, rust_vec_len, data_len),
+        197 => wire__crate__api__copies__open_copy_impl(port, ptr, rust_vec_len, data_len),
+        198 => wire__crate__api__sources__other_in_default_impl(port, ptr, rust_vec_len, data_len),
+        199 => wire__crate__api__home__pin_hash_impl(port, ptr, rust_vec_len, data_len),
+        202 => wire__crate__api__channels__say_newest_first_impl(port, ptr, rust_vec_len, data_len),
+        203 => wire__crate__api__sources__seen_impl(port, ptr, rust_vec_len, data_len),
+        206 => wire__crate__api__sources__tell_impl(port, ptr, rust_vec_len, data_len),
+        208 => wire__crate__api__wants__wants_default_impl(port, ptr, rust_vec_len, data_len),
+        209 => wire__crate__api__library__write_private_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -14197,12 +14280,12 @@ fn pde_ffi_dispatcher_sync_impl(
         161 => wire__crate__api__sources__home_name_impl(ptr, rust_vec_len, data_len),
         164 => wire__crate__api__sources__is_channel_impl(ptr, rust_vec_len, data_len),
         167 => wire__crate__api__sources__link_id_impl(ptr, rust_vec_len, data_len),
-        195 => wire__crate__api__home__near_address_impl(ptr, rust_vec_len, data_len),
-        198 => wire__crate__api__home__qr_impl(ptr, rust_vec_len, data_len),
-        199 => wire__crate__api__library__read_login_impl(ptr, rust_vec_len, data_len),
-        202 => wire__crate__api__home__service_sid_impl(ptr, rust_vec_len, data_len),
-        203 => wire__crate__api__sources__sid_impl(ptr, rust_vec_len, data_len),
-        205 => wire__crate__api__home__typed_address_impl(ptr, rust_vec_len, data_len),
+        196 => wire__crate__api__home__near_address_impl(ptr, rust_vec_len, data_len),
+        200 => wire__crate__api__home__qr_impl(ptr, rust_vec_len, data_len),
+        201 => wire__crate__api__library__read_login_impl(ptr, rust_vec_len, data_len),
+        204 => wire__crate__api__home__service_sid_impl(ptr, rust_vec_len, data_len),
+        205 => wire__crate__api__sources__sid_impl(ptr, rust_vec_len, data_len),
+        207 => wire__crate__api__home__typed_address_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -18535,6 +18618,16 @@ impl SseEncode for Option<Vec<u16>> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <Vec<u16>>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u8>>::sse_encode(value, serializer);
         }
     }
 }
