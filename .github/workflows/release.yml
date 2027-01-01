@@ -74,6 +74,17 @@ jobs:
         run: apps/pack/apk.sh tv
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: file-tv, path: out/, if-no-files-found: error, retention-days: 14 }
+      - name: The bundle for Google Play, not for the release
+        continue-on-error: true
+        env:
+          TV_KEYSTORE_B64: ${{ secrets.TV_KEYSTORE_B64 }}
+          TV_KEYSTORE_PASS: ${{ secrets.TV_KEYSTORE_PASS }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+          TV_KEY_PASS: ${{ secrets.TV_KEY_PASS }}
+        run: OUT=$PWD/play apps/pack/apk.sh tv-play
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with: { name: google-play-tv, path: play/store/, retention-days: 14 }
 
   # Put on a Roku in its developer mode.
   roku:

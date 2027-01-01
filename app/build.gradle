@@ -1,17 +1,19 @@
 plugins { id 'com.android.application' }
 android {
     namespace 'dev.couch.browser'
+    def play = project.hasProperty('play')                       // the bundle for Google Play: apps/pack/apk.sh tv-play
     compileSdk 35
     defaultConfig {
-        applicationId 'dev.couch.browser'
+        applicationId play ? 'app.lectusplay.tv' : 'dev.couch.browser'     // for a shop, the same family as the app for phones (app.lectusplay.player)
         minSdk 25                                                 // Fire OS 6: no Fire TV has 23 or 24
-        targetSdk 34
-        versionCode 18                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
-        versionName '0.5.0'
+        targetSdk play ? 35 : 34
+        versionCode 19                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
+        versionName '0.5.1'
     }
     // On GitHub the key comes from there (apps/pack/apk.sh); here it is ~/.android/debug.keystore, the same one.
     def key = System.getenv('TV_KEYSTORE')
     if (key) signingConfigs { site { storeFile file(key); storePassword System.getenv('TV_KEYSTORE_PASS'); keyAlias System.getenv('TV_KEY_ALIAS'); keyPassword System.getenv('TV_KEY_PASS') } }
+    if (play) sourceSets { release { manifest.srcFile 'src/play/AndroidManifest.xml' } }
     buildTypes {
         release {
             minifyEnabled true
