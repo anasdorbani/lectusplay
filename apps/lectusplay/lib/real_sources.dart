@@ -230,6 +230,7 @@ mixin _Sources on Library {
             if (!await _readAgain(s) && ++failed < 6) waits = true;
           } else { // nothing was there the first time: a new Home was still looking through its folders
             await _lib.update(s['id'] as int).drain<void>().catchError((_) {});
+            if (s['updated'] == null && ++failed < 6) waits = true;
           }
         }
         if (!waits && _shelf == read) return;

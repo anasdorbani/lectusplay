@@ -66,8 +66,9 @@ void main() {
     await until(() => lin.people.any((p) => p.id == bo.id), 'the other person');
     lin.become(bo.id);
     care = Care(ada.home);
+    ada.home.front(true); // as the open app does: it hears of new films
   });
-  tearDownAll(() { home.kill(ProcessSignal.sigkill); cleanUp(all); });
+  tearDownAll(() { ada.home.front(false); home.kill(ProcessSignal.sigkill); cleanUp(all); });
 
   Matcher why(String code) => throwsA(isA<NoHome>().having((e) => e.code, 'code', code));
 
