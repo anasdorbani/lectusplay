@@ -63,6 +63,9 @@ pub struct Seen {
     pub guides: HashMap<u32, String>,
     /// Minutes that the guide is moved, where it is; more is later.
     pub shifts: HashMap<u32, i32>,
+    /// Decibels, and minutes of earlier programmes, where they are not 0.
+    pub gains: HashMap<u32, i32>,
+    pub pasts: HashMap<u32, i32>,
 }
 
 /// What the household says of one channel. None as the service says.
@@ -71,6 +74,10 @@ pub struct Said {
     pub name: Option<String>,
     pub guide: Option<String>,
     pub shift: Option<i32>,
+    /// Louder than it comes, in decibels; less is quieter.
+    pub gain: Option<i32>,
+    /// Minutes after the guide that earlier programmes begin in what the service keeps.
+    pub past: Option<i32>,
 }
 
 /// The records about channels, read once: those of the household, and those of one person.
@@ -107,6 +114,9 @@ struct Run {
 
 /// The most that a guide can be moved.
 const DAY: i64 = 24 * 60;
+/// How much louder or quieter a channel can be, and how far what the service keeps can be from its guide.
+const GAIN: i64 = 12;
+const PAST: i64 = 120;
 
 impl ChannelRules {
     /// Whether a record belongs here; everything else may be left out before.
@@ -184,6 +194,8 @@ impl ChannelRules {
                 s.names.extend(x.name.clone().map(|n| (i, n)));
                 s.guides.extend(x.guide.clone().map(|g| (i, g)));
                 s.shifts.extend(x.shift.map(|n| (i, n)));
+                s.gains.extend(x.gain.filter(|n| *n != 0).map(|n| (i, n)));
+                s.pasts.extend(x.past.filter(|n| *n != 0).map(|n| (i, n)));
             }
         }
         if !self.shifts.is_empty() {
@@ -297,7 +309,8 @@ fn shift(v: &Json) -> Option<i32> {
 
 fn said(v: &Json) -> Said {
     let some = |k: &str| if let Some(Json::Text(t)) = v.get(k) { Some(crate::java::trim(t).to_string()) } else { None };
-    Said { name: some("name").filter(|n| !n.is_empty()), guide: some("guide"), shift: shift(v) }
+    let within = |k: &str, most: i64| v.int(k).filter(|n| n.abs() <= most).map(|n| n as i32);
+    Said { name: some("name").filter(|n| !n.is_empty()), guide: some("guide"), shift: shift(v), gain: within("gain", GAIN), past: within("past", PAST) }
 }
 
 /// The channels of a list, each number once, and its categories. In the order of the list.

@@ -55,6 +55,12 @@ abstract class Core implements RustOpaqueInterface {
 
   Future<List<EpisodeOut>> episodes({required String key});
 
+  /// Matches that end after `from` and begin before `to`, in milliseconds; each once, the soonest first. Channels called like a match come with a start of 0.
+  Future<List<EventOut>> events({
+    required PlatformInt64 from,
+    required PlatformInt64 to,
+  });
+
   /// Films the viewer knows that begin on a channel between these times, in milliseconds; each once, the soonest first.
   Future<List<TonightOut>> filmsOn({
     required PlatformInt64 from,

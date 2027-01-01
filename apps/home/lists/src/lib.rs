@@ -493,6 +493,7 @@ impl View {
             "counts" => give!(c().counts(self.may(a.next()?).unwrap_or(0))),
             "details" => give!(c().details(a.next()?)?),
             "episodes" => give!(c().episodes(a.next()?)?),
+            "events" => give!(c().events(a.next()?, a.next()?)),
             "films_on" => give!(c().films_on(a.next()?, a.next()?, a.next()?)),
             "find" => give!(c().find(a.next()?, a.next()?, a.next()?, a.next()?, a.next::<u32>()?.min(500))),
             "groups" => give!(c().groups(a.next()?)),
@@ -608,7 +609,8 @@ impl View {
             "channels_live_order_groups" => give!(channels::live_order_groups(&c(), a.next()?)),
             "channels_live_place" => give!(channels::live_place(&c(), a.next()?, a.next()?, a.next()?)?),
             "channels_live_said" => give!(channels::live_said(&c(), a.next()?)),
-            "channels_live_say" => give!(channels::live_say(&c(), a.next()?, a.next()?, a.next()?, a.next()?)),
+            "channels_live_say" => give!(channels::live_say(&c(), a.next()?, a.next()?, a.next()?, a.next()?, a.next()?, a.next()?)),
+            "channels_live_gain" => give!(channels::live_gain(&c(), a.next()?)),
             "channels_live_all_said" => give!(channels::live_all_said(&c())),
             // Home asks the service for these.
             "channels_live_guides" => give!(channels::live_guides(&c(), a.next()?, a.next()?, a.next::<bool>()? && self.admin)?),

@@ -1,7 +1,7 @@
 part of 'real.dart';
 
 /// Live TV over the core: smaller groups, categories, and what was watched last.
-mixin _Live on Library implements LiveLibrary {
+mixin _Live on Library implements LiveLibrary, Matches {
   Real get _r => this as Real;
 
   /// By name with their codes; asked again each time, as an update changes them.
@@ -40,6 +40,23 @@ mixin _Live on Library implements LiveLibrary {
   String get region { final r = _own('region').firstOrNull; return _regions.any((x) => x.name == r) ? r as String : ''; }
   @override
   set region(String name) { _own('region')..clear()..add(name); _r._keep(); notifyListeners(); }
+
+  @override
+  Future<List<Game>> matches() async {
+    final core = await _r._ready, t = now.millisecondsSinceEpoch;
+    DateTime at(dynamic ms) => Real._at(ms.toInt() as int);
+    return [for (final e in await core.events(from: PlatformInt64Util.from(t), to: PlatformInt64Util.from(t + const Duration(days: 7).inMilliseconds))) Game(e.home, e.away, league: e.league, sport: e.sport,
+      start: e.start.toInt() == 0 ? null : at(e.start), stop: e.start.toInt() == 0 ? null : at(e.stop), on: [for (final o in e.on_) Airing(_r._channel(o.channel), Programme(e.away.isEmpty ? e.home : '${e.home} v ${e.away}', at(o.start), at(o.stop)))])];
+  }
+  @override
+  List<String> get teams => [for (final t in _own('teams')) t as String];
+  @override
+  void follow(String team, bool on) {
+    final l = _own('teams')..removeWhere((t) => teamKey(t as String) == teamKey(team));
+    if (on) l.add(team);
+    _r._keep();
+    notifyListeners();
+  }
 
   List<dynamic> get _last => _own('recent');
   @override

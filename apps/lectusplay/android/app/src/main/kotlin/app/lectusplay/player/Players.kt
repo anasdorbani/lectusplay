@@ -73,7 +73,7 @@ class Players(private val app: Activity, private val engine: FlutterEngine) : Me
             "stop" -> if (p == null) answer.success(null) else p.stop { answer.success(null) }
             "run" -> { p?.run(c.argument<Boolean>("on")!!); answer.success(null) }
             "seek" -> { p?.player?.seekTo(c.argument<Number>("to")!!.toLong()); answer.success(null) }
-            "volume" -> { p?.player?.volume = c.argument<Double>("v")!!.toFloat(); answer.success(null) }
+            "volume" -> { p?.loud(c.argument<Double>("v")!!, c.argument<Int>("gain") ?: 0); answer.success(null) }
             "speed" -> { p?.player?.setPlaybackSpeed(c.argument<Double>("v")!!.toFloat()); answer.success(null) }
             "sound" -> { p?.choose(C.TRACK_TYPE_AUDIO, c.argument("key")); answer.success(null) }
             "subtitle" -> { p?.choose(C.TRACK_TYPE_TEXT, c.argument("key")); answer.success(null) }
@@ -129,6 +129,23 @@ private class OnePlayer(private val app: Activity, private val picture: TextureR
         session = MediaSession.Builder(app, player).setId("lectusplay-$texture").build()
     }
 
+    /** Louder than it comes, in decibels: a player only goes down by itself, so Android's own effect does the rest. */
+    private var louder: android.media.audiofx.LoudnessEnhancer? = null
+    private var louderFor = 0
+    private var gain = 0
+    fun loud(volume: Double, by: Int) {
+        gain = by
+        player.volume = (volume * if (by < 0) Math.pow(10.0, by / 20.0) else 1.0).toFloat()
+        lift()
+    }
+    private fun lift() {
+        val id = player.audioSessionId
+        if (louder != null && (louderFor != id || gain <= 0)) { louder?.release(); louder = null }
+        if (gain <= 0 || id == C.AUDIO_SESSION_ID_UNSET) return
+        try { (louder ?: android.media.audiofx.LoudnessEnhancer(id).also { louder = it; louderFor = id }).run { setTargetGain(gain * 100); enabled = true } } catch (e: RuntimeException) { louder = null } // not every device has it
+    }
+    override fun onAudioSessionIdChanged(id: Int) = lift()
+
     fun open(c: MethodCall) {
         opened = c
         asList = false
@@ -137,7 +154,7 @@ private class OnePlayer(private val app: Activity, private val picture: TextureR
         b.setPreferredAudioLanguage(c.argument<String>("soundLanguage")!!.ifEmpty { null })
         b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, words.isEmpty()).setPreferredTextLanguage(words.ifEmpty { null })
         player.trackSelectionParameters = b.build()
-        player.volume = c.argument<Double>("volume")!!.toFloat()
+        loud(c.argument<Double>("volume")!!, c.argument<Int>("gain") ?: 0)
         player.setPlaybackSpeed(c.argument<Double>("speed")!!.toFloat())
         delays.set((c.argument<Number>("soundDelay") ?: 0).toLong(), (c.argument<Number>("wordsDelay") ?: 0).toLong())
         decoder = ""
@@ -191,6 +208,7 @@ private class OnePlayer(private val app: Activity, private val picture: TextureR
     private fun cut() { synchronized(calls) { calls.toList() }.forEach { it.cancel() } }
 
     fun free() {
+        louder?.release(); louder = null
         if (gone) return
         gone = true
         main.removeCallbacksAndMessages(null)

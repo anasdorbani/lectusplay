@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `all_of`, `any_line`, `change`, `channels`, `chosen_guides`, `dressed`, `dressed`, `everywhere`, `groups`, `in_categories`, `line_for`, `line_of`, `moved`, `new`, `one`, `out`, `renamed`, `rules`, `shown_channels`, `shown_one`
+// These functions are ignored because they are not marked as `pub`: `all_of`, `any_line`, `change`, `channels`, `chosen_guides`, `dressed`, `dressed`, `everywhere`, `groups`, `heard`, `in_categories`, `line_for`, `line_of`, `moved`, `new`, `one`, `out`, `renamed`, `rules`, `shown_channels`, `shown_one`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Line`, `Wanted`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `hash`, `hash`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
@@ -114,13 +114,21 @@ Future<List<RuleOut>> liveSay({
   String? name,
   String? guide,
   int? shift,
+  int? gain,
+  int? past,
 }) => RustLib.instance.api.crateApiChannelsLiveSay(
   core: core,
   key: key,
   name: name,
   guide: guide,
   shift: shift,
+  gain: gain,
+  past: past,
 );
+
+/// How many decibels louder than it comes this channel is played.
+Future<int> liveGain({required Core core, required String key}) =>
+    RustLib.instance.api.crateApiChannelsLiveGain(core: core, key: key);
 
 /// All channels of which the household says something.
 Future<List<SaidOut>> liveAllSaid({required Core core}) =>
@@ -284,12 +292,20 @@ class SaidOut {
   final String? guide;
   final int? shift;
 
+  /// Decibels louder than it comes.
+  final int? gain;
+
+  /// Minutes that earlier programmes begin after the guide.
+  final int? past;
+
   const SaidOut({
     required this.title,
     required this.called,
     this.name,
     this.guide,
     this.shift,
+    this.gain,
+    this.past,
   });
 
   @override
@@ -298,7 +314,9 @@ class SaidOut {
       called.hashCode ^
       name.hashCode ^
       guide.hashCode ^
-      shift.hashCode;
+      shift.hashCode ^
+      gain.hashCode ^
+      past.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -309,7 +327,9 @@ class SaidOut {
           called == other.called &&
           name == other.name &&
           guide == other.guide &&
-          shift == other.shift;
+          shift == other.shift &&
+          gain == other.gain &&
+          past == other.past;
 }
 
 /// What a service is called on every device.

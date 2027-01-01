@@ -9,6 +9,7 @@ import 'package:lectusplay/screens/live_card.dart';
 import 'package:lectusplay/screens/live_groups.dart';
 import 'package:lectusplay/screens/live_guide.dart';
 import 'package:lectusplay/screens/live_rows.dart';
+import 'package:lectusplay/channels.dart';
 import 'package:lectusplay/screens/multi.dart';
 import 'package:lectusplay/screens/player.dart';
 import 'package:lectusplay/shell.dart';
@@ -139,6 +140,23 @@ void main() {
     await keys(t, [enter]);
     expect(Fake.log.last, 'open replay/c3');
     plans.all.clear(); plans.dispose(); plans = Plans();
+  });
+
+  desk('several channels are kept by name, and open again all at once', (t, l) async {
+    await t.tap(label(RegExp('^Pitch One, (?!full)')).first, buttons: kSecondaryButton); await settle(t);
+    await t.tap(label('Watch 2 or 4 channels')); await settle(t, 10);
+    expect(label('Keep this view'), findsNothing, reason: 'one channel is no view');
+    await t.tap(label('Add a channel').first); await settle(t); await t.tap(label('Kino Classics')); await settle(t);
+    await t.tap(label('Keep this view')); await settle(t);
+    await t.enterText(find.byType(EditableText).last, 'Saturday'); await t.tap(find.text('Save')); await settle(t, 8);
+    expect(label('Keep this view'), findsNothing);
+    expect(l.made.last.$3, ['c3', 'c6']); expect((l.made.last.$2, isView(l.made.last.$1)), ('Saturday', true));
+    await keys(t, [escape]); await settle(t, 12);
+    expect(find.byType(MultiScreen), findsNothing);
+    await keys(t, [left]); await settle(t, 6);
+    await t.tap(label(RegExp('^Saturday')).first); await settle(t, 12);
+    expect((find.byType(MultiScreen).evaluate().length, label(RegExp('^Pitch One, with sound')).evaluate().length, label('Kino Classics').evaluate().length, label('Keep this view').evaluate().length), (1, 1, 1, 0));
+    await keys(t, [escape]); await settle(t, 12);
   });
 
   desk('two channels where the service allows two; one connection each, all closed before the page goes on', (t, l) async {

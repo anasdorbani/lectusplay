@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'data.dart';
 
 /// A group of one's own.
@@ -17,13 +19,16 @@ class HiddenOnes {
 
 /// What the household says of a channel; null is as the service says. [shift] is in minutes, more is later.
 class ChannelSaid {
-  const ChannelSaid(this.channel, {this.called = '', this.name, this.guide, this.shift});
+  const ChannelSaid(this.channel, {this.called = '', this.name, this.guide, this.shift, this.gain = 0, this.past = 0});
   final Channel channel;
 
   /// The name the service gives it.
   final String called;
   final String? name, guide;
   final int? shift;
+
+  /// Decibels louder than it comes, and how many minutes after the guide its earlier programmes begin.
+  final int gain, past;
 }
 
 /// "1 hour later", "30 minutes earlier"
@@ -32,6 +37,13 @@ String shiftWords(int minutes) {
   final n = minutes.abs(), h = n ~/ 60, m = n % 60;
   return '${[if (h > 0) h == 1 ? '1 hour' : '$h hours', if (m > 0) '$m minutes'].join(' ')} ${minutes > 0 ? 'later' : 'earlier'}';
 }
+
+/// A view of several channels that was kept: a group of one's own, which opens all of them at once.
+bool isView(String id) => id.startsWith('view');
+String newView() { final d = Random.secure(); return 'view${[for (var i = 0; i < 12; i++) d.nextInt(16).toRadixString(16)].join()}'; }
+
+/// "2 minutes later"
+String pastWords(int minutes) => minutes == 0 ? 'On time' : shiftWords(minutes);
 
 /// Live TV as the household and this person want it (docs/home.md, "Live TV").
 abstract interface class OwnChannels {
@@ -58,8 +70,8 @@ abstract interface class OwnChannels {
   Future<ChannelSaid?> said(String id);
   Future<List<ChannelSaid>> allSaid();
 
-  /// All three at once: what is null is as the service says.
-  Future<void> say(String id, {String? name, String? guide, int? shift});
+  /// All of it at once: what is null or 0 is as the service says.
+  Future<void> say(String id, {String? name, String? guide, int? shift, int gain = 0, int past = 0});
 
   /// Guides for this channel, the likeliest first, or those called like [words]. [far] reads the names of the whole guide, which takes a moment.
   Future<List<({String id, String name})>> guidesFor(String id, String words, {bool far = false});

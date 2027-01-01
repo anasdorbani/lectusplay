@@ -133,6 +133,9 @@ abstract class Engine extends ChangeNotifier {
   int get cuts => 0;
   int get dropped => 0;
 
+  /// Decibels louder than it comes.
+  int get gain => 0;
+  set gain(int v) {}
   double get volume;
   set volume(double v);
   double get speed;
@@ -225,6 +228,7 @@ class Deck extends ChangeNotifier {
       } else {
         final s = _open = playing!;
         final wide = s.item?.wide ?? '';
+        engine!.gain = s.gain;
         engine!.beside(s.more, s.headers);
         unawaited(engine!.open(s.url, s.from, live: s.live, poster: s.channel?.picture ?? (wide.isEmpty ? s.episode?.picture ?? '' : wide), about: Duration(minutes: s.episode?.minutes ?? s.item?.minutes ?? 0), headers: s.headers));
         if (_still) engine!.pause();
@@ -258,6 +262,8 @@ Deck deck = Deck();
 class StillEngine extends Engine {
   Timer? _clock;
   String _poster = '';
+  @override
+  int gain = 0;
   bool _live = false, _on = false, _ended = false;
   Duration _at = Duration.zero, _length = Duration.zero;
   Track? _sound = const Track('1', 'English, stereo'), _subtitle;

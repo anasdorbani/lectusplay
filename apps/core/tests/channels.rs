@@ -16,7 +16,11 @@ fn numbers(j: &[Json]) -> Vec<u32> {
     j.iter().map(|n| n.text().parse().unwrap()).collect()
 }
 fn by_number<T>(j: Option<&Json>, f: impl Fn(&Json) -> T) -> HashMap<u32, T> {
-    let Some(Json::Map(m)) = j else { panic!() };
+    let m = match j {
+        Some(Json::Map(m)) => m,
+        None => return HashMap::new(),
+        _ => panic!(),
+    };
     m.iter().map(|(k, v)| (k.parse().unwrap(), f(v))).collect()
 }
 fn text(j: &Json) -> String {
@@ -43,6 +47,8 @@ fn the_same_as_everywhere() {
             names: by_number(w.get("names"), text),
             guides: by_number(w.get("guides"), text),
             shifts: by_number(w.get("shifts"), |n| n.text().parse().unwrap()),
+            gains: by_number(w.get("gains"), |n| n.text().parse().unwrap()),
+            pasts: by_number(w.get("pasts"), |n| n.text().parse().unwrap()),
         };
         assert_eq!(s, want, "{}", x.str("name"));
     }
@@ -98,7 +104,7 @@ fn few() -> (Vec<Channel<'static>>, Vec<Group<'static>>) {
 #[test]
 fn names_guides_and_hours() {
     let ((c, g), mut k) = (few(), Kept::default());
-    let said = Said { name: Some(" Rowing with Grandpa ".into()), guide: Some("river.uk".into()), shift: Some(-90) };
+    let said = Said { name: Some(" Rowing with Grandpa ".into()), guide: Some("river.uk".into()), shift: Some(-90), ..Said::default() };
     k.put(k.rules().say(&c, 2, &said));
     assert_eq!(k.0.len(), 1);
     let s = k.rules().see(&c, &g);
@@ -110,6 +116,11 @@ fn names_guides_and_hours() {
     assert_eq!(now.shift, Some(-90));
     k.put(k.rules().say(&moved, 2, &Said { shift: None, ..now }));
     assert!(k.0.len() == 1 && k.rules().see(&moved, &g).shifts.is_empty());
+    k.put(k.rules().say(&c, 1, &Said { gain: Some(6), past: Some(-2), ..Said::default() }));
+    let s = k.rules().see(&c, &g);
+    assert_eq!((s.gains.get(&1), s.pasts.get(&1), s.names.get(&1)), (Some(&6), Some(&-2), None));
+    k.put(k.rules().say(&c, 1, &Said { gain: Some(0), ..Said::default() }));
+    assert_eq!(k.0.len(), 1);
     k.put(k.rules().say_shift("aa", 60));
     assert_eq!(k.rules().see(&c, &g).shifts.len(), 6);
     k.put(k.rules().say(&c, 2, &Said::default()));

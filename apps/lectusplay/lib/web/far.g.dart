@@ -34,6 +34,8 @@ abstract class FarCalls implements RustLibApi {
   @override
   Future<List<EpisodeOut>> crateApiLibraryCoreEpisodes({required Core that, required String key}) async { final x = await ask('episodes', [key]); return [for (final x in x as List) _EpisodeOut(x as List)]; }
   @override
+  Future<List<EventOut>> crateApiLibraryCoreEvents({required Core that, required PlatformInt64 from, required PlatformInt64 to}) async { final x = await ask('events', [from.toInt(), to.toInt()]); return [for (final x in x as List) _EventOut(x as List)]; }
+  @override
   Future<List<TonightOut>> crateApiLibraryCoreFilmsOn({required Core that, required PlatformInt64 from, required PlatformInt64 to, required int most}) async { final x = await ask('films_on', [from.toInt(), to.toInt(), most]); return [for (final x in x as List) _TonightOut(x as List)]; }
   @override
   Future<FoundOut> crateApiLibraryCoreFind({required Core that, required String text, required bool live, required bool movies, required bool shows, required int most}) async { final x = await ask('find', [text, live, movies, shows, most]); return _FoundOut(x as List); }
@@ -174,7 +176,9 @@ abstract class FarCalls implements RustLibApi {
   @override
   Future<SaidOut?> crateApiChannelsLiveSaid({required Core core, required String key}) async { final x = await ask('channels_live_said', [key]); return x == null ? null : _SaidOut(x as List); }
   @override
-  Future<List<RuleOut>> crateApiChannelsLiveSay({required Core core, required String key, String? name, String? guide, int? shift}) async { final x = await ask('channels_live_say', [key, name, guide, shift]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  Future<List<RuleOut>> crateApiChannelsLiveSay({required Core core, required String key, String? name, String? guide, int? shift, int? gain, int? past}) async { final x = await ask('channels_live_say', [key, name, guide, shift, gain, past]); return [for (final x in x as List) _RuleOut(x as List)]; }
+  @override
+  Future<int> crateApiChannelsLiveGain({required Core core, required String key}) async { final x = await ask('channels_live_gain', [key]); return x as int; }
   @override
   Future<List<SaidOut>> crateApiChannelsLiveAllSaid({required Core core}) async { final x = await ask('channels_live_all_said', []); return [for (final x in x as List) _SaidOut(x as List)]; }
   @override
@@ -228,6 +232,15 @@ class FarCore implements Core {
   @override
   Future<List<EpisodeOut>> episodes({required String key}) =>
       RustLib.instance.api.crateApiLibraryCoreEpisodes(that: this, key: key);
+  @override
+  Future<List<EventOut>> events({
+    required PlatformInt64 from,
+    required PlatformInt64 to,
+  }) => RustLib.instance.api.crateApiLibraryCoreEvents(
+    that: this,
+    from: from,
+    to: to,
+  );
   @override
   Future<List<TonightOut>> filmsOn({
     required PlatformInt64 from,
@@ -681,6 +694,8 @@ HeroOut _HeroOut(List a) => HeroOut(title: _TitleOut(a[0] as List), word: a[1] a
 SoonOut _SoonOut(List a) => SoonOut(id: a[0] as int, name: a[1] as String, date: a[2] as String, genre: a[3] as String, about: a[4] as String, wide: a[5] as String, poster: a[6] as String, trailer: a[7] as String);
 FirstOut _FirstOut(List a) => FirstOut(latest: [for (final x in a[0] as List) _HeroOut(x as List)], top: [for (final x in a[1] as List) _TitleOut(x as List)], soon: [for (final x in a[2] as List) _SoonOut(x as List)], awards: [for (final x in a[3] as List) _TitleOut(x as List)], short: [for (final x in a[4] as List) _TitleOut(x as List)]);
 TonightOut _TonightOut(List a) => TonightOut(channel: _TitleOut(a[0] as List), film: _TitleOut(a[1] as List), name: a[2] as String, start: PlatformInt64Util.from((a[3] as num).toInt()), stop: PlatformInt64Util.from((a[4] as num).toInt()), plot: a[5] as String);
+EventOut _EventOut(List a) => EventOut(home: a[0] as String, away: a[1] as String, league: a[2] as String, sport: a[3] as String, start: PlatformInt64Util.from((a[4] as num).toInt()), stop: PlatformInt64Util.from((a[5] as num).toInt()), on_: [for (final x in a[6] as List) _EventPlaceOut(x as List)]);
+EventPlaceOut _EventPlaceOut(List a) => EventPlaceOut(channel: _TitleOut(a[0] as List), start: PlatformInt64Util.from((a[1] as num).toInt()), stop: PlatformInt64Util.from((a[2] as num).toInt()));
 PlaceOut _PlaceOut(List a) => PlaceOut(title: _TitleOut(a[0] as List), version: a[1] as String);
 AddressOut _AddressOut(List a) => AddressOut(address: a[0] as String, works: a[1] as bool, ms: a[2] as int, words: a[3] as String);
 CodeOut _CodeOut(List a) => CodeOut(device: a[0] as String, code: a[1] as String, address: a[2] as String, every: a[3] as int, lasts: a[4] as int);
@@ -704,7 +719,7 @@ MediaPass _MediaPass(List a) => MediaPass(user: a[0] as String, userId: a[1] as 
 RuleOut _RuleOut(List a) => RuleOut(key: a[0] as String, value: a[1] == null ? null : a[1] as String);
 OwnOut _OwnOut(List a) => OwnOut(id: a[0] as String, name: a[1] as String, count: a[2] as int);
 HiddenOut _HiddenOut(List a) => HiddenOut(channels: [for (final x in a[0] as List) _TitleOut(x as List)], groups: [for (final x in a[1] as List) _GroupOut(x as List)]);
-SaidOut _SaidOut(List a) => SaidOut(title: _TitleOut(a[0] as List), called: a[1] as String, name: a[2] == null ? null : a[2] as String, guide: a[3] == null ? null : a[3] as String, shift: a[4] == null ? null : a[4] as int);
+SaidOut _SaidOut(List a) => SaidOut(title: _TitleOut(a[0] as List), called: a[1] as String, name: a[2] == null ? null : a[2] as String, guide: a[3] == null ? null : a[3] as String, shift: a[4] == null ? null : a[4] as int, gain: a[5] == null ? null : a[5] as int, past: a[6] == null ? null : a[6] as int);
 GuideOut _GuideOut(List a) => GuideOut(id: a[0] as String, name: a[1] as String);
 List _ofAskOut(AskOut x) => [x.codes, x.quality, x.year, x.rating, x.order];
 List _ofWants(Wants x) => [x.merge, x.bestFirst, x.adult, x.hidden, [for (final x in x.guides) _ofGuideIn(x)], x.guideDays, x.languages];

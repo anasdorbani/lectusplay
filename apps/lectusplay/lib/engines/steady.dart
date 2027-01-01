@@ -28,7 +28,7 @@ abstract class Steady extends Engine {
   @protected
   bool on = false;
 
-  int _turn = 0, _tries = 0;
+  int _turn = 0, _tries = 0, _gain = 0;
   bool _pictured = false, _was = false, _busy = false, _ended = false;
   String? _failure;
   Duration _at = Duration.zero, _length = Duration.zero, _ahead = Duration.zero, _behind = Duration.zero;
@@ -315,6 +315,10 @@ abstract class Steady extends Engine {
   double get volume => _volume;
   @override
   set volume(double v) { _volume = v.clamp(0, 1); loudness(_volume); notifyListeners(); }
+  @override
+  int get gain => _gain;
+  @override
+  set gain(int v) { if (v == _gain) return; _gain = v; loudness(_volume); }
   @override
   double get speed => _speed;
   @override

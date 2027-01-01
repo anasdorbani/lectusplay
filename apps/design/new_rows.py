@@ -1,5 +1,5 @@
 """The rows of the canvas for the library, music and the rest."""
-NEW=[('New, 1: the library, for the admin',['NewLibDesk','NewLibPhone','NewLibTv','NewLibMore','NewLibFolder','NewLibFolderPhone','NewLibKind','NewLibKindPhone','NewLibKindTv','NewLibPlace','NewLibPlacePhone']),
+NEW=[('Live TV: sport, kept views, swiping',['EventsDesk','EventsPhone','EventPhone','TeamsPhone','ViewKeepDesk','ViewsPhone','ZapPhone','LoudPhone','GroupsSetDesk']),('New, 1: the library, for the admin',['NewLibDesk','NewLibPhone','NewLibTv','NewLibMore','NewLibFolder','NewLibFolderPhone','NewLibKind','NewLibKindPhone','NewLibKindTv','NewLibPlace','NewLibPlacePhone']),
  ('New, 2: titles that need you, and putting them right',['NewNeedDesk','NewNeedPhone','NewEditDesk','NewEditPhone','NewPicture','NewJoin','NewPart']),
  ('New, 3: a title, a person, a collection',['NewTitleDesk','NewTitleVersions','NewTitleTv','NewTitleTvDown','NewTitlePhone','NewPersonFilms','NewPersonFilmsPhone','NewPersonFilmsTv','NewCollection','NewCollectionPhone','NewCollectionTv']),
  ('New, 4: moving over from Jellyfin, Emby or Plex',['NewMoveFrom','NewMoveWho','NewMoveWhat','NewMoveOn','NewMoveEnd','NewMoveLeft','NewMoveFromPhone','NewMoveWhoPhone','NewMoveWhatPhone','NewMoveOnPhone','NewMoveEndPhone']),

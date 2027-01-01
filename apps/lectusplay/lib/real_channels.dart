@@ -78,14 +78,14 @@ mixin _Channels on Library implements OwnChannels {
   @override
   Future<void> place(String id, String beside, {required bool after}) => _write((c) => tv.livePlace(core: c, key: id, beside: beside, after: after));
 
-  ChannelSaid _saidOf(tv.SaidOut s) => ChannelSaid(_real._channel(s.title), called: s.called, name: s.name, guide: s.guide, shift: s.shift);
+  ChannelSaid _saidOf(tv.SaidOut s) => ChannelSaid(_real._channel(s.title), called: s.called, name: s.name, guide: s.guide, shift: s.shift, gain: s.gain ?? 0, past: s.past ?? 0);
   @override
   Future<ChannelSaid?> said(String id) async => switch (await tv.liveSaid(core: await _real._ready, key: id)) { final s? => _saidOf(s), null => null };
   @override
   Future<List<ChannelSaid>> allSaid() async => [for (final s in await tv.liveAllSaid(core: await _real._ready)) _saidOf(s)];
   @override
-  Future<void> say(String id, {String? name, String? guide, int? shift}) async {
-    await _write((c) => tv.liveSay(core: c, key: id, name: name, guide: guide, shift: shift));
+  Future<void> say(String id, {String? name, String? guide, int? shift, int gain = 0, int past = 0}) async {
+    await _write((c) => tv.liveSay(core: c, key: id, name: name, guide: guide, shift: shift, gain: gain, past: past));
     // A guide that no other channel has was not kept yet.
     if (guide != null && guide.isNotEmpty) await readGuides(id, [guide]).catchError((_) {});
   }

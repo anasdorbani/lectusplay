@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lectusplay/browse.dart';
 import 'package:lectusplay/data.dart';
+import 'package:lectusplay/live_data.dart';
 import 'package:lectusplay/demo.dart';
 import 'package:lectusplay/intro.dart';
 import 'package:lectusplay/loading.dart';
@@ -83,6 +84,8 @@ class Bare extends First {
   Future<List<Channel>> channels({String? group}) async => const [];
   @override
   Future<List<Channel>> recent() async => const [];
+  @override
+  Future<List<Game>> matches() async => const [];
 }
 
 /// A service with 20,000 films, or one that answers late.

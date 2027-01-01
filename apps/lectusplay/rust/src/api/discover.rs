@@ -3,6 +3,7 @@ use super::library::{Core, TitleOut, plain};
 use flutter_rust_bridge::frb;
 use lectusplay_core as core;
 use lectusplay_core::{Discover, Kind};
+use std::collections::HashSet;
 
 /// A row of titles. `page` is 0 for Home, 1 movies, 2 shows.
 pub struct ShelfOut {
@@ -346,6 +347,23 @@ pub struct TonightOut {
     pub plot: String,
 }
 
+/// A match, with every channel that shows it.
+pub struct EventOut {
+    pub home: String,
+    pub away: String,
+    pub league: String,
+    pub sport: String,
+    /// 0 when only the name of a channel tells of it.
+    pub start: i64,
+    pub stop: i64,
+    pub on: Vec<EventPlaceOut>,
+}
+pub struct EventPlaceOut {
+    pub channel: TitleOut,
+    pub start: i64,
+    pub stop: i64,
+}
+
 impl Outside {
     /// The two letters of the viewer's country, for the days films come to cinemas.
     #[frb(sync)]
@@ -433,6 +451,48 @@ impl Core {
         core::arrived(&c, &l)
             .into_iter()
             .map(|k| k.and_then(|k| c.find_key(&k)).map(plain))
+            .collect()
+    }
+
+    /// Matches that end after `from` and begin before `to`, in milliseconds; each once, the soonest first. Channels called like a match come with a start of 0.
+    pub fn events(&self, from: i64, to: i64) -> Vec<EventOut> {
+        let (channels, l) = self.shown(from - 8 * 3_600_000, to);
+        let sports: Vec<bool> = channels.iter().map(|t| t.genres >> 1 & 1 == 1).collect();
+        let found = core::find_events(
+            l.iter()
+                .filter(|(_, p)| p.stop > from)
+                .map(|(i, p)| (*i, sports[*i], p)),
+        );
+        let told: HashSet<usize> = l.iter().map(|x| x.0).collect();
+        let named = channels.iter().enumerate().filter_map(|(i, t)| {
+            let what = (sports[i] && !told.contains(&i)).then(|| core::event_channel(&t.name))??;
+            Some(core::Event {
+                what,
+                start: 0,
+                stop: 0,
+                on: vec![(i, 0, 0)],
+            })
+        });
+        found
+            .into_iter()
+            .chain(named)
+            .map(|e| EventOut {
+                home: e.what.home,
+                away: e.what.away,
+                league: e.what.league,
+                sport: e.what.sport.into(),
+                start: e.start,
+                stop: e.stop,
+                on: e
+                    .on
+                    .into_iter()
+                    .map(|(i, start, stop)| EventPlaceOut {
+                        channel: plain(channels[i].clone()),
+                        start,
+                        stop,
+                    })
+                    .collect(),
+            })
             .collect()
     }
 

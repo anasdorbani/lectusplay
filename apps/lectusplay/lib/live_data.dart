@@ -11,6 +11,35 @@ class LiveGroup {
   int get hashCode => Object.hash(name, of);
 }
 
+/// A match found in the guide, with every channel that shows it. Without [away] it is a race, or something else without two sides.
+class Game {
+  const Game(this.home, this.away, {this.league = '', this.sport = '', this.start, this.stop, this.on = const []});
+  final String home, away, league, sport;
+
+  /// Null when only the name of a channel tells of it.
+  final DateTime? start, stop;
+  final List<Airing> on;
+  String get name => away.isEmpty ? home : '$home v $away';
+  bool now(DateTime t) => start == null || !t.isBefore(start!) && t.isBefore(stop!);
+  bool has(Iterable<String> teams) { final l = {for (final t in teams) teamKey(t)}; return l.contains(teamKey(home)) || l.contains(teamKey(away)); }
+}
+
+const _small = {'fc', 'afc', 'cf', 'sc', 'ac', 'bc', 'the', 'utd', 'united', 'club', 'de'};
+
+/// A team's name without what one guide writes and another leaves out, as in core/src/events.rs.
+String teamKey(String name) {
+  final w = [for (final x in name.toLowerCase().split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))) if (x.isNotEmpty) x], some = [for (final x in w) if (!_small.contains(x)) x];
+  return (some.isEmpty ? w : some).join();
+}
+
+/// Sport in the guide, and the teams this person follows.
+abstract interface class Matches {
+  /// From now to a week ahead, the soonest first.
+  Future<List<Game>> matches();
+  List<String> get teams;
+  void follow(String team, bool on);
+}
+
 /// What Live TV asks of a library besides its groups and channels.
 abstract interface class LiveLibrary {
   /// The groups inside one such as Sports, the largest first and "Other" last; none when they would not help.

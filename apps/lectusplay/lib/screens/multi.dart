@@ -1,24 +1,32 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../channels.dart';
 import '../data.dart';
 import '../engine.dart';
 import '../live_data.dart';
 import '../look.dart';
 import '../parts.dart';
 import '../record.dart';
+import 'channel_own.dart';
 import 'live_guide.dart';
 import 'live_more.dart';
 import 'player_panel.dart';
+import 'services.dart' show typed;
 
 /// Two or four channels at once, never more than the service allows. The sound is that of the highlighted one.
 /// It comes back with the channel to show on the whole screen, once every connection here is closed.
 class MultiScreen extends StatefulWidget {
-  const MultiScreen(this.first, {super.key});
+  const MultiScreen(this.first, {super.key, this.rest = const [], this.kept});
   final Channel first;
+
+  /// The others of a view that was kept.
+  final List<Channel> rest;
+  final OwnGroup? kept;
 
   /// While connections of the last one are still closing.
   static Future<void>? closed;
@@ -59,7 +67,7 @@ class _MultiState extends State<MultiScreen> {
     _life = AppLifecycleListener(
       onPause: () { for (final s in squares) { _close(s); } },
       onResume: () { for (final s in squares) { if (s.channel case final c? when s.engine == null) _set(s, c); } });
-    unawaited(deck.quiet().then((_) { if (mounted) _set(squares.first, widget.first); }));
+    unawaited(deck.quiet().then((_) { if (mounted) { for (final (i, c) in [widget.first, ...widget.rest].take(squares.length).indexed) { _set(squares[i], c); } } }));
   }
 
   @override
@@ -90,7 +98,7 @@ class _MultiState extends State<MultiScreen> {
     try {
       final p = await lib.open(channel: c);
       if (!identical(s.engine, e)) return;
-      e.volume = identical(squares[at], s) ? 1 : 0;
+      e..gain = p.gain..volume = identical(squares[at], s) ? 1 : 0;
       setState(() {});
       await e.open(p.url, Duration.zero, live: true, poster: c.picture, headers: p.headers);
       if (identical(s.engine, e)) e.volume = identical(squares[at], s) ? 1 : 0;
@@ -111,6 +119,26 @@ class _MultiState extends State<MultiScreen> {
     setState(() {});
     await all.timeout(const Duration(seconds: 6), onTimeout: () => const []);
     if (mounted) Navigator.of(context).pop(c);
+  }
+
+  late OwnGroup? kept = widget.kept;
+  late var _as = [if (kept != null) ...[widget.first.id, for (final c in widget.rest) c.id]];
+  List<String> get _ids => [for (final s in squares) ?s.channel?.id];
+
+  /// There is something to keep that is not kept yet.
+  bool get _keeps => lib is OwnChannels && _ids.length > 1 && !listEquals(_ids, _as);
+  Future<void> _keep() async {
+    final own = ownOf(lib)!, ids = _ids;
+    OwnGroup? now;
+    await typed(context, 'Keep this view', [('Name', kept?.name ?? '', false)], (l) async {
+      if (l.first.isEmpty) return 'Give it a name.';
+      final id = await own.putGroup(kept?.id ?? newView(), l.first, ids);
+      now = OwnGroup(id, l.first, ids.length);
+      return null;
+    }, mark: myFace(lib, 30));
+    if (now == null || !mounted) return;
+    setState(() { kept = now; _as = ids; });
+    say(context, '${now!.name} is in Live TV');
   }
 
   void _press(int i, Rect where) {
@@ -168,6 +196,7 @@ class _MultiState extends State<MultiScreen> {
           ? Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: [for (var i = 0; i < n; i++) SizedBox(height: math.min(wide * 9 / 16, (size.height - 120 - safe.vertical) / n), child: AspectRatio(aspectRatio: 16 / 9, child: _square(i)))])
           : Column(mainAxisSize: MainAxisSize.min, spacing: 8, children: [line(cells.sublist(0, 2)), if (n > 2) line(cells.sublist(2))]))),
         Positioned(left: math.max(16 + safe.left, (size.width - wide) / 2 + 14), top: above - safe.top >= 68 ? 16 + safe.top : above + 14, child: Round('back', 'Back', _leave, color: Hue.shade)),
+        if (_keeps) Positioned(right: math.max(16 + safe.right, (size.width - wide) / 2 + 14), top: above - safe.top >= 68 ? 16 + safe.top : above + 14, child: Round('save', 'Keep this view', _keep, color: Hue.shade)),
       ]))));
   }
 }

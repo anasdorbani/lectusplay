@@ -181,6 +181,76 @@ class CodeOut {
           lasts == other.lasts;
 }
 
+/// A match, with every channel that shows it.
+class EventOut {
+  final String home;
+  final String away;
+  final String league;
+  final String sport;
+
+  /// 0 when only the name of a channel tells of it.
+  final PlatformInt64 start;
+  final PlatformInt64 stop;
+  final List<EventPlaceOut> on_;
+
+  const EventOut({
+    required this.home,
+    required this.away,
+    required this.league,
+    required this.sport,
+    required this.start,
+    required this.stop,
+    required this.on_,
+  });
+
+  @override
+  int get hashCode =>
+      home.hashCode ^
+      away.hashCode ^
+      league.hashCode ^
+      sport.hashCode ^
+      start.hashCode ^
+      stop.hashCode ^
+      on_.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EventOut &&
+          runtimeType == other.runtimeType &&
+          home == other.home &&
+          away == other.away &&
+          league == other.league &&
+          sport == other.sport &&
+          start == other.start &&
+          stop == other.stop &&
+          on_ == other.on_;
+}
+
+class EventPlaceOut {
+  final TitleOut channel;
+  final PlatformInt64 start;
+  final PlatformInt64 stop;
+
+  const EventPlaceOut({
+    required this.channel,
+    required this.start,
+    required this.stop,
+  });
+
+  @override
+  int get hashCode => channel.hashCode ^ start.hashCode ^ stop.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EventPlaceOut &&
+          runtimeType == other.runtimeType &&
+          channel == other.channel &&
+          start == other.start &&
+          stop == other.stop;
+}
+
 class FirstOut {
   final List<HeroOut> latest;
   final List<TitleOut> top;

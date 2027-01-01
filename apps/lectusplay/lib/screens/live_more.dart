@@ -6,6 +6,7 @@ import '../look.dart';
 import '../parts.dart';
 import '../record.dart';
 import 'channel_own.dart';
+import 'channel_tune.dart';
 import 'live_guide.dart';
 import 'player_panel.dart';
 import 'taping.dart';
@@ -55,6 +56,8 @@ Future<void> more(BuildContext context, Library lib, Channel c, {Programme? prog
       Deed('pencil', 'Another name', () => anotherName(context, lib, c)),
       Deed('list', 'Guide', () => page(false), on: true),
       Deed('clock', 'Times of the guide', () => page(true), on: true),
+      Deed('sound', 'Louder or quieter', () => tune(context, lib, c, beside: beside), on: true),
+      if (c.replayDays > 0 && lib is Replays) Deed('history', 'When earlier programmes start', () => tune(context, lib, c, past: true, beside: beside), on: true),
     ],
   ]));
 }

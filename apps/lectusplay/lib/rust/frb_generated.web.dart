@@ -319,6 +319,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EpisodeOut dco_decode_episode_out(dynamic raw);
 
   @protected
+  EventOut dco_decode_event_out(dynamic raw);
+
+  @protected
+  EventPlaceOut dco_decode_event_place_out(dynamic raw);
+
+  @protected
   ExtraOut dco_decode_extra_out(dynamic raw);
 
   @protected
@@ -428,6 +434,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<EpisodeOut> dco_decode_list_episode_out(dynamic raw);
+
+  @protected
+  List<EventOut> dco_decode_list_event_out(dynamic raw);
+
+  @protected
+  List<EventPlaceOut> dco_decode_list_event_place_out(dynamic raw);
 
   @protected
   List<ExtraOut> dco_decode_list_extra_out(dynamic raw);
@@ -1137,6 +1149,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EpisodeOut sse_decode_episode_out(SseDeserializer deserializer);
 
   @protected
+  EventOut sse_decode_event_out(SseDeserializer deserializer);
+
+  @protected
+  EventPlaceOut sse_decode_event_place_out(SseDeserializer deserializer);
+
+  @protected
   ExtraOut sse_decode_extra_out(SseDeserializer deserializer);
 
   @protected
@@ -1246,6 +1264,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<EpisodeOut> sse_decode_list_episode_out(SseDeserializer deserializer);
+
+  @protected
+  List<EventOut> sse_decode_list_event_out(SseDeserializer deserializer);
+
+  @protected
+  List<EventPlaceOut> sse_decode_list_event_place_out(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ExtraOut> sse_decode_list_extra_out(SseDeserializer deserializer);
@@ -2073,6 +2099,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_episode_out(EpisodeOut self, SseSerializer serializer);
 
   @protected
+  void sse_encode_event_out(EventOut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_event_place_out(EventPlaceOut self, SseSerializer serializer);
+
+  @protected
   void sse_encode_extra_out(ExtraOut self, SseSerializer serializer);
 
   @protected
@@ -2201,6 +2233,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_episode_out(
     List<EpisodeOut> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_event_out(List<EventOut> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_event_place_out(
+    List<EventPlaceOut> self,
     SseSerializer serializer,
   );
 

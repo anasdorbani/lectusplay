@@ -102,7 +102,7 @@ class _InGroupState extends State<_InGroup> {
   @override
   void initState() { super.initState(); _load(); }
   Future<void> _load() async {
-    for (final g in own.ownGroups) { try { has[g.id] = [for (final c in await own.ownChannels(g.id)) c.id]; } catch (_) {} }
+    for (final g in own.ownGroups.where((g) => !isView(g.id))) { try { has[g.id] = [for (final c in await own.ownChannels(g.id)) c.id]; } catch (_) {} }
     if (mounted) setState(() {});
   }
 
@@ -116,7 +116,7 @@ class _InGroupState extends State<_InGroup> {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     Padding(padding: const EdgeInsets.fromLTRB(14, 6, 14, 10), child: Row(children: [Flexible(child: Semantics(header: true, child: Text('In a group', style: type(20, 700)))), const SizedBox(width: 12), myFace(widget.lib, 28)])),
-    for (final g in own.ownGroups) if (has[g.id]?.contains(widget.channel.id) ?? false case final on)
+    for (final g in own.ownGroups) if (!isView(g.id)) if (has[g.id]?.contains(widget.channel.id) ?? false case final on)
       Semantics(checked: on, child: Press(label: g.name, onTap: () => _turn(g), child: Container(constraints: const BoxConstraints(minHeight: 54), padding: const EdgeInsets.symmetric(horizontal: 14), child: Row(children: [
         Tick(on), const SizedBox(width: 16), Expanded(child: Text(g.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(17, 600)))])))),
     Press(label: 'New group', onTap: () async { await newGroup(context, widget.lib, [widget.channel.id]); await _load(); }, child: Container(constraints: const BoxConstraints(minHeight: 54), padding: const EdgeInsets.symmetric(horizontal: 14), child: Row(children: [
@@ -130,7 +130,7 @@ Future<void> anotherName(BuildContext context, Library lib, Channel c) async {
   if (s == null || !context.mounted) return;
   await typed(context, c.name, [('Name', s.name ?? c.name, false)], (l) async {
     final n = l.first.trim();
-    await own.say(c.id, name: n.isEmpty || n == s.called ? null : n, guide: s.guide, shift: s.shift);
+    await own.say(c.id, name: n.isEmpty || n == s.called ? null : n, guide: s.guide, shift: s.shift, gain: s.gain, past: s.past);
     return null;
   }, words: 'The service says ${s.called}', gone: s.name == null ? '' : 'As the service says', mark: house);
 }

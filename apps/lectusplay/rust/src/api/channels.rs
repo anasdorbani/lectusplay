@@ -48,6 +48,10 @@ pub struct SaidOut {
     pub name: Option<String>,
     pub guide: Option<String>,
     pub shift: Option<i32>,
+    /// Decibels louder than it comes.
+    pub gain: Option<i32>,
+    /// Minutes that earlier programmes begin after the guide.
+    pub past: Option<i32>,
 }
 /// A channel of the guide.
 pub struct GuideOut {
@@ -307,6 +311,12 @@ impl Core {
             i.is_some_and(|i| x.seen.guides.contains_key(i)),
         )
     }
+    /// How much louder a channel is for everybody, in decibels, and how many minutes its earlier programmes begin after the guide.
+    pub(crate) fn heard(&self, key: &str) -> (i32, i32) {
+        let Some(x) = self.line() else { return (0, 0) };
+        let of = |m: &HashMap<u32, i32>| x.at.get(key).and_then(|i| m.get(i)).copied().unwrap_or(0);
+        (of(&x.seen.gains), of(&x.seen.pasts))
+    }
     /// Guides that were chosen by hand for channels of this service, to be read with the others.
     pub(crate) fn chosen_guides(&self, service: u16) -> Vec<String> {
         let Some(x) = self.line() else { return vec![] };
@@ -545,6 +555,8 @@ pub fn live_said(core: &Core, key: String) -> Option<SaidOut> {
         name: s.name,
         guide: s.guide,
         shift: s.shift,
+        gain: s.gain,
+        past: s.past,
     })
 }
 /// Another name, guide or time for everybody; None is as the service says.
@@ -554,12 +566,18 @@ pub fn live_say(
     name: Option<String>,
     guide: Option<String>,
     shift: Option<i32>,
+    gain: Option<i32>,
+    past: Option<i32>,
 ) -> Vec<RuleOut> {
     core.change(|x, _| {
         x.at.get(&key).map_or_else(Vec::new, |i| {
-            x.rules.say(&x.channels(), *i, &Said { name, guide, shift })
+            x.rules.say(&x.channels(), *i, &Said { name, guide, shift, gain, past })
         })
     })
+}
+/// How many decibels louder than it comes this channel is played.
+pub fn live_gain(core: &Core, key: String) -> i32 {
+    core.heard(&key).0
 }
 /// All channels of which the household says something.
 pub fn live_all_said(core: &Core) -> Vec<SaidOut> {
@@ -568,6 +586,8 @@ pub fn live_all_said(core: &Core) -> Vec<SaidOut> {
         x.seen.names.contains_key(i)
             || x.seen.guides.contains_key(i)
             || x.seen.shifts.contains_key(i)
+            || x.seen.gains.contains_key(i)
+            || x.seen.pasts.contains_key(i)
     };
     let channels = x.channels();
     let one = |i: &u32| {
@@ -578,6 +598,8 @@ pub fn live_all_said(core: &Core) -> Vec<SaidOut> {
             name: s.name,
             guide: s.guide,
             shift: s.shift,
+            gain: s.gain,
+            past: s.past,
         }
     };
     x.seen
@@ -585,7 +607,7 @@ pub fn live_all_said(core: &Core) -> Vec<SaidOut> {
         .iter()
         .filter(|i| own(i))
         .map(one)
-        .filter(|s| s.name.is_some() || s.guide.is_some() || s.shift.is_some())
+        .filter(|s| s.name.is_some() || s.guide.is_some() || s.shift.is_some() || s.gain.is_some() || s.past.is_some())
         .collect()
 }
 

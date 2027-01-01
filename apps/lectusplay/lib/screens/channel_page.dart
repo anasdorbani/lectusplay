@@ -46,7 +46,7 @@ class _ChannelPageState extends State<ChannelPage> {
   }
   Future<void> _load() async { try { final s = await own.said(widget.channel.id); if (mounted && s != null) setState(() => said = s); } catch (_) {} }
 
-  Future<void> _say({String? name, String? guide, int? shift}) async { await did(context, own.say(widget.channel.id, name: name, guide: guide, shift: shift)); }
+  Future<void> _say({String? name, String? guide, int? shift}) async { await did(context, own.say(widget.channel.id, name: name, guide: guide, shift: shift, gain: said?.gain ?? 0, past: said?.past ?? 0)); }
 
   @override
   Widget build(BuildContext context) {

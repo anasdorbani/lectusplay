@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `free`, `genre`, `list`
+// These functions are ignored because they are not marked as `pub`: `free`, `genre`, `list`, `named`
 
 /// The groups inside one such as Sports, the largest first; none when they would not help. `code` is that of the group they are in.
 Future<List<GroupOut>> liveSmaller({

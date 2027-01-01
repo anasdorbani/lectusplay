@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../channels.dart';
 import '../data.dart';
 import '../engine.dart';
 import '../live_data.dart';
@@ -19,6 +20,7 @@ import 'live_guide.dart';
 import 'live_more.dart';
 import 'live_rows.dart';
 import 'live_stage.dart';
+import 'matches.dart';
 import 'multi.dart';
 import 'own_groups.dart';
 import 'player.dart';
@@ -101,7 +103,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (_begun && _byName != lib.byName) { _byName = lib.byName; _load(); }
     if (_region != lib.region) { _region = lib.region; _sift(); if (searching) _typed(field.text); _show(); }
     final seen = TickerMode.valuesOf(context).enabled;
-    if (!_begun) { _begun = true; _seen = seen; _load(first: true); return; }
+    if (!_begun) { _begun = true; _seen = seen; _load(first: true); if (seen && !_startedFull) { _startedFull = true; if (lib.choice('startwith', 'home') == 'channel') unawaited(_lastOne()); } return; }
     if (seen == _seen) return;
     _seen = seen;
     // The sound of a channel stops when you go elsewhere, and comes back with you.
@@ -313,11 +315,22 @@ class _LiveScreenState extends State<LiveScreen> {
     hide: () => _hide(c), page: (times) => _page(c, times));
   void _earlier(Channel c) => _broad(context) ? _past(c) : _programmes(c);
 
+  /// The app begins with the channel that was watched last, on the whole screen. Only once: coming back to Live TV later does not.
+  static bool _startedFull = false;
+  Future<void> _lastOne() async {
+    try {
+      final c = (await (lib as LiveLibrary).recent()).firstOrNull;
+      if (c == null || !mounted || !_seen) return;
+      await _play(c);
+      if (mounted && _seen) await fill();
+    } catch (_) { /* then the channels are there */ }
+  }
+
   /// Two or four channels take the whole screen, and the connections with it.
-  Future<void> _several(Channel c) async {
+  Future<void> _several(Channel c, {List<Channel> rest = const [], OwnGroup? kept}) async {
     deck.kept = true;
     deck.close();
-    final full = await Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<Channel>(pageBuilder: (_, _, _) => MultiScreen(c), transitionDuration: const Duration(milliseconds: 220), transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child)));
+    final full = await Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<Channel>(pageBuilder: (_, _, _) => MultiScreen(c, rest: rest, kept: kept), transitionDuration: const Duration(milliseconds: 220), transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child)));
     deck.kept = false;
     if (!mounted) return;
     if (full == null) return _again();
@@ -325,9 +338,20 @@ class _LiveScreenState extends State<LiveScreen> {
     if (mounted) await fill();
   }
 
+  /// What was kept opens as it was, as far as the service allows.
+  Future<void> _view(Place p) async {
+    try {
+      final l = await p.channels(lib), g = ownOf(lib)!.ownGroups.firstWhere((g) => g.id == p.own);
+      if (!mounted) return;
+      if (l.isEmpty) return say(context, 'Its channels are gone.');
+      await _several(l.first, rest: l.sublist(1), kept: g);
+    } catch (_) { if (mounted) say(context, 'It could not be opened.'); }
+  }
+
   /// A group opens what is inside it, or shows its channels. Says whether it was chosen.
   bool _take(Place p) {
     if (p.door) { _door(p); return true; }
+    if (p.view) { unawaited(_view(p)); return true; }
     if (places.opens(p)) { places.turn(p); return false; }
     if (p != group) { _moveOn(); setState(() { group = p; _group = channels = null; }); _load(); }
     return true;
@@ -336,7 +360,7 @@ class _LiveScreenState extends State<LiveScreen> {
   Future<void> _door(Place p) async {
     var id = '';
     if (p == Place.newGroup) { id = await newGroup(context, lib, const []) ?? ''; if (id.isEmpty || !mounted) return; }
-    _push(p == Place.recordings ? const RecordingsScreen() : p == Place.hidden ? const HiddenScreen() : _wideGroups ? OwnGroupsScreen(open: id) : OwnGroupScreen(id));
+    _push(p == Place.recordings ? const RecordingsScreen() : p == Place.sport ? const MatchesScreen() : p == Place.hidden ? const HiddenScreen() : _wideGroups ? OwnGroupsScreen(open: id) : OwnGroupScreen(id));
   }
   bool get _wideGroups => MediaQuery.sizeOf(context).width >= 1000;
   void _push(Widget page) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => page));

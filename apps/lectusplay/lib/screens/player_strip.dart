@@ -7,6 +7,7 @@ import '../data.dart';
 import '../look.dart';
 import '../parts.dart';
 import 'player_panel.dart';
+import 'live_groups.dart' show groupsInOrder;
 
 /// Rises from the bottom while watching: the episodes of a season, titles like this one, or the channels of a group.
 class PlayerStrip extends StatefulWidget {
@@ -73,7 +74,7 @@ class _PlayerStripState extends State<PlayerStrip> with SingleTickerProviderStat
   Future<void> _groups() async {
     final g = await panel<String>(context, label: 'Groups', build: (c) => PanelList('Channels', [
       Choice('All channels', group == null, () => Navigator.pop(c, '')),
-      for (final g in lib.groups('live')) Choice(g, g == group, () => Navigator.pop(c, g)),
+      for (final g in groupsInOrder(lib)) Choice(g, g == group, () => Navigator.pop(c, g)),
     ]));
     if (g == null || !mounted) return;
     setState(() { group = g.isEmpty ? null : g; cards = null; });

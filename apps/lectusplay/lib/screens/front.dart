@@ -10,34 +10,37 @@ import '../from.dart';
 import '../go.dart';
 import '../home_data.dart';
 import '../intro.dart' show NestLogo;
+import '../live_data.dart';
 import '../look.dart';
 import '../outside.dart';
 import '../parts.dart';
 import '../shell.dart';
 import '../station.dart';
 import 'library.dart' show Heart;
+import 'matches.dart';
 import 'options.dart';
 import 'rows.dart';
 import 'services.dart' show thousands;
 
 /// One thing in a row, and what the top of the page says of it.
 class Slot {
-  const Slot({this.item, this.resume, this.channel, this.app, this.soon, this.tonight, this.badge = '', this.trailer = '', this.note, this.said, this.done = false});
+  const Slot({this.item, this.resume, this.channel, this.app, this.soon, this.tonight, this.match, this.badge = '', this.trailer = '', this.note, this.said, this.done = false});
   final Item? item;
   final Resume? resume;
   final Channel? channel;
   final App? app;
   final Coming? soon;
   final Tonight? tonight;
+  final Game? match;
   final String badge, trailer;
 
   /// On the poster, and read aloud.
   final String? note, said;
   final bool done;
-  String get id => item?.id ?? channel?.id ?? app?.code ?? (soon == null ? null : 'soon ${soon!.id}') ?? '${tonight?.channel.id}${tonight?.programme.start}';
+  String get id => item?.id ?? channel?.id ?? app?.code ?? (soon == null ? null : 'soon ${soon!.id}') ?? (match == null ? '${tonight?.channel.id}${tonight?.programme.start}' : 'match ${match!.name}${match!.start}');
 }
 
-enum Cut { poster, top, station, app, soon, tonight }
+enum Cut { poster, top, station, app, soon, tonight, match }
 
 /// A row of a page as its data. With a [feed] it goes on as it is scrolled.
 class Lane {
@@ -190,6 +193,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     final station = phone ? 206.0 : (poster * 1.547).roundToDouble();
     final (w, h) = switch (l.cut) {
       Cut.poster => (poster, poster * 1.5), Cut.top => ((poster * (phone ? 1.63 : 1.58)).roundToDouble(), poster * 1.5 + poster * .08),
+      Cut.match => (phone ? 250.0 : (poster * 1.9).roundToDouble(), MatchCard.high(context, phone ? 250.0 : (poster * 1.9).roundToDouble())),
       Cut.station => (station, (station * 9 / 16).roundToDouble()), Cut.app => ((station * .78).roundToDouble(), (station * .78 * 9 / 16).roundToDouble()),
       Cut.soon => (phone ? 250.0 : (poster * 2.013).roundToDouble(), (phone ? 141.0 : (poster * 1.133).roundToDouble()) + 10 + MediaQuery.textScalerOf(context).scale(46)), Cut.tonight => (phone ? 250.0 : (poster * 2.013).roundToDouble(), (phone ? 104.0 : (poster * .693).roundToDouble()) * max(1, MediaQuery.textScalerOf(context).scale(1))),
     };
@@ -201,8 +205,9 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
       if (s.app case final a?) return Go.search(context, section: s.said ?? 'movies', ask: Ask(all: true, app: Group(a.code, a.name, a.count)));
       if (s.soon != null) { _soon(s.soon!); return; }
       if (s.tonight != null) { _tonight(s.tonight!); return; }
+      if (s.match case final m?) { m.now(LibraryOf.read(context).now) ? playMatch(context, m) : matchSheet(context, m); return; }
     }
-    void hold(int i) { final s = l.at(i); if (s.item case final i? when l.cut != Cut.tonight) options(context, i, all: l.open, allName: l.title); }
+    void hold(int i) { final s = l.at(i); if (s.match case final m?) { matchSheet(context, m); return; } if (s.item case final i? when l.cut != Cut.tonight) options(context, i, all: l.open, allName: l.title); }
     return Strand(l.title, id: l.id, note: l.note, count: l.count, soon: l.feed != null && !l.feed!.end ? 9 : 0, width: w, height: h, open: l.open, chips: l.chips, chip: l.chip, onChip: l.onChip, under: phone,
       seen: l.feed == null || l.feed!.items.isNotEmpty ? null : l.feed!.more, hold: hold, lit: (i) => _lit(l.at(i)),
       play: (i) { final s = l.at(i); if (s.item != null && l.cut != Cut.tonight) { playItem(context, s.item!); } else { press(i); } },
@@ -213,6 +218,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
           case Cut.poster: return Poster(s.item!, key: ValueKey(s.id), width: w, part: s.resume?.part, note: s.note, said: s.said, done: s.done, onTap: () => press(i), hold: () => hold(i), lit: c.lit, node: c.node);
           case Cut.top: return _Ranked(i + 1, width: w, height: h, poster: poster, child: Poster(s.item!, width: poster, said: 'number ${i + 1}', onTap: () => press(i), hold: () => hold(i), lit: c.lit, node: c.node));
           case Cut.station: return _Station(s.channel!, width: w, known: onAir, onTap: () => press(i), cell: c);
+          case Cut.match: return MatchCard(s.match!, width: w, mine: s.done, onTap: () => press(i), lit: c.lit, node: c.node);
           case Cut.app: return AppTile(s.app!, width: w, onTap: () => press(i), node: c.node, lit: c.lit);
           case Cut.soon: return SoonCard(s.soon!, width: w, high: h - 10 - MediaQuery.textScalerOf(context).scale(46), onTap: () => press(i), cell: c, onTell: () => _tellMe(s.soon!));
           case Cut.tonight: return TonightCard(s.tonight!, width: w, height: h, onTap: () => press(i), cell: c);
@@ -334,6 +340,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
       return Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [_Main('Trailer', () => _soon(soon), height, play, icon: 'trailer'), Round('bell', told ? 'Don’t tell me' : 'Tell me when I can watch it', () => _tellMe(soon), size: height, inner: height * .44, color: told ? Hue.purple : Hue.glass)]);
     }
     if (s.tonight case final t?) return _Main(t.programme.on(lib.now) ? 'Watch' : 'At ${clock(t.programme.start)}', () => _tonight(t), height, play, icon: t.programme.on(lib.now) ? 'play' : 'clock');
+    if (s.match case final m?) { final on = m.now(lib.now); return _Main(on ? 'Watch' : 'At ${clock(m.start!)}', () => on ? playMatch(context, m) : matchSheet(context, m), height, play, icon: on ? 'play' : 'clock'); }
     if (c != null) return _Main('Watch', () => Go.play(context, channel: c), height, play);
     return const SizedBox.shrink();
   }
@@ -435,9 +442,9 @@ class _Told extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final i = item, s = slot, r = s.resume, c = s.channel, t = s.tonight, soon = s.soon, a = s.app, p = onAir;
-    final title = t != null ? t.programme.name : i?.name ?? soon?.name ?? a?.name ?? p?.name ?? c?.name ?? '';
+    final m = s.match, title = m != null ? m.name : t != null ? t.programme.name : i?.name ?? soon?.name ?? a?.name ?? p?.name ?? c?.name ?? '';
     final left = r == null ? '' : r.left > 0 ? '${spell(r.left)} left' : r.episode == null ? r.note : '';
-    final facts = t != null ? '${clock(t.programme.start)} to ${clock(t.programme.end)}, ${t.channel.name}'
+    final facts = m != null ? [if (m.start != null) m.now(now) ? 'Since ${clock(m.start!)}' : '${clock(m.start!)} to ${clock(m.stop!)}', matchPlace(m), if (m.league.isNotEmpty) m.league].join(', ') : t != null ? '${clock(t.programme.start)} to ${clock(t.programme.end)}, ${t.channel.name}'
       : i != null ? [if (r?.episode case final e?) 'Season ${e.season}, episode ${e.number}, ${e.name}' else if (r != null) i.facts().replaceFirst(RegExp(r', [^,]*min$|, \d+ h$'), '') else i.facts(), if (left.isNotEmpty) left].join(', ')
       : soon != null ? ['In cinemas ${dayOf(soon.date, now)}', if (soon.genre.isNotEmpty) soon.genre].join(', ')
       : a != null ? '${thousands(a.count)} ${s.said == 'shows' ? 'shows' : 'movies'}'

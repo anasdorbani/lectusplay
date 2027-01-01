@@ -80,7 +80,7 @@ class Media3Engine extends Steady {
     _words.value = (text: '', above: '', pictures: const []);
     _texture ??= await _ask<int>('make');
     final p = deck.playing;
-    await _ask<void>('open', {'url': url, 'from': from.inMilliseconds, 'live': live, 'headers': headers, 'on': on, 'speed': live ? 1.0 : speed, 'volume': volume,
+    await _ask<void>('open', {'url': url, 'from': from.inMilliseconds, 'live': live, 'headers': headers, 'on': on, 'speed': live ? 1.0 : speed, 'volume': volume, 'gain': gain,
       'soundLanguage': Steady.soundLanguage, 'subtitleLanguage': Steady.subtitleLanguage, 'title': p?.title ?? 'LectusPlay', 'note': p?.note ?? '', 'soundDelay': soundDelay.inMilliseconds, 'wordsDelay': subtitleDelay.inMilliseconds});
   }
 
@@ -99,7 +99,7 @@ class Media3Engine extends Steady {
   @override
   void jump(Duration to) => _tell('seek', {'to': to.inMilliseconds});
   @override
-  void loudness(double v) => _tell('volume', {'v': v});
+  void loudness(double v) => _tell('volume', {'v': v, 'gain': gain});
   @override
   void pace(double v) => _tell('speed', {'v': v});
   @override

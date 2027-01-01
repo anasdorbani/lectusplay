@@ -52,7 +52,7 @@ impl ChannelRules {
         for (k, v) in [("name", said.name.as_deref().map(|n| crate::java::clip(crate::java::trim(n), 200)).filter(|n| !n.is_empty())), ("guide", said.guide.as_deref())] {
             m.extend(v.map(|v| (k.to_string(), text(v))));
         }
-        m.extend(said.shift.map(|n| ("shift".to_string(), number(n))));
+        m.extend([("shift", said.shift), ("gain", said.gain.filter(|n| *n != 0)), ("past", said.past.filter(|n| *n != 0))].into_iter().filter_map(|(k, n)| Some((k.to_string(), number(n?)))));
         let mut l: Vec<ChannelEdit> = had.iter().skip(1).map(|x| edit(key(&x.0), Json::Null)).collect();
         let first = had.first().map_or_else(|| places(c), |x| x.0);
         if !m.is_empty() || !had.is_empty() {

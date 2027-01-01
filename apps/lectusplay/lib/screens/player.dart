@@ -32,6 +32,7 @@ import 'player_strip.dart';
 import 'remote_now.dart' show openRemote;
 import 'watch_together.dart';
 import 'taping.dart';
+import 'zap.dart';
 
 part 'player_room.dart';
 part 'player_more.dart';
@@ -330,12 +331,15 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
 
   void _to(Episode? x) { if (x != null) _change(item: playing.item, episode: x); }
 
-  Future<void> _channel(int by) async {
+  Future<void> _channel(int by) async { if (await _beside(by) case final c?) await _change(channel: c); }
+
+  /// The one so many places further on in the group it was chosen from.
+  Future<Channel?> _beside(int by) async {
     final c = playing.channel;
-    if (c == null) return;
+    if (c == null) return null;
     var all = await lib.channels(group: group ?? (c.group.isEmpty ? null : c.group)), i = all.indexWhere((x) => x.id == c.id);
     if (i < 0) { all = await lib.channels(); i = all.indexWhere((x) => x.id == c.id); }
-    if (all.length > 1) await _change(channel: all[(i + by) % all.length]);
+    return all.length > 1 ? all[(i + by) % all.length] : null;
   }
 
   /// The channel that was on before, here or on the page.
@@ -658,8 +662,9 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
         cursor: shown || strip || side ? MouseCursor.defer : SystemMouseCursors.none, onHover: (d) { if (d.delta != Offset.zero) wake(); },
         child: Listener(
           onPointerSignal: (s) { if (s is PointerScrollEvent && !strip) { wake(); _volume(e.volume - s.scrollDelta.dy.sign * .05); } },
-          child: Stack(fit: StackFit.expand, children: [
-            if (!closed) RepaintBoundary(child: Covered(strip ? size.height * .5 : on ? low : 0, child: e.picture())),
+          child: Zap(on: playing.live && playing.channel != null && !strip && !side && !asking, lib: lib, beside: _beside, go: (c) => _change(channel: c), onStart: () => setState(() => shown = false),
+            picture: closed ? const SizedBox() : RepaintBoundary(child: Covered(strip ? size.height * .5 : on ? low : 0, child: e.picture())),
+            child: Stack(fit: StackFit.expand, children: [
             Semantics(label: shown ? 'Hide the controls' : 'Show the controls', child: GestureDetector(behavior: HitTestBehavior.opaque, onTapUp: asking ? null : strip ? (_) => setState(() => strip = false) : (d) => _onTap(d, size.width))),
             _faded(on, Stack(fit: StackFit.expand, children: [
               IgnorePointer(child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: Fade(key: ValueKey(strip), LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -684,7 +689,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
             if (strip) Positioned(left: 0, right: 0, bottom: math.max(small ? 14 : 26, safe.bottom), child: PlayerStrip(playing: playing, side: edge.left, similar: similar, group: group, onGroup: (g) => group = g, onPick: _change)),
             if (_together && !strip && !side && (shown || _saidNow.isNotEmpty || _waitsFor.isNotEmpty)) Positioned(left: edge.left + 40, right: edge.right, top: edge.top, child: Align(alignment: Alignment.topRight, child: AlongSign(_rooms.room!, _waitsFor.isNotEmpty ? _waitsFor : _saidNow, () => _side(whoPage(lib, onMore: (c) { Navigator.of(c).pop(); _askAlong(); }, onOut: _out))))),
             if (!strip && !side && failed == null && (_nextTip && !_refused || _tip != null && (_tipFor < 10 || shown))) Positioned(right: edge.right, top: edge.top + (_together ? 60 : 0), child: _suggest()),
-          ]))))));
+          ])))))));
   }
 
   Widget _faded(bool on, Widget child) => IgnorePointer(ignoring: !on, child: ExcludeFocus(excluding: !on, child: AnimatedOpacity(opacity: on ? 1 : 0, duration: Duration(milliseconds: on ? 140 : 260), curve: Curves.easeOut, child: child)));

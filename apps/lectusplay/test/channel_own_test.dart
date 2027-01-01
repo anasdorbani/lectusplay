@@ -11,6 +11,7 @@ import 'package:lectusplay/screens/channel_own.dart';
 import 'package:lectusplay/screens/live_groups.dart';
 import 'package:lectusplay/screens/live_rows.dart';
 import 'package:lectusplay/screens/own_groups.dart';
+import 'package:lectusplay/screens/service_groups.dart';
 import 'package:lectusplay/screens/settings.dart';
 import 'package:lectusplay/shell.dart';
 
@@ -53,6 +54,9 @@ void main() {
     }
     testWidgets('in a group, phone', (t) => look(t, 'OwnInGroup', phone, library: made(), home: const Shell(start: 1), then: () async {
       await hold(t, 'Court Two'); await press(t, 'In a group'); }));
+    for (final (n, s) in [('phone', phone), ('computer', computer)]) { testWidgets('louder, $n', (t) => look(t, 'OwnLoud-$n', s, library: made(), home: const Shell(start: 1), then: () async {
+      await hold(t, 'Pitch One'); await press(t, 'Louder or quieter'); for (var i = 0; i < 3; i++) { await t.tap(label('Sound, more')); await settle(t, 2); } })); }
+    for (final (n, s) in [('phone', phone), ('computer', computer)]) { testWidgets('groups of the service, $n', (t) => look(t, 'OwnService-$n', s, library: made(), home: const GroupsScreen())); }
     testWidgets('another name, phone', (t) => look(t, 'OwnName', phone, library: made(), home: const Shell(start: 1), then: () async {
       await hold(t, 'Court Two'); await press(t, 'Another name'); }));
     testWidgets('the order of a group, phone', (t) => look(t, 'OwnOrder', phone, library: made(), home: const OwnGroupScreen('g2'), then: () async => t.tap(label('Order of the channels'))));
@@ -128,6 +132,45 @@ void main() {
     expect([label('Sport, choose a group').evaluate().length, label(RegExp('^Pitch One,(?! full)')).evaluate().length], [1, 0]);
     await l.removeGroup('g1'); await settle(t);
     expect(label('All channels, choose a group'), findsOneWidget);
+  });
+
+  testWidgets('louder is heard at once and kept, and so is when earlier programmes start', (t) async {
+    final l = await app(t, const Shell(start: 1), size: phone), c = l.samples.firstWhere((c) => c.name == 'Pitch One');
+    await hold(t, 'Pitch One');
+    await press(t, 'Louder or quieter');
+    for (var i = 0; i < 9; i++) { await t.tap(label('Sound, more')); await t.pump(); }
+    expect((deck.engine?.gain, find.text('+12 dB').evaluate().length, l.tuned[c.id]), (12, 1, null), reason: 'no further than 12');
+    await settle(t, 8);
+    expect(l.tuned[c.id], (12, 0));
+    await press(t, 'As it comes');
+    expect((deck.engine?.gain, find.text('As it comes').evaluate().length), (0, 1));
+    await t.tap(label('Sound, less')); await t.pump();
+    await t.tapAt(const Offset(200, 40)); await settle(t, 8);
+    expect(l.tuned[c.id], (-2, 0), reason: 'what was on its way when the panel was left');
+    await hold(t, 'Pitch One');
+    await press(t, 'When earlier programmes start');
+    await t.tap(label('Start, more')); await t.pump(); await t.tap(label('Start, more')); await settle(t, 8);
+    expect((find.text('2 minutes later').evaluate().length, l.tuned[c.id]), (1, (-2, 2)));
+    expect((await l.open(channel: c)).gain, -2);
+  });
+
+  testWidgets('the groups of the service stand as this person puts them', (t) async {
+    final l = await app(t, const Shell(start: 1), size: phone);
+    expect(groupsInOrder(l), l.groups('live'));
+    l.choose('groups', 'Kids\nSports\nGone\nNews');
+    expect(groupsInOrder(l).take(3), ['Favourites', 'All channels', 'Kids']);
+    expect({...groupsInOrder(l)}, {...l.groups('live')}, reason: 'none gets lost, and one that is gone is not shown');
+  });
+  testWidgets('the page of it: moved, hidden, and back as it was', (t) async {
+    final l = await app(t, const GroupsScreen());
+    t.semantics.customAction(find.semantics.byLabel('Move Sports'), const CustomSemanticsAction(label: 'Move up')); await settle(t, 4);
+    expect(groupsInOrder(l)[2], 'Sports');
+    await press(t, 'Hide Kids');
+    expect(l.goneGroups, contains('Kids'));
+    await press(t, 'Show Kids');
+    expect(l.goneGroups, isNot(contains('Kids')));
+    await press(t, 'As the service has them');
+    expect(groupsInOrder(l), l.groups('live'));
   });
 
   testWidgets('another name and the times are for everybody, and only an admin has them', (t) async {

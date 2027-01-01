@@ -7,6 +7,8 @@ mixin DemoChannels on DemoLive implements OwnChannels {
   final gone = <String>{};
   final goneGroups = <String>{};
   final made = <(String, String, List<String>)>[];
+  /// How loud, and when earlier programmes begin.
+  final tuned = <String, (int, int)>{};
   final words = <String, ({String? name, String? guide, int? shift})>{};
   final _newest = <String>{};
   int _turns = 0;
@@ -46,13 +48,14 @@ mixin DemoChannels on DemoLive implements OwnChannels {
   @override
   Future<void> place(String id, String beside, {required bool after}) async {}
 
-  ChannelSaid? _said(Channel c) => ChannelSaid(dressed(c), called: 'UK: ${c.name.toUpperCase()} HD', name: words[c.id]?.name, guide: words[c.id]?.guide, shift: words[c.id]?.shift);
+  ChannelSaid? _said(Channel c) => ChannelSaid(dressed(c), called: 'UK: ${c.name.toUpperCase()} HD', name: words[c.id]?.name, guide: words[c.id]?.guide, shift: words[c.id]?.shift, gain: tuned[c.id]?.$1 ?? 0, past: tuned[c.id]?.$2 ?? 0);
   @override
   Future<ChannelSaid?> said(String id) async => switch (samples.where((c) => c.id == id).firstOrNull) { final c? => _said(c), null => null };
   @override
-  Future<List<ChannelSaid>> allSaid() async => [for (final c in samples) if (words[c.id] != null) ?_said(c)];
+  Future<List<ChannelSaid>> allSaid() async => [for (final c in samples) if (words[c.id] != null || tuned[c.id] != null) ?_said(c)];
   @override
-  Future<void> say(String id, {String? name, String? guide, int? shift}) async {
+  Future<void> say(String id, {String? name, String? guide, int? shift, int gain = 0, int past = 0}) async {
+    gain == 0 && past == 0 ? tuned.remove(id) : tuned[id] = (gain, past);
     name == null && guide == null && shift == null ? words.remove(id) : words[id] = (name: name, guide: guide, shift: shift);
     _new();
   }

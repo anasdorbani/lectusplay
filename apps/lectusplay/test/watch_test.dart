@@ -35,7 +35,7 @@ class Full extends Demo implements Replays {
   @override
   Future<Playing> open({Item? item, Episode? episode, Channel? channel, Version? version, bool fromStart = false}) async {
     final p = await super.open(item: item, episode: episode, channel: channel, version: version, fromStart: fromStart);
-    return Playing(['http:/', channel?.id ?? item!.id, ?episode?.id, ?version?.id].join('/'), title: p.title, note: p.note, live: p.live, from: p.from, item: item, episode: episode, channel: channel);
+    return Playing(['http:/', channel?.id ?? item!.id, ?episode?.id, ?version?.id].join('/'), title: p.title, note: p.note, live: p.live, from: p.from, item: item, episode: episode, channel: channel, gain: p.gain);
   }
 
   @override

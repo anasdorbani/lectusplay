@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show pow;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -73,7 +74,7 @@ class MpvEngine extends Steady {
     video.notifier.addListener(notifyListeners);
     for (final (k, v) in [
       ('demuxer-lavf-o', 'seg_max_retry=2,strict=experimental,allowed_extensions=ALL,http_multiple=0'),       // one connection for HLS as well
-      ('cache-on-disk', 'no'), ('demuxer-readahead-secs', '120'), ('cache-secs', '180'), ('network-timeout', '15'),
+      ('volume-max', '200'), ('cache-on-disk', 'no'), ('demuxer-readahead-secs', '120'), ('cache-secs', '180'), ('network-timeout', '15'),
       ('deinterlace', 'auto'), ('sub-visibility', 'no'), ('sub-ass', 'yes'), ('sid', 'no'), ('subs-fallback', 'no'), ('subs-with-matching-audio', 'yes'), ('ytdl', 'no'), ('tls-verify', 'no'),
     ]) { await _mpv.setProperty(k, v); }
     await _mpv.observeProperty('eof-reached', (v) async { if (v == 'yes' && _loaded) finished(); });
@@ -192,7 +193,7 @@ class MpvEngine extends Steady {
   @override
   void jump(Duration to) { if (!_gone) unawaited(_mpv.command(['seek', (to.inMilliseconds / 1000).toStringAsFixed(3), 'absolute']).catchError((_) {})); }
   @override
-  void loudness(double v) => _set('volume', '${v * 100}');
+  void loudness(double v) => _set('volume', '${v * 100 * pow(10, gain / 60)}'); // its numbers go by the third power
   @override
   void pace(double v) => _set('speed', '$v');
   @override

@@ -11,6 +11,7 @@ mod catalog;
 mod channels;
 mod client;
 mod discover;
+mod events;
 #[doc(hidden)] // the library of Home reads names with it
 pub mod folder;
 mod groups;
@@ -49,6 +50,7 @@ pub use discover::{
     Award, Discover, EpisodeTold, First, Hero, Keys, Mark, Money, MoreTold, NextEpisode, PersonTold, Played, Review, SeasonTold, Shelf, Soon, Told, TraktCode, TraktPass, Work, arrived, films_on,
     in_lists, sorted_marks,
 };
+pub use events::{Event, Match, event_channel, find_events, read_match, team_key};
 pub use folder::{Beside, folder_place, home_place, is_channel, link_id, link_list, read_folder, read_home};
 pub use home::{
     HOME_PORT, Home, HomeAsk, HomeAsked, HomeCame, HomeChange, HomeCode, HomeDevice, HomeFound, HomeLogin, HomeNews, HomeProblem, HomeRecord, HomeStatus, find_home, hello, home_address, is_near,

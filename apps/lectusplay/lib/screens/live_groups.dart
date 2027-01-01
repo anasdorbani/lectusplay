@@ -1,17 +1,19 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 
+import '../channels.dart';
 import '../data.dart';
 import '../live_data.dart';
 import '../look.dart';
 import '../parts.dart';
 import 'channel_own.dart' show myFace, ownOf;
+import 'matches.dart' show matchesOf;
 import '../tapes.dart';
 
 /// A place in the first level of Live TV: a group, a smaller one inside it, or a category of the service.
 class Place {
   const Place(this.name, {this.inside, this.count = 0, this.whole = '', this.own = '', this.door = false});
-  static const recent = Place('Recently watched'), categories = Place('Categories'), recordings = Place('Recordings', door: true), newGroup = Place('New group', door: true), hidden = Place('Hidden', door: true);
+  static const recent = Place('Recently watched'), categories = Place('Categories'), recordings = Place('Recordings', door: true), sport = Place('Sport today', door: true), newGroup = Place('New group', door: true), hidden = Place('Hidden', door: true);
   final String name;
   final LiveGroup? inside;
   final int count;
@@ -21,6 +23,8 @@ class Place {
 
   /// The id of a group of one's own.
   final String own;
+
+  bool get view => isView(own);
 
   /// Opens a page of its own.
   final bool door;
@@ -38,12 +42,22 @@ class Place {
   }
 }
 
+/// The groups of the service as this person put them; those that are new stand where the service has them, and favourites and all channels stay at the top.
+List<String> groupsInOrder(Library lib) {
+  final l = lib.groups('live'), order = [for (final g in lib.choice('groups', '').split('\n')) if (g.isNotEmpty) g];
+  if (order.isEmpty || l.length < 4) return l;
+  final rest = l.sublist(2), known = [for (final g in order) if (rest.contains(g)) g];
+  final all = [...known];
+  for (final (i, g) in rest.indexed) { if (!known.contains(g)) { final before = i == 0 ? -1 : all.indexOf(rest[i - 1]); all.insert(before + 1, g); } }
+  return [...l.take(2), ...all];
+}
+
 /// The groups in the order of the TV, with what opens inside them.
 class Places extends ChangeNotifier {
   Places(this.lib);
   final Library lib;
   final _inside = <Place, List<Place>>{};
-  bool _watched = false, _gone = false;
+  bool _watched = false, _sport = false, _gone = false;
   Place? open;
 
   /// What is one's own stands first.
@@ -51,8 +65,8 @@ class Places extends ChangeNotifier {
     final own = ownOf(lib);
     return [
       for (final p in [
-        for (final (i, g) in lib.groups('live').indexed) ...[Place(g), if (i == 0) ...[if (_watched) Place.recent, if (own != null) ...[for (final x in own.ownGroups) Place(x.name, own: x.id), Place.newGroup]]],
-        if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (!kIsWeb || tapes.on) Place.recordings,
+        for (final (i, g) in groupsInOrder(lib).indexed) ...[Place(g), if (i == 0) ...[if (_watched) Place.recent, if (own != null) ...[for (final x in own.ownGroups) Place(x.name, own: x.id), Place.newGroup]]],
+        if (_inside[Place.categories]?.isNotEmpty ?? false) Place.categories, if (_sport) Place.sport, if (!kIsWeb || tapes.on) Place.recordings,
         if (own != null && own.hiddenCount > 0) Place.hidden,
       ]) ...[p, if (p == open) ...?_inside[p]],
     ];
@@ -81,6 +95,7 @@ class Places extends ChangeNotifier {
         _inside[Place(g)] = s.length < 2 ? const [] : [Place('All ${g.toLowerCase()}', whole: g, count: s.fold(0, (a, x) => a + x.count)), for (final x in s) Place(x.name, inside: x, count: x.count)];
         _tell();
       }
+      if (matchesOf(lib) case final s?) { final t = lib.now, end = DateTime(t.year, t.month, t.day + 1, 5); _sport = (await s.matches()).any((m) => m.start == null || m.start!.isBefore(end)); _tell(); }
     } catch (_) { /* the groups themselves are there */ }
   }
 
@@ -115,7 +130,7 @@ class PlaceList extends StatelessWidget {
     final all = places.all, high = step(k);
     return ListView.builder(controller: scroll, shrinkWrap: scroll == null, padding: padding, itemExtentBuilder: (i, _) => i >= all.length ? null : high + (places.lined(all, i) ? _line : 0), itemCount: all.length, itemBuilder: (_, i) {
       final p = all[i], here = i == row, on = p == chosen, white = here || on || !p.deep, lined = places.lined(all, i);
-      final icon = p == Place.newGroup ? 'plus' : p == Place.hidden ? 'eye_off' : null, count = p == Place.hidden ? ownOf(places.lib)!.hiddenCount : p.count;
+      final icon = p == Place.newGroup ? 'plus' : p == Place.hidden ? 'eye_off' : p.view ? 'grid' : null, count = p == Place.hidden ? ownOf(places.lib)!.hiddenCount : p.count;
       final row_ = Padding(padding: const EdgeInsets.only(bottom: 4), child: Press(
         label: [p.name, if (count > 0) p == Place.hidden ? '$count' : '$count channels'].join(', '), chosen: on, onTap: () => onTap(p), hold: hold == null ? null : () => hold!(p), radius: 14,
         child: Container(

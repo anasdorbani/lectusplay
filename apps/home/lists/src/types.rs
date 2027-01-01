@@ -3,7 +3,7 @@ use crate::answer::{From, Json, Pictured, Put, Way};
 use crate::api::browse::{AppOut, AskOut, CardOut, ChoicesOut, FrontOut, PageOut, RowOut};
 use crate::api::channels::{GuideOut, HiddenOut, OwnOut, RuleIn, RuleOut, SaidOut, SidIn};
 use crate::api::depth::{AwardOut, DeepOut, EpisodeDeep, ExtraOut, MoneyOut, NextOut, PersonOut, RoleOut, SeasonDeep, SetOut, SomeoneOut, WorkOut};
-use crate::api::discover::{CodeOut, FirstOut, HeroOut, MarkOut, NewsOut, PassOut, ReviewOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
+use crate::api::discover::{CodeOut, EventOut, EventPlaceOut, FirstOut, HeroOut, MarkOut, NewsOut, PassOut, ReviewOut, ShelfOut, SoonOut, ToldOut, TonightOut, WantedOut};
 use crate::api::library::{AddressOut, AiringOut, Counts, DetailsOut, EpisodeOut, Facts, FoundOut, GroupOut, PlayOut, ProgrammeOut, ScreensOut, StepOut, TitleOut};
 use crate::api::limits::AgesOut;
 use crate::api::sources::{BesideOut, ChapterOut, MediaPass, MediaPerson, MediaPlace, MoreOut, SeenOut, SessionOut, TimelineOut};
@@ -69,6 +69,8 @@ put! {
     SoonOut { id, name, date, genre, about, wide "p", poster "p", trailer }
     FirstOut { latest, top, soon, awards, short }
     TonightOut { channel, film, name, start, stop, plot }
+    EventOut { home, away, league, sport, start, stop, on }
+    EventPlaceOut { channel, start, stop }
     PlaceOut { title, version }
     AddressOut { address, works, ms, words }
     CodeOut { device, code, address, every, lasts }
@@ -92,7 +94,7 @@ put! {
     RuleOut { key, value }
     OwnOut { id, name, count }
     HiddenOut { channels, groups }
-    SaidOut { title, called, name, guide, shift }
+    SaidOut { title, called, name, guide, shift, gain, past }
     GuideOut { id, name }
 }
 from! {

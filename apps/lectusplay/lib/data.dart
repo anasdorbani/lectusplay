@@ -163,8 +163,11 @@ class Airing {
 
 /// What to give the player.
 class Playing {
-  const Playing(this.url, {required this.title, this.note = '', this.live = false, this.from = Duration.zero, this.item, this.episode, this.channel, this.version, this.headers = const {}, this.more});
+  const Playing(this.url, {required this.title, this.note = '', this.live = false, this.from = Duration.zero, this.item, this.episode, this.channel, this.version, this.headers = const {}, this.more, this.gain = 0});
   final String url, title, note;
+
+  /// Decibels louder than it comes, as somebody said of this channel.
+  final int gain;
 
   /// Subtitles beside it, chapters, and whom to tell.
   final Extras? more;

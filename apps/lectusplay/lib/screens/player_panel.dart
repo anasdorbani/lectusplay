@@ -189,7 +189,8 @@ class _SideRowState extends State<SideRow> {
 
 /// A value that goes one step down or up.
 class SideShift extends StatelessWidget {
-  const SideShift(this.text, this.value, this.by, {super.key});
+  const SideShift(this.text, this.value, this.by, {super.key, this.wide = 92});
+  final double wide;
   final String text, value;
   final void Function(int step) by;
   @override
@@ -204,7 +205,7 @@ class SideShift extends StatelessWidget {
     child: Semantics(container: true, label: '$text, $value', explicitChildNodes: true, child: SizedBox(height: 52, child: Row(children: [
       const SizedBox(width: 14), Expanded(child: ExcludeSemantics(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(17, 600)))),
       Round('left', '$text, less', () => by(-1), size: 40, inner: 18, color: const Color(0x00000000)),
-      SizedBox(width: 92, child: ExcludeSemantics(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: type(15, 600)))),
+      SizedBox(width: wide, child: ExcludeSemantics(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: type(15, 600)))),
       Round('right', '$text, more', () => by(1), size: 40, inner: 18, color: const Color(0x00000000)),
     ]))));
 }

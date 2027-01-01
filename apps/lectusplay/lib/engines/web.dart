@@ -105,7 +105,8 @@ class WebEngine extends Steady {
       default: await _asFilm(at, mine);
     }
     if (mine != _load) return;
-    _video..volume = volume..playbackRate = speed;
+    _video.playbackRate = speed;
+    loudness(volume);
     if (on) _go();
     _facts ??= Timer.periodic(const Duration(milliseconds: 500), (_) => _measure());
   }
@@ -266,7 +267,27 @@ class WebEngine extends Steady {
   @override
   void jump(Duration to) { if (_fed case final f?) { if (_video.readyState == 0) _from = to; f.seek(_s(to)); } else if (_video.readyState > 0) { _video.currentTime = _s(to); } else { _from = to; } }
   @override
-  void loudness(double v) => _video.volume = v;
+  void loudness(double v) {
+    final much = pow(10, gain / 20).toDouble();
+    if (gain > 0) unawaited(_louder());
+    _loud?.gain.value = max(1, much);
+    _video.volume = v * min(1, much);
+  }
+
+  /// Louder than it comes needs the sound to go another way, which a browser allows only for what this page feeds it itself, and after somebody pressed something.
+  web.GainNode? _loud;
+  bool _asks = false;
+  Future<void> _louder() async {
+    if (_loud != null || _asks || !_video.src.startsWith('blob:')) return;
+    _asks = true;
+    final c = web.AudioContext();
+    try { await c.resume().toDart.timeout(const Duration(seconds: 2)); } catch (_) {}
+    _asks = false;
+    if (c.state != 'running' || _loud != null) { unawaited(c.close().toDart); return; }
+    final n = _loud = c.createGain();
+    c.createMediaElementSource(_video).connect(n)?.connect(c.destination);
+    loudness(volume);
+  }
   @override
   void pace(double v) => _video.playbackRate = v;
 

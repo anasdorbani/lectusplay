@@ -466,7 +466,7 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Channels
     if (plans.instead(channel?.id ?? item!.id, channel: channel) case final p?) return p; // a recording has the connection
     if (channel != null && !plans.asking) _seen(channel);
     final core = await _ready;
-    if (channel != null) { final p = await core.play(key: channel.id); served.watch(); return Playing(p.url, title: channel.name, live: true, channel: channel, headers: _headers(p), more: _extras(p, channel.id)); }
+    if (channel != null) { final (p, gain) = await (core.play(key: channel.id), _gain(channel.id)).wait; served.watch(); return Playing(p.url, title: channel.name, live: true, channel: channel, gain: gain, headers: _headers(p), more: _extras(p, channel.id)); }
     final id = item!.id, h = _history[id] as Map?;
     final all = item.versions.isEmpty || item.versions.any((v) => v.name.isEmpty) ? _with(item, versions: await _versions(id)) : item;
     if (all.versions.isEmpty) throw StateError('This title is no longer there.');
@@ -505,8 +505,9 @@ class Real extends Library with People, Limits, _Setup, _Depth, _Live, _Channels
   Future<Playing> replay(Channel channel, Programme programme) async {
     plans.instead(channel.id, channel: channel, again: true);
     final p = await (await _ready).playPast(key: channel.id, start: PlatformInt64Util.from(programme.start.millisecondsSinceEpoch), stop: PlatformInt64Util.from(programme.end.millisecondsSinceEpoch), other: false);
-    return Playing(p.url, title: programme.name, note: channel.name, channel: channel, headers: _headers(p));
+    return Playing(p.url, title: programme.name, note: channel.name, channel: channel, headers: _headers(p), gain: await _gain(channel.id));
   }
+  Future<int> _gain(String channel) async { try { return await tv.liveGain(core: await _ready, key: channel); } catch (_) { return 0; } }
 
   @override
   Future<({int used, int of})?> counted(Playing s) async {

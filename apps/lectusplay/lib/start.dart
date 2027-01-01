@@ -23,6 +23,7 @@ import 'screens/sign_in.dart' show broken;
 import 'screens/welcome.dart';
 import 'screens/who.dart';
 import 'shell.dart';
+import 'screens/no_tv.dart' show hasTv;
 
 /// The first lists on their way. A sign-in page hands them over as soon as the login works, and the page of the first person shows how far they are.
 class Arriving extends ChangeNotifier {
@@ -380,7 +381,7 @@ class _StartState extends State<Start> with SingleTickerProviderStateMixin {
       canPop: !(page == _Page.who && free) && page != _Page.account,
       onPopInvokedWithResult: (did, _) { if (did || leaving) return; if (page == _Page.account) { if (!kIsWeb) setState(() => page = _Page.welcome); } else { _leave(); } },
       child: Stack(fit: StackFit.expand, children: [
-        if (home) TickerMode(key: const ValueKey('home'), enabled: !covered || leaving, child: ExcludeSemantics(excluding: covered, child: ExcludeFocus(excluding: covered, child: Shell(key: ValueKey('home ${lib.me.id}'))))),
+        if (home) TickerMode(key: const ValueKey('home'), enabled: !covered || leaving, child: ExcludeSemantics(excluding: covered, child: ExcludeFocus(excluding: covered, child: Shell(key: ValueKey('home ${lib.me.id}'), start: hasTv(lib) && lib.choice('startwith', 'home') != 'home' ? 1 : 0)))),
         if (first != null) FocusScope(key: const ValueKey('page'), child: IgnorePointer(ignoring: leaving, child: FadeTransition(opacity: ReverseAnimation(CurvedAnimation(parent: gone, curve: Curves.easeOut)), child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 240), layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, ?now]), child: KeyedSubtree(key: ValueKey(page), child: first))))),
         if ((to, flier) case (final to?, final p?) when from != null) AnimatedBuilder(key: const ValueKey('flight'), animation: gone, builder: (_, _) {

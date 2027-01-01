@@ -1475,6 +1475,8 @@ impl Core {
         other: bool,
     ) -> Result<PlayOut, String> {
         let (s, t) = self.place(&key)?;
+        let late = self.heard(&key).1;
+        let (start, stop) = (start + late as i64 * 60_000, stop + late as i64 * 60_000);
         let url = match &s.client {
             Some(c) => c.catch_up_url(&t, start, stop, other),
             None => core::playlist_catch_up_url(&t, start, stop)

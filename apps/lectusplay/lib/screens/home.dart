@@ -16,6 +16,7 @@ import '../start.dart' show Who;
 import '../strip.dart';
 import 'down_home.dart';
 import 'front.dart';
+import 'matches.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -49,6 +50,7 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
   late final Timer minute = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) setState(() {}); });
   final shelves = <Kind, List<Shelf>>{};
   List<Channel> mine = const [], now = const [];
+  List<Game> matches = const [];
   Feed? films, episodes;
   String? source;
 
@@ -68,6 +70,14 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
     episodes = Feed(lib, Kind.show, const Ask(all: true, sort: 1), _again);
     for (final k in Kind.values) { lib.pages.shelves(k).then((l) { if (mounted && source == s) setState(() => shelves[k] = l); }, onError: (_) {}); }
     _channels();
+    matchesOf(lib)?.matches().then((l) { if (mounted && source == s) { setState(() => matches = l); unawaited(tellTeams(lib)); } }, onError: (_) {});
+  }
+
+  /// Today's, those of one's teams first.
+  List<Slot> _sport(Library lib) {
+    final t = lib.now, end = DateTime(t.year, t.month, t.day + (t.hour < 5 ? 0 : 1), 5), teams = matchesOf(lib)?.teams ?? const <String>[];
+    final l = [for (final m in matches) if (m.start == null || m.stop!.isAfter(t) && m.start!.isBefore(end)) Slot(match: m, done: m.has(teams))];
+    return [for (final s in l) if (s.done) s, for (final s in l) if (!s.done) s].take(30).toList();
   }
 
   void _again() { if (mounted) setState(() {}); }
@@ -97,13 +107,17 @@ mixin HomeRows<T extends StatefulWidget> on State<T> {
     }
     Iterable<Item> watched(Kind k) => [for (final b in been) if (b.item.kind == k) b.item];
     final apps = {for (final k in Kind.values) for (final a in shelf(k, 'Streaming services')?.apps ?? const <App>[]) a.name: a}.values;
+    // It stands higher on a day when a team of theirs plays.
+    final sport = Lane('sport', 'Sport today', cut: Cut.match, slots: _sport(lib), open: () => Go.to(context, const MatchesScreen())), mineToday = sport.slots.any((s) => s.done);
     return [
       Lane('continue', 'Continue', slots: [for (final r in lib.resume) Slot(item: r.item, resume: r, note: phone ? r.note.replaceFirst(RegExp(r' left$'), '') : null, said: r.note)]),
       Lane('channels', 'Channels you watch', cut: Cut.station, slots: [for (final c in mine) Slot(channel: c)]),
+      if (mineToday) sport,
       Lane('top', 'Top 10 this week', cut: Cut.top, slots: items(lib.top.take(10))),
       mineLane('films', 'Films for you', Kind.movie), mineLane('shows', 'Shows for you', Kind.show),
       Lane('soon', 'Soon in cinemas', cut: Cut.soon, slots: [for (final s in lib.soon) Slot(soon: s, trailer: s.trailer)]),
       Lane('now', 'On now', cut: Cut.station, slots: [for (final c in now) Slot(channel: c)], chips: regions.isEmpty ? const [] : ['All', for (final r in regions) r.name], chip: regions.indexWhere((r) => r.name == lib.region) + 1, onChip: (i) => lib.region = i == 0 ? '' : regions[i - 1].name),
+      if (!mineToday) sport,
       Lane('tonight', 'Films on TV tonight', cut: Cut.tonight, slots: [for (final t in lib.tonight) if (t.programme.end.isAfter(lib.now)) Slot(tonight: t)]),
       if (said['New movies'] case final n?) Lane('new films', 'New films', note: n.note, slots: items(n.items, n.notes), open: () => Go.search(context, section: 'movies', ask: const Ask(all: true, sort: 1)))
       else Lane('new films', 'New films', feed: films, open: () => Go.search(context, section: 'movies', ask: const Ask(all: true, sort: 1))),
@@ -128,7 +142,7 @@ class SearchStart extends StatefulWidget {
 }
 
 class _SearchStartState extends State<SearchStart> with HomeRows {
-  static const _live = {'channels', 'now', 'tonight'}, _not = {'continue', 'channels', 'soon', 'films watched', 'shows watched'};
+  static const _live = {'channels', 'now', 'sport', 'tonight'}, _not = {'continue', 'channels', 'soon', 'films watched', 'shows watched'};
   @override
   Widget build(BuildContext context) => Front(
     lanes: [for (final l in lanes(context)) if (widget.live ? _live.contains(l.id) : !_not.contains(l.id)) l], above: widget.above, within: widget.within, loading: !widget.live && coming,
