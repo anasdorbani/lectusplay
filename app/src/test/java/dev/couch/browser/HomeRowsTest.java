@@ -223,14 +223,19 @@ public class HomeRowsTest {
         // Pretend that something is new: a film of this year, and episodes that came yesterday.
         Item film = film("Metropolis");
         film.year = (short) java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+        java.util.Map<String, News.New> pretended = new java.util.HashMap<>();
         for (Item t : app.tv.catalog.shows) {
             News.New n = new News.New();
             n.season = 2; n.to = 2; n.first = n.last = t.name.equals("Le Port") ? 1 : 4; n.added = System.currentTimeMillis() - 86400000L;
-            app.tv.news.known.put(News.key(t), n);
+            pretended.put(News.key(t), n);
         }
-        app.discover.soon.turn++;
-        app.showHome();
-        until("everything", () -> app.screen() instanceof HomeScreen && home().count(HomeRows.CINEMAS) == 3 && home().slides() == 4);
+        // On a slow computer the app is still asking about the shows, and its answer would take the place of this one.
+        until("everything", () -> {
+            boolean mine = true;
+            for (String k : pretended.keySet()) mine &= app.tv.news.known.get(k) == pretended.get(k);
+            if (!mine) { app.tv.news.known.putAll(pretended); app.discover.soon.turn++; app.showHome(); }
+            return mine && app.screen() instanceof HomeScreen && home().count(HomeRows.CINEMAS) == 3 && home().slides() == 4;
+        });
         List<String> why = new ArrayList<>();
         for (HomeRows.Entry e : home().hero()) why.add(e.name + ": " + e.badge);
         assertTrue(why.toString(), why.contains("Metropolis: Out now") && why.contains("Le Port: New season") && why.contains("The Keeper's Log: New episode"));
