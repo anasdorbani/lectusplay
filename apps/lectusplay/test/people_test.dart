@@ -298,7 +298,7 @@ void main() {
     expect(await l.bringSeen('trakt'), 2);
     final m = await film(l, 'metropolis'), show = (await l.find('keeper')).shows.first;
     expect(l.watchedAll(m.id), true);
-    await until(() => (file(d)['history'] as Map?)?[show.id] != null, 'it is written down');
+    await until(() => DateTime.fromMillisecondsSinceEpoch(((file(d)['history'] as Map?)?[show.id] as Map?)?['when'] as int? ?? 0, isUtc: true).month == 6, 'it is written down with its own time');
     final parts = (file(d)['history'] as Map)[show.id] as Map;
     expect((parts['parts'] as Map).keys, unorderedEquals(['1x1', '1x2']));
     expect(DateTime.fromMillisecondsSinceEpoch(parts['when'] as int, isUtc: true).month, 6);

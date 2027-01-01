@@ -67,9 +67,9 @@ final class NowScreen extends Page implements Music.Heard {
         keys = ui.line();
         boolean book = m.book != null;
         shuffle = key("Shuffle", R.drawable.ic_dice, () -> { m.shuffle(); app.say(m.shuffled ? "Shuffled" : "In order", R.drawable.ic_dice, 1800); });
-        key(book ? "30 seconds back" : "Previous", book ? R.drawable.ic_back10 : R.drawable.ic_previous, () -> { if (m.book != null) m.seek(m.position() - 30000); else m.previous(); });
+        key(book ? "10 seconds back" : "Previous", book ? R.drawable.ic_back10 : R.drawable.ic_previous, () -> { if (m.book != null) m.seek(m.position() - 10000); else m.previous(); });
         toggle = key("Pause", R.drawable.ic_pause, m::toggle);
-        key(book ? "30 seconds on" : "Next", book ? R.drawable.ic_forward10 : R.drawable.ic_next, () -> { if (m.book != null) m.seek(m.position() + 30000); else m.next(); });
+        key(book ? "10 seconds on" : "Next", book ? R.drawable.ic_forward10 : R.drawable.ic_next, () -> { if (m.book != null) m.seek(m.position() + 10000); else m.next(); });
         repeat = key("Repeat", R.drawable.ic_reload, () -> { m.repeat((m.repeat + 1) % 3); app.say(m.repeat == 0 ? "Plays once" : m.repeat == 1 ? "Repeats all" : "Repeats this song", R.drawable.ic_reload, 1800); });
         heart = key("Favourite", R.drawable.ic_heart, () -> { Yours.Thing x = m.book != null ? m.book : m.now(); if (x != null) { tv.yours.love(x, !x.loved); show(); } });
         key(book ? "Chapters" : "Queue", R.drawable.ic_list, this::queue);
