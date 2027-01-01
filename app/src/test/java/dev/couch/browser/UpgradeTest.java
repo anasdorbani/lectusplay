@@ -64,7 +64,7 @@ public class UpgradeTest {
     }
     private static void idle() { ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS); }
     private interface Is { boolean now() throws Exception; }
-    private static void until(String what, Is x) throws Exception { for (int i = 0; i < 400 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, x.now()); idle(); }
+    private static void until(String what, Is x) throws Exception { boolean is = false; for (int i = 0; i < 400 && !(is = x.now()); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, is || x.now()); idle(); }
 
     /** Every row of a table in the columns the early one had. */
     private static List<String> rows(SQLiteDatabase d, String table, String columns) {

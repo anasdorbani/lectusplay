@@ -64,7 +64,7 @@ public class HomeRowsTest {
 
     private interface Is { boolean now() throws Exception; }
     private void idle(int ms) { ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS); }
-    private void until(String what, Is x) throws Exception { for (int i = 0; i < 300 && !x.now(); i++) { Thread.sleep(40); idle(40); } assertTrue(what, x.now()); }
+    private void until(String what, Is x) throws Exception { boolean is = false; for (int i = 0; i < 300 && !(is = x.now()); i++) { Thread.sleep(40); idle(40); } assertTrue(what, is || x.now()); }
     private View focus() { return app.getWindow().getDecorView().findFocus(); }
     private HomeScreen home() { return (HomeScreen) app.screen(); }
     private void press(int... keys) {

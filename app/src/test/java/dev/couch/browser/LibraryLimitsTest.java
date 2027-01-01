@@ -74,8 +74,16 @@ public class LibraryLimitsTest {
         tell("person|0", new JSONObject().put("name", "Mia").put("admin", true));
         tell("person|7", new JSONObject().put("name", "Leo").put("kids", true));
         hide(more);
+        // How long each one runs says that it was read. That Home does nothing would not say it: it rests a moment between looking, reading and asking others.
         String[] last = {""};
-        try { until("all is looked through", () -> { JSONObject o = ask("GET", "/v1/library", null), c = o.getJSONObject("counts"); last[0] = o.toString(); return c.optInt("movies") == 3 && c.optInt("shows") == 2 && c.optInt("episodes") == 4 && !o.getJSONObject("scan").optBoolean("on"); }); } catch (AssertionError e) { throw new AssertionError("Home is still at " + last[0], e); }
+        try {
+            until("all is read", () -> {
+                JSONArray all = ask("GET", "/media/Items?recursive=true&includeItemTypes=Movie,Episode", null).getJSONArray("Items");
+                last[0] = all.toString();
+                for (int i = 0; i < all.length(); i++) if (all.getJSONObject(i).optLong("RunTimeTicks") == 0) return false;
+                return all.length() == 7;
+            });
+        } catch (AssertionError e) { throw new AssertionError("Home is still at " + last[0] + " " + ask("GET", "/v1/library", null), e); }
         JSONArray river = ask("GET", "/media/Items?recursive=true&includeItemTypes=Movie&searchTerm=quiet", null).getJSONArray("Items");
         assertEquals(2, river.length());
         ask("POST", "/v1/library/join", new JSONObject().put("ids", new JSONArray().put(river.getJSONObject(0).getString("Id")).put(river.getJSONObject(1).getString("Id"))).toString());
@@ -119,7 +127,7 @@ public class LibraryLimitsTest {
     }
 
     private interface Is { boolean now() throws Exception; }
-    private void until(String what, Is x) throws Exception { for (int i = 0; i < 600 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, x.now()); }
+    private void until(String what, Is x) throws Exception { boolean is = false; for (int i = 0; i < 600 && !(is = x.now()); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, is || x.now()); }
 
     private JSONObject ask(String how, String path, String body) throws Exception {
         Request.Builder q = new Request.Builder().url("http://" + at + path).method(how, body == null ? null : RequestBody.create(body, MediaType.parse("application/json")));

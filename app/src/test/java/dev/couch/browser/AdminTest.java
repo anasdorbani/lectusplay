@@ -70,7 +70,7 @@ public class AdminTest {
     private void again() { end(); Tv.reset(); open(); }
     private static void idle() { ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS); }
     private interface Is { boolean now() throws Exception; }
-    private void until(Is x) throws Exception { for (int i = 0; i < 200 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(x.now()); idle(); }
+    private void until(Is x) throws Exception { boolean is = false; for (int i = 0; i < 200 && !(is = x.now()); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(is || x.now()); idle(); }
     private View focus() { return app.getWindow().getDecorView().findFocus(); }
 
     private void press(int... keys) {

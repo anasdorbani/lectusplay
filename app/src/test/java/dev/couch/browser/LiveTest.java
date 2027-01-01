@@ -76,7 +76,7 @@ public class LiveTest {
 
     private void idle() { ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS); }
     private interface Is { boolean now() throws Exception; }
-    private void until(String what, Is x) throws Exception { for (int i = 0; i < 240 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, x.now()); idle(); }
+    private void until(String what, Is x) throws Exception { boolean is = false; for (int i = 0; i < 240 && !(is = x.now()); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what, is || x.now()); idle(); }
     private View focus() { return app.getWindow().getDecorView().findFocus(); }
     private static String label(View v) {
         if (v == null) return "nothing";

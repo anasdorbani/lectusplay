@@ -69,7 +69,7 @@ public class LibraryTest {
     // ---------------------------------------------------------------- hands and eyes
 
     private interface Is { boolean now() throws Exception; }
-    private void until(String what, Is x) throws Exception { for (int i = 0; i < 300 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what + "; on screen: " + words(app.getWindow().getDecorView()), x.now()); }
+    private void until(String what, Is x) throws Exception { boolean is = false; for (int i = 0; i < 300 && !(is = x.now()); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what + "; on screen: " + words(app.getWindow().getDecorView()), is || x.now()); }
     private void idle() { ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS); }
     /** Time for pictures to come and to fade in. */
     private void rest() throws Exception { for (int i = 0; i < 30; i++) { Thread.sleep(40); ShadowLooper.idleMainLooper(60, TimeUnit.MILLISECONDS); } }

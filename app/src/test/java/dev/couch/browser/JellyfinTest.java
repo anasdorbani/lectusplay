@@ -87,7 +87,7 @@ public class JellyfinTest {
     // ---------------------------------------------------------------- hands and eyes
 
     private interface Is { boolean now() throws Exception; }
-    private void until(String what, Is x) throws Exception { for (int i = 0; i < 300 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what + "; on screen: " + words(app.getWindow().getDecorView()), x.now()); idle(); }
+    private void until(String what, Is x) throws Exception { boolean is = false; for (int i = 0; i < 300 && !(is = x.now()); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(what + "; on screen: " + words(app.getWindow().getDecorView()), is || x.now()); idle(); }
     private void idle() { ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS); }
     private View focus() { return app.getWindow().getDecorView().findFocus(); }
     private void press(int... keys) {

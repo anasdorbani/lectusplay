@@ -234,7 +234,7 @@ public class SimulatorTest {
 
     private interface Is { boolean now() throws Exception; }
     /** Lets the other threads work until something is true. */
-    private void until(Is x) throws Exception { for (int i = 0; i < 200 && !x.now(); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(x.now()); idle(); }
+    private void until(Is x) throws Exception { boolean is = false; for (int i = 0; i < 200 && !(is = x.now()); i++) { Thread.sleep(50); ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); } assertTrue(is || x.now()); idle(); }
 
     /** With the pretend service of the tests, like TvTest. */
     private void service() throws Exception { service("test"); }
