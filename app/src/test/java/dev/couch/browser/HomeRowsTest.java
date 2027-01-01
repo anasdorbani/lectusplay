@@ -211,7 +211,9 @@ public class HomeRowsTest {
             app.discover.soon.turn++;
             app.showHome();
             until("new titles", () -> app.screen() instanceof HomeScreen && home().slides() > 0); idle(2000);
-            assertNull(focus()); assertEquals("Metropolis", large(home())); assertTrue(shows("Out now")); picture("home-touched");
+            assertNull(focus());
+            // They take turns by themselves: on a slow computer another one may be large at this moment.
+            until("the new title is large", () -> "Metropolis".equals(large(home()))); assertTrue(shows("Out now")); picture("home-touched");
         } finally { InstrumentationRegistry.getInstrumentation().setInTouchMode(false); }
     }
 

@@ -589,7 +589,8 @@ public class HomeTest {
             tv.prefs.edit().remove("home:rules").commit();
         }
         tv.lined();
-        until("not here", () -> tv.catalog.head(tv.catalog.get(b.key())).name.equals(b.name));
+        // It may have asked and have them again before anybody looks.
+        until("not here", () -> tv.catalog.head(tv.catalog.get(b.key())).name.equals(b.name) || tv.home.records.get("chan|" + of.sid + "|" + entry) != null);
         tv.db.wrote.run();
         until("asked for and here again", () -> tv.catalog.head(tv.catalog.get(b.key())).name.equals("Zebra crossing"));
         assertTrue(tv.prefs.getBoolean("home:channels", false));

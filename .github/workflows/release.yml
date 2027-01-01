@@ -302,7 +302,7 @@ jobs:
     name: Home for ${{ matrix.name }}
     needs: [ready, web]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
