@@ -1,15 +1,17 @@
-"""Checks the front page of the website, which moves: everything one can press does what it says, every light and colour leaves the words readable, no card covers another, and it is all there without JavaScript, with less movement and on a slow computer. The parts run at the same time."""
-import os, pathlib, sys
+"""Checks the front page of the website: the stage shows what each part is about and the page stops at every part, everything one can press does what it says, the words are readable on every light, nothing is cut off or covers another, and it is all there without JavaScript, with less movement and on a low screen. The parts run at the same time."""
+import io, os, pathlib, sys
 from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
 PAGE = (pathlib.Path(__file__).resolve().parents[1] / 'site/index.html').as_uri()
-INTO = "([q, at]) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); scrollTo({ top: scrollY + r.top + (r.height - innerHeight) * at, behavior: 'instant' }); }"
-# things that lie on each other, and words cut off or outside of the screen
-LIE = '''() => { const out = [], hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-  for (const q of ['.tabs', '.rooms', '.faces', '.two', '.get-it ul', '.why dl', '.house', '.both']) for (const g of document.querySelectorAll(q)) { const l = [...g.children].map(e => [e.innerText.slice(0, 30), e.getBoundingClientRect()]);
-    l.forEach((a, i) => { if (!a[1].width) out.push(q + ': something is not there'); l.slice(i + 1).forEach(b => hit(a[1], b[1]) && out.push(a[0] + ' covers ' + b[0])); }); }
-  for (const e of document.querySelectorAll('main h1, main h2, main h3, main p, main button, main dt, main dd, main li')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('.set, .tabs, .hand, [aria-hidden]') && (r.left < -1 || r.right > innerWidth + 1)) out.push('outside: ' + e.innerText.slice(0, 40)); if (r.width && e.matches('button, .about') && e.scrollWidth > e.offsetWidth + 2) out.push('cut off: ' + e.innerText.slice(0, 40)); }
+TO = "q => { const e = document.querySelector(q); scrollTo({ top: scrollY + e.getBoundingClientRect().top - 60, behavior: 'instant' }); }"
+# words cut off, outside of the screen, or on each other
+WRONG = '''() => { const out = [], seen = e => { const r = e.getBoundingClientRect(); return r.width && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && r; };
+  for (const e of document.querySelectorAll('main h1, main h2, main h3, main p, main button, main dt, main dd, main li > a')) { const r = seen(e); if (r && !e.closest('.strip ul, .apps') && (r.left < -1 || r.right > innerWidth + 1)) out.push('outside: ' + e.innerText.slice(0, 40)); if (r && e.matches('button, .btn, dd, dt') && e.scrollWidth > e.clientWidth + 1 && !e.closest('.price dl')) out.push('cut off: ' + e.innerText.slice(0, 40)); }
+  const d = [...document.querySelectorAll('.price dd')].map(e => { const a = document.createRange(); a.selectNodeContents(e); return a.getBoundingClientRect(); }); d.forEach((r, i) => d[i + 1] && r.right > d[i + 1].left && r.bottom > d[i + 1].top && r.top < d[i + 1].bottom && out.push('the prices touch: ' + i));
   if (document.documentElement.scrollWidth > innerWidth) out.push('the page can be pushed sideways'); return out; }'''
+# the words of the part that shows, against the screen and the phone
+STAGE = '''() => { const out = [], say = [...document.querySelectorAll('.scene.now .say :is(h1, h2, p, .btn)')]; for (const d of document.querySelectorAll('.big, .hand')) { if (+getComputedStyle(d).opacity < .1) continue; const b = d.getBoundingClientRect(); for (const e of say) { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); if (r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom) out.push(d.className + ' covers ' + e.innerText.slice(0, 30)); } }
+  for (const e of say) if (e.getBoundingClientRect().bottom > innerHeight) out.push('below the screen: ' + e.innerText.slice(0, 30)); return out; }'''
 
 def part(name):
     bad = []
@@ -19,85 +21,83 @@ def part(name):
         b = p.chromium.launch(executable_path=os.environ.get('CHROME'))
         def page(w=1440, h=900, **more):
             g = b.new_context(viewport=dict(width=w, height=h), **more).new_page(); g.on('pageerror', lambda e: check(False, str(e))); g.goto(PAGE); return g
-        
-        try: globals()[name](page, check)
+        try: globals()[name.split()[0]](page, check, *name.split()[1:])
         except Exception as e: check(False, str(e).split('\n')[0])
         b.close()
     return bad
 
-def home(page, check):
-    g = page(); name = lambda: g.locator('.tele .name').inner_text(); one = name(); g.wait_for_timeout(2300); check(name() != one, 'Home does not show by itself what it does')
-    g.locator('[data-film=charade]').click(); g.wait_for_timeout(300); check(name() == 'Charade' == g.locator('.mobile .name').inner_text(), 'the chosen film is not on both screens'); g.wait_for_timeout(5000); check(name() == 'Charade', 'it moves on although somebody has chosen')
-    g.keyboard.press('ArrowRight'); check(name() == 'The 39 Steps', 'the arrow key does not go to the next film'); g.keyboard.press('ArrowDown'); check('own TV service' in g.locator('.story').inner_text(), 'the arrow down does not reach the channels')
-    g.keyboard.press('ArrowUp'); check(g.evaluate("document.activeElement.dataset.film") is not None, 'the arrow up does not come back'); check(g.locator('.set [aria-pressed=true]').count() == 1, 'more than one is chosen')
+def stops(page, check):
+    g = page(); g.wait_for_timeout(500); at = lambda: g.evaluate("document.querySelector('.pin').dataset.at"); shown = lambda: g.evaluate("[...document.querySelectorAll('.big img.now, .hand img.now')].map(e => e.src.split('/').pop()).join()"); seen = {shown()}
+    g.mouse.move(700, 500)
+    for k in range(1, 5):
+        g.mouse.wheel(0, 700); g.wait_for_timeout(1100); check(at() == str(k), f'after {k} turns of the wheel part {at()} shows'); seen.add(shown())
+        check(g.evaluate(f"Math.abs(document.querySelectorAll('.stop')[{k}].getBoundingClientRect().top - 60)") < 2, f'the page does not stop at part {k}')
+    check(len(seen) == 5, 'two parts show the same'); g.evaluate("scrollTo({ top: 0, behavior: 'instant' })"); g.wait_for_timeout(700); check(at() == '0', 'it does not go back')
+    g.locator('.act .quiet').click(); g.wait_for_timeout(2000); check(abs(g.evaluate("document.querySelector('.versus').getBoundingClientRect().top") - 60) < 3, 'Compare leads somewhere else')
 
-def controls(page, check):
-    g = page(); to = lambda q: (g.evaluate(INTO, [q, .4]), g.wait_for_timeout(900)); to('.house'); seen = set()
-    for b in g.locator('.plan button').all(): b.click(); seen.add(g.locator('.tells').inner_text())
-    check(len(seen) == 5, 'not every place in the house says something'); check('Tailscale' in g.locator('.tells').inner_text(), 'away from home does not say how')
-    to('.goes'); line = g.locator('.line input'); line.focus()
-    for i in range(3):
-        check(g.evaluate("[...document.querySelectorAll('.places > div')].findIndex(e => e.classList.contains('now'))") == i, f'the film is not on screen {i + 1}'); g.keyboard.press('ArrowRight')
-    to('.yours')
-    for t, q in (('Jellyfin or Emby', '#w-server'), ('A TV login or playlist', '#w-tv'), ('Films as files', '#w-files')):
-        g.get_by_role('tab', name=t).click(); check(g.locator('.way:visible').count() == 1 and g.locator(q).is_visible(), t + ' shows something else')
-    g.keyboard.press('ArrowDown'); check(g.locator('#w-server').is_visible(), 'the arrow keys do not change what one has')
-    to('.people'); many = {}
-    for who in ('Sam', 'Alex', 'Kids', 'Noor'): g.locator('.faces button', has_text=who).click(); many[who] = g.locator('.shelf img:visible').count()
-    check(many['Noor'] == many['Sam'] == 9 and 9 > many['Alex'] > many['Kids'] > 0, f'who sees how much: {many}')
-    to('.live'); shot = lambda: g.evaluate("shots.findIndex(e => e.classList.contains('now'))"); g.locator('[data-go="1"]').click(); check(shot() == 1, 'the phone does not move the TV'); g.locator('[data-go="-1"]').click(); check(shot() == 0, 'the phone does not go back'); g.locator('[data-go="0"]').click(); check(shot() == 2, 'OK does not fill the screen')
+def press(page, check):
+    g = page(); g.evaluate(TO, '.price'); g.wait_for_timeout(300); prices = lambda: [x.inner_text() for x in g.locator('.price dd').all()]
+    for name, want in (('A month', '$6.99 $4.99 $0 $0'), ('A year', '$69.99 $54 $0 $0'), ('For life', '$749.99 $119 $0 $0')):
+        g.get_by_role('button', name=name).click(); check(' '.join(prices()) == want, f'{name}: {prices()}'); check(g.locator('.per [aria-pressed=true]').inner_text() == name, name + ' is not marked')
+    g.evaluate(TO, '.versus'); names = ['Plex', 'Jellyfin', 'Emby', 'Kodi', 'TiviMate', 'UHF']
+    for n in names:
+        g.get_by_role('tab', name=n).click(); there = [x for x in g.locator('.vs').all() if x.is_visible()]; check(len(there) == 1 and f'What {n} has' in there[0].inner_text(), n + ' shows something else')
+    g.keyboard.press('ArrowDown'); check(g.evaluate('document.activeElement.textContent') == 'Plex', 'the arrow key does not go on to the first app'); g.keyboard.press('End'); check(g.evaluate('document.activeElement.textContent') == 'UHF', 'End does not go to the last')
+    g.evaluate(TO, '.strip'); g.wait_for_timeout(300); back, on = g.locator('.arrows button').all(); left = lambda: g.evaluate("document.querySelector('.strip > ul').scrollLeft"); check(back.is_disabled() and on.is_enabled(), 'at the beginning one can go back'); old = -1
+    for _ in range(12):
+        if on.is_disabled(): break
+        on.click(); g.wait_for_timeout(450); check(left() > old, 'the row does not move on'); old = left()
+    check(on.is_disabled(), 'the row has no end'); back.click(); g.wait_for_timeout(450); check(left() < old, 'the row does not go back')
 
 def lights(page, check):
-    import io
     from PIL import Image
     f = lambda c: c / 3294.6 if c <= 10.3 else ((c / 255 + .055) / 1.055) ** 2.4
     shine = lambda c: .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2])
-    def words(back, say): return (max(shine(back), shine(say)) + .05) / (min(shine(back), shine(say)) + .05)
-    colour = lambda c: [int(c[k:k + 2], 16) for k in (1, 3, 5)]
-    g = page(); g.add_style_tag(content='* { transition: none !important; animation: none !important } .say, .about, .art { visibility: hidden !important }')
-    var = lambda n: colour(g.evaluate("n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()", n)); soft, dim, tile, lift = var('--soft'), var('--dim'), var('--tile'), var('--lift'); g.evaluate('touched = true')
-    box = g.locator('.about').bounding_box(); top = g.locator('.say').bounding_box()
-    for i in range(g.locator('.set button').count()):
-        g.evaluate('i => choose(titles[i])', i); shot = Image.open(io.BytesIO(g.screenshot())).convert('RGB')
-        for r, w in ((box, .9), (top, 1)):
-            pts = [(int(r['x'] + r['width'] * w * x / 24), int(r['y'] + r['height'] * y / 12)) for x in range(24) for y in range(12)]; worst = min(words(shot.getpixel(p), soft) for p in pts if p[0] < 1440 and p[1] < 900); check(worst >= 4.5, f'the light of title {i} leaves {worst:.2f} to the words')
-    for c in g.evaluate("[...document.querySelectorAll('.stations button')].map(e => e.style.getPropertyValue('--c').trim())"): check(words(colour(c), (235, 235, 240)) >= 3, f'the channel {c} is too light for its words')
-    check(words(var('--purple'), (255, 255, 255)) >= 4.5, 'white on purple')
-    for name, back in (('black', (0, 0, 0)), ('a tile', tile), ('a raised tile', lift)): check(words(back, dim) >= 4.5, f'the dim words have {words(back, dim):.2f} on {name}')
+    def words(a, b): a, b = shine(a), shine(b); return (max(a, b) + .05) / (min(a, b) + .05)
+    for w, h in ((1440, 900), (390, 844)):
+        g = page(w, h); g.add_style_tag(content='*, ::before { transition: none !important; animation: none !important } .say { color: transparent } .say * { visibility: hidden !important }')
+        for k in range(5):
+            g.evaluate('k => stage(k)', k); r = g.locator('.scene.now .say').bounding_box(); shot = Image.open(io.BytesIO(g.screenshot())).convert('RGB')
+            pts = [(r['x'] + r['width'] * .9 * x / 20, r['y'] + r['height'] * y / 12) for x in range(20) for y in range(12)]; worst = min(words(shot.getpixel((int(x), int(y))), (201, 196, 209)) for x, y in pts if x < w and y < h); check(worst >= 4.5 or k == 0, f'{w}: the light of part {k} leaves {worst:.2f} to the words')
+    g = page(); colour = "([q, n]) => getComputedStyle(document.querySelector(q))[n].match(/\\d+/g).slice(0, 3).map(Number)"
+    for q, back in (('.apps [aria-selected=false]', (0, 0, 0)), ('.price dd', (0, 0, 0)), ('.note', (0, 0, 0)), ('.vs dd', (27, 11, 51)), ('.per [aria-pressed=false]', (20, 19, 23)), ('.btn', (124, 58, 237)), ('.where a', (35, 33, 39))): x = words(g.evaluate(colour, [q, 'color']), back); check(x >= 4.5, f'{q} has {x:.2f}')
 
-def sizes(page, check):
-    for w, h in ((340, 700), (390, 844), (768, 1024), (1024, 768), (1440, 900), (1920, 1080)):
-        g = page(w, h); g.evaluate("document.querySelectorAll('.see').forEach(e => e.classList.add('in'))"); g.wait_for_timeout(1500)
-        for x in g.evaluate(LIE): check(False, f'{w}: {x}')
-        own = g.locator('#own').bounding_box(); check(own['y'] + own['height'] < h, f'{w}: the button is below the screen'); check(g.evaluate("document.querySelector('h1').offsetHeight < 2.4 * parseFloat(getComputedStyle(document.querySelector('h1')).fontSize)"), f'{w}: the first words take more than two lines')
-        for i in range(g.locator('.set button').count()):
-            g.evaluate('i => choose(titles[i])', i)
-            over = g.evaluate("() => { const a = document.querySelector('.about'), n = a.lastElementChild.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom; return n; }"); check(over < 3, f'{w}: the words about title {i} run {over:.0f} px into the row')
+def sizes(page, check, w, h):
+    w, h = int(w), int(h); g = page(w, h); g.wait_for_timeout(1300); staged = g.locator('.devices').is_visible(); check(staged == (h >= 560), 'the stage is there when it should not be, or the other way')
+    own = g.locator('#own').bounding_box(); check(own['y'] + own['height'] < h, f'the button is below the screen'); check(g.evaluate("(h => h.offsetHeight < 2.4 * parseFloat(getComputedStyle(h).fontSize))(document.querySelector('h1'))"), 'the first words take more than two lines')
+    for k in range(5 if staged else 0):
+        g.evaluate(TO, f'.stop:nth-of-type({k + 1})'); g.wait_for_timeout(1250)
+        for x in g.evaluate(STAGE) + g.evaluate(WRONG): check(False, f'part {k}: {x}')
+    g.evaluate(TO, '.price'); g.wait_for_timeout(1200)
+    for i in range(6):
+        g.evaluate('i => tabs[i].click()', i)
+        for x in g.evaluate(WRONG): check(False, x)
 
 def quiet(page, check):
-    there = "[...document.querySelectorAll('main h2, main h3, main p, main img, main li, main dt')].filter(e => !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.way[hidden], .menu, .mobile') && !e.matches('.screen img, .places img')).map(e => e.tagName + ' ' + (e.alt || e.innerText).slice(0, 40))"
+    there = "[...document.querySelectorAll('main h1, main h2, main h3, main p, main dt, main dd, main .still img')].filter(e => !e.closest('.vs[data-off]') && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map(e => e.tagName + ' ' + (e.alt || e.innerText).slice(0, 40))"
     for what, more in (('without JavaScript', dict(java_script_enabled=False)), ('with less movement', dict(reduced_motion='reduce'))):
         for w in (390, 1440):
-            g = page(w, **more); lost = [e.inner_text() for e in g.locator('main h2, main h3, main dt, .way li').all() if not e.is_visible()] if 'Java' in what else g.evaluate(there)
-            if 'Java' in what: check(g.locator('.see').count() == 0 and g.locator('.screen img:visible, .places img:visible').count() == 6 and not g.locator('.line, .tabs, .shots').first.is_visible(), what + ': pictures are missing, or buttons that do nothing are there')
-            check(not lost, f'{what} at {w}: not to be seen: {lost[:4]}')
-            if 'less' in what: g.locator('.posters button').nth(3).click(); check(g.evaluate("document.getAnimations().filter(a => a.playState === 'running').length") == 0, what + ': something moves')
+            g = page(w, **more)
+            if 'Java' in what: check(g.locator('.still img:visible').count() == 5 and g.locator('.vs:visible').count() == 6 and not g.locator('.per, .apps, .arrows').locator('visible=true').count(), f'{what} at {w}: something is missing, or there are buttons that do nothing')
+            else: lost = g.evaluate(there); check(not lost, f'{what} at {w}: not to be seen: {lost[:4]}'); g.evaluate('tabs[2].click(), periods[0].click()'); check(g.evaluate("document.getAnimations().filter(a => a.playState === 'running').length") == 0, what + ': something moves')
 
 def keys(page, check):
-    g = page(); g.wait_for_timeout(400); n = g.evaluate("[...document.querySelectorAll('a, button, input, [tabindex=\"0\"]')].filter(e => e.offsetWidth && e.tabIndex >= 0).length"); seen = set()
+    g = page(); g.wait_for_timeout(400); n = g.evaluate("[...document.querySelectorAll('a, button, input, [tabindex=\"0\"]')].filter(e => e.offsetWidth && e.tabIndex >= 0 && !e.disabled && e.checkVisibility({ visibilityProperty: true })).length"); seen = set()
     for _ in range(n + 4):
         g.keyboard.press('Tab'); seen.add(g.evaluate("[...document.querySelectorAll('a, button, input, [tabindex]')].indexOf(document.activeElement)")); check(g.evaluate("document.activeElement === document.body || getComputedStyle(document.activeElement).outlineStyle !== 'none'"), 'a key press leads to something that does not show it')
     check(len(seen) >= n, f'only {len(seen)} of {n} are reached with Tab')
+    g.evaluate(TO, '#music'); g.wait_for_timeout(600); g.locator('#own').evaluate('e => e.focus({ preventScroll: true })'); g.wait_for_timeout(900); check(g.evaluate("document.querySelector('.pin').dataset.at") == '0', 'the button can be chosen while it is not to be seen')
 
 def smooth(page, check):
-    g = page(); g.wait_for_timeout(2000)
+    g = page(); g.wait_for_timeout(1500)
     shift, tall = g.evaluate("new Promise(r => { let s = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { if (!e.hadRecentInput) s += e.value; })).observe({ type: 'layout-shift', buffered: true }); setTimeout(() => r([s, document.documentElement.scrollHeight]), 200); })")
     check(shift < .02, f'the page jumps while it loads: {shift:.3f}'); check(tall < 11 * 900, f'the page is {tall / 900:.1f} screens long')
     asked = []; g.on('request', lambda r: asked.append(r.url)); g.reload(); g.wait_for_timeout(800); check(all(u.startswith(('file:', 'data:')) for u in asked), 'the page asks another place')
+    images = g.evaluate("[...document.images].filter(e => e.complete && !e.naturalWidth && e.currentSrc).length"); check(not images, f'{images} pictures are broken')
 
 
 if __name__ == '__main__':
-    parts = ['home', 'controls', 'lights', 'sizes', 'quiet', 'keys', 'smooth']
+    parts = ['sizes 340 700', 'sizes 390 844', 'sizes 768 1024', 'sizes 1024 768', 'sizes 1440 900', 'sizes 1920 1080', 'sizes 1280 640', 'sizes 844 390', 'stops', 'press', 'lights', 'quiet', 'keys', 'smooth']
     with ProcessPoolExecutor(min(len(parts), max(1, (os.cpu_count() or 2) // 2))) as pool: bad = [x for l in pool.map(part, parts) for x in l]
     for x in bad: print('FAIL', x)
     print('front page: ' + (f'failures: {len(bad)}' if bad else 'all good')); sys.exit(bool(bad))

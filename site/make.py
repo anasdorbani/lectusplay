@@ -126,10 +126,10 @@ def page(name, title, about, body, kind='', script=True):
 <meta property="og:image" content="{SITE}pictures/social.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Your own movies. Anywhere you are. LectusPlay on a TV and a phone">
+<meta property="og:image:alt" content="Your own streaming service. LectusPlay on a screen and a phone">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/700.woff2" as="font" type="font/woff2" crossorigin>
+{'<link rel="preload" href="fonts/900.woff2" as="font" type="font/woff2" crossorigin>' + chr(10) + '<link rel="preload" href="fonts/500.woff2" as="font" type="font/woff2" crossorigin>' if kind == 'front' else '<link rel="preload" href="fonts/700.woff2" as="font" type="font/woff2" crossorigin>'}
 <link rel="stylesheet" href="style.css">{FRONT if kind == 'front' else ''}
 </head>
 <body{f' class="{kind}"' if kind else ''}>
@@ -142,7 +142,7 @@ def page(name, title, about, body, kind='', script=True):
 <footer class="wrap">
   <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
   <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="credits.html">Picture credits</a></nav>
-  <p>LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin or Emby.</p>
+  <p>LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin, Emby, Plex, Kodi, TiviMate or UHF.</p>
 </footer>''') + ('\n<script src="guide/search.js" defer></script>' if kind.startswith('guide') else '') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
     if up:
         s = re.sub(r'(href|src)="(?!https?:|#|data:)', r'\1="' + up, s)
@@ -209,7 +209,7 @@ def guide():
 
 def own(name): return read(R / 'src' / name)
 (R / 'icon.svg').write_text(read(BRAND / 'lectusplay-icon.svg'))
-page('index.html', 'LectusPlay: your own movies, anywhere you are', 'Make a computer at home your private cloud for films, and watch them on your TV, phone, computer and in a browser. Free and open source, with live TV from your own service.', own('index.html'), 'front')
+page('index.html', 'LectusPlay: your own streaming service', 'Put your films, shows, music and live TV on a computer at home and watch them on every screen. Free and open source, and compared with Plex, Jellyfin, Emby, Kodi, TiviMate and UHF.', own('index.html'), 'front')
 page('download.html', 'Download LectusPlay', 'LectusPlay for Fire TV, Android, Windows, Mac, Linux and iPhone, and LectusPlay Home for a server in your house, with the steps for each.', own('download.html'))
 page('tv/index.html', 'LectusPlay for your TV', 'One button that gets LectusPlay on a Fire TV or Android TV.', own('tv.html'), 'tv-page', False)
 guide()

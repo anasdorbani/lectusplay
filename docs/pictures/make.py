@@ -1,4 +1,4 @@
-"""Takes the pictures of the apps for the guide, the README and the website, into site/pictures: python3 docs/pictures/make.py [tv] [app] [films]
+"""Takes the pictures of the apps for the guide, the README and the website, into site/pictures: python3 docs/pictures/make.py [tv] [app] [films] [the names of single pictures]
 Needs ffmpeg and Pillow. Nothing is drawn by hand: every picture is a screen of the app, taken by its own tests with the artwork in tests/art.
 tv   runs one test of the TV's simulator against the made-up TV service in tests/.
 app  takes the newest pictures that the app's tests left in .toolchain/run/*/build/look (apps/t.sh pictures test)."""
@@ -16,6 +16,8 @@ APP = {
     'desk-person': 'start-person-desk', 'desk-admin': 'admin-person-computer', 'desk-groups': 'admin-groups-computer', 'desk-devices': ('set-devices-computer', (.335, .325, .87, .525)), 'desk-reviews': 'reviews-computer',
     'who': ('start-who-big', (.1, 0.445, .9, .8)), 'tab-home': 'home-upright', 'tab-live': 'UprightLive', 'tab-player': 'TabPlayer', 'tab-player-up': 'UprightPlayer',
     'phone-home': 'home-phone', 'phone-live': 'Live', 'phone-film': 'film-phone', 'phone-player': 'Player', 'phone-remote': 'remote-phone', 'phone-over': 'admin-timeup-phone',
+    'desk-depth': 'deep-film-computer', 'desk-season': 'deep-season-computer', 'desk-programmes': 'DeskProgrammes', 'desk-music': 'now-computer', 'desk-tapes': 'tapes-computer', 'desk-ahead': 'timelineDesk', 'desk-photo': 'photo-computer', 'desk-health': 'care-calm-computer',
+    'phone-depth': 'deep-film-phone', 'phone-downs': 'down-phone', 'phone-book': 'book-phone', 'phone-together': 'others-start-phone', 'phone-screens': 'others-screens-phone',
     'desk-signin': 'login-computer', 'desk-first': 'login-new-computer', 'desk-allow': 'allow-computer', 'desk-here': ('home-here-computer', (.275, .285, .725, .54)),
 }
 
@@ -46,6 +48,7 @@ def tv():
 
 def app():
     for name, from_ in APP.items():
+        if 'app' not in want and name not in want: continue
         look, cut = from_ if isinstance(from_, tuple) else (from_, None)
         found = sorted((P / '.toolchain/run').glob('*/build/look/%s.png' % look), key=lambda f: f.stat().st_mtime)
         if not found: print('not there yet:', look); continue
@@ -61,5 +64,5 @@ def films():
 
 OUT.mkdir(parents=True, exist_ok=True)
 if 'tv' in want: tv()
-if 'app' in want: app()
+if 'app' in want or want & set(APP): app()
 if 'films' in want: films()
