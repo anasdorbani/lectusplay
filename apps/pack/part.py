@@ -13,7 +13,7 @@ def tv():
     names = []
     for f in sorted(glob.glob(os.path.join(repo, 'app/src/test/java/**/*Test.java'), recursive=True)):
         text = open(f, encoding='utf8').read()
-        here = re.findall(r'@Test\b(?:\([^)]*\))?\s+public\s+void\s+(\w+)\(', text)
+        here = re.findall(r'@Test\b(?:\([^)]*\))?(?:\s+@\w+(?:\([^)]*\))?)*\s+public\s+void\s+(\w+)\(', text)
         if len(here) != len(re.findall(r'@Test\b', text)):
             sys.exit(f'::error::{f} has a test that part.py cannot read')
         names += [f'{os.path.basename(f)[:-5]}.{n}' for n in here]

@@ -291,7 +291,7 @@ jobs:
           python3 -u tests/fake_tv.py > fake_tv.log 2>&1 &
           for _ in $(seq 120); do grep -q ready fake_tv.log && break; sleep 1; done; cat fake_tv.log
           chmod +x apps/home/target/release/lectusplay-home # some tests talk to the real one
-          read -ra mine <<<"$(apps/pack/part.py tv "$PART")"
+          list=$(apps/pack/part.py tv "$PART"); read -ra mine <<<"$list"
           apps/pack/again.sh gradle --no-daemon --continue testDebugUnitTest "${mine[@]}" ${TOO:+"$TOO"}
       # Also after a failure, under a name of its own: what was fetched is there for the next run, so refused downloads end some day.
       - if: always() && strategy.job-index == 0 && steps.libraries.outputs.cache-hit != 'true'
