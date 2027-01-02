@@ -13,7 +13,7 @@ VERSION = re.search(r'^## ([\d.]+)', read(P / 'CHANGELOG.md'), re.M)[1]
 def svg(name, colour='#fff'):
     s = re.sub(r'<title>.*?</title>', '', read(BRAND / name)).strip()
     return s.replace('#1B0B33', colour).replace(' role="img" aria-label="LectusPlay"', ' aria-hidden="true"')
-LOGO, MARK = svg('lectusplay-logo-dark.svg'), svg('lectusplay-mark-dark.svg')
+LOGO, MARK = svg('lectusplay-logo-dark.svg', 'currentColor'), svg('lectusplay-mark-dark.svg', 'currentColor')
 ICONS = dict(re.findall(r"^  '(\w+)': '(<svg.*?</svg>)'", read(P / 'apps/lectusplay/lib/icons.dart'), re.M))
 ICONS['load'] = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 ICONS['watch'] = '<svg viewBox="0 0 24 24"><path d="M12 10v2l1 1M16.13 7.66l-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05M7.88 16.36l.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0z" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -84,10 +84,12 @@ def mock():
         + '<div class="sport">' + words(f'<u>LIVE</u><b>{t}</b><em>{m}</em>' for _, t, m, _, _ in EVENTS) + f'<div class="keys">{key("Watch")}<span class="key low">All channels</span></div><strong>Live now</strong><div class="row">'
         + card(cards) + '</div><strong>Later today</strong><div class="rest">' + card([(duel(*l[:4]), l[4], l[5]) for l in LATER], ' ') + '</div></div>'
         + f'<div class="runs"><b></b><div><i></i></div><p><span>48:12</span>{icon("pause")}<span>1:03:48 left</span></p></div></div>')
-def glows(): return '<div class="glows" aria-hidden="true">' + ''.join(f'<i{" class=now" if not i else ""} style="--c:{c}"></i>' for i, c in enumerate([m[4] for m in MOCK] + [e[3] for e in EVENTS])) + '</div>'
 def fill(s):
-    s = s.replace('<!--MOCK-->', mock() if '<!--MOCK-->' in s else '').replace('<!--GLOWS-->', glows())
+    s = s.replace('<!--MOCK-->', mock() if '<!--MOCK-->' in s else '')
     s = s.replace('<!--TABLE-->', table() if '<!--TABLE-->' in s else '')
+    if '<!--FILES-->' in s:                                       # the devices and their files, once more on the front page; the steps are on the page of their own
+        l = re.search(r'<ul class="files">.*?</ul>', own('download.html'), re.S)[0]
+        s = s.replace('<!--FILES-->', l.replace('href="#', 'href="download.html#'))
     s = re.sub(r'<!--app:(\w+)-->', lambda m: app(m[1]), s)
     s = re.sub(r'<!--pic:(.*?)-->', pic, s, flags=re.S)
     s = re.sub(r'<!--ic:(\w+)-->', lambda m: icon(m[1]), s)
@@ -158,7 +160,8 @@ FRONT = '\n<link rel="stylesheet" href="front.css">\n<script>document.documentEl
 NAV = [('features.html', 'Features'), ('guide.html', 'Guide'), ('download.html', 'Download')]
 def page(name, title, about, body, kind='', script=True):
     up = '../' * name.count('/')
-    nav = ''.join(f'<a href="{f}"' + (' aria-current="page"' if f == name else ' aria-current="true"' if f == 'guide.html' and name.startswith('guide/') else '') + f'>{t}</a>' for f, t in NAV)
+    get = '#download' if kind == 'front' else name if name == 'download.html' else 'index.html#download'
+    nav = ''.join(f'<a href="{get if f == "download.html" else f}"' + (' class="go"' if f == 'download.html' else '') + (' aria-current="page"' if f == name else ' aria-current="true"' if f == 'guide.html' and name.startswith('guide/') else '') + f'>{t}</a>' for f, t in NAV)
     here = SITE + re.sub(r'(^|/)index\.html$', r'\1', name)
     s = fill(f'''<!doctype html>
 <html lang="en">
@@ -167,8 +170,8 @@ def page(name, title, about, body, kind='', script=True):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{about}">
-<meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#F5F4F7">
+<meta name="color-scheme" content="light">
 <link rel="canonical" href="{here}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LectusPlay">
@@ -181,7 +184,7 @@ def page(name, title, about, body, kind='', script=True):
 <meta property="og:image:alt" content="Your own streaming service. LectusPlay on a screen and a phone">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-{'<link rel="preload" href="fonts/900.woff2" as="font" type="font/woff2" crossorigin>' + chr(10) + '<link rel="preload" href="fonts/500.woff2" as="font" type="font/woff2" crossorigin>' if kind == 'front' else '<link rel="preload" href="fonts/700.woff2" as="font" type="font/woff2" crossorigin>'}
+<link rel="preload" href="fonts/500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">{FRONT if kind == 'front' else ''}
 </head>
 <body{f' class="{kind}"' if kind else ''}>
@@ -191,11 +194,13 @@ def page(name, title, about, body, kind='', script=True):
   <nav aria-label="Main">{nav}</nav>
 </div></header>
 {body}
-<footer class="wrap">
-  <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
-  <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="credits.html">Picture credits</a></nav>
-  <p>LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin, Emby, Plex, Kodi, TiviMate or UHF.</p>
-</footer>''') + ('\n<script src="guide/search.js" defer></script>' if kind.startswith('guide') else '') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
+<footer><div class="wrap">
+  <div><a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a><p>Your own films, on every screen you have.</p></div>
+  <nav aria-label="Start"><h2>Start</h2><a href="{get}">Download</a><a href="guide.html">Guide</a><a href="features.html">Features</a></nav>
+  <nav aria-label="Look up"><h2>Look up</h2><a href="guide/compare.html">Compare</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a></nav>
+  <nav aria-label="Rules"><h2>Rules</h2><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="credits.html">Picture credits</a></nav>
+  <p class="last">LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin, Emby, Plex, Kodi, TiviMate or UHF.</p>
+</div></footer>''') + ('\n<script src="guide/search.js" defer></script>' if kind.startswith('guide') else '') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
     if up:
         s = re.sub(r'(href|src)="(?!https?:|#|data:)', r'\1="' + up, s)
         s = re.sub(r'srcset="([^"]+)"', lambda m: 'srcset="' + ', '.join(up + x for x in m[1].split(', ')) + '"', s)
