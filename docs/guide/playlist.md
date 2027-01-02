@@ -12,6 +12,14 @@ You need an **M3U** playlist: a link, or a file.
 
 **It worked when** its channels are in Live TV. Films and shows in the list are in Movies and Shows.
 
+## Try it with free films
+
+No playlist yet? This one holds seven free films, and you can add it like any other:
+
+`https://anasdorbani.com/lectusplay/sample.m3u`
+
+The films are by the [Blender Foundation](https://studio.blender.org/films/), under Creative Commons licences, and play from Wikimedia Commons.
+
 ## Add a TV guide
 
 Many playlists bring their own guide. If yours does not, add one in Settings, TV services, **Guide link**. It has to be an XMLTV address. The guide renews itself.

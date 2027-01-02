@@ -1,0 +1,17 @@
+#EXTM3U
+# Free films of the Blender Foundation, to try LectusPlay with. They play from Wikimedia Commons.
+# Licences: Creative Commons Attribution (Cosmos Laundromat: Attribution-ShareAlike). Blender Foundation, blender.org
+#EXTINF:-1 group-title="Free films",Big Buck Bunny (2008)
+https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm
+#EXTINF:-1 group-title="Free films",Sintel (2010)
+https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.480p.vp9.webm
+#EXTINF:-1 group-title="Free films",Tears of Steel (2012)
+https://upload.wikimedia.org/wikipedia/commons/transcoded/1/10/Tears_of_Steel_in_4k_-_Official_Blender_Foundation_release.webm/Tears_of_Steel_in_4k_-_Official_Blender_Foundation_release.webm.480p.vp9.webm
+#EXTINF:-1 group-title="Free films",Elephants Dream (2006)
+https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a2/Elephants_Dream_%282006%29.webm/Elephants_Dream_%282006%29.webm.480p.vp9.webm
+#EXTINF:-1 group-title="Free films",Cosmos Laundromat (2015)
+https://upload.wikimedia.org/wikipedia/commons/transcoded/3/36/Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm/Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm.480p.vp9.webm
+#EXTINF:-1 group-title="Free films",Spring (2019)
+https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a5/Spring_-_Blender_Open_Movie.webm/Spring_-_Blender_Open_Movie.webm.480p.vp9.webm
+#EXTINF:-1 group-title="Free films",Caminandes: Llama Drama (2013)
+https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d0/Caminandes-_Llama_Drama_-_Short_Movie.ogv/Caminandes-_Llama_Drama_-_Short_Movie.ogv.480p.vp9.webm
