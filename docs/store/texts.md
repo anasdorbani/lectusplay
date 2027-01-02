@@ -63,7 +63,7 @@ LectusPlay is a player and comes with no content. To try it without a login: ope
 
 | Question | Answer |
 |---|---|
-| Does the app collect or share data? | No. Names of titles and teams go to public databases to show a picture and a story; they are not tied to a person, and nobody keeps them for us |
+| Does the app collect or share data? | No. Names of titles go to public databases to show a picture and a story; they are not tied to a person, and nobody keeps them for us |
 | Is data encrypted on the way? | To public databases yes. To the user's own server as the user typed it |
 | Can people ask to have data deleted? | There is none with us |
 | Advertising | None |
