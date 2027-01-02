@@ -222,9 +222,11 @@ class _TitleScreenState extends State<TitleScreen> {
             if ((e == null || e.plot.isEmpty ? item.plot : clear(e)) case final plot when plot.isNotEmpty) ...[SizedBox(height: flat ? 6 : 10), Text(plot, maxLines: show ? 2 : 4, overflow: TextOverflow.ellipsis, style: type(words, 500, Hue.soft, (words * 1.45).roundToDouble()))],
             SizedBox(height: flat ? 12 : 22 * z.k),
             Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              _button(button),
-              if (item.versions.length > 1) VersionPick(versions: item.versions, chosen: chosen, onPick: _use, height: button),
-              Round('trailer', 'Trailer', _trailer, size: button, inner: button * .44), Heart(item, size: button, inner: button * .44), if (_keeps) _along(button), Round('more', 'More', _more, size: button, inner: button * .44),
+              // Too narrow for one line, the round ones stand together in the second.
+              if (item.versions.length > 1) Wrap(spacing: 12, runSpacing: 10, children: [_button(button), VersionPick(versions: item.versions, chosen: chosen, onPick: _use, height: button)]) else _button(button),
+              Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+                Round('trailer', 'Trailer', _trailer, size: button, inner: button * .44), Heart(item, size: button, inner: button * .44), if (_keeps) _along(button), Round('more', 'More', _more, size: button, inner: button * .44),
+              ]),
             ]),
           ])),
         ]))),

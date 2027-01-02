@@ -263,7 +263,11 @@ extension _Broad on _LiveScreenState {
           Builder(builder: (context) => small('more', 'More', () { final b = context.findRenderObject()! as RenderBox; _more(c, cell == null || cell.name.isEmpty ? null : cell, b.localToGlobal(Offset(b.size.width + 300, b.size.height / 2))); })),
         ])),
         SizedBox(height: 6 * k),
-        Semantics(header: true, child: Text(p?.name ?? c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(48 * k, 700, const Color(0xFFFFFFFF), (58 * k).roundToDouble(), -.5))),
+        // Two teams are shown whole, a little smaller where there is less room.
+        Semantics(header: true, child: () {
+          final name = p?.name ?? c.name, words = Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(48 * k, 700, const Color(0xFFFFFFFF), (58 * k).roundToDouble(), -.5));
+          return name.length < 30 ? SizedBox(height: (58 * k).roundToDouble(), child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: words)) : words;
+        }()),
         SizedBox(height: 10 * k),
         if (live) Row(children: [
           Text(clock(p.start), style: facts), const SizedBox(width: 14), Flexible(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: 330 * k), child: Far(p.part(now), height: 4))), const SizedBox(width: 14), Text(clock(p.end), style: facts), const SizedBox(width: 22),

@@ -101,7 +101,7 @@ class Front extends StatefulWidget {
 class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
   final strands = GlobalKey<StrandsState>(), root = FocusNode(skipTraversal: true), play = FocusNode();
   late final tick = AnimationController(vsync: this, duration: Front.every)..addStatusListener((s) { if (s == AnimationStatus.completed) _turn(1); });
-  final pages = PageController(initialPage: _middle, viewportFraction: .5);
+  PageController pages = PageController(initialPage: _middle, viewportFraction: .5);
   static const _middle = 6000;
   int at = 0;
   Slot? words, lit; // what is written at the top at once, and what lights the page a moment later
@@ -151,6 +151,20 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
 
   /// How a phone held upright shows it: posters to swipe through, or one that fills the top, which only a film or a show has.
   bool _reel = false, _big = false;
+
+  /// A phone too short for the large pictures, such as one that opens like a book while it is closed: they are smaller there, so that the first row still shows.
+  static bool _low(Size s) => s.height < 720;
+
+  /// The posters to swipe through begin with the one that is being told about, also after the phone was opened, turned and closed again.
+  void _reels(bool on, Size size) {
+    final part = _low(size) ? min(.5, 132 / size.width) : .5;
+    if (on && (!_reel && pages.initialPage != _middle + at || pages.viewportFraction != part)) {
+      final old = pages;
+      pages = PageController(initialPage: _middle + at, viewportFraction: part);
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+    _reel = on;
+  }
 
   void _lit(Slot s) {
     if (s.id == words?.id) return;
@@ -248,7 +262,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     final left = widget.within?.left ?? (bar.left > 0 ? bar.left : room.side + pad.left), right = widget.within?.right ?? (tall ? room.side : bar.left > 0 && !flat ? z.right + pad.right : room.side + pad.right);
     final poster = tall ? 102.0 : flat ? 96.0 : z.poster, gap = room == Room.phone ? 10.0 : z.gap, head = room == Room.phone ? 20.0 : z.head;
     final lanes = [for (final l in widget.lanes) if (!l.empty) _strand(l, poster, gap, head, room == Room.phone)];
-    _reel = tall && !widget.wide; _big = tall && widget.wide;
+    _reels(tall && !widget.wide, size); _big = tall && widget.wide;
     final s = shown, l = light, i = l?.item == null ? null : _full(l!.item!);
 
     final Widget rows;
@@ -268,7 +282,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
       : lanes.isEmpty ? ListView(primary: false, children: [top, rows]) : strands(top);
 
     final Widget top = widget.above ?? (tall
-      ? widget.wide ? _poster(size, pad, left) : _slide(pad, left)
+      ? widget.wide ? _poster(size, pad, left) : _slide(pad, left, _low(size))
       : SizedBox(height: fixed ? null : flat ? 236 : _rows(z), child: _beside(s, z, left: left, right: right, flat: flat)));
     return Lit(i?.poster ?? l?.tonight?.film.poster ?? '', name: i?.name ?? l?.channel?.name ?? l?.app?.name ?? l?.soon?.name ?? '', strength: _big && i != null ? 0 : widget.wide && (i?.wide.isNotEmpty ?? false) ? .4 : .8, child: Focus(
       focusNode: root, autofocus: true, onKeyEvent: _key,
@@ -293,13 +307,20 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
     final size = MediaQuery.sizeOf(context), pad = MediaQuery.paddingOf(context), lib = LibraryOf.read(context);
     final item = s?.item == null ? null : _full(s!.item!), l = light, li = l?.item == null ? null : _full(l!.item!);
     final cinema = widget.wide && (li?.wide ?? l?.soon?.wide ?? l?.channel?.picture ?? '').isNotEmpty, wide = li?.wide ?? l?.soon?.wide ?? l?.channel?.picture ?? '';
-    final pw = flat ? 116.0 : z.tall, pr = widget.actions.isEmpty ? right : right + (flat ? 118 : (134 * z.k).roundToDouble()), picture = li?.poster ?? l?.tonight?.film.poster ?? '';
+    final edge = flat ? max(right - 16, 20.0) : right - 16, more = cinema ? 0 : widget.actions.length - 2; // the buttons at the right, and how many there are beyond the usual two
+    var pw = flat ? 116.0 : z.tall, pr = widget.actions.isEmpty ? right : right + (flat ? 118 + more * 54 : (134 * z.k).roundToDouble() + more * 56), under = 0.0;
+    final picture = li?.poster ?? l?.tonight?.film.poster ?? '';
     final name = flat ? 32.0 : widget.wide ? z.name * 1.16 : z.name, high = flat ? 236.0 : _rows(z);
+    // Too narrow for words, poster and buttons side by side: the poster goes under the buttons.
+    if (!cinema && widget.actions.isNotEmpty && size.width - left - pr - pw - 40 < 320) {
+      under = pad.top + (flat ? 14 + 44 + 8 : 26 + 46 + 12);
+      pw = min(pw, ((high - under - (flat ? 4 : 10)) / 1.5).floorToDouble()); pr = edge;
+    }
     final room = min((widget.wide ? 600 : 640) * max(1.0, z.k), size.width - left - pr - (cinema ? 40 : pw + 40));
     final button = flat ? 42.0 : 50 * z.k.clamp(.92, 1.2).toDouble();
     return Stack(clipBehavior: Clip.none, children: [
       if (cinema) Positioned(right: 0, top: 0, width: size.width * .82, height: high + (flat ? 40 : 60), child: Cinema(wide, clock: tick))
-      else if (picture.isNotEmpty) Positioned(right: pr, top: pad.top + (flat ? 16.0 : z.picture * (Room.touch ? .8 : 1.0)), child: AnimatedSwitcher(
+      else if (picture.isNotEmpty) Positioned(right: pr, top: under > 0 ? under : pad.top + (flat ? 16.0 : z.picture * (Room.touch ? .8 : 1.0)), child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 260), child: _large(li ?? l?.tonight?.film, picture, pw))),
       Positioned(
         left: left, top: flat ? 14 + pad.top : z.top - (widget.wide ? 4 : 12) * z.k + (Room.touch ? pad.top * .5 : 0.0), width: room.toDouble(),
@@ -314,7 +335,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
                 _buttons(s, item, button),
                 if (widget.lead.length > 1 && words == null && !flat) ...[SizedBox(height: 26 * z.k), _dots()],
               ]))),
-      if (widget.actions.isNotEmpty) Positioned(right: right - 16, top: pad.top + (flat ? 14 : 26), child: Row(spacing: 10, children: widget.actions)),
+      if (widget.actions.isNotEmpty) Positioned(right: edge, top: pad.top + (flat ? 14 : 26), child: Row(spacing: 10, children: widget.actions)),
     ]);
   }
 
@@ -359,7 +380,7 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
 
   // A phone: one big poster under everything.
   Widget _poster(Size size, EdgeInsets pad, double left) {
-    final s = shown, i = s?.item == null ? null : _full(s!.item!), high = max(420.0, size.height * .66);
+    final s = shown, i = s?.item == null ? null : _full(s!.item!), high = _low(size) ? max(340.0, size.height - 318) : max(420.0, size.height * .66);
     final picture = i?.poster ?? '';
     // Channels alone: they begin right under the logo.
     if (i == null && !widget.loading) return Padding(padding: const EdgeInsets.only(bottom: 20), child: _header(pad, left));
@@ -389,22 +410,22 @@ class _FrontState extends State<Front> with SingleTickerProviderStateMixin {
   ]);
 
   // A phone: posters to swipe through; those beside are smaller and dimmed, and there is no end.
-  Widget _slide(EdgeInsets pad, double left) {
+  Widget _slide(EdgeInsets pad, double left, bool low) {
     final l = widget.lead, s = lead;
     return Column(children: [
-      _header(pad, left), const SizedBox(height: 16),
+      _header(pad, left), SizedBox(height: low ? 10 : 16),
       if (s != null) ...[
-        SizedBox(height: 240, child: PageView.builder(
-          controller: pages, clipBehavior: Clip.none, itemCount: l.length > 1 ? null : 1, onPageChanged: (i) => _set((i - _middle) % l.length),
+        SizedBox(height: low ? 162 : 240, child: PageView.builder(
+          key: ObjectKey(pages), controller: pages, clipBehavior: Clip.none, itemCount: l.length > 1 ? null : 1, onPageChanged: (i) => _set((i - _middle) % l.length),
           itemBuilder: (_, i) {
             final item = l[(i - _middle) % l.length].item!;
-            return AnimatedBuilder(animation: pages, child: Poster(item, width: 160, radius: 16, onTap: () => i == pages.page?.round() ? Go.title(context, item) : pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic)), builder: (_, child) {
+            return AnimatedBuilder(animation: pages, child: Poster(item, width: low ? 108 : 160, radius: low ? 14 : 16, onTap: () => i == pages.page?.round() ? Go.title(context, item) : pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic)), builder: (_, child) {
               final off = i - (pages.position.hasContentDimensions ? pages.page! : _middle.toDouble()), far = off.abs().clamp(0.0, 1.0);
               // Of two titles the other one would stand on both sides.
               return Center(child: Opacity(opacity: l.length == 2 && off < 0 ? 1 - far : 1 - .5 * far, child: Transform.scale(scale: 1 - .17 * far, child: child)));
             });
           })),
-        const SizedBox(height: 16),
+        SizedBox(height: low ? 10 : 16),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: _centred(Slot(item: s.item), _full(s.item!), dots: true)),
         const SizedBox(height: 14),
       ],

@@ -81,9 +81,9 @@ class _ShellState extends State<Shell> {
     final (n, name) = tabs[i];
     final l = n == 'heart' ? yours.name : name;
     final on = i == at, c = on ? const Color(0xFFFFFFFF) : inks(LibraryOf.of(context).downs, n);
-    return Press(label: l, chosen: on, onTap: () => go(i), radius: height * .4, child: AnimatedContainer(
-      duration: const Duration(milliseconds: 200), curve: Curves.easeOut, width: width, height: height, decoration: BoxDecoration(color: on ? Hue.here : const Color(0x007C3AED), borderRadius: BorderRadius.circular(height * .4)),
-      child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [Ic(n, size: icon, color: c), const SizedBox(height: 3), Text(l, maxLines: 1, style: type(text, 600, c))]))));
+    return Press(label: l, chosen: on, onTap: () => go(i), radius: height * .4, child: SizedBox(width: width, height: height, child: AnimatedContainer( // the colour glides, the width is always that of the bar
+      duration: const Duration(milliseconds: 200), curve: Curves.easeOut, decoration: BoxDecoration(color: on ? Hue.here : const Color(0x007C3AED), borderRadius: BorderRadius.circular(height * .4)),
+      child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [Ic(n, size: icon, color: c), const SizedBox(height: 3), Text(l, maxLines: 1, style: type(text, 600, c))])))));
   }
 
   Widget _bottom(BuildContext context, Room room) {

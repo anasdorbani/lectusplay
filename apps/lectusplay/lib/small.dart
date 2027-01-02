@@ -40,8 +40,8 @@ class _StaysLargeState extends State<StaysLarge> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(valueListenable: SmallWindow.on, child: widget.child, builder: (context, small, child) {
     final now = MediaQuery.of(context);
-    // While it grows back it is still too small for a moment.
-    if (!small && (was == null || now.size.width >= 560 || now.size.width >= was!.size.width)) was = now;
+    // While it grows back it is still too small for a moment. Where there is no such window the size is always true: a phone is turned upright again, or closed.
+    if (!small && (!SmallWindow.can || was == null || now.size.width >= 560 || now.size.width >= was!.size.width)) was = now;
     final m = was ?? now;
     return ClipRect(child: OverflowBox(alignment: Alignment.topLeft, minWidth: m.size.width, maxWidth: m.size.width, minHeight: m.size.height, maxHeight: m.size.height, child: MediaQuery(data: m, child: child!)));
   });
