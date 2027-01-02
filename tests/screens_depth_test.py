@@ -59,9 +59,9 @@ def tour(h, b, shots, phone):
     items = {i['Name']: i for i in h.json('/media/Items?recursive=true&includeItemTypes=Movie,Series', phone)['Items']}
     def title(name): b.js('App.open(new TitlePage(%s))' % json.dumps(items[name])); b.until("App.page.extras && App.page.i.People && !!App.lit", name)
 
-    title('Metropolis'); b.until("document.querySelectorAll('.page:not(.away) .mark-of img').length===4", 'four marks with logos')
-    assert b.js("[].map.call(document.querySelectorAll('.page:not(.away) .mark-of'),function(e){return e.firstChild.alt+' '+e.textContent}).join()") == 'Rotten Tomatoes 97%,IMDb 8.3,Metacritic 98,TMDB 82%'
-    assert b.js("[].every.call(document.querySelectorAll('.page:not(.away) .mark-of img'),function(e){return e.naturalWidth>50&&e.offsetHeight===30&&getComputedStyle(e).opacity==='1'&&getComputedStyle(e).position==='static'})"), 'the logos are to be seen'
+    title('Metropolis'); b.until("document.querySelectorAll('.page:not(.away) .mark-of').length===4", 'four marks')
+    assert b.js("[].map.call(document.querySelectorAll('.page:not(.away) .mark-of'),function(e){return [].map.call(e.childNodes,function(c){return c.alt||c.textContent}).join(' ')}).join()") == 'Rotten Tomatoes 97%,IMDb 8.3,Metacritic 98,TMDB 82%'
+    assert b.js("[].map.call(document.querySelectorAll('.page:not(.away) .mark-of img'),function(e){return e.alt+(e.naturalWidth>50&&e.offsetHeight===30&&getComputedStyle(e).opacity==='1'&&getComputedStyle(e).position==='static')}).join()") == 'TMDBtrue', 'only TMDB has its logo'
     pic('depth-1-movie')
     while 'Golden' not in b.on: b.key('down')
     assert b.js("document.querySelectorAll('.award').length") == 2 and b.js("document.querySelector('.award.won').textContent") == 'Golden LanternWon, 1928'; pic('depth-2-awards')
