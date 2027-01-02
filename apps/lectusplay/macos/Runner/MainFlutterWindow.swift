@@ -79,7 +79,7 @@ final class Place {
     on(NSWindow.willEnterFullScreenNotification) { p in
       p.whole = true
       // Sometimes macOS does not do it, and tells only a delegate.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak p] in if let p, !p.window.styleMask.contains(.fullScreen) { p.whole = false } }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak p] in if let p, !p.window.styleMask.contains(.fullScreen) { p.whole = false } }
     }
     on(NSWindow.didEnterFullScreenNotification) { $0.asked = 5; $0.kept.set(true, forKey: "window whole") }
     on(NSWindow.didExitFullScreenNotification) { $0.whole = false; $0.kept.set(false, forKey: "window whole"); $0.keep() }
@@ -99,7 +99,7 @@ final class Place {
   }
   private func ask() {
     DispatchQueue.main.asyncAfter(deadline: .now() + (asked == 1 ? 0 : 1.5)) { [weak self] in
-      guard let self, !self.heard.isEmpty, !self.window.styleMask.contains(.fullScreen), self.window.isVisible, self.asked < 5 else { return }
+      guard let self, !self.heard.isEmpty, !self.whole, !self.window.styleMask.contains(.fullScreen), self.window.isVisible, self.asked < 5 else { return }
       self.asked += 1
       self.window.toggleFullScreen(nil)
       self.ask()

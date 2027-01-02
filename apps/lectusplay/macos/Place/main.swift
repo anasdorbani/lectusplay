@@ -4,10 +4,13 @@ import Cocoa
 setvbuf(stdout, nil, _IONBF, 0)
 var wrong = 0
 func check(_ what: String, _ ok: Bool, _ w: NSWindow) { print(ok ? "ok   " : "WRONG", what, NSStringFromRect(w.frame)); if !ok { wrong += 1 } }
-func wait(_ s: Double, until done: () -> Bool = { false }) { let end = Date().addingTimeInterval(s); while Date() < end, !done() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) } }
+func wait(_ s: Double, until done: () -> Bool = { false }) { let end = Date().addingTimeInterval(s); while Date() < end, !done() {
+  if let e = NSApplication.shared.nextEvent(matching: .any, until: Date().addingTimeInterval(0.05), inMode: .default, dequeue: true) { NSApplication.shared.sendEvent(e) }
+} }
 let whole = CommandLine.arguments.count > 1           // also the whole screen: that takes over the computer for a moment
 let app = NSApplication.shared
 app.setActivationPolicy(whole ? .regular : .prohibited)
+app.finishLaunching()
 let name = "lectusplay.window.test", kept = UserDefaults(suiteName: name)!
 let start = CommandLine.arguments.last!                       // the app is started three times: "whole", "second" and "third"
 if start != "second" && start != "third" { kept.removePersistentDomain(forName: name) }
