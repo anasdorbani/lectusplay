@@ -80,8 +80,10 @@ final class BookScreen extends Page {
         if (had) keys.getChildAt(0).requestFocus();
     }
 
+    private int asked;
     private void load() {
-        tv.atOnce(() -> tv.yours.one(t.id), (x, why) -> { if (closed || x == null) return; t = x; fill(); });
+        final int turn = ++asked;
+        tv.atOnce(() -> tv.yours.one(t.id), (x, why) -> { if (closed || x == null || turn != asked) return; t = x; fill(); });
         if (!t.by().isEmpty()) tv.calmly(() -> tv.yours.items(BooksScreen.BOTH, "lectusKind", "books,audiobooks", "fields", "People", "person", t.by().get(0), "sortBy", "ProductionYear,SortName", "limit", "40"), (l, why) -> {
             if (closed || l == null) return;
             l.removeIf(x -> x.id.equals(t.id));

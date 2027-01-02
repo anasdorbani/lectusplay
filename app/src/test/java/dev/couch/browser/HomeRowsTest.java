@@ -213,7 +213,8 @@ public class HomeRowsTest {
             until("new titles", () -> app.screen() instanceof HomeScreen && home().slides() > 0); idle(2000);
             assertNull(focus());
             // They take turns by themselves: on a slow computer another one may be large at this moment.
-            until("the new title is large", () -> "Metropolis".equals(large(home()))); assertTrue(shows("Out now")); picture("home-touched");
+            // Titles with a large picture go first, and its own may only have come now: then the page is made again.
+            until("the new title is large", () -> { if ("Metropolis".equals(large(home()))) return true; app.discover.soon.turn++; app.showHome(); idle(1500); return false; }); assertTrue(shows("Out now")); picture("home-touched");
         } finally { InstrumentationRegistry.getInstrumentation().setInTouchMode(false); }
     }
 

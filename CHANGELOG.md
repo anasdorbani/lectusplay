@@ -7,6 +7,7 @@
 - **Reminders on phones also come when LectusPlay is closed**, ten minutes before the match or programme begins. When the guide moves it, the reminder moves along as soon as the app is open again.
 - **iPhone Duo**: every page uses the room it has, closed, open and on its side, and what plays goes on while you open or close it.
 - **A phone that was turned on its side and back** has its upright pages again. Until now they could stay too wide.
+- **A book on the TV says “Go on reading”** as soon as you close it. Sometimes it still said “Read”.
 - **On the TV, one reminder for each match.** When two places looked at the same moment, a match could get two.
 - **On the TV, the poster in the player** no longer stays away when two places asked for it at the same moment.
 

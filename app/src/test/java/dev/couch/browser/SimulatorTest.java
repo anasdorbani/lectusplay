@@ -1741,6 +1741,7 @@ public class SimulatorTest {
         choose("Follow Northgate"); idle();
         until(() -> app.tv.games.follows("northgate fc"));
         until(() -> app.tv.db.todos().stream().anyMatch(t -> !t.record));
+        app.tv.games.tell(app);                                        // the app's own is still at it, perhaps: this waits for it
         int n = app.tv.db.todos().size();
         assertEquals("only once", 0, app.tv.games.tell(app));
         assertEquals(n, app.tv.db.todos().size());

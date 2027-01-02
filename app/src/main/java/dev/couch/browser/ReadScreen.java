@@ -256,12 +256,15 @@ final class ReadScreen extends FrameLayout implements Screen {
         if (parts.isEmpty()) foot.setShadowLayer(ui.px(8), 0, 0, Ui.INK);
     }
     private void later() { removeCallbacks(keep); postDelayed(keep, 2500); }
-    private void keep() {
+    private void keep() { keep(false); }
+    /** [last]: the book is closed. Its page asks where somebody is at the same moment, so it asks again when that is known. */
+    private void keep(boolean last) {
         removeCallbacks(keep);
         if (parts.isEmpty() && pages == 0 || tv.seeing() != null) return;
         final JSONObject o;
         try { o = new JSONObject().put("Part", part).put("At", parts.isEmpty() ? 0 : letter()).put("Share", share()); } catch (JSONException e) { throw new IllegalStateException(e); }
-        tv.calmly(() -> tv.yours.tell("POST", "/Items/" + book.id + "/Read", o), (r, why) -> { });
+        if (last) tv.atOnce(() -> tv.yours.tell("POST", "/Items/" + book.id + "/Read", o), (r, why) -> { if (app.screen() instanceof BookScreen) ((BookScreen) app.screen()).again(); });
+        else tv.calmly(() -> tv.yours.tell("POST", "/Items/" + book.id + "/Read", o), (r, why) -> { });
     }
 
     private void more() {
@@ -288,7 +291,7 @@ final class ReadScreen extends FrameLayout implements Screen {
     private void anew() { open(part, letter(), false); }
 
     @Override public void focusFirst() { requestFocus(); }
-    @Override public void closed() { keep(); closed = true; app.keepOn(false); }
+    @Override public void closed() { keep(true); closed = true; app.keepOn(false); }
     @Override public boolean key(KeyEvent e) {
         boolean once = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() % 3 == 0;
         switch (e.getKeyCode()) {
