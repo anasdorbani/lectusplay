@@ -97,11 +97,14 @@ All films and teams in the screenshots are made up.
 
 | Question | Answer |
 |---|---|
-| Does the app collect or share data? | No. Names of titles go to public databases to show a picture and a story; they are not tied to a person, and nobody keeps them for us |
-| Is data encrypted on the way? | To public databases yes. To the user's own server as the user typed it |
-| Can people ask to have data deleted? | There is none with us |
-| Advertising | None |
-| Content rating | No content of its own. Unrestricted internet: yes, by addresses the user adds |
+| Does the app collect or share data? | Yes. Google counts everything that leaves the device, also what goes to the user's own service. Nothing comes to us |
+| User IDs | Collected: the login name for the user's own service. Optional, only to make the app work |
+| App activity, other actions | Collected and shared: names of titles and what is watched. The names go to public databases for a picture and a story; that can be turned off. Only to make the app work |
+| Is data encrypted on the way? | No, not always: some servers at home have no certificate |
+| Accounts | User name and password, made on the user's own LectusPlay Home |
+| Page about deleting an account | The privacy page, "Delete everything" |
+| Advertising | None, and no advertising ID |
+| Content rating | No content of its own, every answer no. Google does not ask about unrestricted internet |
 | Foreground service | Downloads (data sync), music (media playback), playing to another device (connected device) |
 
 ## App Store: privacy and encryption
