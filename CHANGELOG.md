@@ -1,5 +1,14 @@
 # Changes
 
+## 0.6.1
+
+The buttons of your headphones work.
+
+- **Headphones and earbuds** play, pause, and change to the next or the one before, for films, shows and channels too. Until now they did so only for music. The same buttons work on a keyboard, on the lock screen and wherever the system shows what plays.
+- **Next and back** change the episode or the channel. A film that stands alone moves 10 seconds.
+- **On the TV**, the buttons of Bluetooth headphones work while something plays.
+- **On Android phones**, the volume buttons always change the volume of what you hear, also while nothing plays yet.
+
 ## 0.6.0
 
 LectusPlay on your watch, and another service at once.

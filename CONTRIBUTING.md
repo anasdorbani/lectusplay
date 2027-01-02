@@ -57,6 +57,8 @@ flutter build linux --debug -t test/sound/sound_try.dart --dart-define=SONGS=WOR
 
 `login.json` is somebody to set Home up with: `name`, `salt`, `rounds` and `stored`, as `POST /v1/setup` in [docs/home.md](docs/home.md) has them.
 
+**The buttons of headphones while a film plays** have `tests/film_keys.py`, in the same kind of container, with the app of `test/sound/film_try.dart`.
+
 **The core and Home** need only Rust: `cargo test --release` in `apps/core` and in `apps/home`.
 
 **The website** needs only Python. This makes it from `site/src` and the Markdown files, and checks every link:

@@ -54,6 +54,18 @@ Settings, Remote changes what Up and Down, OK, and rewind and fast forward do.
 | Backspace | The channel before |
 | Esc | Leaves the whole screen, then the player |
 
+## The player, with headphones
+
+The buttons on headphones and earbuds work for films, episodes, channels and music. So do the media keys of a keyboard.
+
+| Button | What happens |
+|---|---|
+| Play, pause | Plays and pauses |
+| Next, back | The next episode, channel or song, or the one before. A film that stands alone moves 10 seconds |
+| Volume | The volume of the phone, computer or TV |
+
+How often to press for next is up to your headphones. On many it is twice, and three times for back. On an iPhone a film pauses when you lock it or change to another app, and the buttons rest until you come back.
+
 ## The player, with a finger
 
 | Gesture | What happens |

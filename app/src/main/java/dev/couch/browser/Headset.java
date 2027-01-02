@@ -55,7 +55,7 @@ final class Headset {
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
             | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_REWIND).setState(s, at, s == PlaybackState.STATE_PLAYING ? 1 : 0).build());
     }
-    private int state;
+    int state;
     private long place, told;
 
     /** Only while the player can be seen: behind another app its buttons are for that one. */

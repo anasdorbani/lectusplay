@@ -1035,7 +1035,6 @@ public class SimulatorTest {
         for (int a : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) assertTrue(c.onMediaButtonEvent(new android.content.Intent(android.content.Intent.ACTION_MEDIA_BUTTON).putExtra(android.content.Intent.EXTRA_KEY_EVENT, new KeyEvent(a, k))));
         rest();
     }
-    private android.media.session.PlaybackState told() { return ((PlayerScreen) app.screen()).headset.session.getController().getPlaybackState(); }
 
     @Test public void headphonesPauseAndGoOn() throws Exception {
         service();
@@ -1043,7 +1042,7 @@ public class SimulatorTest {
         PlayerScreen p = (PlayerScreen) app.screen();
         assertFalse(engine().paused());
         headset(KeyEvent.KEYCODE_MEDIA_PAUSE); assertTrue(engine().paused());
-        assertEquals(android.media.session.PlaybackState.STATE_PAUSED, told().getState());
+        assertEquals(android.media.session.PlaybackState.STATE_PAUSED, p.headset.state);
         headset(KeyEvent.KEYCODE_MEDIA_PAUSE); assertTrue("pause is never play", engine().paused());
         headset(KeyEvent.KEYCODE_MEDIA_PLAY); assertFalse(engine().paused());
         headset(KeyEvent.KEYCODE_HEADSETHOOK); assertTrue(engine().paused());

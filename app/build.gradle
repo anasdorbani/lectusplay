@@ -7,8 +7,8 @@ android {
         applicationId play ? 'app.lectusplay.tv' : 'dev.couch.browser'     // for a shop, the same family as the app for phones (app.lectusplay.player)
         minSdk 25                                                 // Fire OS 6: no Fire TV has 23 or 24
         targetSdk play ? 35 : 34
-        versionCode 22                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
-        versionName '0.6.0'
+        versionCode 23                                            // raise it with every change of the logo: Fire TV keeps the old picture otherwise
+        versionName '0.6.1'
     }
     // On GitHub the key comes from there (apps/pack/apk.sh); here it is ~/.android/debug.keystore, the same one.
     def key = System.getenv('TV_KEYSTORE')

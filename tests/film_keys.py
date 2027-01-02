@@ -94,6 +94,7 @@ def android(apk, sdk, work):
     def said(): return '\n'.join(l for l in adb('logcat', '-d', '-s', 'flutter:I').splitlines() if 'TRY ' in l)
     try:
         until('the emulator', lambda: adb('shell', 'getprop sys.boot_completed').strip() == '1', said, 240)
+        until('its network', lambda: ' 0% packet loss' in adb('shell', 'ping -c 1 -W 1 10.0.2.2') or adb('shell', f'toybox nc -w 2 10.0.2.2 {PORT} < /dev/null; echo $?').strip().endswith('0'), said)
         print(adb('install', '-g', apk, wait=180).strip()); adb('shell', f'am start -W -n {APP}/.MainActivity')
         press = lambda k: adb('shell', f'cmd media_session dispatch {k}')
         presses(press, lambda: state()[0], lambda: state()[2], lambda: state()[1], said)

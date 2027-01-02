@@ -24,10 +24,14 @@ The queue is in Dart (`apps/lectusplay/lib/sound.dart`). A small player behind i
 | Android | Media3, in a service that goes on with the screen off | the lock screen and the media keys |
 | Linux | libmpv, a second one beside that of films | MPRIS, by the package `dbus` (MPL 2.0, used unchanged) |
 | Windows | the same | mpv's own media controls. Not tried yet |
-| iPhone, iPad, Mac | the same | the system's Now Playing (`Playing.swift`). Not tried yet |
+| iPhone, iPad, Mac | the same | the system's Now Playing (`Playing.swift`). Tried on a Mac with its media keys, not on an iPhone |
 | A browser | two `<audio>`, a short silence between songs is possible | Media Session. Not tried yet |
 
 Evenly loud: Home measures every song, and louder ones are lowered to -14 LUFS. Nothing is made louder.
+
+## The buttons of headphones
+
+`lib/keys.dart` has one line to the system for films, shows, channels and music. Who began last has it, and gives it back afterwards. The player's page and live TV say what a button does there; a film without a next one moves 10 seconds. The table above says who shows it on each system; on the TV app it is `Headset.java`. `tests/film_keys.py` presses the buttons as Linux and Android send them, `apps/pack/buttons.sh` those of a Mac.
 
 ## Licences of libmpv
 
