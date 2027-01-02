@@ -373,8 +373,10 @@ void main() {
       expect(found.length, lessThanOrEqualTo(60));
       expect([await l.programmes(''), await l.programmes('zzzzqqq')], [isEmpty, isEmpty]);
       // The one asked first gives way to the one asked last.
-      final both = await Future.wait([l.programmes(name), l.programmes('zzzzqqq'), l.programmes(name)]);
-      expect(both.last.length, found.length);
+      for (var i = 0; i < 200; i++) {
+        final both = await Future.wait([l.programmes(name), l.programmes('zzzzqqq'), l.programmes(name)]);
+        expect(both.last, hasLength(found.length), reason: 'time $i');
+      }
     });
 
     test('channels by name or by the number of the service', () async {

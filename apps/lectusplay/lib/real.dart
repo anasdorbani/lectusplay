@@ -329,8 +329,16 @@ class Real extends Library with People, Limits, _Setup, _Own, _Depth, _Live, _Ch
     return Found([for (final t in l) if (t.kind == 1) _item(t)], [for (final t in l) if (t.kind == 2) _item(t)], [for (final t in l) if (t.kind == 0) _channel(t)]);
   }
 
+  int _sought = 0;
+  Future<void> _looking = Future.value();
+  /// The one asked last counts. Each waits until the one before has stopped: several at once could overtake each other, and the newest then found nothing.
   @override
-  Future<List<Airing>> programmes(String text) async => [for (final a in await (await _ready).airings(text: text, most: 60)) Airing(_channel(a.channel), Programme(a.programme.name, _at(a.programme.start.toInt()), _at(a.programme.stop.toInt()), a.programme.plot))];
+  Future<List<Airing>> programmes(String text) {
+    final mine = ++_sought, stop = _ready.then((c) => c.airings(text: '', most: 1));
+    final found = Future.wait([_looking, stop]).then((_) async => mine != _sought || text.trim().isEmpty ? const <Airing>[] : [for (final a in await (await _ready).airings(text: text, most: 60)) Airing(_channel(a.channel), Programme(a.programme.name, _at(a.programme.start.toInt()), _at(a.programme.stop.toInt()), a.programme.plot))]);
+    _looking = found.then((_) {}, onError: (_) {});
+    return found;
+  }
 
   // ---- what is the person's own
 
