@@ -58,9 +58,12 @@ def table():
 # The app at the top of the front page, drawn here and moved by front.js. Its films, teams and pictures are made up: docs/pictures/studio.py draws them.
 MOCK = [('tide', 'The Far Tide', '2026, drama, 1 h 52 min', 'Two sisters row the length of a drowned coast.', '#1c6a70'), ('valley', 'Copper Valley', '2024, western, 2 h 4 min', 'A surveyor finds a town that is on no map.', '#7a3420'),
         ('north', 'Northlight', '2025, adventure, 1 h 47 min', 'A night flight loses its way above the ice.', '#12605a'), ('city', 'Night Harbour', '2026, thriller, 1 h 58 min', 'One ship too many is moored in the port.', '#43246b')]
-MORE = ['moons', 'dunes', 'ice', 'train', 'orchard', 'summer']
+MORE = ['moons', 'dunes', 'ice', 'train', 'orchard', 'summer', 'volcano', 'clocks', 'kite', 'snowline', 'stairs', 'bridge', 'lanterns', 'storm']
+LATELY = ['keeper', 'balloons', 'fireflies', 'comet', 'rain', 'cactus', 'boats', 'jelly', 'pagoda', 'dawn', 'hollow', 'mills', 'salt', 'market', 'cliffs', 'glass']
 EVENTS = [('pitch', 'Harbour City v Northgate', 'Cup, quarter-final. Since 20:00 on Pitch One', '#1d4a4a', ('HC', '#123a7a', 'NO', '#8a6611')), ('race', 'Harbour Grand Prix', 'Racing. Since 19:30 on Track Three', '#5b2033', 'racing'), ('ring', 'Title fight: Hale v Brook', 'Boxing. Since 20:45 on Ring Two', '#353a6b', 'fighting')]
-LATER = [('LA', '#3f1d72', 'EA', '#8a3c16', 'Lakeside v Eastferry', '21:15'), ('RE', '#6d1020', 'SA', '#124a33', 'Redmoor v Saint Alba', '21:30')]
+ALSO = [('LK', '#4a2a86', 'FL', '#7c3aed', 'Lakeside Kites v Ferry Lights'), ('WE', '#8a5a10', 'AR', '#12605a', 'Westmere v Arden'), ('MA', '#7a2a6a', 'LI', '#1c6a70', 'Marsh v Lindqvist'), ('VR', '#1d5a8a', 'CA', '#7a3420', 'Vale Rovers v Calder')]
+LATER = [('LA', '#3f1d72', 'EA', '#8a3c16', 'Lakeside v Eastferry', '21:15'), ('RE', '#6d1020', 'SA', '#124a33', 'Redmoor v Saint Alba', '21:30'), ('KH', '#123a7a', 'OA', '#4a5a12', 'Kell Harbour v Oakline', '21:45'),
+         ('HH', '#7a3420', 'NO', '#8a6611', 'Hollin Hill v Northgate', '22:00'), ('SU', '#1c6a70', 'AK', '#43246b', 'Sund v Aker', '22:15'), ('KC', '#6d1a4a', 'FL', '#3a2a8a', 'Kell Comets v Ferry Lights', '22:30'), ('CA', '#8a3c16', 'WE', '#1d4a4a', 'Calder v Westmere', '23:00')]
 def mock():
     art = lambda n, more='': (lambda z: f'<img src="pictures/mock-{n}.webp" width="{z[0]}" height="{z[1]}" alt=""{more}>')(size('mock-' + n))
     now = lambda i: ' class="now"' if not i else ''
@@ -70,14 +73,15 @@ def mock():
     words = lambda l: '<div class="words">' + ''.join(f'<div{now(i)}>{x}</div>' for i, x in enumerate(l)) + '</div>'
     rail = ''.join(f'<i>{icon(n)}</i>' for n in ('search', 'home', 'tv', 'film', 'shows', 'heart'))
     key = lambda s: f'<span class="key">{icon("play")}{s}</span>'
-    cards = [(duel(*e[4]) if isinstance(e[4], tuple) else solo(e[4], e[3]), e[1], 'LIVE') for e in EVENTS] + [(duel(*l[:4]), l[4], l[5]) for l in LATER]
+    cards = [(duel(*e[4]) if isinstance(e[4], tuple) else solo(e[4], e[3]), e[1], 'LIVE') for e in EVENTS] + [(duel(*a[:4]), a[4], 'LIVE') for a in ALSO]
+    card = lambda l, still='': ''.join(f'<div{still or now(i)}><p>{p}<u{"" if n == "LIVE" else " class=later"}>{n}</u></p><span>{t}</span></div>' for i, (p, t, n) in enumerate(l))
     return ('<div class="demo" role="img" aria-label="LectusPlay in use: somebody looks through films, plays one, and goes to live sport" data-page="home">'
         + '<div class="walls">' + ''.join(art(n + '-wide', ' fetchpriority="high" class="now"' if not i else '') for i, n in enumerate([m[0] for m in MOCK] + [e[0] for e in EVENTS])) + '</div>'
         + f'<div class="rail">{MARK}{rail}</div>'
         + '<div class="films">' + words(f'<b>{t}</b><em>{m}</em><span>{s}</span>' for _, t, m, s, _ in MOCK) + f'<div class="keys">{key("Play")}<span class="dot">{icon("heart")}</span><span class="dot">{icon("more")}</span></div><strong>Your films</strong><div class="row">'
-        + ''.join(art(n, now(i)) for i, n in enumerate([m[0] for m in MOCK] + MORE)) + '</div></div>'
+        + ''.join(art(n, now(i)) for i, n in enumerate([m[0] for m in MOCK] + MORE)) + '</div><strong>Added lately</strong><div class="rest">' + ''.join(art(n) for n in LATELY) + '</div></div>'
         + '<div class="sport">' + words(f'<u>LIVE</u><b>{t}</b><em>{m}</em>' for _, t, m, _, _ in EVENTS) + f'<div class="keys">{key("Watch")}<span class="key low">All channels</span></div><strong>Live now</strong><div class="row">'
-        + ''.join(f'<div{now(i)}><p>{p}<u{"" if n == "LIVE" else " class=later"}>{n}</u></p><span>{t}</span></div>' for i, (p, t, n) in enumerate(cards)) + '</div></div>'
+        + card(cards) + '</div><strong>Later today</strong><div class="rest">' + card([(duel(*l[:4]), l[4], l[5]) for l in LATER], ' ') + '</div></div>'
         + f'<div class="runs"><b></b><div><i></i></div><p><span>48:12</span>{icon("pause")}<span>1:03:48 left</span></p></div></div>')
 def glows(): return '<div class="glows" aria-hidden="true">' + ''.join(f'<i{" class=now" if not i else ""} style="--c:{c}"></i>' for i, c in enumerate([m[4] for m in MOCK] + [e[3] for e in EVENTS])) + '</div>'
 def fill(s):
