@@ -472,12 +472,16 @@ public class HomeRowsTest {
         open(true);
         until("everything", () -> app.discover.soon.turn > 0 && app.screen() instanceof HomeScreen && home().count(HomeRows.CINEMAS) == 3 && home().count(HomeRows.TOP) >= 5);
         for (int i = 0; i < 20; i++) { Thread.sleep(50); idle(50); }          // rows that are being made are shown and kept
-        List<String> rows = home().names(), top = names(HomeRows.TOP), soon = names(HomeRows.CINEMAS);
+        List<String> rows = new ArrayList<>(home().names()), top = names(HomeRows.TOP), soon = names(HomeRows.CINEMAS);
+        boolean over = true;                                          // a match that ends in a moment is not shown again after a restart
+        if (rows.contains(HomeRows.SPORT)) for (HomeRows.Entry e : home().cards(HomeRows.SPORT)) over &= e.airing != null && e.airing.show.stop < System.currentTimeMillis() + 7 * 60000;
         int slides = app.discover.rowsOfHome.now().hero.size();       // the page itself keeps those it began with
         again();
         HomeRows first = app.discover.rowsOfHome.now();
         assertNotNull("read with the lists", first);
-        assertEquals(rows, home().names());
+        List<String> now = new ArrayList<>(home().names());
+        if (over) { rows.remove(HomeRows.SPORT); now.remove(HomeRows.SPORT); }
+        assertEquals(rows, now);
         assertEquals(top, names(HomeRows.TOP)); assertEquals(soon, names(HomeRows.CINEMAS));
         assertEquals(slides, home().slides());
         assertNotNull(home().cards(HomeRows.CINEMAS).get(0).film);

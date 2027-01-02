@@ -83,12 +83,12 @@ struct RemotePage: View {
   }
 
   @ViewBuilder private func away(_ d: WristState.Device, _ s: Scale) -> some View {
-    Words(icon: "unplug", title: "\(d.name) does not answer", note: d.kind == "phone" ? "Open LectusPlay there." : "Open LectusPlay on the TV.", s: s).padding(.top, s.y(50))
+    Words(icon: "unplug", title: "\(d.name) does not answer", note: d.kind == "phone" ? "Open LectusPlay there." : "Open LectusPlay on the TV.", s: s).padding(.top, s.y(s.large ? 50 : 38))
     again(s)
   }
 
   @ViewBuilder private func lost(_ s: Scale) -> some View {
-    Words(icon: "phone", title: "Your iPhone is out of reach", note: "Bring it closer.", s: s).padding(.top, s.y(50))
+    Words(icon: "phone", title: "Your iPhone is out of reach", note: "Bring it closer.", s: s).padding(.top, s.y(s.large ? 50 : 38))
     again(s)
   }
 
