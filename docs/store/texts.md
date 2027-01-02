@@ -4,7 +4,7 @@ One text for both stores. Nothing in it names another company's app, a TV provid
 
 ## Name
 
-LectusPlay: Your Films and TV
+LectusPlay: TV & Video Player
 
 ## Subtitle, App Store (30)
 
