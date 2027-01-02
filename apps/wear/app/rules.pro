@@ -1,0 +1,2 @@
+-dontwarn com.google.android.wearable.**
+-dontwarn com.google.errorprone.annotations.**

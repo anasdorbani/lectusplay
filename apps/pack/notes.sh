@@ -13,6 +13,7 @@ $news
 | --- | --- |
 | Fire TV, Android TV | \`LectusPlay-TV.apk\` |
 | Android phone or tablet | \`LectusPlay-Android.apk\` |
+| Watch with Wear OS 3 or later | \`LectusPlay-Wear.apk\`, next to the app on an Android phone |
 | Windows 10 and 11 | \`LectusPlay-Windows.exe\` |
 | Mac, macOS 12 or later | \`LectusPlay-Mac.dmg\` |
 | Linux | \`LectusPlay-Linux.AppImage\`, or \`LectusPlay-Linux.deb\` for Debian and Ubuntu |

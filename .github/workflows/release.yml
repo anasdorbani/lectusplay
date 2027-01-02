@@ -86,6 +86,29 @@ jobs:
         continue-on-error: true
         with: { name: google-play-tv, path: play/store/, retention-days: 14 }
 
+  # Has the name and the key of the phone app, since phone and watch only hear each other that way.
+  wear:
+    name: Watches with Wear OS
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: apps/pack/tools.sh jdk gradle
+      - name: Build and sign, and the bundle for Google Play
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          CENTRAL: https://maven-central.storage-download.googleapis.com/maven2 # as in check.yml
+        run: apps/pack/apk.sh wear && OUT=$PWD/play apps/pack/apk.sh wear-play
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: file-wear, path: out/, if-no-files-found: error, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: google-play-wear, path: play/store/, retention-days: 14 }
+
   # Put on a Roku in its developer mode.
   roku:
     name: Roku
@@ -363,7 +386,7 @@ jobs:
 
   together:
     name: All files
-    needs: [ready, tv, screens, roku, appletv, android, linux, windows, apple, home]
+    needs: [ready, tv, wear, screens, roku, appletv, android, linux, windows, apple, home]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -374,7 +397,7 @@ jobs:
           VERSION: ${{ needs.ready.outputs.version }}
         run: |
           cd all
-          want="LectusPlay-TV.apk LectusPlay-Android.apk LectusPlay-Windows.exe LectusPlay-Mac.dmg LectusPlay-Linux.AppImage LectusPlay-Linux.deb LectusPlay-iPhone-unsigned.ipa LectusPlay-AppleTV-unsigned.ipa LectusPlay-Roku.zip lectusplay-home-linux-x64 lectusplay-home-linux-arm64 lectusplay-home-macos lectusplay-home-windows.exe"
+          want="LectusPlay-TV.apk LectusPlay-Android.apk LectusPlay-Wear.apk LectusPlay-Windows.exe LectusPlay-Mac.dmg LectusPlay-Linux.AppImage LectusPlay-Linux.deb LectusPlay-iPhone-unsigned.ipa LectusPlay-AppleTV-unsigned.ipa LectusPlay-Roku.zip lectusplay-home-linux-x64 lectusplay-home-linux-arm64 lectusplay-home-macos lectusplay-home-windows.exe"
           diff <(tr ' ' '\n' <<<"$want" | sort) <(find . -type f -size +100k -printf '%P\n' | sort) || { echo "::error::Not the files that a release has"; exit 1; }
           for f in LectusPlay-LG.ipk LectusPlay-Samsung-unsigned.wgt; do [ -s "$f" ] || { echo "::error::$f is missing"; exit 1; }; done # smaller than 100 KB
           sha256sum -- * > SHA256SUMS; cat SHA256SUMS; ls -la

@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private var float: MethodChannel? = null
     private var players: Players? = null
     private var sound: Listening.Remote? = null
+    private var watch: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -34,6 +35,7 @@ class MainActivity : FlutterActivity() {
         HomeHere.listen(this, m)
         Loading.listen(this, m)
         Keeping.listen(this, m)
+        watch = Watch.listen(this, m)
         MethodChannel(m, "lectusplay/install").setMethodCallHandler { c, r ->
             when (c.method) {
                 "store" -> r.success(fromStore())
@@ -64,6 +66,8 @@ class MainActivity : FlutterActivity() {
         players = null
         sound?.free()
         sound = null
+        Watch.free(watch)
+        watch = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

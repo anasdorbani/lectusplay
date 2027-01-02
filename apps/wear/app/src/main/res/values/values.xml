@@ -1,0 +1,11 @@
+<resources>
+    <string name="tile">The next match you want to be reminded of</string>
+    <color name="tile">#6D28D9</color>
+    <style name="Watch" parent="android:Theme.DeviceDefault">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSwipeToDismiss">false</item>
+        <item name="android:colorAccent">#7C3AED</item>
+    </style>
+    <!-- How the phone finds this app. -->
+    <string-array name="android_wear_capabilities"><item>lectusplay_watch</item></string-array>
+</resources>

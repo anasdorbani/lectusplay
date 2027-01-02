@@ -1,0 +1,6 @@
+<!-- What the watch shows while somebody chooses a tile. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><solid android:color="#000000" /><size android:width="200dp" android:height="200dp" /></shape></item>
+    <item android:width="96dp" android:height="96dp" android:gravity="center"><shape android:shape="oval"><solid android:color="#6D28D9" /></shape></item>
+    <item android:width="48dp" android:height="48dp" android:gravity="center" android:drawable="@drawable/bell" />
+</layer-list>

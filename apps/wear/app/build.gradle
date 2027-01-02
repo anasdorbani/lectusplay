@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+// The version is that of the phone app. Google Play wants another number for every file of one app, so the watch counts from 100000.
+def version = (file('../../lectusplay/pubspec.yaml').text =~ /(?m)^version: ([0-9.]+)\+(\d+)/)
+version.find()
+android {
+    namespace 'app.lectusplay.wear'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.lectusplay.player'                     // phone and watch only hear each other with the same name and the same key
+        minSdk 30                                                 // Wear OS 3
+        targetSdk 35
+        versionCode 100000 + version.group(2).toInteger()
+        versionName version.group(1)
+        resourceConfigurations += ['en']
+    }
+    // The key of the phone app: on GitHub from apps/pack/apk.sh, here the debug key of this computer.
+    def key = System.getenv('ANDROID_KEYSTORE')
+    if (key) signingConfigs { site { storeFile file(key); storePassword System.getenv('ANDROID_KEYSTORE_PASS'); keyAlias System.getenv('ANDROID_KEY_ALIAS'); keyPassword System.getenv('ANDROID_KEY_PASS') } }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'rules.pro'
+            signingConfig key ? signingConfigs.site : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17'; freeCompilerArgs += ['-Xsuppress-version-warnings'] }
+    lint { checkOnly 'NewApi', 'Override', 'MissingSuperCall'; abortOnError true; checkReleaseBuilds false }
+    testOptions { unitTests { includeAndroidResources = true; all { maxHeapSize = '2g'; if (System.getenv('CENTRAL')) systemProperty 'robolectric.dependency.repo.url', System.getenv('CENTRAL'); testLogging { events 'passed', 'failed'; exceptionFormat 'full' } } } }
+}
+// What the phone answers to the watch is tried here too, against a pretend TV: the phone's own build is large and needs Flutter.
+def phone = tasks.register('phoneSide', Sync) {
+    from('../../lectusplay/android/app/src/main/kotlin') { include '**/WatchDesk.kt' }
+    into layout.buildDirectory.dir('phone')
+}
+android.sourceSets.test.java.srcDir layout.buildDirectory.dir('phone')
+tasks.matching { it.name ==~ /compile.*UnitTest(Kotlin|JavaWithJavac)/ }.configureEach { dependsOn phone }
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+    implementation 'androidx.wear:wear:1.3.0'                     // swipe to go back, and the dimmed screen
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.concurrent:concurrent-futures:1.1.0'
+    implementation 'androidx.wear.tiles:tiles:1.4.1'
+    implementation 'androidx.wear.protolayout:protolayout:1.2.1'
+    implementation 'androidx.wear.watchface:watchface-complications-data-source:1.2.1'
+    compileOnly 'com.google.android.wearable:wearable:2.9.0'      // is on every watch
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'androidx.test:core:1.6.1'
+}

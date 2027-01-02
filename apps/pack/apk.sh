@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Android files into out/: apps/pack/apk.sh tv      apps/pack/apk.sh android      apps/pack/apk.sh play|tv-play (the bundles for Google Play)
+# Builds the Android files into out/: apps/pack/apk.sh tv      apps/pack/apk.sh android      apps/pack/apk.sh wear      apps/pack/apk.sh play|tv-play|wear-play (the bundles for Google Play)
 # The key comes from TV_KEYSTORE_B64, TV_KEYSTORE_PASS, TV_KEY_ALIAS, TV_KEY_PASS (and ANDROID_... for phones). Without it the debug key of this computer signs;
 # with RELEASE=1 that is an error, since nobody could update to such a file.
 set -euo pipefail
@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../.." && pwd); out=${OUT:
 # Whose signature an update needs (SHA-256 of the certificate; it is in every published file, so no secret).
 TV_CERT=d223309e8c37740eef3a886d6a379d2eec858166cfc5985020833b475ef2bdf2
 ANDROID_CERT=24fb56f6989ac5454a2b31f78c109949c5774d028376339d5afda1d1f26e35b8
-case $what in tv|tv-play) K=TV cert=$TV_CERT ;; android|play) K=ANDROID cert=$ANDROID_CERT ;; *) echo "Usage: apps/pack/apk.sh tv|android|play|tv-play"; exit 1 ;; esac
+case $what in tv|tv-play) K=TV cert=$TV_CERT ;; android|play|wear|wear-play) K=ANDROID cert=$ANDROID_CERT ;; *) echo "Usage: apps/pack/apk.sh tv|android|wear|play|tv-play|wear-play"; exit 1 ;; esac
 
 w=$(mktemp -d); trap 'command rm -rf "$w"' EXIT; mkdir -p "$out"
 b64=${K}_KEYSTORE_B64
@@ -43,5 +43,12 @@ case $what in
   play)
     (cd "$repo/apps/lectusplay" && "$here/again.sh" flutter build appbundle --release --flavor store)
     mkdir -p "$out/store"; cp "$repo/apps/lectusplay/build/app/outputs/bundle/storeRelease/app-store-release.aab" "$out/store/LectusPlay-Android.aab" ;;
+  wear)                                                 # the key of the phone app: with another one the watch and the phone do not hear each other
+    (cd "$repo/apps/wear" && "$here/again.sh" gradle --no-daemon -q :app:assembleRelease)
+    signed "$repo/apps/wear/app/build/outputs/apk/release/app-release.apk"
+    cp "$repo/apps/wear/app/build/outputs/apk/release/app-release.apk" "$out/LectusPlay-Wear.apk" ;;
+  wear-play)
+    (cd "$repo/apps/wear" && "$here/again.sh" gradle --no-daemon -q :app:bundleRelease)
+    mkdir -p "$out/store"; cp "$repo/apps/wear/app/build/outputs/bundle/release/app-release.aab" "$out/store/LectusPlay-Wear.aab" ;;
 esac
 ls -la "$out"
