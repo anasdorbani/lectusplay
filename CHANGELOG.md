@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Changing over to another service** works at once: channels, groups, live events and search are those of the other one, on the TV, phones and computers. Until now Live TV kept the old ones until the app was opened again.
+- **iPhone Duo**: every page uses the room it has, closed, open and on its side, and what plays goes on while you open or close it.
+- **A phone that was turned on its side and back** has its upright pages again. Until now they could stay too wide.
 - **On the TV, the poster in the player** no longer stays away when two places asked for it at the same moment.
 
 ## 0.5.3
