@@ -81,17 +81,28 @@ final class Place {
       // Sometimes macOS does not do it, and tells only a delegate.
       DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak p] in if let p, !p.window.styleMask.contains(.fullScreen) { p.whole = false } }
     }
-    on(NSWindow.didEnterFullScreenNotification) { $0.kept.set(true, forKey: "window whole") }
+    on(NSWindow.didEnterFullScreenNotification) { $0.asked = 5; $0.kept.set(true, forKey: "window whole") }
     on(NSWindow.didExitFullScreenNotification) { $0.whole = false; $0.kept.set(false, forKey: "window whole"); $0.keep() }
     // A window that closes may leave the whole screen on its way, and that is nobody's choice.
     on(NSWindow.willCloseNotification) { $0.heard.forEach(NotificationCenter.default.removeObserver); $0.heard = [] }
     if kept.bool(forKey: "window whole") {
-      var first = true
-      on(NSWindow.didBecomeKeyNotification) { p in
-        guard first else { return }
-        first = false
-        DispatchQueue.main.async { [weak p] in if let p, !p.whole { p.window.toggleFullScreen(nil) } }
-      }
+      on(NSWindow.didBecomeKeyNotification) { $0.again() }
+      on(NSWindow.didChangeOcclusionStateNotification) { $0.again() }
+    }
+  }
+  /// Once, when the window is there to be seen. macOS leaves it out while it is busy with something else, so it is asked a few times.
+  private var asked = 0
+  private func again() {
+    guard asked == 0, window.isVisible else { return }
+    asked = 1
+    ask()
+  }
+  private func ask() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + (asked == 1 ? 0 : 1.5)) { [weak self] in
+      guard let self, !self.heard.isEmpty, !self.window.styleMask.contains(.fullScreen), self.window.isVisible, self.asked < 5 else { return }
+      self.asked += 1
+      self.window.toggleFullScreen(nil)
+      self.ask()
     }
   }
   deinit { heard.forEach(NotificationCenter.default.removeObserver) }
