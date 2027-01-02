@@ -37,10 +37,14 @@ enum Playing {
   }
 
   private static func shows(_ m: [String: Any]) {
+    let live = m["live"] as? Bool ?? false, film = m["film"] as? Bool ?? false
     var info: [String: Any] = [
       MPMediaItemPropertyTitle: m["title"] as? String ?? "", MPMediaItemPropertyArtist: m["artist"] as? String ?? "", MPMediaItemPropertyAlbumTitle: m["album"] as? String ?? "",
-      MPMediaItemPropertyPlaybackDuration: m["length"] as? Double ?? 0, MPNowPlayingInfoPropertyElapsedPlaybackTime: 0.0, MPNowPlayingInfoPropertyPlaybackRate: 1.0,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: 0.0, MPNowPlayingInfoPropertyPlaybackRate: 1.0, MPNowPlayingInfoPropertyIsLiveStream: live,
+      MPNowPlayingInfoPropertyMediaType: (film ? MPNowPlayingInfoMediaType.video : .audio).rawValue,
     ]
+    if let length = m["length"] as? Double, length > 0, !live { info[MPMediaItemPropertyPlaybackDuration] = length }
+    MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled = !live
     let at = m["picture"] as? String ?? ""
     if at == picture, let had = MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork] { info[MPMediaItemPropertyArtwork] = had }
     MPNowPlayingInfoCenter.default().nowPlayingInfo = info

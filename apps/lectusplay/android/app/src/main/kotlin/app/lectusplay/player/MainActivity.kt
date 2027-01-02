@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC // the volume keys and a headset always change what is heard here, never the ringing
         players = Players(this, flutterEngine)
         val m = flutterEngine.dartExecutor.binaryMessenger
         sound = Listening.listen(this, m)

@@ -242,13 +242,14 @@ jobs:
         with: { name: 'look-${{ strategy.job-index }}', path: apps/lectusplay/build/look, retention-days: 5, if-no-files-found: ignore }
 
   window:
-    name: The window of the Mac app
+    name: The window and the media keys of the Mac app
     runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: apps/pack/window.sh whole
+      - run: apps/pack/buttons.sh
 
   # The Apple Watch app. Flutter is not needed for it; that it fits into the iPhone app shows in release.yml.
   watch:

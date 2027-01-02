@@ -13,6 +13,7 @@ import '../apple_way.dart';
 import '../engine.dart';
 import '../engines/apple.dart';
 import '../go.dart';
+import '../keys.dart';
 import '../live_data.dart' show LiveLibrary;
 import '../look.dart';
 import '../parts.dart';
@@ -218,6 +219,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     _recorders.addListener(_onPlans);
     _clock = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
     _life = AppLifecycleListener(onPause: () { _tellWatched(); if (!e.floating && e.elsewhere.isEmpty) e.pause(); }, onHide: () { if (kIsWeb) _tellWatched(); });
+    Buttons.hold(_hands);
     _beginOthers();
     if (_together) asking = false;
     if (asking) _answer.forward();
@@ -253,6 +255,7 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   void _leave() {
     if (left) return;
     left = true;
+    Buttons.let(_hands);
     _tellWatched();
     _endOthers();
     if (full) Engine.fullScreen?.call(false);
@@ -428,6 +431,10 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   void _step(int by) => playing.live ? _channel(by) : _to(by < 0 ? before : next);
+
+  /// The buttons of a headset, the lock screen and the media keys (lib/keys.dart). A film has no next one: then it goes on a little, or back.
+  late final _hands = Hands(toggle: _toggle, seek: _seek, step: (by) { if (playing.live || (by < 0 ? before : next) != null) { _step(by); } else { _jump(by * _far); } return true; });
+  VoidCallback _button(String what, VoidCallback f) => () { if (Buttons.fresh(what, window: true)) f(); };
 
   void _tellWatched() {
     if (playing.live || at <= Duration.zero || asking || _quiet) return;
@@ -626,12 +633,13 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     if (key == LogicalKeyboardKey.enter && asking) return KeyEventResult.ignored;
     final digit = k is KeyDownEvent ? int.tryParse(k.character ?? '') : null, once = k is KeyDownEvent;
     final VoidCallback? act = switch (k.character) { '<' => () => _faster(-1), '>' => () => _faster(1), _ => null } ?? switch (key) {
-      LogicalKeyboardKey.space || LogicalKeyboardKey.mediaPlayPause || LogicalKeyboardKey.keyK => once ? _toggle : () {},
-      LogicalKeyboardKey.mediaPlay => () { if (!e.playing) _toggle(); },
-      LogicalKeyboardKey.mediaPause => () { if (e.playing) _toggle(); },
+      LogicalKeyboardKey.space || LogicalKeyboardKey.keyK => once ? _toggle : () {},
+      LogicalKeyboardKey.mediaPlayPause => once ? _button('run', _toggle) : () {},
+      LogicalKeyboardKey.mediaPlay => () { if (!e.playing) _button('run', _toggle)(); },
+      LogicalKeyboardKey.mediaPause => () { if (e.playing) _button('run', _toggle)(); },
       LogicalKeyboardKey.mediaStop => _over,
-      LogicalKeyboardKey.mediaTrackNext => () => _step(1),
-      LogicalKeyboardKey.mediaTrackPrevious => () => _step(-1),
+      LogicalKeyboardKey.mediaTrackNext => _button('next', () => _hands.step!(1)),
+      LogicalKeyboardKey.mediaTrackPrevious => _button('previous', () => _hands.step!(-1)),
       LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.keyJ || LogicalKeyboardKey.mediaRewind => () => _jump(-_far),
       LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.keyL || LogicalKeyboardKey.mediaFastForward => () => _jump(_far),
       LogicalKeyboardKey.arrowUp => () => _volume(e.volume + .05),

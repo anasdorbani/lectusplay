@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../channels.dart';
 import '../data.dart';
 import '../engine.dart';
+import '../keys.dart';
 import '../live_data.dart';
 import '../look.dart';
 import '../parts.dart';
@@ -94,6 +95,7 @@ class _LiveScreenState extends State<LiveScreen> {
     recorders.addListener(_onDeck);
     wide.keys.addListener(_onDeck);
     deck.addListener(_onDeck);
+    Buttons.hold(_hands);
     rows.addListener(_moved);
     stage.addListener(_grew);
     _tick = Timer.periodic(const Duration(seconds: 30), (_) { if (mounted && _seen) setState(() {}); });
@@ -130,6 +132,7 @@ class _LiveScreenState extends State<LiveScreen> {
     barsGone.value = 0;
     _life.dispose();
     deck.removeListener(_onDeck);
+    Buttons.let(_hands);
     deck.kept = false;
     if (deck.playing?.live == true) deck.close();
     super.dispose();
@@ -308,6 +311,14 @@ class _LiveScreenState extends State<LiveScreen> {
       if (identical(_want, c)) _want = null;
     }
   }
+
+  /// The buttons of a headset go through the list.
+  late final _hands = Hands(step: (by) {
+    final l = channels, i = l?.indexWhere((c) => c.id == chosen?.id) ?? -1;
+    if (!_seen || i < 0 || deck.playing?.live != true) return false;
+    _play(l![(i + by) % l.length]);
+    return true;
+  });
 
   /// The first press shows a channel in the small picture, the second one fills the screen.
   void pick(Channel c) => chosen?.id == c.id && deck.playing?.channel?.id == c.id ? fill() : _play(c);

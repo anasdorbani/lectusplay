@@ -3,6 +3,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import '../keys.dart';
 import '../sound.dart';
 
 /// The browser's own <audio>, two of them: while one plays, the next song loads in the other. Between two songs there can be a very short silence, as browsers offer no more.
@@ -18,15 +19,11 @@ class WebSounder extends Sounder {
       on('ended', _ended);
       on('error', () { if (_now.src.isNotEmpty) onFailed?.call(_now.error?.code == web.MediaError.MEDIA_ERR_NETWORK ? Fault.home : Fault.song); });
     }
-    final s = web.window.navigator.mediaSession;
-    void key(String name, void Function(_Asked d) f) { try { s.setActionHandler(name, ((_Asked d) => f(d)).toJS); } catch (_) { /* an older browser */ } }
-    key('play', (_) => run(true));
-    key('pause', (_) => run(false));
-    key('nexttrack', (_) => onNext?.call());
-    key('previoustrack', (_) => onPrevious?.call());
-    key('seekto', (d) => seek(Duration(milliseconds: ((d.seekTime ?? 0) * 1000).round())));
   }
   static void start() => Sounder.make = WebSounder.new;
+
+  /// What the browser shows, also outside its window, and its media keys.
+  late final _keys = Keys(onRun: (on) => run(on ?? !_on), onNext: () => onNext?.call(), onPrevious: () => onPrevious?.call(), onSeek: seek);
 
   web.HTMLAudioElement _now = web.HTMLAudioElement(), _next = web.HTMLAudioElement();
   List<Cue> _cues = const [];
@@ -76,23 +73,12 @@ class WebSounder extends Sounder {
   @override
   void run(bool on) { if (_cues.isEmpty) return; if (on) { _play(); } else { _now.pause(); } }
   @override
-  void seek(Duration to) { if (_cues.isNotEmpty) _now.currentTime = to.inMilliseconds / 1000; }
+  void seek(Duration to) { if (_cues.isEmpty) return; _now.currentTime = to.inMilliseconds / 1000; _state(); }
   @override
   void speed(double v) { _pace = v; for (final a in [_now, _next]) { a..defaultPlaybackRate = v..playbackRate = v; } }
   @override
-  Future<void> stop() async { _cues = const []; _on = false; _empty(_now); _empty(_next); web.window.navigator.mediaSession.metadata = null; _state(); }
+  Future<void> stop() async { _cues = const []; _on = false; _empty(_now); _empty(_next); _keys.gone(); }
 
-  // ---- what the browser shows, also outside its window
-  void _names() {
-    final c = _cues.first;
-    web.window.navigator.mediaSession.metadata = web.MediaMetadata(web.MediaMetadataInit(title: c.song.name, artist: c.song.artist, album: c.song.album,
-      artwork: [if (c.picture.isNotEmpty) web.MediaImage(src: Uri.base.resolve(c.picture).toString())].toJS));
-    _state();
-  }
-  void _state() => web.window.navigator.mediaSession.playbackState = _cues.isEmpty ? 'none' : _on ? 'playing' : 'paused';
-}
-
-/// What a key of the system brings along.
-extension type _Asked(JSObject _) implements JSObject {
-  external double? get seekTime;
+  void _names() { _keys.shows(Now.song(_cues.first, _length)); _state(); }
+  void _state() { if (_cues.isNotEmpty) _keys.runs(_on, Duration(milliseconds: (_now.currentTime * 1000).round()), _pace); }
 }

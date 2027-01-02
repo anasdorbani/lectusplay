@@ -587,6 +587,7 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private void refresh() {
         if (play == null) return;
         boolean wait = engine.waiting() && trouble == null, paused = engine.paused();
+        if (headset != null) headset.tell(String.valueOf(title.getText()), String.valueOf(sub.getText()), play.live(), paused || trouble != null, wait, engine.position(), engine.length());
         long t = android.os.SystemClock.uptimeMillis();
         if (!wait) slow = 0; else if (slow == 0) slow = t;
         String n = engine.note(true);
@@ -1566,8 +1567,19 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
 
     private final Runnable taped = this::taped;
     private void taped() { refresh(); Taping.need(app, play == null || !play.live() || play.item == null ? null : tv.tapes.need(play.item.service)); }
-    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); tv.tapes.watch(taped); }
-    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); tv.tapes.unwatch(taped); }
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); tv.tapes.watch(taped); headset = new Headset(app, this::pressed); headset.on(getWindowVisibility() == VISIBLE); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); tv.tapes.unwatch(taped); headset.close(); headset = null; }
+    @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(v); if (headset != null) headset.on(v == VISIBLE); }
+
+    Headset headset;
+    /** A film has no next one: then it goes on a little, or back. */
+    private boolean pressed(KeyEvent e) {
+        int k = e.getKeyCode();
+        boolean next = k == KeyEvent.KEYCODE_MEDIA_NEXT;
+        if ((next || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) && play != null && !play.live() && (next ? play.next() == null : play.at <= 0))
+            e = new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), next ? KeyEvent.KEYCODE_MEDIA_FAST_FORWARD : KeyEvent.KEYCODE_MEDIA_REWIND, e.getRepeatCount());
+        return key(e);
+    }
 
     /** By this TV, or by Home for the whole house. */
     private boolean recording() { return Recorder.recording(play.key) != null || play.live() && play.item != null && tv.tapes.running(play.item) != null; }

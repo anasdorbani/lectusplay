@@ -13,6 +13,7 @@ import 'demo.dart';
 import 'demo_music.dart';
 import 'engine.dart';
 import 'engines/apple.dart';
+import 'engines/keys.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
 import 'engines/media3.dart';
 import 'engines/media3_sound.dart';
 import 'engines/mpv.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
@@ -56,6 +57,7 @@ Future<void> main(List<String> args) async {
   Platform.isAndroid ? Media3Engine.start() : MpvEngine.start();
   AppleEngine.start();
   Platform.isAndroid ? Media3Sounder.start() : MpvSounder.start();
+  startKeys();
   LicenseRegistry.addLicense(licences);
   await RustLib.init();
   await KeptPicture.begin(await getApplicationCacheDirectory());

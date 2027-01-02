@@ -13,6 +13,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -126,7 +127,21 @@ private class OnePlayer(private val app: Activity, private val picture: TextureR
             override fun onSurfaceCleanup() { if (!gone) player.setVideoSurface(null) }
         })
         player.setVideoSurface(picture.surface)
-        session = MediaSession.Builder(app, player).setId("lectusplay-$texture").build()
+        session = MediaSession.Builder(app, Buttons(player)).setId("lectusplay-$texture").build()
+    }
+
+    /** The buttons of a headset, of the keyboard and of a watch are for the app (lib/keys.dart): only it knows the next episode or channel, and who watches along. */
+    private inner class Buttons(p: Player) : ForwardingPlayer(p) {
+        private val own = intArrayOf(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon().addAll(*own).build()
+        override fun isCommandAvailable(c: Int) = c in own || super.isCommandAvailable(c)
+        override fun play() = say("key", mapOf("what" to "run", "on" to true))
+        override fun pause() = say("key", mapOf("what" to "run", "on" to false))
+        override fun setPlayWhenReady(on: Boolean) = if (on) play() else pause()
+        override fun seekToNext() = say("key", mapOf("what" to "next"))
+        override fun seekToNextMediaItem() = seekToNext()
+        override fun seekToPrevious() = say("key", mapOf("what" to "previous"))
+        override fun seekToPreviousMediaItem() = seekToPrevious()
     }
 
     /** Louder than it comes, in decibels: a player only goes down by itself, so Android's own effect does the rest. */

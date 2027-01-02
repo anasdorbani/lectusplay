@@ -40,6 +40,7 @@ The Mac app is signed "ad hoc" and the Windows installer not at all, so both sys
 | `screens.sh` | the frame for the TVs of LG (.ipk) and Samsung (.wgt, unsigned), `docs/screens.md`. In a release since the one after 0.3.0 |
 | `musl.sh` | the C compiler that `home.sh` and the Docker image need for Linux |
 | `window.sh` | tries how the window of the Mac app opens, on a Mac |
+| `buttons.sh` | presses real media keys while the Mac app says that it plays a film, on a Mac that nobody uses |
 | `bump.sh 0.6.0` | gives every app the same new version |
 | `version.sh`, `notes.sh` | the version, and the text of the release |
 

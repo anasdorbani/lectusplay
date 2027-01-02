@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../engine.dart';
+import '../keys.dart';
 import '../subtitles.dart' show Said;
 import 'steady.dart';
 
@@ -55,6 +56,7 @@ class Media3Engine extends Steady {
       case 'picture': pictured();
       case 'waits': waits(m['on'] as bool);
       case 'on': if (on != m['on']) { on = m['on'] as bool; notifyListeners(); }                  // headphones pulled out, a call, or the buttons of a headset
+      case 'key': if (identical(deck.engine, this)) { Keys.press(m['what'] as String, m['on']); } else if (m['on'] case final bool b) { b ? play() : pause(); }
       case 'facts':
         final w = (m['width'] as num).toDouble(), h = (m['height'] as num).toDouble();
         _size = w > 0 && h > 0 ? Size(w, h) : null;

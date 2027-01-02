@@ -1029,6 +1029,30 @@ public class SimulatorTest {
         picture("tv-episode-days");
     }
 
+    /** The buttons of headphones come to the player's session, not to the window. */
+    private void headset(int k) throws Exception {
+        android.media.session.MediaSession.Callback c = ((PlayerScreen) app.screen()).headset.buttons;
+        for (int a : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) assertTrue(c.onMediaButtonEvent(new android.content.Intent(android.content.Intent.ACTION_MEDIA_BUTTON).putExtra(android.content.Intent.EXTRA_KEY_EVENT, new KeyEvent(a, k))));
+        rest();
+    }
+    private android.media.session.PlaybackState told() { return ((PlayerScreen) app.screen()).headset.session.getController().getPlaybackState(); }
+
+    @Test public void headphonesPauseAndGoOn() throws Exception {
+        service();
+        app.playTitle(app.tv.catalog.channels.get(0)); idle(); rest();
+        PlayerScreen p = (PlayerScreen) app.screen();
+        assertFalse(engine().paused());
+        headset(KeyEvent.KEYCODE_MEDIA_PAUSE); assertTrue(engine().paused());
+        assertEquals(android.media.session.PlaybackState.STATE_PAUSED, told().getState());
+        headset(KeyEvent.KEYCODE_MEDIA_PAUSE); assertTrue("pause is never play", engine().paused());
+        headset(KeyEvent.KEYCODE_MEDIA_PLAY); assertFalse(engine().paused());
+        headset(KeyEvent.KEYCODE_HEADSETHOOK); assertTrue(engine().paused());
+        headset(KeyEvent.KEYCODE_HEADSETHOOK); assertFalse(engine().paused());
+        assertTrue(p.headset.session.isActive());
+        press(BACK); rest(); if (app.screen() instanceof PlayerScreen) press(BACK); rest();
+        assertNull("the buttons are for others again", p.headset);
+    }
+
     private void tool(String name) {
         assertTrue("still in the player", app.screen() instanceof PlayerScreen);
         if (!(focus() instanceof android.widget.ImageView) && !label(focus()).equals("About")) press(DOWN);      // from the picture or the line to the icons

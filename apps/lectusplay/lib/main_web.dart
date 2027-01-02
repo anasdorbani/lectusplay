@@ -9,6 +9,7 @@ import 'care.dart' show CareFiles;
 import 'demo.dart';
 import 'demo_music.dart';
 import 'engines/web.dart';
+import 'engines/web_keys.dart';
 import 'engines/web_sound.dart';
 import 'faces.dart';
 import 'home_sync.dart';
@@ -37,6 +38,7 @@ Future<void> _open() async {
   await Faces.one.load();
   WebEngine.start();
   WebSounder.start();
+  startKeys();
   Outside.open = openTab;
   CareFiles.save = loadFile;
   CareFiles.put = putBytes;

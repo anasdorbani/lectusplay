@@ -4,8 +4,8 @@ import 'dart:math';
 
 import 'package:media_kit/media_kit.dart' show MPVLogLevel, NativePlayer, Player, PlayerConfiguration, PlayerLog;
 
+import '../keys.dart';
 import '../sound.dart';
-import 'keys.dart';
 
 /// Computers, iPhone and iPad: a libmpv of its own, without a picture. It gets the songs as a list, opens the next one early and goes on without a gap.
 class MpvSounder extends Sounder {
@@ -17,7 +17,7 @@ class MpvSounder extends Sounder {
   late final Future<void> _ready;
 
   /// The lock screen, the media keys: each system has its own.
-  late final Keys _keys = Keys.make()..onRun = ((on) => run(on ?? !_on))..onNext = (() => onNext?.call())..onPrevious = (() => onPrevious?.call())..onSeek = seek;
+  late final _keys = Keys(onRun: (on) => run(on ?? !_on), onNext: () => onNext?.call(), onPrevious: () => onPrevious?.call(), onSeek: seek);
 
   /// What mpv has in its list, and which of them plays.
   List<Cue> _cues = const [];
@@ -97,7 +97,7 @@ class MpvSounder extends Sounder {
     // One that made no sound was broken: mpv went over it.
     if (!heard) { onFailed?.call(_why); return; }
     _at = n;
-    _keys.shows(_cues[n], _long);
+    _keys.shows(Now.song(_cues[n], _long));
     onWent?.call();
   }
 
@@ -123,7 +123,7 @@ class MpvSounder extends Sounder {
     for (final c in cues.skip(1)) { await _mpv.command(['loadfile', c.url, 'append', '-1', _of(c)]); }
     _on = on;
     onRuns?.call(on);
-    _keys.shows(cues.first, _long); _keys.runs(on, from, _pace);
+    _keys.shows(Now.song(cues.first, _long)); _keys.runs(on, from, _pace);
   }
 
   @override

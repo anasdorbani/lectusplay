@@ -11,6 +11,7 @@ import 'package:media_kit_video/media_kit_video.dart' show PlatformVideoControll
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../engine.dart';
+import '../keys.dart';
 import '../small.dart';
 import '../subtitles.dart' show Said;
 import 'apple.dart';
@@ -90,6 +91,22 @@ class MpvEngine extends Steady {
     await _mpv.observeProperty('edition-list', (v) async { _sizes = sizesOf(v); if (_loaded) notifyListeners(); });
     Engine.look.addListener(_look);
     _look();
+    if (!Platform.isWindows) return;
+    // On Windows mpv itself talks to the media keys, the buttons of a headset and the panel of the system. What is pressed it leaves here, as only the app knows what comes next.
+    for (final (k, what) in const [('PLAYPAUSE', 'turn'), ('PLAY', 'on'), ('PLAYONLY', 'on'), ('PAUSEONLY', 'off'), ('STOP', 'off'), ('NEXT', 'next'), ('PREV', 'previous')]) { try { await _mpv.command(['keybind', k, 'set $_key $what']); } catch (_) {} }
+    await _mpv.observeProperty(_key, (v) async {
+      final what = const ['turn', 'on', 'off', 'next', 'previous'].where(v.contains).firstOrNull;
+      if (what == null) return;
+      unawaited(_mpv.setProperty(_key, ''));
+      if (identical(deck.engine, this)) switch (what) { case 'turn': Keys.press('run'); case 'on': Keys.press('run', true); case 'off': Keys.press('run', false); default: Keys.press(what); }
+    });
+  }
+  static const _key = 'user-data/lectus';
+
+  /// The system gets one of them: several channels at once would fight for the keys.
+  Future<void> _toSystem() async {
+    final mine = identical(deck.engine, this), n = switch (deck.playing) { final p? when mine => Now.of(p, Duration.zero), _ => null };
+    try { await _mpv.setProperty('media-controls', mine ? 'yes' : 'no'); if (n != null) await _mpv.setProperty('force-media-title', [n.title, n.by].where((s) => s.isNotEmpty).join(' - ')); } catch (_) { /* then without */ }
   }
 
   /// The reason comes by another way than the news, and may be a moment later.
@@ -122,6 +139,7 @@ class MpvEngine extends Steady {
       ('cache-secs', live ? '3600' : '180'), if (_computer) for (final k in ['demuxer-max-bytes', 'demuxer-max-back-bytes']) (k, '${(live ? 256 : 96) << 20}'),
       ('sid', 'no'), ('aid', 'auto'), ('vid', 'auto'), ('edition', _wanted.isEmpty ? 'auto' : _wanted), ('audio-delay', _seconds(soundDelay)), ('sub-delay', _seconds(subtitleDelay)), ('alang', Steady.soundLanguage), if (_computer) ('audio-spdif', Engine.untouched ? 'ac3,eac3,dts,dts-hd,truehd' : ''), ('speed', live ? '1' : '$speed'), ('volume', '${volume * 100}'), ('pause', on ? 'no' : 'yes'),
     ]) { await _mpv.setProperty(k, v); }
+    if (Platform.isWindows) await _toSystem();
     _loaded = true;
     _facts ??= Timer.periodic(const Duration(milliseconds: 500), (_) => _measure());
     unawaited(WakelockPlus.toggle(enable: on).catchError((_) {}));
