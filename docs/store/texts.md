@@ -109,7 +109,7 @@ All films and teams in the screenshots are made up.
 
 ## Google Play: work in the background
 
-Google asks about this once the app file is there. Each kind needs a description, what happens when it is put off or stopped, and a link to a video. The videos were recorded in an emulator, with made-up films and songs.
+Google asks about this once the app file is there. Each kind needs a description, what happens when it is put off or stopped, and a link to a video. The videos were recorded in an emulator, with made-up films and songs. They are on the website, and no page leads to them: [music in the background](https://anasdorbani.com/lectusplay/videos/music-in-the-background.mp4), [download and recording](https://anasdorbani.com/lectusplay/videos/download-and-recording.mp4), [phone as the home](https://anasdorbani.com/lectusplay/videos/phone-as-home.mp4).
 
 | Kind | What it does | When it is put off or stopped | The video shows |
 |---|---|---|---|
