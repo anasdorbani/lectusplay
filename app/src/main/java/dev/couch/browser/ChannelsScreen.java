@@ -30,7 +30,7 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
     static void forget() { group = wide = null; sub = ""; last.clear(); }
     /** The next Live TV starts here. */
     static void start(String g) { forget(); group = g; }
-    private List<Item> list = new ArrayList<>();
+    List<Item> list = new ArrayList<>();
     private List<Item> sorting;
     private final LinearLayout groups;
     private final TextView date, heading, where, tip, title, begins, ends, left, about, empty, words;
@@ -316,7 +316,9 @@ final class ChannelsScreen extends Page implements GuideView.Listener, MainActiv
         if (tv.adults()) l.add("Adult");
         int gone = tv.catalog.line() == null ? 0 : tv.catalog.line().hidden.size();
         if (gone > 0) l.add(HIDDEN);
-        if (group == null || !l.contains(group) && !group.startsWith("cat:")) { group = tv.favourites().isEmpty() ? "All channels" : "Favourites"; sub = ""; }
+        boolean cat = group != null && group.startsWith("cat:");
+        if (cat) { cat = false; for (TvDb.Cat c : tv.catalog.cats) cat |= ("cat:" + c.service + ":" + c.id).equals(group); }      // its service may be off by now
+        if (group == null || !l.contains(group) && !cat) { group = tv.favourites().isEmpty() ? "All channels" : "Favourites"; sub = ""; }
         if (!group.equals(wide)) wide = null;
         if (tv.catalog.subs != null) {                              // an update may have taken it away
             boolean there = false;

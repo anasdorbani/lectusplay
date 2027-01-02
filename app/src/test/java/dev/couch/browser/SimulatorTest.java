@@ -43,6 +43,7 @@ public class SimulatorTest {
         Updates.at = "http://127.0.0.1:8099/none/latest";              // never the real releases
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
         Tv.reset();
+        HomeScreen.lastEvent = null;                                   // as after a start: no card is remembered
         HomeScreen.lastFocused = HomeScreen.lastSite = null;
         android.os.SystemClock.setCurrentTimeMillis(1798239600000L);   // an ordinary evening, not 1970
         Context c = RuntimeEnvironment.getApplication();
@@ -596,6 +597,48 @@ public class SimulatorTest {
         tv.remove(tv.service(b), () -> { });
         until(() -> tv.services.size() == 1 && !tv.off(a) && tv.catalog.size() > 0);
     }
+
+    /** Changing over from one service to another: live events, channels and groups are those of the other one at once, without a restart. */
+    @Test public void theOtherServiceIsThereAtOnce() throws Exception {
+        HomeRows.Kept.quiet = 0;
+        service();
+        final Tv tv = app.tv;
+        TvDb.Service two = TvTest.service("clubs", "x");
+        two.name = "Second TV";
+        tv.add(two, (x, why) -> { });
+        until(() -> tv.services.size() == 2 && tv.doing == null && tv.status.over && tv.counts(tv.services.get(1))[0] > 0);
+        final int a = tv.services.get(0).id, b = tv.services.get(1).id;
+        tv.use(tv.service(b), false);
+        until(() -> tv.off(b) && only(a));
+        app.showLive(); until(() -> app.screen() instanceof ChannelsScreen || live());
+        until(() -> !tv.games.week().isEmpty() && !tv.games.coming().isEmpty());
+        for (Games.Game g : tv.games.coming()) for (Soon.Airing x : g.on) assertEquals(a, x.channel.service);
+
+        // The page of what is live stays open meanwhile.
+        app.showLive(); until(this::live); idle();
+        tv.use(tv.service(b), true); tv.use(tv.service(a), false);
+        until(() -> tv.off(a) && only(b));
+        for (Games.Game g : tv.games.coming()) for (Soon.Airing x : g.on) assertEquals("no match of the service that is off", b, x.channel.service);
+        until(() -> !tv.games.coming().isEmpty() && live() && shown(b));
+
+        // And back, with a category open that the other one does not have.
+        String cat = null;
+        for (TvDb.Cat c : tv.catalog.cats) if (cat == null && c.kind == Item.LIVE && c.service == b && c.count > 0 && !c.adult && !c.hidden) cat = "cat:" + c.service + ":" + c.id;
+        ChannelsScreen.start(cat); app.showChannels(); until(() -> app.screen() instanceof ChannelsScreen); idle();
+        final ChannelsScreen s = (ChannelsScreen) app.screen();
+        assertFalse(s.list.isEmpty());
+        tv.use(tv.service(a), true); tv.use(tv.service(b), false);
+        until(() -> tv.off(b) && only(a)); idle();
+        until(() -> !s.list.isEmpty() && s.list.get(0).service == a);
+        for (Item t : s.list) assertEquals(a, t.service);
+        app.showLive(); until(this::live);
+        until(() -> !tv.games.coming().isEmpty());
+        for (Games.Game g : tv.games.coming()) for (Soon.Airing x : g.on) assertEquals(a, x.channel.service);
+    }
+    private boolean live() { return app.screen() instanceof HomeScreen && ((HomeScreen) app.screen()).live(); }
+    private boolean only(int service) { if (app.tv.catalog.channels.isEmpty()) return false; for (Item t : app.tv.catalog.channels) if (t.service != service) return false; return true; }
+    /** Every match on the page is on a channel of that service. */
+    private boolean shown(int service) { java.util.List<HomeRows.Entry> l = ((HomeScreen) app.screen()).events; if (l.isEmpty()) return false; for (HomeRows.Entry e : l) if (e.item != null && e.item.service != service) return false; return true; }
 
     /** Stopping ends at once and loses nothing; restarting begins again by itself. */
     @Test public void stoppingAnUpdate() throws Exception {
@@ -2347,11 +2390,15 @@ public class SimulatorTest {
         Item far = null, night = null, train = null, keeper = app.tv.catalog.shows.get(0);
         for (Item t : app.tv.catalog.shows) if (t.name.startsWith("The Keeper")) keeper = t;
         for (Item t : app.tv.catalog.movies) { if (t.name.equals("The Far Tide")) far = t; if (t.name.equals("Night Harbour")) night = t; if (t.name.equals("Last Train to Vale")) train = t; }
+        int at = 0;
+        for (Item t : app.tv.catalog.movies) if (++at % 3 == 1 && t != night && t != train && t.name.length() > 3 && !t.adult) app.tv.db.watch(app.tv.who(), part(t, t.key(), 900 + at * 97 % 3600));
         for (TvDb.Watched w : new TvDb.Watched[]{part(night, night.key(), 3300), part(train, train.key(), 2100)}) app.tv.db.watch(app.tv.who(), w);
+        for (Item t : app.tv.catalog.channels) if (!t.adult) app.save(t, TvDb.FAV);
         HomeScreen.lastFocused = null;
         app.showHome(); rest(); press(UP); rest(); picture("s-1-home");
         java.util.List<HomeRows.Entry> l = new java.util.ArrayList<>();
-        for (Games.Game g : new Games.Game[]{game("Football", "Harbour City", "Northgate", "", -1, 1), game("Basketball", "Lakeside Kites", "Ferry Lights", "", -1, 1), game("Football", "Redmoor", "Saint Alba", "", 1, 3), game("Football", "Vale Rovers", "Eastferry", "", 1, 3)}) l.add(HomeRows.entry(g));
+        for (Games.Game g : new Games.Game[]{game("Football", "Harbour City", "Northgate", "", -1, 1), game("Basketball", "Lakeside Kites", "Ferry Lights", "", -1, 1), game("Football", "Westmere", "Arden", "", -.5, 1.5), game("Tennis", "Marsh", "Lindqvist", "", -1.2, 1), game("Boxing", "Hale", "Brook", "", -.2, 2), game("Basketball", "Kell Comets", "Hollin Hill", "", -.7, 1.2), game("Racing", "Harbour Grand Prix", "", "", -.4, 1.5),
+            game("Football", "Redmoor", "Saint Alba", "", 1, 3), game("Football", "Vale Rovers", "Eastferry", "", 1, 3), game("Football", "Calder", "Oakline", "", 2, 4), game("Basketball", "Lakeside", "Eastferry", "", 2, 4), game("Tennis", "Reef", "Calder", "", 2, 4), game("Racing", "Night of the Coast Run", "", "", 3, 5), game("Football", "Kell Harbour", "Westmere", "", 3, 5), game("Basketball", "Saint Alba", "Ferry Lights", "", 3, 5)}) l.add(HomeRows.entry(g));
         app.show(new HomeScreen(app, false, l)); rest(); picture("s-2-live");
         app.showBrowse(Item.MOVIE); rest(); press(RIGHT); rest(); picture("s-3-movies");
         app.openTitle(far); rest(); picture("s-4-film");

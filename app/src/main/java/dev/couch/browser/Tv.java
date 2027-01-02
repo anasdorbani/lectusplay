@@ -188,6 +188,7 @@ final class Tv {
             mine = some;
             line(c, p.id);
             catalog = c;
+            games.from(services);
             SharedPreferences.Editor e = prefs.edit();
             if (few.isEmpty()) for (TvDb.Service s : services) if (!s.off) e.putString("n:" + s.id, count(c.channels, s) + "," + count(c.movies, s) + "," + count(c.shows, s));
             e.apply();

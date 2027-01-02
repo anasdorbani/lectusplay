@@ -874,7 +874,7 @@ public class MainActivity extends Activity {
         main.postDelayed(() -> { for (Store.Page p : store.sites) brands.fetch(p.url, () -> brandChanged(p.url)); }, 1500);
     }
 
-    void redrawHome(HomeScreen old) { if (old.live()) showLive(); else show(new HomeScreen(this, old.web)); }
+    void redrawHome(HomeScreen old) { if (old.live()) showLive(old); else show(new HomeScreen(this, old.web)); }
 
     // ---------------------------------------------------------------- page previews
 
@@ -1034,7 +1034,9 @@ public class MainActivity extends Activity {
         show(new SearchScreen(this, scope));
     }
     /** Live TV: first what is live, when the guide knows of anything; otherwise all channels. */
-    void showLive() {
+    void showLive() { showLive(null); }
+    /** [old]: the page that is drawn again. When somebody has gone on to another one meanwhile, that one stays. */
+    private void showLive(HomeScreen old) {
         media("pause");
         HomeScreen.sport = "";
         if (tv.me().kids || !tv.on("livefirst", true)) { showChannels(); return; }
@@ -1050,6 +1052,7 @@ public class MainActivity extends Activity {
             for (Games.Game g : tv.games.coming()) if (l.size() < 220) l.add(HomeRows.entry(g));
             return l;
         }, (l, why) -> {
+            if (old != null && screen != old) return;
             if (l == null || l.isEmpty()) showChannels(); else show(new HomeScreen(this, false, l));
         });
         tv.ask(() -> tv.games.week().size(), (n, why) -> { });      // read again for the next time, when the guide is a new one

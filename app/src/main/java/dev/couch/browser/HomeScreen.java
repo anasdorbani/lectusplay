@@ -114,9 +114,9 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     private int line = -2;
 
     /** Live TV as it opens: what is live now fills the screen, then what comes, then the channels. Null on the other pages. */
-    private List<Entry> events;
+    List<Entry> events;
     private final boolean apart;
-    private static String lastEvent;
+    static String lastEvent;
 
     HomeScreen(MainActivity app, boolean web) { this(app, web, null); }
     HomeScreen(MainActivity app, boolean web, List<Entry> events) {

@@ -179,6 +179,15 @@ final class Games {
     private String stamp = "";
     Games(Tv tv) { this.tv = tv; }
 
+    private volatile String from = "";
+    /** The services that are on now. What was found in others is not on here: nobody can watch it. */
+    void from(List<TvDb.Service> all) {
+        StringBuilder b = new StringBuilder();
+        for (TvDb.Service s : all) if (!s.off) b.append(s.id).append(',');
+        String now = b.toString();
+        synchronized (Keep.class) { if (!now.equals(from)) { from = now; week = new ArrayList<>(); begun = null; } }
+    }
+
     private Catalog begun;
     /** What was found the last time, until the guide is read: that takes a while after the start. Not on the screen's thread. */
     void begin() {
@@ -196,7 +205,14 @@ final class Games {
         final long now = System.currentTimeMillis();
         StringBuilder b = new StringBuilder().append(now / (6 * 3600000L));
         for (TvDb.Service s : tv.services) b.append(',').append(tv.set("guide:" + s.id, ""));
-        if (of != c || !stamp.equals(b.toString())) { begin(); week = find(c, now); of = c; stamp = b.toString(); Keep.games(c, week); }
+        if (of != c || !stamp.equals(b.toString())) {
+            begin();
+            final String had = from;
+            List<Game> l = find(c, now);
+            synchronized (Keep.class) { if (had.equals(from)) week = l; }      // otherwise another service was chosen meanwhile, and it is read again
+            of = c; stamp = b.toString();
+            Keep.games(c, l);
+        }
         List<Game> l = new ArrayList<>();
         for (Game g : week) if (g.start == 0 || g.stop > now) l.add(g);
         return l;
@@ -304,8 +320,8 @@ final class Games {
         if (on) l.add(team.replace('\n', ' ').trim());
         tv.keep("teams:" + tv.who(), android.text.TextUtils.join("\n", l));
     }
-    /** A reminder for each match of theirs that comes, once: one that was taken away stays away. Gives how many are new. */
-    int tell(android.content.Context c) {
+    /** A reminder for each match of theirs that comes, once: one that was taken away stays away. Gives how many are new. One at a time, or a match would get two. */
+    synchronized int tell(android.content.Context c) {
         List<String> teams = teams();
         if (teams.isEmpty() || !tv.on("teamsbell", true)) return 0;
         final long now = System.currentTimeMillis();
