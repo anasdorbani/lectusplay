@@ -105,7 +105,46 @@ All films and teams in the screenshots are made up.
 | Page about deleting an account | The privacy page, "Delete everything" |
 | Advertising | None, and no advertising ID |
 | Content rating | No content of its own, every answer no. Google does not ask about unrestricted internet |
-| Foreground service | Downloads (data sync), music (media playback), playing to another device (connected device) |
+| Foreground service | Downloads and recordings (data sync), music (media playback), this phone as the home of the others (connected device); see below |
+
+## Google Play: work in the background
+
+Google asks about this once the app file is there. Each kind needs a description, what happens when it is put off or stopped, and a link to a video. The videos were recorded in an emulator, with made-up films and songs.
+
+| Kind | What it does | When it is put off or stopped | The video shows |
+|---|---|---|---|
+| Media playback | Plays music and audiobooks that the person started, with the screen off or another app in front | The music stops in the middle of a song | Play a song, leave the app, lock the screen, pause in the notification |
+| Data sync | Downloads a film from the person's own server to watch without internet, and records a channel the person chose to record. Both start only with a tap | The download stays unfinished; the recording misses a part that cannot be had again | Tap Download, leave the app, see the progress; tap Record, leave the app, stop it |
+| Connected device | The person turns on "Use this phone as the home". Their TV and other devices then connect to this phone over the home network to keep lists and places in step | The other devices get no answer and no longer stay in step | Turn it on, leave the app, a TV connects, turn it off |
+
+## Google Play: closed test
+
+Release name: the version. What is new (500, this has 421):
+
+```
+The first test of LectusPlay on phones and tablets.
+
+- Play your own films, and the channels of your service: playlist, Xtream login or portal
+- A full TV guide, live events and reminders
+- Go on watching where you stopped, on another device too
+- The buttons of your headphones work
+
+Nothing to play yet? The link in the test invitation holds seven free films.
+
+Something does not work? Write to contact@lightmoon.media.
+```
+
+The invitation for testers:
+
+```
+LectusPlay is a player for your own films and your own TV service. Please help test it on your Android phone.
+
+1. Open the test link on your phone, with the Google account you gave, and agree to join.
+2. Install LectusPlay from Google Play with the link on that page.
+3. Nothing of your own to play? Choose Playlist and paste https://anasdorbani.com/lectusplay/sample.m3u (seven free films).
+4. Stay in the test for at least 14 days without leaving it, and open the app now and then.
+5. Something is wrong or missing? Write to contact@lightmoon.media and say which phone you have.
+```
 
 ## App Store: privacy and encryption
 
