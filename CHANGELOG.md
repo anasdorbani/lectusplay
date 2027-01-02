@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.5.3
 
 Clear rules, and only sources that allow it.
 
