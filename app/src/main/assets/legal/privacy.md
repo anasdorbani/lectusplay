@@ -40,7 +40,29 @@ There is a profile for children with limits that a PIN keeps. The app collects n
 
 ## Delete everything
 
-Remove the app, and what it kept is gone. On LectusPlay Home, delete a person under Settings, or the folder of its data. We hold nothing that could be deleted.
+LectusPlay is made by Lightmoon Media. There is no account with us, and we hold nothing that could be deleted. What there is lies on your own devices, and you delete it yourself.
+
+**Your account on LectusPlay Home**
+
+1. Open LectusPlay and sign in as the admin of your home. Are you not the admin? Ask that person, only they can do it.
+2. Open **Settings**, then **People**.
+3. Press the **bin** beside the name, then **Remove**.
+
+The name, the password, the list, the history and the favourites are deleted, and the devices of that person are signed out. They are gone from the app at once. Old lines can stay in the home's own file until LectusPlay Home starts the next time, so restart it to clear them. The home also keeps its last five backup copies, and the person can still be in those until newer ones take their place. To be rid of them sooner, delete them in the backup folder of your home.
+
+**The whole home, with the admin**
+
+Stop LectusPlay Home and delete the folder of its data. All accounts, services, lists and copies in it are gone. Your films are not touched.
+
+**The app on one device**
+
+Remove the app, and what it kept there is gone.
+
+**What you gave to others**
+
+A TV service, a media server or Trakt has its own account for you. Delete that one there.
+
+Something does not work? Write to contact@lightmoon.media.
 
 ## Older versions
 
