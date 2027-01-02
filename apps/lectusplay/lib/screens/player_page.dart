@@ -10,7 +10,7 @@ extension _Page on _PlayerScreenState {
       child: Row(mainAxisSize: MainAxisSize.min, children: [Ic(icon, size: 18), const SizedBox(width: 8), Text(text, maxLines: 1, style: type(15, 600))])));
     final pills = [
       if (kept != null && ep == null && !live) pill(kept.$1 ? 'heart_full' : 'heart', kept.$1 ? 'Saved' : 'Save', kept.$2),
-      if (i != null && !live && lib.downs.there) UnconstrainedBox(child: SizedBox(width: 152, child: DownButton(i, episode: ep, version: version, size: 44, wide: true))),
+      if (i != null && !live && lib.downs.may(i)) UnconstrainedBox(child: SizedBox(width: 152, child: DownButton(i, episode: ep, version: version, size: 44, wide: true))),
       if ((i?.versions.length ?? 0) > 1) Builder(builder: (b) => pill('version', version?.name ?? 'Version', () => _versions(b), label: 'Version')),
       if (_canAsk && !_together) pill('users', 'Watch together', _askAlong),
       if (!live && !_together) pill('speed', '${_More._plain(e.speed)}×', () => _side(_speedPage), label: 'Speed'),

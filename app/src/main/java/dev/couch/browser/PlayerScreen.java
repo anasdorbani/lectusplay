@@ -1324,11 +1324,17 @@ final class PlayerScreen extends FrameLayout implements Screen, Engine.Host {
     private static final String[][] LANGS = {{"en", "English"}, {"fr", "French"}, {"ar", "Arabic"}, {"es", "Spanish"}, {"de", "German"}, {"it", "Italian"}, {"pt-pt", "Portuguese"}, {"tr", "Turkish"}};
 
     private void findSubtitles(String lang) {
+        if (!app.online.ready()) {
+            List<SidePanel.Item> l = new ArrayList<>();
+            l.add(SidePanel.Item.head("This needs your own free key of OpenSubtitles or SubDL"));
+            l.add(new SidePanel.Item("Type it with my phone", R.drawable.ic_phone, null, () -> app.showPhone("keys")).front());
+            panel("Find subtitles", null, l);
+            return;
+        }
         tv.keep("findlang", lang);
         final Play mine = play;
-        final int fps = engine.fps();
         app.say("Looking for subtitles\u2026", R.drawable.ic_search, 8000);
-        tv.ask(() -> app.online.find(mine, lang, fps), (found, why) -> {
+        tv.ask(() -> app.online.find(mine, lang), (found, why) -> {
             if (play != mine || closedNow()) return;
             app.hush();
             List<SidePanel.Item> l = new ArrayList<>();

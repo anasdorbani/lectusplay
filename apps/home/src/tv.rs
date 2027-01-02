@@ -34,13 +34,7 @@ static FILES: &[(&str, &str, &[u8])] = files![
     "photos.js" JS, "../../screens/web/photos.js";
     "time.js" JS, "../../screens/web/time.js";
     "main.js" JS, "../../screens/web/main.js";
-    "imdb.png" "image/png", "../../screens/web/imdb.png";
-    "metacritic.png" "image/png", "../../screens/web/metacritic.png";
     "tmdb.png" "image/png", "../../screens/web/tmdb.png";
-    "trakt.png" "image/png", "../../screens/web/trakt.png";
-    "tvmaze.png" "image/png", "../../screens/web/tvmaze.png";
-    "fresh.png" "image/png", "../../screens/web/fresh.png";
-    "rotten.png" "image/png", "../../screens/web/rotten.png";
     "faces.json" "application/json; charset=utf-8", "../../../design/brand/faces.json";
     "500.woff2" "font/woff2", "page/500.woff2";
     "600.woff2" "font/woff2", "page/600.woff2";
@@ -96,7 +90,7 @@ mod tests {
         let (page, style) = (text("index.html"), text("style.css"));
         let l = [named(page, "src=\"", '"'), named(page, "href=\"", '"'), named(style, "url(", ')')].concat();
         let logos: Vec<_> = FILES.iter().filter_map(|f| f.0.strip_suffix(".png")).collect();
-        assert!(logos.iter().all(|n| text("depth.js").contains(&format!("'{n}'"))), "{logos:?}");
+        assert!(logos.iter().all(|n| text("depth.js").contains(&format!("'{n}.png'"))), "{logos:?}");
         assert_eq!(l.len() + logos.len(), FILES.len() - 2, "all but the page itself and the faces");
         assert!(l.iter().all(|n| FILES.iter().any(|f| f.0 == n)), "{l:?}");
         assert!(MARKS.iter().all(|m| m.len() == 18));

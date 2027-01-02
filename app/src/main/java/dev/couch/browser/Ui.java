@@ -238,22 +238,10 @@ final class Ui {
 
     // ---- pieces the TV screens share
 
-    /** A source's own logo, or 0. Rotten Tomatoes has a whole tomato from 60 % and a splat below. */
-    static int logo(String from, String mark) {
-        switch (from) {
-            case "Rotten Tomatoes": { String n = mark.replaceAll("\\D", ""); return !n.isEmpty() && Integer.parseInt(n) < 60 ? R.drawable.logo_rotten : R.drawable.logo_fresh; }
-            case "IMDb": return R.drawable.logo_imdb;
-            case "Metacritic": return R.drawable.logo_metacritic;
-            case "TMDB": return R.drawable.logo_tmdb;
-            case "Trakt": return R.drawable.logo_trakt;
-            case "TVmaze": return R.drawable.logo_tvmaze;
-            default: return 0;
-        }
-    }
-
-    /** The logo at a height, or the name where there is none. */
-    View source(String from, String mark, int height) {
-        int id = logo(from, mark);
+    /** TMDB asks for its logo wherever its answers are shown; every other source is written as a name. 0 for those. */
+    static int logo(String from) { return from.equals("TMDB") ? R.drawable.logo_tmdb : 0; }
+    View source(String from, int height) {
+        int id = logo(from);
         if (id == 0) return text(from, Math.round(height * 0.72f), 600, SOFT);
         ImageView i = new ImageView(c);
         i.setImageResource(id);
@@ -270,8 +258,8 @@ final class Ui {
         int n = 0;
         for (java.util.Map.Entry<String, String> m : all.entrySet()) {
             if (n++ == most) break;
-            View s = source(m.getKey(), m.getValue(), height);
-            l.addView(s, lp(-2, logo(m.getKey(), m.getValue()) == 0 ? -2 : height, n == 1 ? 0 : 30, 0));
+            View s = source(m.getKey(), height);
+            l.addView(s, lp(-2, logo(m.getKey()) == 0 ? -2 : height, n == 1 ? 0 : 30, 0));
             l.addView(text(m.getValue(), Math.round(height * 0.82f), 700, TEXT), lp(-2, -2, 10, 0));
         }
     }

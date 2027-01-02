@@ -4,7 +4,7 @@ import org.json.JSONObject;
 
 /**
  * The colours of who plays, and the symbol of each sport. No badge of a club or a league and no photo of an event is shown or asked for: they belong to others.
- * The colours of the large leagues' teams are known by heart (assets/teams.json, written by apps/pack/teams.py), others come with the score or from the name.
+ * The colours of the large leagues' teams are known by heart (assets/teams.json, written by apps/pack/teams.py), others come from the name.
  * The same rules as in apps/lectusplay/lib/sport_art.dart.
  */
 final class SportArt {
@@ -15,18 +15,18 @@ final class SportArt {
     private JSONObject teams;
     SportArt(Tv tv) { this.tv = tv; }
 
-    Look look(String home, String away, String sport, Scores.Score s) {
+    Look look(String home, String away, String sport) {
         Look l = new Look();
-        l.one = colour(home, sport, s == null ? 0 : s.one);
-        l.two = away.isEmpty() ? l.one : colour(away, sport, s == null ? 0 : s.two);
+        l.one = colour(home, sport);
+        l.two = away.isEmpty() ? l.one : colour(away, sport);
         if (!away.isEmpty() && near(l.one, l.two)) l.two = Ui.mix(l.two, 0xFF000000, .5f);
         return l;
     }
     private static boolean near(int a, int b) { int d = 0; for (int s = 0; s < 24; s += 8) d += Math.abs((a >> s & 255) - (b >> s & 255)); return d < 60; }
 
-    private int colour(String team, String sport, int told) {
+    private int colour(String team, String sport) {
         for (String k : known(sport, Games.key(team)).split("\\|")) { int c = tone("#" + k); if (c != 0) return c; }
-        return told != 0 ? told : Games.colour(team);
+        return Games.colour(team);
     }
     private synchronized String known(String sport, String key) {
         if (teams == null) try (java.io.InputStream in = tv.c.getAssets().open("teams.json")) { teams = new JSONObject(new String(Http.all(in, 1 << 20), java.nio.charset.StandardCharsets.UTF_8)); } catch (java.io.IOException | org.json.JSONException e) { teams = new JSONObject(); }

@@ -11,19 +11,15 @@ import '../parts.dart';
 import '../strip.dart';
 import 'services.dart' show panel;
 
-/// The logo of a place that gives marks, or its name when it has none. Fresh and rotten are two pictures.
+/// The name of a place that gives marks. TMDB asks for its logo wherever its answers are shown; the others have not allowed theirs.
 class Source extends StatelessWidget {
-  const Source(this.from, {super.key, this.value = '', this.height = 20});
-  final String from, value;
+  const Source(this.from, {super.key, this.height = 20});
+  final String from;
   final double height;
   @override
   Widget build(BuildContext context) {
-    final n = switch (from) {
-      'Rotten Tomatoes' => (int.tryParse(value.replaceAll(RegExp(r'\D'), '')) ?? 100) < 60 ? 'rotten' : 'fresh',
-      'IMDb' || 'Metacritic' || 'TMDB' || 'Trakt' || 'TVmaze' => from.toLowerCase(), _ => '',
-    };
-    if (n.isEmpty) return Text(from, maxLines: 1, style: type((height * .72).roundToDouble(), 600, Hue.soft));
-    return Image.asset('assets/logos/$n.png', height: height, semanticLabel: from, filterQuality: FilterQuality.medium);
+    if (from != 'TMDB') return Text(from, maxLines: 1, style: type((height * .72).roundToDouble(), 600, Hue.soft));
+    return Image.asset('assets/logos/tmdb.png', height: height, semanticLabel: from, filterQuality: FilterQuality.medium);
   }
 }
 
@@ -46,7 +42,7 @@ class MarkSign extends StatelessWidget {
   final double height;
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, spacing: height * .4, children: [
-    Source(mark.from, value: mark.value, height: height), Text(mark.value, maxLines: 1, style: type((height * .82).roundToDouble(), 700)),
+    Source(mark.from, height: height), Text(mark.value, maxLines: 1, style: type((height * .82).roundToDouble(), 700)),
   ]);
 }
 
@@ -161,8 +157,8 @@ class ReviewsScreen extends StatelessWidget {
       Semantics(header: true, child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: type(big.roundToDouble(), 700, const Color(0xFFFFFFFF), null, -.5))),
       SizedBox(height: two ? 24 : 18),
       if (two) for (final m in told.marks) Padding(padding: EdgeInsets.only(bottom: 16 * z.k), child: MergeSemantics(child: Row(children: [
-        SizedBox(width: 128 * z.k, child: Align(alignment: Alignment.centerLeft, child: Source(m.from, value: m.value, height: 34 * z.k))), Flexible(child: Text(m.value, maxLines: 1, style: type(mark.roundToDouble(), 700)))])))
-      else Wrap(spacing: 26, runSpacing: 14, children: [for (final m in told.marks) MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, spacing: 10, children: [Source(m.from, value: m.value, height: 26), Text(m.value, style: type(24, 700))]))]),
+        SizedBox(width: 128 * z.k, child: Align(alignment: Alignment.centerLeft, child: Source(m.from, height: 34 * z.k))), Flexible(child: Text(m.value, maxLines: 1, style: type(mark.roundToDouble(), 700)))])))
+      else Wrap(spacing: 26, runSpacing: 14, children: [for (final m in told.marks) MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, spacing: 10, children: [Source(m.from, height: 26), Text(m.value, style: type(24, 700))]))]),
       const SizedBox(height: 18),
       Text(told.from.join(', '), style: type(14, 500, Hue.dim, 19)),
     ];

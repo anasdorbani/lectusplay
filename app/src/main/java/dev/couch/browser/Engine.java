@@ -901,9 +901,6 @@ final class Engine implements Player.Listener, Meter.Owner {
     }
 
     /** Subtitles saved in a file, shown from now on. */
-    /** Pictures in a second, times 1000, or 0 when the film does not say. */
-    int fps() { Format v = video; return v == null || v.frameRate <= 0 ? 0 : Math.round(v.frameRate * 1000); }
-
     void addSubtitles(String file) {
         long at = position();
         play.subtitleFile = file;

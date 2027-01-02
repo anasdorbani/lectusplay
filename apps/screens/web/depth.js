@@ -2,15 +2,13 @@
 // Titles in depth: whose marks they are, what was won, a page for an episode and one for a person. Never the show's marks, story or people at an episode (DESIGN.md, "Only its own words").
 
 const MARKERS = ['Rotten Tomatoes', 'IMDb', 'Metacritic', 'TMDB', 'TVmaze', 'Trakt'];
-const LOGOS = { 'IMDb': 'imdb', 'Metacritic': 'metacritic', 'TMDB': 'tmdb', 'Trakt': 'trakt', 'TVmaze': 'tvmaze' };
 
 /** As in the other apps: the best known first. */
 function inOrder(l) { const at = m => { const n = MARKERS.indexOf(m.From); return n < 0 ? 99 : n; }; return l.map((m, n) => [m, at(m) * 100 + n]).sort((a, b) => a[1] - b[1]).map(x => x[0]); }
-/** A mark as its place gives it, with the logo of the place or its name. */
+/** A mark as its place gives it, with the name of the place. TMDB asks for its logo. */
 function markSign(m) {
   const whole = m.Of ? m.Mark * 100 / m.Of : 0, n = m.From === 'Metacritic' ? '' + Math.round(whole) : m.Of === 100 || m.From === 'TMDB' || m.From === 'Trakt' ? Math.round(whole) + '%' : (whole / 10).toFixed(1), e = el('span', 'mark-of');
-  const logo = m.From === 'Rotten Tomatoes' ? (m.Mark < 60 ? 'rotten' : 'fresh') : LOGOS[m.From];
-  if (logo) { const i = put(e, el('img')).lastChild; i.src = logo + '.png'; i.alt = m.From; } else put(e, el('span', 'from', m.From));
+  if (m.From === 'TMDB') { const i = put(e, el('img')).lastChild; i.src = 'tmdb.png'; i.alt = m.From; } else put(e, el('span', 'from', m.From));
   return put(e, el('span', '', n));
 }
 

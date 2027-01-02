@@ -35,7 +35,7 @@ LIVE TV
 See what is on now and later today: matches, races and fights from your own guide, and all your channels one press away. Go back to programmes you missed, record them, and watch two or four channels at once when your service allows it.
 
 TAKE THEM ALONG
-Download a film or the next three episodes, and watch without a connection.
+Download a film or the next three episodes from your own server, and watch without a connection.
 
 FOR EVERYONE AT HOME
 A profile for each person, limits for children with a PIN, and your phone as the remote of the TV.
@@ -50,6 +50,7 @@ FREE
 Every feature, with nothing to buy inside. LectusPlay is open source under the MIT licence.
 
 You need the right to watch what you add. LectusPlay works with media you own or may use.
+Terms of use: https://anasdorbani.com/lectusplay/terms.html
 
 ## Category
 

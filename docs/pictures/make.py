@@ -1,4 +1,4 @@
-"""Takes the pictures of the apps for the guide, the README and the website, into site/pictures: python3 docs/pictures/make.py [tv] [app] [films] [the names of single pictures]
+"""Takes the pictures of the apps for the guide, the README and the website, into site/pictures: python3 docs/pictures/make.py [tv] [app] [the names of single pictures]
 Needs ffmpeg and Pillow. Nothing is drawn by hand: every picture is a screen of the app, taken by its own tests with the artwork in tests/art.
 tv   runs one test of the TV's simulator against the made-up TV service in tests/.
 app  takes the newest pictures that the app's tests left in .toolchain/run/*/build/look (apps/t.sh pictures test)."""
@@ -6,7 +6,7 @@ import os, pathlib, subprocess, sys, time
 from PIL import Image
 P = pathlib.Path(__file__).resolve().parents[2]
 ART, OUT, SIM = P / 'tests/art', P / 'site/pictures', P / 'app/build/sim'
-want = set(sys.argv[1:]) or {'tv', 'app', 'films'}
+want = set(sys.argv[1:]) or {'tv', 'app'}
 
 # The name on the website, and the picture of the test it comes from. A third part cuts: left, top, right, bottom, each from 0 to 1.
 # Cut where the page shows an address: no picture has one, invented or not.
@@ -56,13 +56,6 @@ def app():
         if cut: im = im.crop(tuple(round(c * (im.width, im.height)[i % 2]) for i, c in enumerate(cut)))
         save(im, name, 420 if name.startswith('phone') and im.width < im.height else 900)
 
-# the films on the front page of the website, which lights itself in their colours (site/front.js)
-FILMS = dict(carnival=12, charade=10, steps=14, plan9=11, phantom=7, safety=5, general=2, gulliver=15, friday=9, metropolis=1, haunted=8)
-def films():
-    for name, i in FILMS.items(): Image.open(ART / f'film-{i}.jpg').convert('RGB').resize((360, 540), Image.LANCZOS).save(OUT / f'film-{name}.webp', quality=74, method=6)
-    for name, f in dict(rowing='still-live', watch='show-5000', fog='show-5001', sail='show-5003', storm='show-5004', stream='show-5005').items(): Image.open(ART / f'{f}.jpg').convert('RGB').resize((480, 270), Image.LANCZOS).save(OUT / f'scene-{name}.webp', quality=74, method=6)
-
 OUT.mkdir(parents=True, exist_ok=True)
 if 'tv' in want: tv()
 if 'app' in want or want & set(APP): app()
-if 'films' in want: films()

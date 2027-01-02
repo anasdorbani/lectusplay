@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Step;
+import 'package:lectusplay/screens/papers.dart';
 import 'package:lectusplay/auto_backup.dart';
 import 'package:lectusplay/data.dart' hide Source;
 import 'package:lectusplay/pick.dart';
@@ -90,7 +92,7 @@ void main() {
     for (final c in const ['Teal', 'White']) {
       testWidgets('in $c', (t) async { Theme8.one.begin(c); await look(t, 'set-color-$c', computer, library: three(), home: const SettingsScreen(page: 'look')); });
     }
-    testWidgets('a key', (t) => look(t, 'set-key', phone, library: three(), home: const SettingsScreen(page: 'accounts'), then: () => tap(t, 'OpenSubtitles, More subtitles')));
+    testWidgets('a key', (t) => look(t, 'set-key', phone, library: three(), home: const SettingsScreen(page: 'accounts'), then: () => tap(t, 'OpenSubtitles, Find subtitles')));
     testWidgets('addresses', (t) => look(t, 'set-addresses', computer, library: three(), home: const SettingsScreen(page: 'services'), then: () async { await open(t); await tap(t, 'Addresses'); }));
   });
 
@@ -230,7 +232,7 @@ void main() {
   testWidgets('a key is kept and never shown again', (t) async {
     final d = three();
     await show(t, const SettingsScreen(page: 'accounts'), lib: d);
-    await tap(t, 'SubDL, More subtitles');
+    await tap(t, 'SubDL, Find subtitles');
     await t.enterText(field('API key'), 'abc123'); await tap(t, 'Save');
     expect(d.choice('subdl.key', ''), 'abc123');
     await tap(t, 'SubDL, Ready');
@@ -293,11 +295,21 @@ void main() {
     await t.tap(find.text('ada')); await wait(t);
     expect(find.byType(SelectableText), findsOneWidget);
   });
-  testWidgets('fresh at 60, rotten below, and a name where there is no logo', (t) async {
-    await show(t, const Scaffold(body: Column(children: [Source('Rotten Tomatoes', value: '60%'), Source('Rotten Tomatoes', value: '59%'), Source('CinemaScore')])));
-    String of(int i) => ((t.widget<Image>(find.byType(Image).at(i)).image) as AssetImage).assetName;
-    expect([of(0), of(1)], ['assets/logos/fresh.png', 'assets/logos/rotten.png']);
-    expect(find.text('CinemaScore'), findsOneWidget);
+  testWidgets('places that give marks are written as names, TMDB with the logo it asks for', (t) async {
+    await show(t, const Scaffold(body: Column(children: [Source('Rotten Tomatoes'), Source('IMDb'), Source('CinemaScore'), Source('TMDB')])));
+    expect([for (final n in const ['Rotten Tomatoes', 'IMDb', 'CinemaScore']) find.text(n).evaluate().length], [1, 1, 1]);
+    expect(((t.widget<Image>(find.byType(Image)).image) as AssetImage).assetName, 'assets/logos/tmdb.png');
+  });
+  testWidgets('the terms and privacy are in the app, as the website has them', (t) async {
+    for (final n in const ['terms', 'privacy']) {
+      final s = File('assets/legal/$n.md').readAsStringSync(), l = paper(s);
+      expect([l.length > 20, l.any((x) => x.contains('](') || x.startsWith('|'))], [true, false]);
+    }
+    await show(t, const SettingsScreen(page: 'about'), size: computer);
+    await t.tap(find.bySemanticsLabel('Terms of use')); await wait(t);
+    expect(find.byType(PaperPage), findsOneWidget);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200))); await wait(t);
+    expect(find.text('What you may add'), findsOneWidget);
   });
   testWidgets('arrows go from the list to the page and back', (t) async {
     await show(t, const SettingsScreen(page: 'player'), size: computer);

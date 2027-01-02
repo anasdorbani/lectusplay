@@ -80,7 +80,7 @@ class _ShareState extends State<_Share> {
     final m = made, one = widget.item.kind == Kind.movie ? 'only this movie' : 'only this show';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (m == null) ...[
-        Words('In any browser, $one.'),
+        Words('In any browser, $one. Only for what you may share.'),
         const Over('How long', above: 20),
         _picks([for (final (n, words) in const [(1, '1 day'), (3, '3 days'), (7, '1 week'), (30, '1 month')]) (words, n == days, () => setState(() => days = n))]),
         const Over('How many at the same time', above: 20),

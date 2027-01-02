@@ -28,7 +28,7 @@ mixin DemoSetup on Library, People implements Setup, OwnLists {
     'film-15': [Mark('Rotten Tomatoes', '45%'), Mark('IMDb', '6.6')],
   };
   @override
-  List<Mark> marks(Item item) => _none ? const [] : _marks[item.id] ?? [Mark('IMDb', '${item.rating}'), if (item.kind == Kind.show) const Mark('TVmaze', '7.9')];
+  List<Mark> marks(Item item) => _none ? const [] : _marks[item.id] ?? [if (item.rating != null) Mark('IMDb', '${item.rating}'), if (item.kind == Kind.show) const Mark('TVmaze', '7.9')];
   @override
   Future<Told> reviews(Item item) async => _none ? const Told() : item.id != 'film-1' ? Told(marks: marks(item)) : Told(
     marks: marks(item), plot: item.plot, wide: item.wide, trailer: 'https://www.youtube.com/watch?v=sample', cast: item.cast, director: 'Fritz Lang', from: const ['Wikipedia (CC BY-SA)', 'Wikidata', 'TMDB'],

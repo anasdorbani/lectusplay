@@ -79,6 +79,10 @@ class Downs extends ChangeNotifier {
   /// Whether this device can keep films at all.
   bool get there => false;
 
+  /// Whether [item] may be kept. A copy from a store keeps only what comes from one's own servers: the stores refuse apps that save what a TV service or a playlist streams.
+  bool may(Item item) => there;
+  static bool ownServer(String kind) => const {'home', 'folder', 'jellyfin', 'emby', 'plex'}.contains(kind);
+
   /// No connection, or Home is not to be reached and there is no other service: only what is here plays.
   bool get alone => false;
 

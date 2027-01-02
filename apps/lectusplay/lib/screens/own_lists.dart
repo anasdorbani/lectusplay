@@ -19,7 +19,7 @@ class PlaceIcon extends StatelessWidget {
   final String from;
   @override
   Widget build(BuildContext context) => SizedBox(width: 44, child: Center(child: switch (from) {
-    'trakt' || 'tmdb' => marks.Source(OwnList.places[from]!, height: from == 'tmdb' ? 18 : 24), 'simkl' => const Ic('check_list', color: Hue.soft), _ => const Ic('list', color: Hue.soft),
+    'tmdb' => const marks.Source('TMDB', height: 18), 'trakt' || 'simkl' => const Ic('check_list', color: Hue.soft), _ => const Ic('list', color: Hue.soft),
   }));
 }
 

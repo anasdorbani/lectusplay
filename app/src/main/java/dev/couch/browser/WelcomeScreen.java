@@ -50,6 +50,7 @@ final class WelcomeScreen extends Page {
         Ui.closeEnds(ways);
         for (int i = 0; i < 2; i++) { menu(ways.getChildAt(i)); ways.getChildAt(i).setNextFocusDownId(ways.getChildAt(i).getId()); }
         addView(ways, ui.at(125, 860, -2, 80));
+        addView(ui.text("By starting you agree to the terms of use. Add only what you have the right to watch. Settings, About has the terms and privacy.", 22, 500, Ui.DIM), ui.at(125, 966, -2, -2));
     }
 
     /** Black under the words, and along the lower edge. */

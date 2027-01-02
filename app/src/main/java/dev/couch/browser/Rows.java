@@ -204,7 +204,7 @@ final class Rows {
             Ui.oneLine(who);
             who.setMaxWidth(ui.px(300));
             by.addView(who);
-            by.addView(ui.source(r.from, "", 28), ui.lp(-2, Ui.logo(r.from, "") == 0 ? -2 : 28, 18, 0));
+            by.addView(ui.source(r.from, 28), ui.lp(-2, Ui.logo(r.from) == 0 ? -2 : 28, 18, 0));
             if (r.mark > 0) by.addView(ui.text(r.mark + "/10", 24, 700, Ui.TEXT), ui.lp(-2, -2, 16, 0));
             c.addView(by, ui.lp(-1, 34, 0, 18));
             c.setContentDescription(r.who + ", " + r.from);

@@ -36,7 +36,7 @@ final class HomeTile extends FrameLayout {
     private Number number;
     private FrameLayout bell;
     /** A match: where the card says that it is live, and how it stands. */
-    private TextView pill, place, score;
+    private TextView pill, place;
     private HomeRows.Entry e;
 
     HomeTile(MainActivity app, int type) {
@@ -162,11 +162,6 @@ final class HomeTile extends FrameLayout {
         LayoutParams q = new LayoutParams(-2, -2);
         q.setMargins(ui.px(14), ui.px(14), 0, 0);
         face.addView(pill, q);
-        score = ui.text("", 40, 800, Color.WHITE);
-        score.setShadowLayer(ui.px(8), 0, ui.px(1), 0x80000000);
-        q = new LayoutParams(-2, -2, Gravity.CENTER);
-        q.topMargin = ui.px(7);                                       // as high as the letters beside it
-        face.addView(score, q);
         place = ui.text("", 19, 600, Color.WHITE);
         place.setPadding(ui.px(10), ui.px(4), ui.px(10), ui.px(5));
         place.setBackground(ui.round(0x99000000, 8));
@@ -201,21 +196,16 @@ final class HomeTile extends FrameLayout {
     private void setMatch() {
         final long now = System.currentTimeMillis();
         final boolean duel = !e.note.isEmpty(), on = e.airing.show.start > 0 && e.airing.show.at(now);      // a channel's name alone does not tell whether it is on
-        final Scores.Score s = app.tv.scores.of(e.label, e.note, e.sport, e.airing.show.start);
-        score.setText(s == null ? "" : s.says());
-        final boolean shows = score.length() > 0;
-        score.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(score.length() > 6 ? 31 : 40));
-        face.setBackground(new Games.Duel(ui, e.label, e.note, app.tv.sportArt.look(e.label, e.note, e.sport, s), duel ? null : app.getDrawable(SportArt.symbol(e.sport)), shows, ui.px(18)));
-        final boolean red = s == null ? on : s.live();
-        pill.setText(s != null && !s.minute.isEmpty() ? s.minute : red ? "LIVE" : e.airing.show.start == 0 ? "Event" : Tv.clock(e.airing.show.start));
-        pill.setBackground(ui.round(red ? 0xFFE5263A : 0x99000000, 8));
+        face.setBackground(new Games.Duel(ui, e.label, e.note, app.tv.sportArt.look(e.label, e.note, e.sport), duel ? null : app.getDrawable(SportArt.symbol(e.sport)), ui.px(18)));
+        pill.setText(on ? "LIVE" : e.airing.show.start == 0 ? "Event" : Tv.clock(e.airing.show.start));
+        pill.setBackground(ui.round(on ? 0xFFE5263A : 0x99000000, 8));
         Ui.gone(place, true);                                         // the line below says it
         name.setText(e.name);
         boolean mine = app.tv.games.follows(e.label) || !e.note.isEmpty() && app.tv.games.follows(e.note);
-        more.setText(s != null && !s.league.isEmpty() ? s.league + ", " + HomeRows.where(e) : HomeRows.when(e, now));
+        more.setText(HomeRows.when(e, now));
         line.part(on ? Math.max(.01f, (float) (now - e.airing.show.start) / (e.airing.show.stop - e.airing.show.start)) : 0);
         Ui.gone(bell, !mine);
-        setContentDescription(e.name + ", " + (score.length() > 0 ? score.getText() + ", " : "") + more.getText() + (mine ? ", your team" : ""));
+        setContentDescription(e.name + ", " + more.getText() + (mine ? ", your team" : ""));
     }
 
     private void setPill() {
@@ -227,8 +217,6 @@ final class HomeTile extends FrameLayout {
         face.setBackground(ui.round(on ? Color.WHITE : Ui.GLASS, 32));
         setContentDescription(e.name + ", " + e.label + (on ? ", chosen" : ""));
     }
-    /** A score came in since it was drawn. */
-    void again() { if (type == MATCH && e != null) setMatch(); }
 
     private void soon() {
         picture = image(ImageView.ScaleType.CENTER_CROP);
@@ -431,13 +419,8 @@ final class HomeTile extends FrameLayout {
         name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(28));
         float w = name.getPaint().measureText(f.name);
         if (w > ui.px(180)) name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(28) * ui.px(180) / w);
-        name.setVisibility(f.logo == 0 ? VISIBLE : INVISIBLE);
-        if (f.logo == 0) { picture.setImageDrawable(null); return; }
-        Drawable d = app.getDrawable(f.logo);
-        boolean whole = d.getIntrinsicWidth() == 426;                // twice as large as the tile: it has its own background
-        picture.setScaleType(whole ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
-        picture.setLayoutParams(whole ? new LayoutParams(-1, -1) : new LayoutParams(ui.px(d.getIntrinsicWidth() / 2), ui.px(d.getIntrinsicHeight() / 2), Gravity.CENTER));
-        picture.setImageDrawable(d);
+        name.setVisibility(VISIBLE);
+        picture.setImageDrawable(null);
     }
 
     /** The colour that lights the page while this is highlighted. */

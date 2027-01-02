@@ -5,7 +5,7 @@ At the end a film, an episode or an album is on your phone, tablet or computer, 
 ## What you need
 
 - LectusPlay 0.4 or later as an app. A browser and a TV cannot save films.
-- Films in [LectusPlay Home](home.md), or in your Jellyfin or Emby server when it allows downloads. Films of a TV service work too, when the service lets you fetch them.
+- Films in [LectusPlay Home](home.md), or in your Jellyfin or Emby server when it allows downloads. Films of a TV service work too, when the service allows it, but not on an iPhone or iPad, and not in a copy from Google Play: the stores don't allow that.
 
 ## Steps
 

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
-import '../scores.dart';
 import '../go.dart';
 import '../home_sync.dart' show alone;
 import '../live_data.dart';
@@ -42,15 +41,15 @@ class Duel extends StatelessWidget {
   final Game match;
   final double width, height, radius;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([sportArt, scores]), builder: (_, _) {
-    final m = match, told = height < 90 ? null : scores.of(m), score = told != null && told.begun ? '${told.home} - ${told.away}' : '', k = sportArt.look(m), duel = m.away.isNotEmpty, a = Color(k.one ?? teamColor(m.home).toARGB32()), b = Color(k.two ?? teamColor(m.away).toARGB32());
+  Widget build(BuildContext context) => ListenableBuilder(listenable: sportArt, builder: (_, _) {
+    final m = match, k = sportArt.look(m), duel = m.away.isNotEmpty, a = Color(k.one ?? teamColor(m.home).toARGB32()), b = Color(k.two ?? teamColor(m.away).toARGB32());
     Widget side(String name) => Expanded(child: Center(child: duel ? TeamSign(name, height * .48) : Ic(SportArt.symbol(m.sport), size: height * .46)));
     return ExcludeSemantics(child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: SizedBox(width: width, height: height, child: Stack(fit: StackFit.expand, children: [
       // Two of one colour would be one field.
       CustomPaint(painter: _Blend(a, !duel ? null : near(a, b) ? Color.lerp(b, const Color(0xFF000000), .5)! : b)),
       const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x14FFFFFF), Color(0x00000000), Color(0x66000000)]))),
       // Below the hour in the corner.
-      if (!bare) Padding(padding: EdgeInsets.only(top: height * .08), child: Row(children: [side(m.home), if (duel && score.isNotEmpty) Text(score, maxLines: 1, textScaler: TextScaler.noScaling, style: type(score.length > 6 ? height * .15 : height * .2, 800, const Color(0xFFFFFFFF))), if (duel) side(m.away)])),
+      if (!bare) Padding(padding: EdgeInsets.only(top: height * .08), child: Row(children: [side(m.home), if (duel) side(m.away)])),
     ]))));
   });
   static bool near(Color a, Color b) => (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() < .24;
@@ -62,9 +61,9 @@ class LiveMark extends StatelessWidget {
   final Game match;
   final DateTime now;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: scores, builder: (_, _) { final s = scores.of(match), on = s?.live ?? match.start != null && match.now(now);      // a channel's name alone does not tell whether it is on
+  Widget build(BuildContext context) => Builder(builder: (_) { final on = match.start != null && match.now(now);      // a channel's name alone does not tell whether it is on
        return ExcludeSemantics(child: DecoratedBox(decoration: BoxDecoration(color: on ? const Color(0xFFE5263A) : const Color(0x99000000), borderRadius: BorderRadius.circular(7)),
-    child: Padding(padding: const EdgeInsets.fromLTRB(8, 2, 8, 3), child: Text(s != null && s.minute.isNotEmpty ? s.minute : on ? 'LIVE' : match.start == null ? 'Event' : clock(match.start!), textScaler: TextScaler.noScaling, style: type(13, 700, const Color(0xFFFFFFFF), 18))))); });
+    child: Padding(padding: const EdgeInsets.fromLTRB(8, 2, 8, 3), child: Text(on ? 'LIVE' : match.start == null ? 'Event' : clock(match.start!), textScaler: TextScaler.noScaling, style: type(13, 700, const Color(0xFFFFFFFF), 18))))); });
 }
 
 /// A shield with the letters of a team: no marks of clubs, those belong to them.
@@ -122,13 +121,15 @@ String eventChannel(String name) {
   final i = name.indexOf(RegExp('[|:]'));
   return i > 2 && i < 24 && name.length > 24 && RegExp(r' v| @ |20\d\d-\d\d-\d\d \d\d:', caseSensitive: false).hasMatch(name) ? name.substring(0, i).trim() : name;
 }
-/// A match that the guide and the name of a channel call differently is one match, when the scoreboard says so.
-List<Game> once(List<Game> all) {
-  final out = <Game>[], had = Map<Score, int>.identity();
+/// A match that the guide and the name of a channel call differently is one match: "Northgate FC v Harbour City" and "Harbour City v Northgate", about the same hour.
+List<Game> once(List<Game> all, DateTime now) {
+  bool same(String a, String b) => a == b || a.length > 3 && b.length > 3 && (a.contains(b) || b.contains(a));
+  final out = <Game>[], keys = <(String, String)>[];
   for (final m in all) {
-    final s = scores.of(m)?.match, i = s == null ? null : had[s];
-    if (i == null) { if (s != null) had[s] = out.length; out.add(m); continue; }
-    final a = out[i], of = a.start != null || m.start == null ? a : m, more = identical(of, a) ? m : a;
+    final a = teamKey(m.home), b = teamKey(m.away), i = m.away.isEmpty ? -1 : keys.indexed.where((k) => k.$2.$2.isNotEmpty && (same(a, k.$2.$1) && same(b, k.$2.$2) || same(a, k.$2.$2) && same(b, k.$2.$1))
+      && (out[k.$1].start ?? now).difference(m.start ?? now).abs() < const Duration(hours: 3)).firstOrNull?.$1 ?? -1;
+    if (i < 0) { keys.add((a, b)); out.add(m); continue; }
+    final had = out[i], of = had.start != null || m.start == null ? had : m, more = identical(of, had) ? m : had;
     out[i] = Game(of.home, of.away, league: of.league, sport: of.sport, start: of.start, stop: of.stop, on: [...of.on, ...more.on]);
   }
   return out;
@@ -252,25 +253,22 @@ class MatchesScreen extends StatefulWidget {
 }
 
 class _MatchesState extends State<MatchesScreen> {
-  /// What is on as cards, those played this minute first and those that ended last; what comes today by competition, or by sport while all are shown.
+  /// What is on as cards; what comes today by competition, or by sport while all are shown.
   (List<Game>, Map<String, List<Game>>) _sorted(List<Game> today, DateTime now, String chosen) {
     if (widget.channels == null) return (today, const {});
-    int n(Game m) => switch (scores.of(m)) { null => 1, final s => s.live ? 0 : s.over ? 3 : 2 };
-    bool on(Game m) => scores.of(m)?.live ?? m.start != null && m.now(now);
-    final live = [for (final m in today) if (on(m)) m], ranks = {for (final m in live) m: n(m)}, cups = <String, List<Game>>{}, rest = <Game>[];
-    live.sort((a, b) => ranks[a]! - ranks[b]!);
+    bool on(Game m) => m.start != null && m.now(now);
+    final live = [for (final m in today) if (on(m)) m], cups = <String, List<Game>>{}, rest = <Game>[];
     final named = [for (final m in today) if (!on(m) && m.now(now)) m];      // only the name of a channel tells of it, and not when
     for (final m in today) {
       if (on(m) || m.now(now)) continue;
-      final s = scores.of(m), cup = chosen.isEmpty ? m.sport : s != null && s.league.isNotEmpty ? s.league : m.league;
+      final cup = chosen.isEmpty ? m.sport : m.league;
       if (cup.isEmpty) { rest.add(m); } else { (cups[cup] ??= []).add(m); }
     }
     return (live, {if (cups.length == 1 && rest.isEmpty) 'Later today': cups.values.first else ...cups, if (rest.isNotEmpty) 'Later today': rest, if (named.isNotEmpty) 'Event channels': named});
   }
   List<Game>? all;
   String sport = '';
-  late final Timer _minute = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) { setState(() {}); _stand(); } });
-  void _stand() => unawaited(scores.load(all ?? const [], allowed: LibraryOf.read(context).choice('scores', 'true') == 'true'));
+  late final Timer _minute = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) setState(() {}); });
   @override
   void initState() { super.initState(); _minute; _load(); }
   @override
@@ -279,8 +277,7 @@ class _MatchesState extends State<MatchesScreen> {
     var l = const <Game>[];
     try { l = await matchesOf(LibraryOf.read(context))?.matches() ?? const []; } catch (_) { /* then there are none */ }
     if (!mounted) return;
-    setState(() => all = l);
-    _stand();
+    setState(() => all = once(l, LibraryOf.read(context).now));
   }
 
   @override
@@ -291,7 +288,7 @@ class _MatchesState extends State<MatchesScreen> {
     final sports = <String, int>{};
     for (final m in all ?? const <Game>[]) { if (m.sport.isNotEmpty) sports[m.sport] = (sports[m.sport] ?? 0) + 1; }
     final kinds = sports.keys.toList()..sort((a, b) => sports[b]!.compareTo(sports[a]!)), chosen = sports.containsKey(sport) ? sport : '';
-    final l = [for (final m in once(all ?? const [])) if ((m.stop == null || m.stop!.isAfter(now)) && (chosen.isEmpty || m.sport == chosen)) m];
+    final l = [for (final m in all ?? const <Game>[]) if ((m.stop == null || m.stop!.isAfter(now)) && (chosen.isEmpty || m.sport == chosen)) m];
     bool mine(Game m) => m.has(teams);
     // Until early next morning it is still tonight.
     final night = DateTime(now.year, now.month, now.day + (now.hour < 5 ? 0 : 1), 5), first = [for (final m in l) if (m.start == null || m.start!.isBefore(night)) m], days = <String, List<Game>>{};
@@ -300,20 +297,18 @@ class _MatchesState extends State<MatchesScreen> {
     final left = strip ? 104.0 + safe.left : broad ? 34.0 : room.side + safe.left, right = broad ? 56.0 : room.side + safe.right, wide = broad ? 296.0 : 252.0;
     void open(BuildContext at, Game m) { final b = at.findRenderObject()! as RenderBox; matchSheet(context, m, beside: room == Room.phone ? null : b.localToGlobal(Offset(b.size.width * .6, 0)) & Size(1, b.size.height)); }
     Widget name(String s) => Padding(padding: EdgeInsets.fromLTRB(left, 26, right, 12), child: Semantics(header: true, child: Text(s, style: type(20, 600))));
-    // As on a board of results: when or which minute, the two sides with their signs, and how it stands.
+    // When, and the two sides with their signs.
     Widget row(Game m) => Builder(builder: (at) {
-      final s = scores.of(m), when = m.start == null ? '' : clock(m.start!), where = matchPlace(m), told = m.on.any((a) => plans.reminded(a.channel, a.programme));
-      Widget side(String n, String points, bool lost) => SizedBox(height: 26, child: Row(children: [
+      final when = m.start == null ? '' : clock(m.start!), where = matchPlace(m), told = m.on.any((a) => plans.reminded(a.channel, a.programme));
+      Widget side(String n) => SizedBox(height: 26, child: Row(children: [
         SizedBox(width: 22, height: 22, child: m.away.isEmpty ? Ic(SportArt.symbol(m.sport), size: 22) : DecoratedBox(decoration: BoxDecoration(color: teamColor(n), borderRadius: BorderRadius.circular(6)), child: Center(child: Text(teamLetters(n), textScaler: TextScaler.noScaling, style: type(9, 700))))),
-        const SizedBox(width: 11), Expanded(child: Text(n, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600, lost ? Hue.soft : const Color(0xFFFFFFFF)))),
-        if (points.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 10), child: Text(points, style: type(17, 700, lost ? Hue.soft : const Color(0xFFFFFFFF)))),
+        const SizedBox(width: 11), Expanded(child: Text(n, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 600))),
       ]));
-      final begun = s != null && s.begun, a = int.tryParse(s?.home ?? ''), b = int.tryParse(s?.away ?? ''), over = s != null && s.over && a != null && b != null;
-      return Press(label: [m.name, if (begun) '${s.home} - ${s.away}', if (begun) s.minute else when, where, if (mine(m)) 'your team'].where((x) => x.isNotEmpty).join(', '), onTap: () => open(at, m), radius: 16, child: Container(
+      return Press(label: [m.name, when, where, if (mine(m)) 'your team'].where((x) => x.isNotEmpty).join(', '), onTap: () => open(at, m), radius: 16, child: Container(
         constraints: const BoxConstraints(minHeight: 84), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Row(children: [
-          SizedBox(width: 58, child: Text(begun ? s.minute : when, maxLines: 2, style: type(15, 600, s != null && s.live ? const Color(0xFFFF5D6C) : Hue.soft))),
+          SizedBox(width: 58, child: Text(when, maxLines: 2, style: type(15, 600, Hue.soft))),
           Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            side(m.home, begun ? s.home : '', over && a < b), if (m.away.isNotEmpty) side(m.away, begun ? s.away : '', over && b < a),
+            side(m.home), if (m.away.isNotEmpty) side(m.away),
             Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(13, 500, Hue.soft)),
           ])),
           if (told) const Padding(padding: EdgeInsets.only(left: 14), child: Ic('bell', size: 20, color: Hue.soft)), if (mine(m)) const Padding(padding: EdgeInsets.only(left: 14), child: Ic('heart_full', size: 20)),
@@ -328,7 +323,7 @@ class _MatchesState extends State<MatchesScreen> {
       child: Text.rich(TextSpan(text: s, children: [TextSpan(text: '  ${value.isEmpty ? all!.length : sports[value]}', style: TextStyle(color: chosen == value ? const Color(0xFF6B6672) : Hue.soft))]), style: type(15, 600, chosen == value ? Hue.ink : const Color(0xFFFFFFFF))))));
     void toTeams() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TeamsScreen()));
     final back = front ? Pill('All channels', widget.channels!) : Round('back', 'Back', () => Navigator.of(context).maybePop()), title = Semantics(header: true, child: Text(front ? 'Live' : 'Sport', style: type(broad ? 45 : 30, 700)));
-    final page = CallbackShortcuts(bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop()}, child: Focus(autofocus: true, skipTraversal: true, child: ListenableBuilder(listenable: Listenable.merge([plans, scores, sportArt]), builder: (context, _) { final (live, cups) = _sorted(first, now, chosen); return ListView(
+    final page = CallbackShortcuts(bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop()}, child: Focus(autofocus: true, skipTraversal: true, child: ListenableBuilder(listenable: Listenable.merge([plans, sportArt]), builder: (context, _) { final (live, cups) = _sorted(first, now, chosen); return ListView(
       padding: EdgeInsets.fromLTRB(0, (broad ? 34 : 10) + safe.top, 0, 40 + safe.bottom), children: [
         Padding(padding: EdgeInsets.fromLTRB(left, 0, right, 0), child: broad
           ? Row(children: [if (!strip && !front) Padding(padding: const EdgeInsets.only(right: 22), child: back), Expanded(child: title), if (front) Padding(padding: const EdgeInsets.only(right: 12), child: back), if (side != null) _Teams(toTeams)])
@@ -358,8 +353,8 @@ class LiveHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = match, now = LibraryOf.of(context).now, on = m.now(now);
-    return ListenableBuilder(listenable: Listenable.merge([sportArt, scores]), builder: (_, _) => LayoutBuilder(builder: (_, b) {
-      final s = scores.of(m), wide = b.maxWidth > 900, z = high * (wide ? .4 : .2);
+    return ListenableBuilder(listenable: sportArt, builder: (_, _) => LayoutBuilder(builder: (_, b) {
+      final wide = b.maxWidth > 900, z = high * (wide ? .4 : .2);
       return ClipRRect(borderRadius: BorderRadius.circular(20), child: SizedBox(height: high, child: Stack(fit: StackFit.expand, children: [
         Duel(m, width: b.maxWidth, height: high, radius: 0, bare: true),
         const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.2, 1], colors: [Color(0x00000000), Color(0xE6000000)]))),
@@ -367,7 +362,7 @@ class LiveHead extends StatelessWidget {
         Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
           LiveMark(m, now), const SizedBox(height: 10),
           Text(m.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(high > 300 ? 40 : 26, 700)),
-          Text([if (s != null && s.begun) '${s.home} - ${s.away}', if (s != null && s.league.isNotEmpty) s.league else if (m.league.isNotEmpty) m.league, matchPlace(m)].where((s) => s.isNotEmpty).join(', '), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 500, Hue.soft)),
+          Text([if (m.league.isNotEmpty) m.league, matchPlace(m)].where((s) => s.isNotEmpty).join(', '), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(16, 500, Hue.soft)),
           const SizedBox(height: 14),
           Row(children: [if (on) ...[MainButton('Watch', () => playMatch(context, m), height: 46), const SizedBox(width: 10)], Flexible(child: Pill(on ? 'More' : 'Remind me', onMore))]),
         ])),

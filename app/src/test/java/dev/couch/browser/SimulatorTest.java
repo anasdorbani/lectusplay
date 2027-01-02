@@ -1672,6 +1672,18 @@ public class SimulatorTest {
         assertEquals(Games.key("Harbour City FC"), Games.key("harbour city"));
     }
 
+    @Test public void oneMatchOneCard() throws Exception {
+        service();
+        java.util.List<HomeRows.Entry> l = new java.util.ArrayList<>();
+        for (Games.Game g : new Games.Game[]{game("", "Harbour City", "Northgate FC", "", 0, 0), game("Football", "Northgate", "Harbour City", "League", -1, 1), game("Football", "Northgate", "Harbour City", "", 23, 25), game("Football", "Northgate", "Redmoor", "", -1, 1), game("Racing", "Harbour Grand Prix", "", "", -1, 1)}) {
+            if (g.league.isEmpty() && g.sport.isEmpty()) g.start = g.stop = 0;
+            l.add(HomeRows.entry(g));
+        }
+        l = HomeScreen.once(l);
+        assertEquals("[Northgate v Harbour City, Northgate v Harbour City, Northgate v Redmoor, Harbour Grand Prix]", names(l));
+        assertEquals(2, l.get(0).game.on.size());
+    }
+
     @Test public void matchesOfToday() throws Exception {
         HomeRows.Kept.quiet = 0;
         service();
@@ -1693,6 +1705,22 @@ public class SimulatorTest {
         picture("tv-sport-week");
     }
 
+    @Test public void termsAndLicencesInSettings() throws Exception {
+        service();
+        app.show(new SettingsScreen(app, "About")); idle();
+        press(RIGHT);
+        for (int i = 0; i < 8 && !label(focus()).startsWith("Terms of use"); i++) press(DOWN);
+        picture("tv-about");
+        press(OK); idle();
+        assertTrue(app.screen() instanceof PaperScreen && shows("What you may add"));
+        picture("tv-terms");
+        press(DOWN); press(DOWN); idle(); picture("tv-terms-down");
+        press(BACK); idle();
+        assertTrue(app.screen() instanceof SettingsScreen);
+        press(DOWN); press(DOWN); press(OK); idle();
+        assertTrue(shows("Icons: Lucide (ISC)")); picture("tv-licences");
+    }
+
     /** Live TV opens with what is live, and all channels are one step away. */
     @Test public void liveEventsFirst() throws Exception {
         HomeRows.Kept.quiet = 0;
@@ -1708,7 +1736,9 @@ public class SimulatorTest {
         idle(); picture("tv-live-events");
         if (on) assertEquals("Watch", label(focus()));
         press(DOWN); idle(); picture("tv-live-events-row");
-        press(UP); press(RIGHT); press(OK);
+        press(UP); idle(); if (!on) { press(UP); idle(); }      // with nothing live the page opens on the first card, below the buttons
+        for (int i = 0; i < 4 && !label(focus()).startsWith("All channels"); i++) press(RIGHT);
+        press(OK);
         until(() -> app.screen() instanceof ChannelsScreen); idle();
         // And back: the first thing in the list, and the Back key from there.
         assertTrue(shows("Live events")); picture("tv-channels-back");
@@ -1725,28 +1755,23 @@ public class SimulatorTest {
         g.on.add(a);
         return g;
     }
-    /** Every sport has its place, each competition its row, and each card says how it stands. */
+    /** Every sport has its place, each competition its row. */
     @Test public void liveEventsBySport() throws Exception {
         HomeRows.Kept.quiet = 0;
         service();
-        app.tv.keep("test.scores", "http://127.0.0.1:8099/scores");
         java.util.List<HomeRows.Entry> l = new java.util.ArrayList<>();
         for (Games.Game g : new Games.Game[]{game("Football", "Redmoor", "Saint Alba", "", 1, 3), game("Football", "Vale Rovers", "Eastferry", "", 1, 3), game("Football", "Harbour City", "Northgate", "", -1, 1), game("Football", "Old Mill", "Brook", "Cup", 2, 4),
                 game("Basketball", "Lakeside Kites", "Ferry Lights", "", -1, 1), game("Ice hockey", "Ice Owls", "North Bears", "", 2, 4), game("Racing", "Formula 1: Harbour Grand Prix", "", "", -1, 1)}) l.add(HomeRows.entry(g));
         app.show(new HomeScreen(app, false, l)); idle();
         HomeScreen h = (HomeScreen) app.screen();
         assertEquals("[All sports, Football, Basketball, Ice hockey, Racing]", names(h.cards("Sports")));
-        until(() -> app.tv.scores.of("Northgate", "Harbour City", "Football", 0) != null);
-        assertEquals("1 - 2", app.tv.scores.of("Northgate", "Harbour City", "Football", 0).says());
-        assertNull(app.tv.scores.of("Harbour City", "Northgate", "Football", System.currentTimeMillis() - 9 * 3600000L));
-        until(() -> shows("102 - 98")); idle();
+        idle();
         picture("tv-live-sports");
         press(DOWN); press(RIGHT); idle(); press(OK); idle();
         assertEquals("Football", HomeScreen.sport);
-        until(() -> ((HomeScreen) app.screen()).names().contains("Premier Division")); idle();
+        idle();
         h = (HomeScreen) app.screen();
         assertEquals("[Harbour City v Northgate]", names(h.cards("Live now")));
-        assertEquals(2, h.count("Premier Division"));
         picture("tv-live-football");
         press(DOWN); press(DOWN); idle(); picture("tv-live-competition");
         HomeScreen.sport = "";
@@ -2319,7 +2344,6 @@ public class SimulatorTest {
         HomeRows.Kept.quiet = 0;
         service();
         app.tv.keep("netline", false);
-        app.tv.keep("test.scores", "http://127.0.0.1:8099/scores");
         Item far = null, night = null, train = null, keeper = app.tv.catalog.shows.get(0);
         for (Item t : app.tv.catalog.shows) if (t.name.startsWith("The Keeper")) keeper = t;
         for (Item t : app.tv.catalog.movies) { if (t.name.equals("The Far Tide")) far = t; if (t.name.equals("Night Harbour")) night = t; if (t.name.equals("Last Train to Vale")) train = t; }
@@ -2328,7 +2352,7 @@ public class SimulatorTest {
         app.showHome(); rest(); press(UP); rest(); picture("s-1-home");
         java.util.List<HomeRows.Entry> l = new java.util.ArrayList<>();
         for (Games.Game g : new Games.Game[]{game("Football", "Harbour City", "Northgate", "", -1, 1), game("Basketball", "Lakeside Kites", "Ferry Lights", "", -1, 1), game("Football", "Redmoor", "Saint Alba", "", 1, 3), game("Football", "Vale Rovers", "Eastferry", "", 1, 3)}) l.add(HomeRows.entry(g));
-        app.show(new HomeScreen(app, false, l)); until(() -> shows("102 - 98")); rest(); picture("s-2-live");
+        app.show(new HomeScreen(app, false, l)); rest(); picture("s-2-live");
         app.showBrowse(Item.MOVIE); rest(); press(RIGHT); rest(); picture("s-3-movies");
         app.openTitle(far); rest(); picture("s-4-film");
         app.openTitle(keeper); rest(); picture("s-5-show");

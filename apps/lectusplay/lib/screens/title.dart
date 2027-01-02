@@ -189,7 +189,7 @@ class _TitleScreenState extends State<TitleScreen> {
     ]));
   }
 
-  bool get _keeps => LibraryOf.of(context).downs.there;
+  bool get _keeps => LibraryOf.of(context).downs.may(item);
   Widget _along(double size, {bool wide = false}) => DownButton(item, version: chosen, from: resume?.episode ?? first, size: size, wide: wide);
 
   /// One line of facts, from which age, and when the next episode comes. The service's own number only stands there while no mark is known.

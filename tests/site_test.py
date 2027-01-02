@@ -6,6 +6,8 @@ S = pathlib.Path(__file__).resolve().parents[1] / 'site'
 bad = []
 def check(ok, what):
     if not ok: bad.append(what); print('FAIL', what)
+for to in ('app/src/main/assets/legal', 'apps/lectusplay/assets/legal'):
+    for n in ('terms.md', 'privacy.md'): check((S.parent / to / n).read_bytes() == (S.parent / 'docs' / n).read_bytes(), f'{to}/{n} is old: run site/make.py')
 pages = {p.relative_to(S).as_posix(): p.read_text(encoding='utf-8') for p in [*S.glob('*.html'), *S.glob('guide/*.html'), S / 'tv/index.html']}
 for name, text in pages.items():
     ids = set(re.findall(r'id="([^"]+)"', text))

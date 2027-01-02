@@ -10,7 +10,6 @@ import 'package:lectusplay/record.dart';
 import 'package:lectusplay/screens/matches.dart';
 import 'package:lectusplay/screens/live.dart' show LiveScreen;
 import 'package:lectusplay/shell.dart';
-import 'package:lectusplay/scores.dart';
 import 'package:lectusplay/sport_art.dart';
 
 import 'look.dart';
@@ -79,16 +78,12 @@ void main() {
     final lp = Platform.environment['STUDIO'];      // to look at the pictures
     if (lp != null) sportArt.told.addAll({'Harbour City v Northgate': SportLook(one: 0xFF123A7A, two: 0xFF8A6611), 'Redmoor v Saint Alba': SportLook(one: 0xFF6D1020, two: 0xFF124A33), 'Lakeside v Eastferry': SportLook(one: 0xFF3F1D72, two: 0xFF8A3C16)});
     addTearDown(sportArt.told.clear);
-    // How they stand, as the scoreboard says it.
-    scores.told.addAll({'Harbour City v Northgate': const Score(state: 'in', minute: "67'", league: 'Premier Division', home: '2', away: '1'), 'Redmoor v Saint Alba': const Score(state: 'in', minute: "21'", league: 'League', home: '0', away: '0')});
-    addTearDown(scores.told.clear);
     if (lp != null) await look(t, 'longLiveFront', const Size(1280, 1500), library: Demo(at: DateTime(2026, 12, 28, 20, 59))..choose('livefirst', 'true'), home: const Shell(start: 1), then: () async { for (var i = 0; i < 12; i++) { await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150))); await t.pump(const Duration(milliseconds: 100)); } });
     for (final (n, s) in const [('phone', phone), ('computer', computer)]) {
       final lib = Demo(at: DateTime(2026, 12, 28, 20, 59))..choose('livefirst', 'true');
       await look(t, '${n}LiveFront', s, library: lib, home: const Shell(start: 1), then: () async { for (var i = 0; i < (lp == null ? 0 : 12); i++) { await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150))); await t.pump(const Duration(milliseconds: 100)); } });
       expect(label('Watch'), findsOneWidget);
-      expect(find.text('2 - 1'), findsOneWidget);
-      expect(find.text("67'"), findsWidgets);
+      expect(find.text('LIVE'), findsWidgets);
       expect(label(RegExp('^Harbour City v Northgate')), findsWidgets);
       await t.tap(label('All channels'));
       await t.pumpAndSettle();
@@ -115,26 +110,12 @@ void main() {
     expect(File('assets/sport/teams.json').readAsStringSync(), isNot(matches(RegExp(r'http|\.png|\.jpg|logo'))));
   });
 
-  test('reads a scoreboard', () {
-    final at = DateTime.now().subtract(const Duration(hours: 1));
-    Map<String, dynamic> side(String n, String k, String where) => {'homeAway': where, 'score': k, 'team': {'displayName': n, 'shortDisplayName': n, 'color': '123a7a', 'logo': 'https://a.espncdn.com/i/teamlogos/x/1.png'}};
-    final l = Scores.parse({'leagues': [{'name': 'National League', 'abbreviation': 'NL'}], 'events': [
-      {'competitions': [{'date': at.toUtc().toIso8601String(), 'altGameNote': 'Premier Division, Round 3', 'status': {'type': {'state': 'in', 'shortDetail': "67'"}}, 'competitors': [side('Northgate FC', '1', 'away'), side('Harbour City', '2', 'home')]}]},
-      {'name': 'Harbour Open', 'groupings': [{'competitions': [{'date': at.toUtc().toIso8601String(), 'status': {'type': {'state': 'post', 'shortDetail': 'Final'}}, 'competitors': [
-        for (final (n, won) in const [('Ada Reed', true), ('Mia Vale', false)]) {'athlete': {'displayName': n, 'flag': {'href': 'https://a.espncdn.com/i/teamlogos/countries/500/x.png'}}, 'linescores': [{'value': 6, 'winner': won}, {'value': 6, 'winner': won}]}]}]}]},
-    ]}, true);
-    expect([for (final x in l) '${x.home} - ${x.away}, ${x.minute}, ${x.league}'], ["2 - 1, 67', Premier Division", '2 - 0, Ended, Harbour Open']);
-    expect(l[0].one, SportArt.tone('#123A7A'));
-    scores.by['soccer/all'] = l;
-    addTearDown(scores.by.clear);
-    expect(scores.of(Game('Northgate', 'Harbour City', sport: 'Football', start: at))?.home, '1');
-    // The guide and the name of a channel tell of the same match.
-    final both = once([const Game('Harbour City', 'Northgate FC', sport: 'Football'), Game('Northgate', 'Harbour City', sport: 'Football', start: at)]);
-    expect(both.map((m) => m.name), ['Northgate v Harbour City']);
-    expect(eventChannel('LIVE EVENT 2 UFC 6/8PM Hale v Brook'), 'LIVE EVENT 2');
-    // A repeat at another hour does not tell how it ended.
-    expect(scores.of(Game('Harbour City', 'Northgate', sport: 'Football', start: at.add(const Duration(hours: 9)))), isNull);
+  test('the guide and the name of a channel tell of the same match', () {
+    final at = DateTime(2026, 12, 28, 20), later = at.add(const Duration(days: 1));
+    final l = once([const Game('Harbour City', 'Northgate FC'), Game('Northgate', 'Harbour City', sport: 'Football', start: at), Game('Northgate', 'Harbour City', start: later), Game('Northgate', 'Redmoor', start: at), Game('Harbour Grand Prix', '', start: at)], at);
+    expect([for (final m in l) (m.name, m.start)], [('Northgate v Harbour City', at), ('Northgate v Harbour City', later), ('Northgate v Redmoor', at), ('Harbour Grand Prix', at)]);
   });
+  test('a channel that is there for one event has a short name', () => expect(eventChannel('LIVE EVENT 2 UFC 6/8PM Hale v Brook'), 'LIVE EVENT 2'));
 
   testWidgets('Sport is a door in Live TV', (t) async {
     await look(t, 'LiveSport', computer, library: Full()..follow('Harbour City', true), home: const Shell(key: ValueKey('live'), start: 1), then: () async { await t.tap(label('All channels, choose a group')); await t.pump(const Duration(milliseconds: 400)); await t.tap(label('Sport today')); });

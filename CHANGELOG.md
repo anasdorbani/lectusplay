@@ -1,5 +1,16 @@
 # Changes
 
+## Next
+
+Clear rules, and only sources that allow it.
+
+- **Terms of use**, on the website and in every app under About: what you may add, what is not allowed, and whom to tell when something is yours. LectusPlay comes empty and stays that way.
+- **Privacy and licences** are in the TV app too, to read without a browser.
+- **Live scores are gone.** The place they came from does not allow apps to ask it. Live events stay, by the hours in your guide.
+- **Subtitles from the internet need your own free key** for OpenSubtitles or SubDL: Settings, Connected accounts. The places that needed no key are made for another app only.
+- **Streaming services and rating sites stand as names**, no longer as logos. TMDB keeps its logo, because it asks for it.
+- **On iPhone and iPad, and in copies from Google Play,** films download only from your own servers, not from TV services and playlists. Everywhere else this stays as it was.
+
 ## 0.5.2
 
 Live sport without the logos of clubs and leagues.

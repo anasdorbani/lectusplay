@@ -114,7 +114,7 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 - At the top: the latest films and shows that your service has. They change by themselves while the highlight is on Play and rest as soon as you go anywhere else. Beside Play are Trailer, My list and More; Right past the last one shows the next title.
 - Rows, each only when there is something in it: Continue, Channels you watch, Top 10 this week, Films for you, Shows for you, Soon in cinemas, On now, Films on TV tonight, New films, New episodes, Streaming services, Award winners, Short enough for tonight, Films you watched, Shows you watched. Suggestions need no key, except Soon in cinemas: key (TMDB). Turn them off in Settings, Connected accounts.
 - On now: up from its cards are the languages of your channels, when there are at least two. Your choice is kept for each person. The highlighted channel shows its live picture.
-- Channel cards take the colour of the channel's logo.
+- Channel cards take the colour of the channel's own picture.
 - Soon in cinemas: OK shows the trailer and "Tell me when I can watch it". When an update of your lists brings the film, Home says so and it stands first in New films for two weeks. The dates are those of your TV's country.
 - Films on TV tonight: from your guide, 18:00 to 02:00. OK goes to the channel when the film is on, and otherwise offers a reminder.
 - Continue: movies and episodes you started. Hold OK, then Remove from Continue: it leaves the row and your whole history, with all its episodes and versions. It goes on in the version that played last, such as Full HD instead of 4K; if that one no longer opens, another one plays.
@@ -145,7 +145,6 @@ The loading mark is a ring with a percentage while lists load, a tick when all i
 | Correct when earlier programmes start | Hold OK on the channel |
 | Live events first | Live TV opens with matches, races, fights and tournaments that are on now and later today, with the colours of who plays. From the guide of your own channels. All channels is beside it, and Live events leads back |
 | Sports and competitions | Choose a sport at the top of Live events. Each competition of today has its own row |
-| Live scores | On the cards and in the list: how it stands and in which minute, for football, American football, basketball, ice hockey, baseball, tennis and fights. Not in a browser |
 | Sport of the week | At the top of the groups, or the calendar beside All channels on the TV |
 | The next channel by swiping | In the player on a phone or a tablet, up or down |
 | Order and names of the groups and of the service's categories, two put together, and which are shown | Settings, Channels and guide, Groups |
@@ -187,7 +186,7 @@ All of this needs LectusPlay Home. The admin finds it in Settings, Library.
 | Continue, or from the start | OK on an episode or movie you started. It continues by itself after a few seconds |
 | Next episode by itself | A button at the lower right fills up, then the next one starts. Turn off in Settings, Player |
 | Skip intro, recap or credits | A button at the lower right, when the file has chapters, your service sends the times, or LectusPlay Home has found them. If not, mark them once for each show: player, Settings, Intro, Recap or Credits |
-| Critic marks with logos | On the title's page. Rotten Tomatoes, IMDb, Metacritic and TVmaze need no key, but not every title has them. TMDB and Trakt: key |
+| Critic marks | On the title's page. Rotten Tomatoes, IMDb, Metacritic and TVmaze need no key, but not every title has them. TMDB and Trakt: key |
 | Reviews | Title's page, Reviews. Critics' words need no key; reviews by viewers: key (TMDB or Trakt) |
 | Trailer | Title's page, Trailer. Opens YouTube |
 | Pages for seasons, episodes and people | OK on them. An episode has its own marks, guests and makers; the end of its story stays hidden until you have seen it |
@@ -219,7 +218,7 @@ With a remote, OK pauses and shows everything, and OK again plays. Left and Righ
 | Channels, with a group list | The same on a live channel |
 | More like this | For a movie the same. For a show in Settings |
 | Audio, subtitles, timing of both | Audio, Subtitles |
-| Find subtitles online | Subtitles, Find online. Needs no key; an OpenSubtitles or SubDL key finds more |
+| Find subtitles online | Subtitles, Find online. Needs your own free key for OpenSubtitles or SubDL |
 | Subtitle size, colour, background, place | Subtitles in the player, or Settings, Subtitles |
 | Speed, 0.5x to 2x | Settings. Not on live channels |
 | Picture shape | Settings |
@@ -326,7 +325,7 @@ All are free and optional. The easiest way is your phone: Phone remote in the me
 
 | Key | What it adds |
 |---|---|
-| OpenSubtitles, SubDL | More subtitles |
+| OpenSubtitles, SubDL | Finding subtitles online |
 | TMDB | More suggestions, viewers' reviews, trailers, big pictures, cast. In Settings, Library also posters and stories for your own films |
 | OMDb | IMDb, Rotten Tomatoes and Metacritic marks for more titles |
 | Trakt, Simkl and MDBList | Phones, tablets, computers and the browser. Your lists there as rows of Home, in your order, also public lists by their link (those of TMDB too). What you watch and how you rate it is told there. What you have seen at Trakt or Simkl can be brought over. On the TV app: Trakt only, which hears what you watch |

@@ -114,7 +114,7 @@ final class Poster extends FrameLayout {
 
     void set(Item t, String url) { set(t.name, url, 0); }
 
-    /** A streaming service: its logo, or its name. */
+    /** A streaming service: its name. */
     void set(From f) {
         Ui ui = app.ui;
         setContentDescription(f.name);
@@ -127,15 +127,10 @@ final class Poster extends FrameLayout {
         for (String w : f.name.split(" ")) longest = Math.max(longest, name.getPaint().measureText(w));
         if (longest > ui.px(168)) name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(28) * ui.px(168) / longest);
         name.setGravity(Gravity.CENTER);
-        name.setVisibility(f.logo == 0 ? VISIBLE : INVISIBLE);
+        name.setVisibility(VISIBLE);
         Ui.gone(shade, true);
         note.setText("");
         done.part(0);
-        if (f.logo == 0) { picture.setImageDrawable(null); return; }
-        android.graphics.drawable.Drawable d = app.getDrawable(f.logo);
-        boolean whole = d.getIntrinsicWidth() == 426;                  // twice as large as the tile: it has its own background
-        picture.setScaleType(whole ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
-        picture.setLayoutParams(whole ? new LayoutParams(-1, -1) : new LayoutParams(ui.px(d.getIntrinsicWidth() / 2), ui.px(d.getIntrinsicHeight() / 2), Gravity.CENTER));
-        picture.setImageDrawable(d);
+        picture.setImageDrawable(null);
     }
 }

@@ -90,7 +90,7 @@ final class SeasonScreen extends Page {
         for (int i : here) { Seasons.Episode x = known(i); Mark m = x == null ? null : Mark.at(x.marks, source); if (m != null && m.ten() > top) { top = m.ten(); best = x; } }
         if (most < 3) best = null;
         logo.removeAllViews();
-        if (most > 0) logo.addView(ui.source(source, "", 30));
+        if (most > 0) logo.addView(ui.source(source, 30));
     }
     private Seasons.Episode known(int n) { return told == null ? null : Episodes.told(of.all.get(n), told.episodes); }
 
@@ -110,7 +110,7 @@ final class SeasonScreen extends Page {
         if (!told.name.isEmpty()) left.addView(ui.text(told.name, 27, 600, Ui.SOFT), ui.lp(-1, -2, 0, 8));
         java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
         Mark mean = null;
-        for (Mark x : told.marks) if (Ui.logo(x.from, x.mark) != 0) m.put(x.from, x.mark); else mean = x;
+        for (Mark x : told.marks) if (!x.from.startsWith("Mean")) m.put(x.from, x.mark); else mean = x;
         LinearLayout l = ui.line();
         ui.marks(l, m, 3, 34);
         if (!m.isEmpty()) left.addView(l, ui.lp(-1, 34, 0, 18));

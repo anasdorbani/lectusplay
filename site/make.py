@@ -26,10 +26,6 @@ FACES = json.loads(read(BRAND / 'faces.json'))
 def face(m):
     layers, tones = (next(x[k] for x in FACES[g] if x['name'] == name) for g, k, name in (('faces', 'layers', m[1]), ('colors', 'tones', m[2])))
     return f'<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="{tones[0]}"/>' + ''.join(f'<path d="{d}" fill="{c if isinstance(c, str) else tones[c]}"/>' for c, d in layers) + '</svg>'
-FILMS = [('carnival', 'Carnival of Souls'), ('charade', 'Charade'), ('steps', 'The 39 Steps'), ('plan9', 'Plan 9 from Outer Space'), ('phantom', 'The Phantom of the Opera'), ('safety', 'Safety Last!'), ('general', 'The General'), ('gulliver', 'Gulliver’s Travels'),
-         ('friday', 'His Girl Friday'), ('metropolis', 'Metropolis'), ('haunted', 'House on Haunted Hill')]
-YEARS = dict(carnival='1962, horror', charade='1963, comedy', steps='1935, thriller', plan9='1957, sci-fi', phantom='1925, horror', safety='1923, comedy', general='1926, comedy', gulliver='1939, animation', friday='1940, comedy', metropolis='1927, sci-fi', haunted='1959, horror')
-def film(name, title, late=True): (w, h) = size('film-' + name); return f'<img src="pictures/film-{name}.webp" width="{w}" height="{h}" alt="{title}" data-room="{name}" data-about="{YEARS[name]}"' + (' loading="lazy" decoding="async">' if late else '>')
 def size(name):
     b = (R / f'pictures/{name}.webp').read_bytes()             # a plain WebP says its size at the same place every time
     return (int.from_bytes(b[26:28], 'little') & 0x3fff, int.from_bytes(b[28:30], 'little') & 0x3fff)
@@ -91,14 +87,11 @@ def fill(s):
     s = re.sub(r'<!--pic:(.*?)-->', pic, s, flags=re.S)
     s = re.sub(r'<!--ic:(\w+)-->', lambda m: icon(m[1]), s)
     s = re.sub(r'<!--face:(\w+):(\w+)-->', face, s)
-    s = re.sub(r'<!--film:(\w+)\|(.*?)-->', lambda m: film(m[1], m[2]), s)
-    s = re.sub(r'<!--scene:(\w+)-->', lambda m: '<img src="pictures/scene-%s.webp" width="480" height="270" alt="" loading="lazy" decoding="async">' % m[1], s)
     s = re.sub(r'<!--ch:(.):(#\w+):(.*?)-->', r'<li><i style="background: \2">\1</i>\3</li>', s)
-    s = s.replace('<!--POSTERS-->', ''.join(film(*f, late=False) for f in FILMS)).replace('<!--SHELF-->', ''.join(film(*f) for f in FILMS[5:] + FILMS[:3]))
     return s.replace('<!--LOGO-->', LOGO).replace('<!--MARK-->', MARK).replace('{VERSION}', VERSION).replace('{FILES}', FILES).replace('{REPO}', REPO).replace('{SITE}', SITE.split('//')[1].rstrip('/'))
 
 # ---- Markdown, the part of it these files use
-LINKS = {'FEATURES.md': 'features.html', 'CHANGELOG.md': 'changes.html', 'docs/guide.md': 'guide.html'}
+LINKS = {'FEATURES.md': 'features.html', 'CHANGELOG.md': 'changes.html', 'docs/guide.md': 'guide.html', 'docs/terms.md': 'terms.html', 'docs/privacy.md': 'privacy.html'}
 FROM = ''                                                     # the folder of the file that is read now
 def link(to):
     """A link of a Markdown file, as it is from the first folder of the website."""
@@ -195,7 +188,7 @@ def page(name, title, about, body, kind='', script=True):
 {body}
 <footer class="wrap">
   <a class="logo" href="index.html" aria-label="LectusPlay, start"><!--LOGO--></a>
-  <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="privacy.html">Privacy</a><a href="credits.html">Picture credits</a></nav>
+  <nav aria-label="More"><a href="download.html">Download</a><a href="guide.html">Guide</a><a href="changes.html">What changed</a><a href="{REPO}">Source code</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="credits.html">Picture credits</a></nav>
   <p>LectusPlay is free software under the MIT licence; the built TV app also contains a sound decoder under GPL 3.0. It brings no channels, films, addresses or logins. This page sets no cookies and asks nobody else for anything. Not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin, Emby, Plex, Kodi, TiviMate or UHF.</p>
 </footer>''') + ('\n<script src="guide/search.js" defer></script>' if kind.startswith('guide') else '') + ('\n<script src="app.js" defer></script>' if script else '') + ('\n<script src="front.js" defer></script>' if kind == 'front' else '') + '\n</body>\n</html>\n')
     if up:
@@ -268,7 +261,18 @@ page('download.html', 'Download LectusPlay', 'LectusPlay for Fire TV, Android, W
 page('tv/index.html', 'LectusPlay for your TV', 'One button that gets LectusPlay on a Fire TV or Android TV.', own('tv.html'), 'tv-page', False)
 guide()
 document('privacy.html', 'Privacy at LectusPlay', 'What LectusPlay keeps on your device, and whom it asks for stories, pictures and subtitles. Nothing comes to us.', 'docs/privacy.md')
+document('terms.html', 'Terms of use of LectusPlay', 'What you may add to LectusPlay, what is not allowed, and whom to tell when something is yours.', 'docs/terms.md')
 document('credits.html', 'LectusPlay picture credits', 'Where the pictures of the example films come from.', 'tests/art/CREDITS.md')
+
+# ---- the same words inside the apps, which read them without the internet
+for to in ('app/src/main/assets/legal', 'apps/lectusplay/assets/legal'):
+    (P / to).mkdir(exist_ok=True)
+    for n in ('terms', 'privacy'): (P / to / f'{n}.md').write_text(read(P / f'docs/{n}.md'))
+TV = P / 'app/src/main/assets/legal'
+(TV / 'gpl-3.0.txt').write_text(read(P / 'docs/licences/ffmpeg-decoder-GPL-3.0.txt'))
+(TV / 'licences.txt').write_text('# Licences\n\nThis app contains a sound decoder under the GNU General Public License 3.0, so the app as a whole may be passed on under that licence. You may have its source: of LectusPlay at github.com/anasdorbani/lectusplay, of the decoder at github.com/jellyfin/jellyfin-androidx-media and github.com/FFmpeg/FFmpeg.\n\n## LectusPlay\n\n'
+    + read(P / 'LICENSE') + '\n\n## Icons: Lucide (ISC)\n\nCopyright (c) Lucide Contributors. Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies. THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.\n\n## Letters: Schibsted Grotesk\n\n'
+    + read(P / 'apps/lectusplay/assets/fonts/OFL.txt') + '\n\n## ' + read(P / 'apps/lectusplay/assets/licences/media3.txt') + '\n\n## GNU General Public License 3.0\n')
 
 # ---- every link leads somewhere, and nothing is asked from another place
 bad = []

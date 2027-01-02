@@ -16,6 +16,7 @@ class RealDowns extends Downs {
     final n = net ?? Net();
     final d = RealDowns._(r, await loads.Downloads.open(core: r._core, list: '$dir/downloads.jsonl', place: '$dir/downloads'), n, File('$dir/downloads.asked'), dir);
     d.asked = await d._mark.exists();
+    try { d._store = await r._releases?.shop() ?? false; } catch (_) { /* a test has no phone */ }
     await n.begin('$dir/downloads', d._online);
     d._d.hear().listen((_) => d._soon());
     await d._d.net(kind: d._kind);
@@ -262,6 +263,9 @@ class RealDowns extends Downs {
 
   @override
   bool get there => true;
+  bool _store = false;
+  @override
+  bool may(Item item) => !_store || Downs.ownServer(switch (_r._serviceOf(item.id)) { null => '', final s => _Sources._kindOf(s) });
   @override
   bool asked = false;
   @override

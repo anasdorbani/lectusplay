@@ -46,7 +46,7 @@ class DownButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = LibraryOf.of(context).downs;
-    return !d.there ? const SizedBox.shrink() : ListenableBuilder(listenable: d, builder: (context, _) {
+    return !d.may(item) ? const SizedBox.shrink() : ListenableBuilder(listenable: d, builder: (context, _) {
       final n = _now(d, thisDevice(context)), i = inner ?? size * .44, ring = n.part == null ? null : DownRing(n.part!, size: i * 1.16);
       final label = [if (n.part == null) n.words else '${n.words}, stop', if (episode case final e?) '${e.number}. ${e.name}'].join(', ');
       final Widget child = wide

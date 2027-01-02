@@ -6,7 +6,7 @@ Thank you. Small, clear changes are the easiest to take in. For something larger
 
 - The rules for how it looks and behaves are in [DESIGN.md](DESIGN.md). Icons before words, one line instead of a paragraph, simple words.
 - The code is small and plain. A new thing goes into its own file and brings a test that needs no clicks.
-- LectusPlay plays what people already have. Please don't add or suggest services, playlists or logins, and don't put real ones into an issue or a test.
+- LectusPlay plays what people already have. Please don't add or suggest services, playlists or logins, and don't put real ones into an issue or a test. Nothing that breaks a copy protection is taken in, and no source whose own terms don't allow it. The [terms of use](docs/terms.md) are the rule.
 - Pictures and tests use invented titles, or old films from the public domain ([credits](tests/art/CREDITS.md)).
 
 ## Where things are

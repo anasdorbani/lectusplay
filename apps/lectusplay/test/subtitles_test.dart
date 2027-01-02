@@ -68,10 +68,7 @@ void main() {
         asked.add('${q.headers.value('user-agent')} $p');
         q.response.headers.contentType = ContentType('text', 'plain', charset: 'utf-8');
         q.response.write(switch (p) {
-          _ when p.startsWith('/meta/') => jsonEncode({'metas': [{'id': 'tt0000001', 'name': 'Metropolis', 'releaseInfo': '2001'}, {'id': 'tt0017136', 'name': 'Metropolis', 'releaseInfo': '1927'}]}),
-          _ when p.startsWith('/subs/') => jsonEncode({'subtitles': [
-            {'lang': 'eng', 'url': '$here/f/1', 'subtitleFileName': 'Metropolis.SDH.srt', 'fpsMilli': 24000}, {'lang': 'eng', 'url': '$here/f/2', 'subtitleFileName': 'Metropolis.25.srt', 'fpsMilli': 25000},
-            {'lang': 'eng', 'url': '$here/f/3', 'subtitleFileName': 'Metropolis.srt', 'fpsMilli': 24000}, {'lang': 'fre', 'url': '$here/f/4', 'subtitleFileName': 'Metropolis.fr.srt'}]}),
+          _ when p.startsWith('/subdl/') => jsonEncode({'subtitles': [if (p.contains('Metropolis')) ...[{'release_name': 'Metropolis.SDH', 'url': '$here/f/1', 'hi': true}, {'release_name': 'Metropolis', 'url': '$here/f/3', 'hi': false}]]}),
           _ when p.startsWith('/f/') => _srt,
           _ => '{}',
         });
@@ -79,18 +76,23 @@ void main() {
       });
     });
 
-    test('found without a key, the best first, and fetched', () async {
-      final o = Online(Demo()), l = await o.find((name: 'Metropolis', year: 1927, season: 0, number: 0), 'en', 24);
-      expect([for (final x in l) x.name], ['Metropolis', 'Metropolis.SDH', 'Metropolis.25']);
-      expect(asked.last, 'LectusPlay /subs/subtitles/movie/tt0017136.json');
+    test('found with a key of one\u2019s own, and fetched; without one nobody is asked', () async {
+      final lib = Demo(), o = Online(lib), film = (name: 'Metropolis', year: 1927, season: 0, number: 0);
+      expect([o.ready, await o.find(film, 'en')], [false, isEmpty]);
+      expect(asked, isEmpty);
+      lib.choose('subdl.key', 'key');
+      final l = await o.find(film, 'en');
+      expect([for (final x in l) x.name], ['Metropolis', 'Metropolis.SDH']);
+      expect(asked.single, allOf(startsWith('LectusPlay /subdl/subtitles?film_name=Metropolis&year=1927&type=movie'), contains('languages=EN')));
       final lines = await o.fetch(l.first, fps: 24);
       expect((lines.name, lines.all.length), ('English, found online', 2));
     });
 
     test('nothing found, and no answer', () async {
-      expect(await Online(Demo()).find((name: 'A name nobody has', year: 0, season: 0, number: 0), 'en', 0), isEmpty);
+      final o = Online(Demo()..choose('subdl.key', 'key'));
+      expect(await o.find((name: 'A name nobody has', year: 0, season: 0, number: 0), 'en'), isEmpty);
       await server.close(force: true);
-      expect(Online(Demo()).find((name: 'Another', year: 0, season: 0, number: 0), 'en', 0), throwsA(anything));
+      expect(o.find((name: 'Another', year: 0, season: 0, number: 0), 'en'), throwsA(anything));
     });
   });
 }

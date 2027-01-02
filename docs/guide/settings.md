@@ -28,7 +28,7 @@ Everything works without them. They add more, and each is free from its own webs
 | Trakt | Your lists as rows of Home, tells Trakt what you watch, and adds what others watch and write |
 | Simkl | Your lists as rows of Home, and tells Simkl what you watch |
 | MDBList | Your lists as rows of Home, and tells MDBList what you watch |
-| OpenSubtitles, SubDL | More subtitles |
+| OpenSubtitles, SubDL | Finding subtitles online |
 
 On a TV it is easiest with the phone: Phone remote, then Set up.
 

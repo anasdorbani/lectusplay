@@ -53,6 +53,9 @@ class Releases {
   /// Came from a store, or from a package of Linux: that keeps it up to date.
   Future<bool> fromStore() async => system == 'ios' || system == 'linux' && image.isEmpty || system == 'android' && await _phone.invokeMethod<bool>('store') == true;
 
+  /// Came from the App Store or Google Play. Theirs are the rules about what may be kept (lib/loads.dart).
+  Future<bool> shop() async => system != 'linux' && await fromStore();
+
   Future<Fresh?> look() async {
     if (await fromStore()) return null;
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 12);

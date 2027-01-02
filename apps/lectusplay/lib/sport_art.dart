@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'live_data.dart';
-import 'scores.dart';
 
 /// What one match looks like: the colours of its sides. Either can be missing.
 class SportLook {
@@ -14,7 +13,7 @@ class SportLook {
 }
 
 /// The colours of who plays, and the symbol of each sport. No badge of a club or a league and no photo of an event is shown or asked for: they belong to others.
-/// The colours of the large leagues' teams are known by heart (assets/sport/teams.json, written by apps/pack/teams.py), others come with the score or from the name.
+/// The colours of the large leagues' teams are known by heart (assets/sport/teams.json, written by apps/pack/teams.py), others come from the name.
 /// The same rules as in SportArt.java.
 class SportArt extends ChangeNotifier {
   /// What the sample service says its matches look like, by their names.
@@ -33,8 +32,7 @@ class SportArt extends ChangeNotifier {
 
   SportLook look(Game m) {
     if (told[m.name] case final l?) return l;
-    final s = scores.of(m);
-    return SportLook(one: _tone(m.home, m.sport) ?? s?.one, two: m.away.isEmpty ? null : _tone(m.away, m.sport) ?? s?.two);
+    return SportLook(one: _tone(m.home, m.sport), two: m.away.isEmpty ? null : _tone(m.away, m.sport));
   }
 
   /// A team's own colour, dark enough for white words; null for one that is nearly white or black.

@@ -11,6 +11,7 @@ import '../home_sync.dart' show NoHome;
 import '../look.dart';
 import '../parts.dart';
 import '../start.dart';
+import 'papers.dart';
 import 'services.dart' show Toggle, thousands;
 import 'sign_in.dart' show Turning;
 
@@ -54,6 +55,8 @@ class WelcomePage extends StatelessWidget {
           if (waits case final w?) Padding(padding: const EdgeInsets.only(top: 12), child: Text('$w adds a TV service, then it opens here by itself.', style: type(text, 500, Hue.bright, (text * 1.45).roundToDouble()))),
           SizedBox(height: tall ? 26 : size * .55),
           if (tall) ...[for (final (i, b) in buttons.indexed) ...[if (i > 0) const SizedBox(height: 14), b]] else Wrap(spacing: 14, runSpacing: 14, children: buttons),
+          if (waits == null) Padding(padding: const EdgeInsets.only(top: 14), child: Press(label: 'Terms of use and privacy', onTap: () => showPaper(context, 'terms'), radius: 10, space: 6, child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text.rich(
+            TextSpan(text: 'By starting you agree to the ', children: const [TextSpan(text: 'terms of use', style: TextStyle(color: Color(0xFFFFFFFF))), TextSpan(text: '. Add only what you have the right to watch.')]), style: type(14, 500, Hue.soft, 20))))),
         ])))),
     ]));
   }

@@ -33,6 +33,8 @@ The TV app contains the audio decoder of the Jellyfin project under GPL 3.0. Goo
 - Done: the texts, `docs/store/texts.md`, each within the length the stores allow.
 - Done: the pictures, `python3 docs/store/make.py`, in the sizes the stores ask for. All films and teams in them are made up, and the pictures drawn by `docs/pictures/studio.py`.
 - Done: no badges or logos of real teams and leagues, and no photos of events.
-- To decide: the live scores. ESPN's scoreboard is no documented service and its terms do not speak of apps like this one. Settings turns them off; for the first version in the stores it is the careful way to leave them off.
+- Done: no live scores (the source did not allow apps), no subtitles from places that did not allow it, and no logos of streaming services or rating sites. Only TMDB's own, which it asks for.
+- Done: [terms of use](../../docs/terms.md), in the apps and on the website, with a way to report what belongs to somebody else.
+- Done: a copy from a store downloads only from the user's own servers, never from a TV service or a playlist (`Downs.may` in `apps/lectusplay/lib/loads.dart`).
 - Done: a list with seven free films for the people who check, `site/sample.m3u`.
 - Done: the updates the app finds by itself are off in the copies for both stores.

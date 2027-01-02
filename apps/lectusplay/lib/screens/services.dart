@@ -70,7 +70,7 @@ class ServicesPane extends StatelessWidget {
         if (s.subscribed) Line('check_list', 'Languages and categories', onTap: () => Go.to(context, SortsScreen(s))),
         if (lib case final Limits l when lib is Shares && Shares.can(homeOf(lib), s)) ...[
           if ((lib as Shares).shares(l.sidOf(s.id)) case final on) Line('users', 'One stream for everyone', said: 'One stream for everyone, ${on ? 'on' : 'off'}', end: Toggle(on), onTap: () => (lib as Shares).share(l.sidOf(s.id), !on)),
-          Padding(padding: const EdgeInsets.fromLTRB(40, 0, 0, 10), child: Text('Whoever watches the same channel shares it through your Home. The service sees one screen.', style: type(14, 500, Hue.dim, 20))),
+          Padding(padding: const EdgeInsets.fromLTRB(40, 0, 0, 10), child: Text('Whoever watches the same channel shares it through your Home. Only if your service allows it.', style: type(14, 500, Hue.dim, 20))),
         ],
         Line('tag', 'Name', value: s.name, onTap: () => typed(context, 'Name', [('Name', s.name, false)], (l) async { more.rename(s.id, l.first); return null; })),
         if (change case (final icon, final name, final go)) Line(icon, name, onTap: go),

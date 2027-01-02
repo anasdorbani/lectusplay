@@ -78,7 +78,7 @@ if STUDIO:
         ('Red Orchard', 2022, 'ROMANCE', 'Three brothers and one apple tree.', 'Jon Hale', 7.1, 'orchard'), ('The Long Summer', 2026, 'COMEDY', 'Nothing happens, and then it does.', 'Ada Marsh', 7.8, 'summer')]
     FILMS = [x[:6] for x in m]
     DRAWN = {**{1000 + k: x[6] for k, x in enumerate(m)}, **{1100 + k: x[6] for k, x in enumerate(m)}, **{1200 + k: x[6] for k, x in enumerate(m)}, 500: 'keeper', 501: 'rain', 502: 'dawn'}
-def sign(n): return f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'        # a scoreboard has them; the apps don't look
+def sign(n): return f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'
 LCATS = [('EN | NEWS', [('UK: Harbour News HD', 'harbour'), ('UK: Northline FHD', 'northline')]), ('EN | SPORTS', [('UK: Pitch One 4K', 'pitch'), ('UK: Pitch One HD', 'pitch'), ('UK: Court Two HD', 'court')]),
  ('EN | MOVIES', [('UK: Kino Classics HD', 'kino')]), ('EN | KIDS', [('UK: Little Kite', 'kite')]), ('EN | DOCUMENTARY', [('UK: Atlas Docs HD', 'atlas')]), ('EN | MUSIC', [('UK: Quiet Jazz', 'jazz')]),
  ('FR | GENERALISTES', [('FR - Canal du Port HD', 'port'), ('FR - Rive Gauche', 'rive')]), ('FR | SPORT', [('FR - Stade Un FHD', 'stade')]), ('AR | اخبار', [('AR: قناة الميناء', 'mina')]), ('XXX | ADULTS', [('Late Night', '')])]
@@ -268,13 +268,6 @@ class H(BaseHTTPRequestHandler):
             h = '#EXTM3U url-tvg="http://HOST/xmltv.php?username=m3u&password=x"\n'
             return self.reply(h + ''.join(f'#EXTINF:-1 tvg-id="{c["epg_channel_id"] or ""}" tvg-logo="{c["stream_icon"] or ""}" group-title="{LCATS[int(c["category_id"])-1][0]}",{c["name"]}\nhttp://HOST/live/m3u/x/{c["stream_id"]}.ts\n' for c in live())
                 + '#EXTINF:-1 group-title="EN | HORROR",EN - Nosferatu (1922)\nhttp://HOST/movie/m3u/x/1003.mkv\n' + "".join(f'#EXTINF:-1 group-title="EN | DRAMA",The Tidemark S01E{e:02d}\nhttp://HOST/series/m3u/x/{e}.mp4\n' for e in (1, 2, 3)), 'audio/x-mpegurl')
-        if p.startswith('/scores/'):                                                             # a scoreboard as ESPN has it
-            at = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() - 3600)); later = time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() + 3600))
-            side = lambda n, k, where, c: dict(homeAway=where, score=k, team=dict(displayName=n, shortDisplayName=n.split()[0], name=n, location=n, color=c, logo=sign(n)))
-            game = lambda a, x, b, y, cup, state, say, when: dict(name=f'{b} at {a}', competitions=[dict(date=when, altGameNote=cup, status=dict(type=dict(state=state, shortDetail=say)), competitors=[side(b, y, 'away', '8a6611'), side(a, x, 'home', '123a7a')])])
-            on = {'soccer/all': [game('Harbour City', '2', 'Northgate FC', '1', 'Premier Division', 'in', "67'", at), game('Redmoor', '0', 'Saint Alba', '0', 'Premier Division', 'pre', 'Scheduled', later), game('Vale Rovers', '0', 'Eastferry', '0', 'Premier Division', 'pre', 'Scheduled', later)],
-                  'basketball/nba': [game('Lakeside Kites', '102', 'Ferry Lights', '98', '', 'in', '4:12 - 4th', at)]}.get(p[len('/scores/apis/site/v2/sports/'):-len('/scoreboard')], [])
-            return self.reply({'leagues': [dict(name='National League', abbreviation='NL')], 'events': on})
         if STUDIO and parts[0] == 'studio': return self.reply(open(f'{STUDIO}/{os.path.basename(p)}', 'rb').read(), 'image/png' if p.endswith('png') else 'image/jpeg')
         if parts[0] in ('icon', 'poster'): return self.picture(parts[-2] if parts[-1] == 'small' else parts[-1], parts[0] == 'icon')
         if p == '/os/api/v1/subtitles': return self.reply({'data': [dict(id=str(k), attributes=dict(language=q.get('languages', 'en'), download_count=9000 // k, hearing_impaired=k == 2, release=f'Release.{k}.1080p', files=[dict(file_id=k, file_name=f'{k}.srt')], feature_details=dict(title='Metropolis', year=1927))) for k in (1, 2, 3)]}, code=200 if self.headers.get('Api-Key') else 403)

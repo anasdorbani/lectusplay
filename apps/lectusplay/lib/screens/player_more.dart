@@ -53,10 +53,11 @@ extension _More on _PlayerScreenState {
     var why = '';
     Offer? coming;
     Future<void> look() async {
+      if (!Online(lib).ready) { found = const []; why = 'This needs your own free key of OpenSubtitles or SubDL. Add it under Settings, Connected accounts.'; return; }
       final mine = ++turn;
       found = null; why = '';
       try {
-        final l = await Online(lib).find((name: i.name, year: i.year ?? 0, season: ep?.season ?? 0, number: ep?.number ?? 0), language, e.frames);
+        final l = await Online(lib).find((name: i.name, year: i.year ?? 0, season: ep?.season ?? 0, number: ep?.number ?? 0), language);
         if (mine == turn) { found = l; if (l.isEmpty) why = 'No ${Online.languages[language]} subtitles found.'; }
       } catch (_) { if (mine == turn) { found = const []; why = 'No answer. Check the internet, then try again.'; } }
       news.stir();

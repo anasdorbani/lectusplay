@@ -10,7 +10,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Subtitles, which need no key, and Trakt, which works only with the keys the user typed in. */
+/** Subtitles and Trakt. Both work only with the keys the user typed in. */
 final class Online {
     private final Tv tv;
     private String token;
@@ -18,21 +18,13 @@ final class Online {
 
     // ---- subtitles
 
-    static final class Subs { long file; int downloads, fps; boolean deaf; String lang, release, url, from; int season, num; }
+    static final class Subs { long file; int downloads; boolean deaf; String lang, release, url, from; int season, num; }
 
-    /** The codes the open source uses for the languages offered here. */
-    private static final java.util.Map<String, String> THREE = new java.util.HashMap<>();
-    static { String[] c = {"en", "eng", "fr", "fra fre", "ar", "ara", "es", "spa spn", "de", "deu ger", "it", "ita", "pt-pt", "por pob", "tr", "tur"}; for (int i = 0; i < c.length; i += 2) THREE.put(c[i], c[i + 1]); }
-
-    /** With the user's own OpenSubtitles key that is asked first. Without one, or when it has nothing, a source that is open to everybody. Fps is that of the picture times 1000, or 0. */
-    List<Subs> find(Play p, String lang, int fps) throws IOException, JSONException {
-        if (subtitles()) try { List<Subs> l = own(p, lang); if (!l.isEmpty()) return l; } catch (IOException | JSONException e) { Tv.log("OpenSubtitles", e); }
-        IOException bad = null;
-        List<Subs> l = new ArrayList<>();
-        try { l.addAll(free(p, lang, fps)); } catch (IOException e) { bad = e; }
-        if (subdl()) try { l.addAll(subdl(p, lang)); bad = null; } catch (IOException e) { Tv.log("SubDL", e); if (l.isEmpty()) bad = e; }
-        if (l.isEmpty() && bad != null) throw bad;
-        return l;
+    /** Only with a key of the user's own: both places want to know who asks. */
+    boolean ready() { return subtitles() || subdl(); }
+    List<Subs> find(Play p, String lang) throws IOException, JSONException {
+        if (subtitles()) try { List<Subs> l = own(p, lang); if (!l.isEmpty() || !subdl()) return l; } catch (IOException | JSONException e) { Tv.log("OpenSubtitles", e); if (!subdl()) throw e; }
+        return subdl() ? subdl(p, lang) : new ArrayList<>();
     }
 
     boolean subdl() { return !tv.set("subdl.key", "").isEmpty(); }
@@ -40,7 +32,8 @@ final class Online {
     /** SubDL answers only with a key of the user's own. Its files come zipped, sometimes a whole season in one. */
     private List<Subs> subdl(Play p, String lang) throws IOException, JSONException {
         Play.Episode e = p.episode();
-        String id = imdb(p);
+        String id = "";
+        try { id = imdb(p); } catch (IOException | JSONException x) { Tv.log("The number of a title", x); }      // then by its name
         String q = "/subtitles?" + (id.isEmpty() ? "film_name=" + Http.enc(p.item == null ? p.title : p.item.name) + (p.year > 0 && e == null ? "&year=" + p.year : "") : "imdb_id=" + id)
                 + (e == null ? "&type=movie" : "&type=tv&season_number=" + e.season + "&episode_number=" + e.num) + "&languages=" + lang.substring(0, 2).toUpperCase(java.util.Locale.ROOT) + "&subs_per_page=30&api_key=" + Http.enc(tv.set("subdl.key", ""));
         JSONArray a = new JSONObject(Http.text(tv.base("subdl", "https://api.subdl.com/api/v1") + q)).optJSONArray("subtitles");
@@ -60,64 +53,17 @@ final class Online {
             if (e != null) { s.season = e.season; s.num = e.num; s.file = s.file * 1000 + e.num; }
             l.add(s);
         }
-        java.util.Collections.sort(l, (x, y) -> rank(x, 0) - rank(y, 0));
+        java.util.Collections.sort(l, (x, y) -> (x.deaf ? 1 : 0) - (y.deaf ? 1 : 0));
         return l;
     }
-
-    private String asked = "";
-    private JSONArray answer;
-
-    private synchronized List<Subs> free(Play p, String lang, int fps) throws IOException, JSONException {
-        Play.Episode e = p.episode();
-        String id = imdb(p);
-        List<Subs> l = new ArrayList<>();
-        if (id.isEmpty()) return l;
-        String at = e != null ? "series/" + id + ":" + e.season + ":" + e.num : "movie/" + id;
-        if (!at.equals(asked)) {                                      // all languages come at once
-            answer = new JSONObject(Http.text(tv.base("subs", "https://opensubtitles-v3.strem.io") + "/subtitles/" + at + ".json")).optJSONArray("subtitles");
-            asked = answer == null || answer.length() == 0 ? "" : at;
-        }
-        List<String> codes = java.util.Arrays.asList(THREE.getOrDefault(lang, lang).split(" "));
-        for (int i = 0; answer != null && i < answer.length(); i++) {
-            JSONObject o = answer.getJSONObject(i);
-            String url = o.optString("url"), name = o.optString("subtitleFileName");
-            if (!codes.contains(o.optString("lang")) || !url.startsWith("http")) continue;
-            Subs s = new Subs();
-            s.url = url;
-            s.file = Math.abs((long) url.hashCode());
-            s.lang = lang;
-            s.fps = o.optInt("fpsMilli");
-            s.release = name.replaceAll("(?i)\\.(srt|sub|ass|ssa|vtt)$", "");
-            s.deaf = s.release.matches("(?i).*(?:\\b(?:HI|SDH|CC)\\b|hearing).*");
-            l.add(s);
-        }
-        java.util.Collections.sort(l, (a, b) -> rank(a, fps) - rank(b, fps));      // as they came otherwise: the source has the best first
-        return new ArrayList<>(l.subList(0, Math.min(15, l.size())));
-    }
-    /** Lines made for another speed of the picture drift away from the voices. */
-    private static int rank(Subs s, int fps) { return (fps > 0 && s.fps > 0 && Math.abs(s.fps - fps) > 100 ? 2 : 0) + (s.deaf ? 1 : 0); }
 
     /** The number of a title at IMDb, by its name and year; "" when nobody knows it. */
     String imdb(Play p) throws IOException, JSONException {
         boolean show = p.episode() != null;
         String name = p.item == null ? p.title : p.item.name, plain = Titles.same(name), key = "imdb/" + (show ? 2 : 1) + "/" + plain + "/" + p.year, had = tv.db.info(key, 90L * 86400000);
         if (had != null) return had;
-        String id = "", second = "";
-        IOException bad = null;
-        try {
-            JSONArray a = new JSONObject(Http.text(tv.base("meta", "https://v3-cinemeta.strem.io") + "/catalog/" + (show ? "series" : "movie") + "/top/search=" + Http.enc(name) + ".json")).optJSONArray("metas");
-            for (int i = 0; a != null && i < a.length() && id.isEmpty(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                String t = o.optString("id"), y = o.optString("releaseInfo");
-                if (!t.matches("tt\\d{5,10}") || !Titles.same(o.optString("name")).equals(plain)) continue;
-                int year = y.matches("\\d{4}.*") ? Integer.parseInt(y.substring(0, 4)) : 0;
-                if (p.year == 0 || year == 0 || Math.abs(year - p.year) < 2) id = t;
-                else if (show && second.isEmpty()) second = t;         // services often give the year of the last season
-            }
-        } catch (IOException e) { bad = e; }
-        if (id.isEmpty()) id = second;
-        if (id.isEmpty()) try { id = new Open(tv, tv.c.getAssets()).title(show ? Item.SERIES : Item.MOVIE, name, p.year, null, null).optString("imdb"); } catch (IOException e) { if (bad == null) bad = e; }
-        if (!id.matches("tt\\d{5,10}")) { if (bad != null) throw bad; return ""; }
+        String id = new Open(tv, tv.c.getAssets()).title(show ? Item.SERIES : Item.MOVIE, name, p.year, null, null).optString("imdb");
+        if (!id.matches("tt\\d{5,10}")) return "";
         tv.db.info(key, id);
         return id;
     }

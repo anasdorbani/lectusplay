@@ -31,8 +31,8 @@ final class ReviewsScreen extends Page {
             LinearLayout r = ui.line();
             TextView v = ui.title(m.getValue(), 60);
             LinearLayout logo = ui.line();
-            logo.addView(ui.source(m.getKey(), m.getValue(), 48), ui.lp(-2, Ui.logo(m.getKey(), m.getValue()) == 0 ? -2 : 48, 0, 0));
-            r.addView(logo, ui.lp(190, -1, 0, 0));
+            logo.addView(ui.source(m.getKey(), 48), ui.lp(-2, Ui.logo(m.getKey()) == 0 ? -2 : 48, 0, 0));
+            r.addView(logo, ui.lp(300, -1, 0, 0));
             r.addView(v);
             left.addView(r, ui.lp(-1, 84, 0, left.getChildCount() == 1 ? 28 : 4));
         }
@@ -71,8 +71,8 @@ final class ReviewsScreen extends Page {
             LinearLayout h = ui.line();
             h.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
             h.addView(mark, ui.lp(-2, -2, 24, 0));
-            View from1 = ui.source(r.from, "", 30);
-            h.addView(from1, ui.lp(-2, Ui.logo(r.from, "") == 0 ? -2 : 30, 20, 0));
+            View from1 = ui.source(r.from, 30);
+            h.addView(from1, ui.lp(-2, Ui.logo(r.from) == 0 ? -2 : 30, 20, 0));
             c.addView(h, ui.lp(-1, -2, 0, 0));
             c.addView(what, ui.lp(-1, -2, 0, 12));
             c.setBackground(ui.round(0, 26));

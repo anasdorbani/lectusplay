@@ -231,7 +231,7 @@ final class SettingsScreen extends Page {
         if (Shared.can(tv, s)) {
             final boolean[] on = {Shared.on(tv, s)};
             Ui.Switch[] w = {null};
-            Line l = row(R.drawable.ic_users, "One screen for everybody", "Whoever watches the same channel shares it through your Home. The service sees one screen.", "", () -> { on[0] = !on[0]; Shared.set(tv, s, on[0]); w[0].set(on[0]); said((View) w[0].getParent(), "One screen for everybody", on[0]); });
+            Line l = row(R.drawable.ic_users, "One screen for everybody", "Whoever watches the same channel shares it through your Home. Only if your service allows it.", "", () -> { on[0] = !on[0]; Shared.set(tv, s, on[0]); w[0].set(on[0]); said((View) w[0].getParent(), "One screen for everybody", on[0]); });
             w[0] = l.flip(on[0]);
             said(l, "One screen for everybody", on[0]);
         }
@@ -397,7 +397,6 @@ final class SettingsScreen extends Page {
         toggle(R.drawable.ic_pause, "Pause and wind back live TV", "Keeps the last minutes while you watch", "rewind", true, app::dropEngine);
         toggle(R.drawable.ic_corner, "Show channels while browsing", "The highlighted channel plays beside the list", "preview", true);
         toggle(R.drawable.ic_calendar, "Live events first", "Live TV opens with what is on in sport", "livefirst", true);
-        toggle(R.drawable.ic_timer, "Live scores", "From ESPN's scoreboard", "scores", true);
         toggle(R.drawable.ic_channel, "Start on the last channel", "Opens it as soon as the app starts", "startlast", false);
         pick(R.drawable.ic_order, "Order of channels", null, "chorder", "name", new String[]{"name", "number"}, new String[]{"By name", "By number"}, null);
         pick(R.drawable.ic_calendar, "Keep the guide for", "For programmes your service still has", "guideback", "3", new String[]{"1", "3", "7"}, new String[]{"1 day back", "3 days back", "7 days back"}, () -> { for (TvDb.Service s : tv.services) tv.updateNow(s); });
@@ -448,18 +447,18 @@ final class SettingsScreen extends Page {
         toggle(R.drawable.ic_star, "Suggestions and reviews", "Popular titles, critics and marks", "discover", true, app.discover::forget);
         words("Optional. Each needs your own free key.");
         row(R.drawable.ic_phone, "Use my phone", "Type or paste the keys there", "", () -> app.showPhone("keys"));
-        row(R.drawable.ic_subs, "OpenSubtitles", "Subtitles work without it; your own key is asked first", app.online.subtitles() ? "Ready" : "", () -> key("OpenSubtitles API key", "os.key"));
-        row(R.drawable.ic_subs, "SubDL", "More subtitles to choose from", app.online.subdl() ? "Ready" : "", () -> key("SubDL API key", "subdl.key"));
+        row(R.drawable.ic_subs, "OpenSubtitles", "To find subtitles online, with your own free key", app.online.subtitles() ? "Ready" : "", () -> key("OpenSubtitles API key", "os.key"));
+        row(R.drawable.ic_subs, "SubDL", "To find subtitles online, with your own free key", app.online.subdl() ? "Ready" : "", () -> key("SubDL API key", "subdl.key"));
         row(0, "TMDB", "Suggestions, reviews, trailers, pictures", app.discover.tmdb() ? "Ready" : "", () -> app.askLong("TMDB API key", "", tv.set("tmdb.key", ""), v -> tv.ask(() -> v.trim().isEmpty() ? null : app.discover.check(v.trim()), (no, why) -> {
             if (no != null) { app.say(no, R.drawable.ic_off, 5000); return; }
             tv.keep("tmdb.key", v.trim());
             app.discover.forget();
             fill();
         }))).logo(R.drawable.logo_tmdb);
-        row(0, "OMDb", "IMDb, Rotten Tomatoes and Metacritic marks", tv.set("omdb.key", "").isEmpty() ? "" : "Ready", () -> key("OMDb API key", "omdb.key")).logo(R.drawable.logo_imdb);
+        row(0, "OMDb", "IMDb, Rotten Tomatoes and Metacritic marks", tv.set("omdb.key", "").isEmpty() ? "" : "Ready", () -> key("OMDb API key", "omdb.key"));
         row(0, "Trakt", "Your lists on Home, and what you watched", app.online.traktOn() ? "Signed in" : app.online.traktReady() ? "Sign in" : "", () -> {
             if (app.online.traktOn()) own().account("trakt"); else if (app.online.traktReady()) signIn("trakt"); else app.showPhone("keys");
-        }).logo(R.drawable.logo_trakt);
+        });
         row(R.drawable.ic_list, "MDBList", "Your lists on Home, and what you watched", tv.own.in("mdblist") ? "Ready" : "", () -> {
             if (tv.own.in("mdblist")) own().account("mdblist");
             else app.askLong("MDBList API key", "", "", v -> tv.ask(() -> v.trim().isEmpty() ? null : tv.own.check(v.trim()), (no, why) -> { if (no != null) app.say(no, R.drawable.ic_off, 5000); else { tv.keep("mdblist.key", v.trim()); fill(); } }));
@@ -528,7 +527,10 @@ final class SettingsScreen extends Page {
             toggle(R.drawable.ic_bell, "Tell me about new versions", "When the app opens", "updates", true);
         }
         row(R.drawable.ic_image, "Space for pictures", "Posters and channel marks", Tv.bytes(pics), () -> tv.ask(() -> { java.io.File[] g = new java.io.File(app.getCacheDir(), "pics").listFiles(); if (g != null) for (java.io.File x : g) x.delete(); return true; }, (x, why) -> fill()));
-        words("Playback uses Media3 (Apache 2.0) and FFmpeg audio decoders by the Jellyfin project (GPL 3.0). Icons by Lucide (ISC). This product uses the TMDB API but is not endorsed or certified by TMDB. Suggestions, marks and critics\u2019 words also come from Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0).");
+        row(R.drawable.ic_info, "Terms of use", "What you may add, and what is not allowed", "", () -> app.go(new PaperScreen(app, "terms.md")));
+        row(R.drawable.ic_lock, "Privacy", "What stays here, and whom the app asks", "", () -> app.go(new PaperScreen(app, "privacy.md")));
+        row(R.drawable.ic_book, "Licences", "Of LectusPlay and of the parts made by others", "GPL 3.0", () -> app.go(new PaperScreen(app, "licences.txt", "gpl-3.0.txt")));
+        words("LectusPlay comes empty. Add only what you have the right to watch. Playback uses Media3 (Apache 2.0) and FFmpeg audio decoders by the Jellyfin project (GPL 3.0). Icons by Lucide (ISC). This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. Suggestions, marks and critics\u2019 words also come from Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0).");
     }
 
     /** Right goes to the first row, Left back to the subject, and neither list ends in the other. */

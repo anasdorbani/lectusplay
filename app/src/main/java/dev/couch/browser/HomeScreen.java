@@ -122,7 +122,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     HomeScreen(MainActivity app, boolean web, List<Entry> events) {
         super(app, web ? "Websites" : events != null ? "Live TV" : "Home");
         this.web = web;
-        this.events = events;
+        this.events = events == null ? null : once(events);
         apart = web || events != null;
         List<Discover.Row> all = app.discover.home;
         suggested = all != null && app.discover.homeKids == tv.me().kids ? all : null;
@@ -269,34 +269,19 @@ final class HomeScreen extends Page implements MainActivity.Shows {
     static String sport = "";
     private static final String SPORTS = "Sports";
 
-    private Scores.Score score(Entry e) { return tv.scores.of(e.label, e.note, e.sport, e.airing.show.start); }
-    /** The competition: what the scoreboard says, otherwise the guide. */
-    private String cup(Entry e) { Scores.Score s = score(e); return s != null && !s.league.isEmpty() ? s.league : e.sub.equals(e.sport) ? "" : e.sub; }
+    /** The competition, as the guide says it. */
+    private static String cup(Entry e) { return e.sub.equals(e.sport) ? "" : e.sub; }
     private static String sportOf(Entry e) { return e.sport.isEmpty() ? "Other" : e.sport; }
 
     /** The sports to choose from, what is live, what comes today by sport or by competition, the channels, then the coming days. */
-    private void events() {
-        List<Entry> live = arrange();
-        for (Entry e : live) if (featured.size() < 6) featured.add(e);
-        if (featured.isEmpty() && !events.isEmpty()) featured.add(events.get(0));
-        slide = 0;
-        feature();
-        post(scored);
-    }
-    /** What a sport has to show: the one that is live, otherwise the next. */
-    private void preview(String of) {
-        Entry best = null;
-        for (Entry x : events) if (of.equals("All sports") || sportOf(x).equals(of)) { if (best == null || onAir(x) && !onAir(best)) best = x; }
-        if (best != null) present(best);
-    }
-    /** A match that the guide and the name of a channel call differently is one match, when the scoreboard says so. */
-    private static List<Entry> once(Tv tv, List<Entry> l) {
+    /** A match that the guide and the name of a channel call differently is one match: "Northgate FC v Harbour City" and "Harbour City v Northgate", about the same hour. */
+    static List<Entry> once(List<Entry> l) {
+        final long now = System.currentTimeMillis();
         List<Entry> out = new ArrayList<>();
-        Map<Scores.Score, Integer> had = new java.util.IdentityHashMap<>();
         for (Entry e : l) {
-            Scores.Score s = e.game == null ? null : tv.scores.of(e.label, e.note, e.sport, e.airing.show.start);
-            Integer i = s == null ? null : had.get(s.match());
-            if (i == null) { if (s != null) had.put(s.match(), out.size()); out.add(e); continue; }
+            int i = e.game == null || e.game.away.isEmpty() ? -1 : 0;
+            while (i >= 0) { if (i == out.size()) i = -1; else if (out.get(i).game != null && Games.same(out.get(i).game, e.game, now)) break; else i++; }
+            if (i < 0) { out.add(e); continue; }
             Games.Game a = out.get(i).game, b = e.game, of = a.start > 0 || b.start == 0 ? a : b, g = new Games.Game();
             g.home = of.home; g.away = of.away; g.league = of.league; g.sport = of.sport; g.start = of.start; g.stop = of.stop;
             g.on.addAll(of.on);
@@ -305,9 +290,21 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         }
         return out;
     }
+    private void events() {
+        List<Entry> live = arrange();
+        for (Entry e : live) if (featured.size() < 6) featured.add(e);
+        if (featured.isEmpty() && !events.isEmpty()) featured.add(events.get(0));
+        slide = 0;
+        feature();
+    }
+    /** What a sport has to show: the one that is live, otherwise the next. */
+    private void preview(String of) {
+        Entry best = null;
+        for (Entry x : events) if (of.equals("All sports") || sportOf(x).equals(of)) { if (best == null || onAir(x) && !onAir(best)) best = x; }
+        if (best != null) present(best);
+    }
     /** Makes the rows, and says what belongs on top. */
     private List<Entry> arrange() {
-        events = once(tv, events);
         final long now = System.currentTimeMillis();
         java.util.Calendar k = java.util.Calendar.getInstance();
         k.add(java.util.Calendar.HOUR_OF_DAY, -5);
@@ -338,10 +335,6 @@ final class HomeScreen extends Page implements MainActivity.Shows {
             else if (at < night) later.add(e);
             else { String d = cap(Tv.day(at)); List<Entry> l = days.get(d); if (l == null) days.put(d, l = new ArrayList<>()); if (l.size() < 40) l.add(e); }
         }
-        // What is played this minute first, what has ended last.
-        final Map<Entry, Integer> rank = new java.util.IdentityHashMap<>();
-        for (Entry e : live) { Scores.Score s = score(e); rank.put(e, s == null ? 1 : s.live() ? 0 : s.over() ? 3 : 2); }
-        java.util.Collections.sort(live, (a, b) -> rank.get(a) - rank.get(b));
         if (!live.isEmpty()) rails.add(new Rail("Live now", null, HomeTile.MATCH, live));
         for (Entry e : later) { String p = sport.isEmpty() ? sportOf(e) : cup(e); List<Entry> l = parts.get(p); if (l == null) parts.put(p, l = new ArrayList<>()); l.add(e); }
         List<Entry> rest = new ArrayList<>();
@@ -354,26 +347,8 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         for (Map.Entry<String, List<Entry>> d : days.entrySet()) rails.add(new Rail(d.getKey(), null, HomeTile.MATCH, d.getValue()));
         return !live.isEmpty() ? live : !later.isEmpty() ? later : named;
     }
-    /** How it stands, asked again every minute while the page is open. The first answer also knows the competitions. */
-    private final Runnable scored = this::scores;
-    private boolean told;
-    private void scores() {
-        removeCallbacks(scored);
-        if (closed || !tv.scores.on()) return;
-        tv.ask(() -> tv.scores.load(events), (any, why) -> {
-            if (closed) return;
-            if (any != null && any) {
-                if (!told && line == -1) { for (Rail r : rails) away(r); rails.clear(); arrange(); stand(); line = -3; shift(-1); }
-                told = true;
-                again(rails);
-                if (at != null && match(at)) { detail(at); light(at); ground(at.tone); }
-            }
-            postDelayed(scored, 60000);
-        });
-    }
-    private void again(List<Rail> l) { for (Rail r : l) if (r.type == HomeTile.MATCH && r.list != null) for (int i = 0; i < r.list.getChildCount(); i++) ((HomeTile) r.list.getChildAt(i)).again(); }
-    /** The page in the colour of the first side; the score may know a better one. */
-    private void light(Entry e) { e.tone = tv.sportArt.look(e.label, e.note, e.sport, score(e)).one; }
+    /** The page in the colour of the first side. */
+    private void light(Entry e) { e.tone = tv.sportArt.look(e.label, e.note, e.sport).one; }
     private static boolean match(Entry e) { return e.airing != null && e.key.startsWith("match/"); }
 
     /** The new titles, with what can be done with them. */
@@ -984,7 +959,7 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         int n = e.name.length();
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(n > 44 ? 52 : n > 30 ? 60 : n > 16 ? 72 : n > 12 ? 92 : 116));
     }
-    private boolean onAir(Entry e) { Scores.Score s = score(e); return s != null && s.live() || e.airing.show.start > 0 && e.airing.show.at(System.currentTimeMillis()); }
+    private static boolean onAir(Entry e) { return e.airing.show.start > 0 && e.airing.show.at(System.currentTimeMillis()); }
     private static CharSequence live(String rest) {
         android.text.SpannableString s = new android.text.SpannableString("LIVE   " + rest);
         s.setSpan(new android.text.style.ForegroundColorSpan(0xFFFF5D6C), 0, 4, 0);
@@ -999,14 +974,8 @@ final class HomeScreen extends Page implements MainActivity.Shows {
         if (!s.at(now)) return cap(Tv.day(s.start)) + ", " + Tv.clock(s.start);
         return "Since " + Tv.clock(s.start) + ", " + (left < 60 ? "" : left / 60 + " h ") + (left % 60 == 0 ? "" : left % 60 + " min ") + "to go";
     }
-    /** "2 - 1, 67', English Premier League", or since when it is on. */
-    private String stands(Entry e) {
-        Scores.Score s = score(e);
-        if (s == null || s.says().isEmpty()) return time(e);
-        return s.says() + (s.minute.isEmpty() ? "" : ", " + s.minute) + (s.league.isEmpty() ? "" : ", " + s.league);
-    }
     private void detail(Entry e) {
-        String s = e.film != null ? "" : match(e) ? stands(e) : e.sub;                      // a film that is not out yet says it above its name
+        String s = e.film != null ? "" : match(e) ? time(e) : e.sub;                      // a film that is not out yet says it above its name
         detail.setText(s);
         Ui.gone(detail, s.isEmpty());
         story.setText(e.story);

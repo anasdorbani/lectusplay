@@ -47,7 +47,7 @@ flutter:
   assets:
     - pubspec.yaml
     - assets/demo/
-    - assets/from/
+    - assets/legal/
     - assets/fonts/OFL.txt
     - assets/licences/
     - assets/read/

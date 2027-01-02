@@ -20,9 +20,7 @@ If you run LectusPlay Home, your devices keep this together on your own computer
 |---|---|---|
 | The services you added | Your login there, and what you open | When you use them |
 | Wikidata, Wikipedia, Wikimedia Commons, TVmaze | The name of a film or show | Stories, pictures and marks. Settings, Suggestions and reviews turns it off |
-| ESPN's public scoreboard | The name of a sport | Live scores. Settings, Channels and guide turns it off |
-| The OpenSubtitles and Cinemeta add-ons run by Stremio | The name or the number of a title | When you look for subtitles |
-| TMDB, OMDb, OpenSubtitles, SubDL | The name or the number of a title, and your key | Only with a key of your own |
+| TMDB, OMDb, OpenSubtitles, SubDL | The name or the number of a title, and your key | Only with a key of your own, such as when you look for subtitles |
 | Trakt, Simkl, MDBList | What you watch and how you rate it | Only when you sign in there |
 | GitHub | That somebody asks for the newest version | Once a day, only in copies that did not come from a store |
 
@@ -43,6 +41,14 @@ There is a profile for children with limits that a PIN keeps. The app collects n
 ## Delete everything
 
 Remove the app, and what it kept is gone. On LectusPlay Home, delete a person under Settings, or the folder of its data. We hold nothing that could be deleted.
+
+## Older versions
+
+Version 0.5.2 and older also ask ESPN's public scoreboard with the name of a sport, for live scores, and two add-ons run by Stremio with the name or number of a title, when you look for subtitles. Newer ones ask neither.
+
+## The rules
+
+What you may add, and what is not allowed, is in the [terms of use](terms.md).
 
 ## Questions
 

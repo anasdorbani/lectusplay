@@ -40,6 +40,10 @@ Then open `http://localhost:18333`, create your account, add your TV service, an
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says what is where, and how to build and test. The rules for how it looks are in [DESIGN.md](DESIGN.md). Something unsafe? [SECURITY.md](SECURITY.md).
 
+## What you may use it for
+
+Only for what you have the right to watch. LectusPlay does not help to find services, playlists or logins, and cannot break a copy protection. The [terms of use](docs/terms.md) say the rest, and whom to tell when something is yours.
+
 ## Where your data is kept
 
 On your device, in the app's own storage, and on LectusPlay Home if you have one. Your account is only there too: we have no server.
@@ -54,18 +58,16 @@ LectusPlay's own code is under the [MIT licence](LICENSE).
 
 The built TV app also contains the FFmpeg audio decoder by the Jellyfin project, which is under [GPL 3.0](docs/licences/ffmpeg-decoder-GPL-3.0.txt). It is not in this repository: the build downloads it. Whoever passes on the built app has to follow GPL 3.0 for it as a whole.
 
-- Playback: AndroidX Media3 (Apache 2.0) on Android and TV; mpv and FFmpeg (LGPL 2.1) on computers, iPhone and iPad. In a browser: hls.js and mpegts.js (Apache 2.0). Network on the TV: OkHttp (Apache 2.0).
+- Playback: AndroidX Media3 (Apache 2.0) on Android and TV; mpv and FFmpeg (LGPL 3) on computers, iPhone and iPad. In a browser: hls.js and mpegts.js (Apache 2.0). Network on the TV: OkHttp (Apache 2.0).
 - The Docker image of LectusPlay Home contains the FFmpeg of the Jellyfin project under the [GPL 3.0](docs/licences/ffmpeg-decoder-GPL-3.0.txt), unchanged and as a program of its own. Its licence and the address of its source, and those of everything that came with it, are in the image under `/licences`.
 - Letters: Schibsted Grotesk (SIL Open Font License 1.1). Most icons: Lucide (ISC licence).
 - Suggestions, marks and critics' words: Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0). Pictures without a key: Wikimedia Commons and TVmaze.
-- Subtitles without a key: the public OpenSubtitles and Cinemeta add-ons run by Stremio. They receive the name of the title, or its IMDb number and the episode.
-- Scores: the public scoreboard of ESPN. It is not a documented service and may end one day; then the events stand there without scores. It receives the name of a sport. The list of teams and their colours that the apps carry was made from it (`apps/pack/teams.py`).
+- Colours of football teams: Wikidata (CC0), kept in the apps (`apps/pack/teams.py`).
 - Names of teams and competitions belong to their owners and only show who plays. The apps show no badge or logo of them. The symbols of the sports: Material Icons by Google (Apache 2.0).
-- With your own keys: TMDB, OMDb, Trakt, Simkl, MDBList, OpenSubtitles and SubDL, each under its own terms. This product uses the TMDB API but is not endorsed or certified by TMDB.
-- Logos of streaming services belong to their owners and only name the category in your own list. They come from Simple Icons, Wikimedia Commons, Iconify and the services' own app icons.
-- Logos of Rotten Tomatoes, IMDb, Metacritic, TMDB, Trakt and TVmaze belong to their owners and only show where a mark comes from. They come from Wikimedia Commons, except Trakt's (Simple Icons) and TVmaze's (its own website).
+- With your own keys: TMDB, OMDb, Trakt, Simkl, MDBList, OpenSubtitles and SubDL, each under its own terms. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+- Names of streaming services, rating sites, channels and companies belong to their owners. They only say what is meant; the apps write them in their own letters. The one logo is that of TMDB, which asks for it.
 
-LectusPlay is not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin or Emby.
+LectusPlay is not made by or connected to Amazon, Apple, Google, Microsoft, Jellyfin, Emby, Plex, TMDB or any TV service.
 
 ## The name
 

@@ -1074,55 +1074,58 @@ public class TvTest {
         } finally { Tv.reset(); }
     }
 
-    /** Subtitles need no key: the title is found by name and year, then the lines for this very episode. */
-    @Test public void findsSubtitlesWithoutAKey() throws Exception {
+    /** Without a key nobody is asked. SubDL: zipped, a whole season in one file, in an old alphabet. */
+    @Test public void findsSubtitlesWithAKey() throws Exception {
         try (Odd o = new Odd()) {
             org.robolectric.shadows.ShadowBuild.setProduct("sdk");
             Tv.reset();
             Tv tv = Tv.get(RuntimeEnvironment.getApplication());
-            for (String n : new String[]{"tvmaze", "wiki", "wikidata", "os", "meta", "subs"}) tv.keep("test." + n, o.at());
-            o.put("/catalog/series/top/search=Odd%20Show.json", "{\"metas\":[{\"id\":\"tt0000009\",\"name\":\"Odd Show: More\",\"releaseInfo\":\"2020\"},{\"id\":\"tt0000001\",\"name\":\"Odd Show\",\"releaseInfo\":\"1990\"},{\"id\":\"tt0000002\",\"name\":\"Odd Show\",\"releaseInfo\":\"2020-2024\"}]}");
-            String f = "{\"url\":\"" + o.at() + "/%s.srt\",\"lang\":\"%s\",\"fpsMilli\":%d,\"subtitleFileName\":\"%s.srt\"}";
-            o.put("/subtitles/series/tt0000002:2:3.json", "{\"subtitles\":[" + String.format(f, "a", "eng", 25000, "Odd.Show.S02E03.PAL") + "," + String.format(f, "b", "eng", 23976, "Odd.Show.S02E03.WEB.HI") + "," + String.format(f, "c", "eng", 23976, "Odd.Show.S02E03.WEB") + "," + String.format(f, "d", "fre", 0, "Odd.Show.FR") + "]}");
-            o.put("/c.srt", "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+            for (String n : new String[]{"tvmaze", "wiki", "wikidata", "os", "subdl"}) tv.keep("test." + n, o.at());
+            o.send("singlesearch", "404 No", "", new byte[0], 0);
+            o.put("/w/api.php", "{}");
             Play p = new Play();
             p.kind = Item.SERIES; p.item = new Item(); p.item.kind = Item.SERIES; p.item.name = p.title = "Odd Show"; p.year = 2020;
             Play.Episode e = new Play.Episode(); e.id = "7"; e.season = 2; e.num = 3;
             p.episodes = java.util.Collections.singletonList(e); p.at = 0;
             Online on = new Online(tv);
-            assertFalse(on.subtitles());
-            List<Online.Subs> l = on.find(p, "en", 23976);
-            assertEquals("the right speed first, then without sounds described", "Odd.Show.S02E03.WEB,Odd.Show.S02E03.WEB.HI,Odd.Show.S02E03.PAL", l.get(0).release + "," + l.get(1).release + "," + l.get(2).release);
-            assertTrue(l.get(1).deaf);
-            assertEquals(1, on.find(p, "fr", 0).size());
-            assertEquals(0, on.find(p, "ar", 0).size());
-            String file = on.fetch(l.get(0), new java.io.File(tv.c.getCacheDir(), "s"));
-            assertTrue(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file)), "UTF-8").contains("Hello"));
-            // An own key that does not work is no reason to find nothing.
-            tv.keep("os.key", "old");
-            o.send("languages=", "401 No", "", new byte[0], 0);
-            assertEquals(3, on.find(p, "en", 0).size());
-            // SubDL joins in with a key: zipped, a whole season in one file, in an old alphabet.
-            tv.keep("os.key", ""); tv.keep("subdl.key", "k"); tv.keep("test.subdl", o.at());
+            assertFalse(on.ready());
+            assertEquals(0, on.find(p, "en").size());
+            tv.keep("subdl.key", "k");
+            assertTrue(on.ready());
             java.io.ByteArrayOutputStream z = new java.io.ByteArrayOutputStream();
             try (java.util.zip.ZipOutputStream x = new java.util.zip.ZipOutputStream(z)) {
                 for (int i = 1; i < 5; i++) { x.putNextEntry(new java.util.zip.ZipEntry("Odd.Show.S02E0" + i + ".srt")); x.write(("1\n00:00:01,000 --> 00:00:02,000\n\u00e9t\u00e9 " + i + "\n").getBytes("windows-1252")); }
             }
-            o.put("imdb_id=tt0000002&type=tv&season_number=2&episode_number=3&languages=FR", "{\"status\":true,\"subtitles\":[{\"release_name\":\"Odd.Show.S02\",\"url\":\"/subtitle/9-9.zip\"},{\"release_name\":\"Other\",\"episode\":4,\"url\":\"/subtitle/8-8.zip\"}]}");
+            String found = "{\"status\":true,\"subtitles\":[{\"release_name\":\"Odd.Show.S02\",\"hi\":true,\"url\":\"/subtitle/9-9.zip\"},{\"release_name\":\"Other\",\"episode\":4,\"url\":\"/subtitle/8-8.zip\"},{\"release_name\":\"Odd.Show.S02E03\",\"episode\":3,\"url\":\"/subtitle/7-7.zip\"}]}";
+            o.put("film_name=Odd%20Show&type=tv&season_number=2&episode_number=3&languages=FR", found);
             o.send("/subtitle/9-9.zip", "200 OK", "", z.toByteArray(), 0);
-            l = on.find(p, "fr", 0);
-            assertEquals("Odd.Show.FR,Odd.Show.S02", l.get(0).release + "," + l.get(1).release);
+            java.util.List<Online.Subs> l = on.find(p, "fr");
+            assertEquals("without sounds described first, and never another episode", "Odd.Show.S02E03,Odd.Show.S02", l.get(0).release + "," + l.get(1).release);
             assertEquals(2, l.size());
-            file = on.fetch(l.get(1), new java.io.File(tv.c.getCacheDir(), "s"));
+            String file = on.fetch(l.get(1), new java.io.File(tv.c.getCacheDir(), "s"));
             assertTrue(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file)), "UTF-8").contains("\u00e9t\u00e9 3"));
-            tv.keep("subdl.key", "");
-            // Unknown everywhere: nothing, and no failure.
-            p.item.name = "Nobody Knows This"; p.year = 0;
-            o.put("/catalog/", "{\"metas\":[]}");
-            o.send("singlesearch", "404 No", "", new byte[0], 0);
-            o.put("/w/api.php", "{}");
-            assertEquals(0, on.find(p, "en", 0).size());
+            // An own key at the other place that does not work is no reason to find nothing.
+            tv.keep("os.key", "old");
+            o.send("&query=", "401 No", "", new byte[0], 0);
+            assertEquals(2, on.find(p, "fr").size());
+            tv.keep("os.key", "");
+            o.put("languages=AR", "{\"status\":false}");
+            assertEquals(0, on.find(p, "ar").size());
         } finally { Tv.reset(); }
+    }
+
+    /** The papers that came with the app are there, and read as sentences. */
+    @Test public void termsPrivacyAndLicencesAreInTheApp() throws Exception {
+        android.content.Context c = RuntimeEnvironment.getApplication();
+        for (String n : new String[]{"terms", "privacy"}) {
+            String s = PaperScreen.text(c, n + ".md");
+            assertEquals("run site/make.py", new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../docs/" + n + ".md")), "UTF-8"), s);
+            java.util.List<String> l = PaperScreen.parts(s);
+            assertTrue(n, l.size() > 20);
+            for (String x : l) assertFalse(x, x.contains("](") || x.startsWith("|") || x.contains("**"));
+        }
+        assertTrue(PaperScreen.text(c, "gpl-3.0.txt").contains("GNU GENERAL PUBLIC LICENSE"));
+        assertTrue(PaperScreen.text(c, "licences.txt").contains("MIT License"));
     }
 
     /** Endings some services glue to every name; and names that only look like it. */

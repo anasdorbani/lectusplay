@@ -18,6 +18,7 @@ import '../pick.dart' show Folders;
 import '../parts.dart';
 import '../setup.dart';
 import '../subtitles.dart' show Online;
+import 'papers.dart';
 import '../version.dart';
 import 'own_lists.dart' show OwnListsScreen, PlaceIcon, placeMenu;
 import 'marks.dart' show Source;
@@ -122,7 +123,6 @@ class ChannelsPane extends StatelessWidget {
       Line('order', 'Order of channels', value: lib.byName ? 'By name' : 'By number', onTap: () => lib.byName = !lib.byName),
       _pick(context, 'play', 'Start with', 'startwith', 'home', const {'home': 'Home', 'live': 'Live TV', 'channel': 'The last channel'}),
       _flip(context, 'trophy', 'Live TV opens with live events', 'livefirst', on: 'On', off: 'Off'),
-      if (!kIsWeb) _flip(context, 'clock', 'Live scores from ESPN', 'scores', on: 'On', off: 'Off'),
       if (lib.groups('live').length > 3) Line('layers', 'Groups', onTap: () => Go.to(context, const GroupsScreen())),
       _pick(context, 'calendar', 'Keep the guide for', 'guideback', '3', const {'1': '1 day back', '3': '3 days back', '7': '7 days back'}),
       if (!kIsWeb || tapes.on) Line('record', 'Recordings', onTap: () => Go.to(context, const RecordingsScreen())),
@@ -149,7 +149,7 @@ class LookPane extends StatelessWidget {
 class AccountsPane extends StatelessWidget {
   const AccountsPane({super.key});
 
-  static Widget _logo(String from) => SizedBox(width: 44, child: Center(child: Source(from, height: from == 'IMDb' || from == 'TMDB' ? 18 : 24)));
+  static Widget _logo(String from) => SizedBox(width: 44, child: Center(child: Source(from, height: 18)));
 
   @override
   Widget build(BuildContext context) {
@@ -171,8 +171,8 @@ class AccountsPane extends StatelessWidget {
       const Rule(8, 8),
       if (!kIsWeb) ...[ // Home asks for everybody, without a key
       key(_logo('TMDB'), 'TMDB', 'Pictures, trailers, reviews', 'https://www.themoviedb.org/settings/api', const [('tmdb.key', 'API key', false)]),
-      key(_logo('IMDb'), 'OMDb', 'Marks', 'https://www.omdbapi.com/apikey.aspx', const [('omdb.key', 'API key', false)])],
-      Line(null, 'Trakt', lead: _logo('Trakt'), value: signed ? 'Signed in' : ready ? 'Sign in' : 'Lists and what you watch', onTap: () async {
+      key(const SizedBox(width: 44, child: Center(child: Ic('star', color: Hue.soft))), 'OMDb', 'Marks', 'https://www.omdbapi.com/apikey.aspx', const [('omdb.key', 'API key', false)])],
+      Line(null, 'Trakt', lead: const PlaceIcon('trakt'), value: signed ? 'Signed in' : ready ? 'Sign in' : 'Lists and what you watch', onTap: () async {
         if (signed) return placeMenu(context, 'trakt', set.traktLeave);
         if (!ready) {
           await typed(context, 'Trakt', const [('Client ID', '', false), ('Client secret', '', true)], (l) async {
@@ -201,8 +201,8 @@ class AccountsPane extends StatelessWidget {
         Line(null, 'Your lists', lead: const PlaceIcon('list'), value: switch (own.onHome.length) { 0 => 'As rows of Home', final n => '$n on Home' }, onTap: () => Go.to(context, const OwnListsScreen()), end: const Ic('right', size: 20, color: Hue.dim)),
       ],
       if (!kIsWeb) ...[const Rule(8, 8),
-      key(null, 'OpenSubtitles', 'More subtitles', 'https://www.opensubtitles.com/consumers', const [('os.key', 'API key', false), ('os.user', 'Username', false), ('os.pass', 'Password', true)]),
-      key(null, 'SubDL', 'More subtitles', 'https://subdl.com/panel/api', const [('subdl.key', 'API key', false)])],
+      key(null, 'OpenSubtitles', 'Find subtitles', 'https://www.opensubtitles.com/consumers', const [('os.key', 'API key', false), ('os.user', 'Username', false), ('os.pass', 'Password', true)]),
+      key(null, 'SubDL', 'Find subtitles', 'https://subdl.com/panel/api', const [('subdl.key', 'API key', false)])],
     ]);
   }
 }
@@ -395,9 +395,11 @@ class _AboutState extends State<AboutPane> {
       _flip(context, 'bell', 'Tell me about new versions', 'updates'),
     ],
     if (kIsWeb) Line('open', 'Get the apps', value: 'TV, phone, computer', said: 'Get the apps', onTap: () => Outside.open('${Uri.base.resolve('/get')}')),
+    Line('info', 'Terms of use', said: 'Terms of use', onTap: () => showPaper(context, 'terms')),
+    Line('lock', 'Privacy', said: 'Privacy', onTap: () => showPaper(context, 'privacy')),
     Line('list', 'Licences', value: 'MIT', said: 'Licences', onTap: () => showLicensePage(context: context, applicationName: 'LectusPlay', applicationVersion: version, applicationLegalese: 'MIT licence', useRootNavigator: true)),
     Padding(padding: const EdgeInsets.only(top: 10), child: Text(
-      '${kIsWeb ? 'Playback uses hls.js and mpegts.js (Apache 2.0)' : 'Playback uses mpv and FFmpeg (LGPL 2.1), on Android Media3 (Apache 2.0)'}. Icons by Lucide (ISC). This product uses the TMDB API but is not endorsed or certified by TMDB. '
+      'LectusPlay comes empty. Add only what you have the right to watch. ${kIsWeb ? 'Playback uses hls.js and mpegts.js (Apache 2.0)' : 'Playback uses mpv and FFmpeg (LGPL 3), on Android Media3 (Apache 2.0)'}. Icons by Lucide (ISC). This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. '
       'Suggestions, marks and critics’ words come from Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and TVmaze (CC BY-SA 4.0).', style: type(15, 500, Hue.dim, 22))),
   ]);
 }

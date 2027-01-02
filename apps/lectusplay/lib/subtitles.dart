@@ -96,14 +96,11 @@ class Lines {
 
 /// One file of subtitles that can be fetched.
 class Offer {
-  const Offer(this.name, {this.url = '', this.file = 0, this.deaf = false, this.downloads = 0, this.fps = 0, this.from = '', this.language = '', this.season = 0, this.number = 0});
+  const Offer(this.name, {this.url = '', this.file = 0, this.deaf = false, this.downloads = 0, this.from = '', this.language = '', this.season = 0, this.number = 0});
   final String name, url, from, language;
 
   /// Its number at OpenSubtitles, when there is no [url] yet.
   final int file, downloads, season, number;
-
-  /// A thousand times the frames a second it was made for, or 0.
-  final int fps;
 
   /// For people who don't hear: it also says what sounds there are.
   final bool deaf;
@@ -112,16 +109,14 @@ class Offer {
 /// What a subtitle is looked for.
 typedef Sought = ({String name, int year, int season, int number});
 
-/// Subtitles from the internet. Works without a key; with the person's own OpenSubtitles or SubDL key it finds more. The same places as Online.java of the TV app.
+/// Subtitles from the internet, with the person's own key for OpenSubtitles or SubDL: both want to know who asks. The same places as Online.java of the TV app.
 class Online {
   Online(this.lib);
   final Library lib;
 
   /// Where to ask; the tests say otherwise.
-  static final at = {'meta': 'https://v3-cinemeta.strem.io', 'subs': 'https://opensubtitles-v3.strem.io', 'os': 'https://api.opensubtitles.com/api/v1', 'subdl': 'https://api.subdl.com/api/v1', 'subdlfiles': 'https://dl.subdl.com'};
+  static final at = {'os': 'https://api.opensubtitles.com/api/v1', 'subdl': 'https://api.subdl.com/api/v1', 'subdlfiles': 'https://dl.subdl.com'};
   static const languages = {'en': 'English', 'fr': 'French', 'ar': 'Arabic', 'es': 'Spanish', 'de': 'German', 'it': 'Italian', 'pt-pt': 'Portuguese', 'tr': 'Turkish', 'nl': 'Dutch', 'pl': 'Polish'};
-  static const _three = {'en': ['eng'], 'fr': ['fra', 'fre'], 'ar': ['ara'], 'es': ['spa', 'spn'], 'de': ['deu', 'ger'], 'it': ['ita'], 'pt-pt': ['por', 'pob'], 'tr': ['tur'], 'nl': ['nld', 'dut'], 'pl': ['pol']};
-  static final _known = <String, String>{};
   static String? _token;
 
   String get _os => lib.choice('os.key', '');
@@ -147,50 +142,12 @@ class Online {
   static String _text(Object? v) => v == null ? '' : '$v';
   static int _int(Object? v) => int.tryParse(_text(v)) ?? 0;
 
-  /// With a key of the person's own, that one is asked first. [fps] is that of the film, or 0. The best match comes first.
-  Future<List<Offer>> find(Sought s, String language, double fps) async {
-    if (_os.isNotEmpty) { try { final l = await _own(s, language); if (l.isNotEmpty) return l; } catch (_) { /* then the open one */ } }
-    Object? bad;
-    final l = <Offer>[];
-    try { l.addAll(await _free(s, language, (fps * 1000).round())); } catch (e) { bad = e; }
-    if (_subdl.isNotEmpty) { try { l.addAll(await _more(s, language)); bad = null; } catch (e) { bad ??= e; } }
-    if (l.isEmpty && bad != null) throw bad;
-    return l;
-  }
+  bool get ready => _os.isNotEmpty || _subdl.isNotEmpty;
 
-  static String same(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-
-  /// The number of a title at IMDb by its name and year; empty when nobody knows it.
-  static Future<String> imdb(Sought s) async {
-    final show = s.number > 0, key = '$show/${same(s.name)}/${s.year}';
-    if (_known[key] case final id?) return id;
-    var id = '', second = '';
-    for (final o in _list((await _json('${at['meta']}/catalog/${show ? 'series' : 'movie'}/top/search=${Uri.encodeComponent(s.name)}.json'))['metas'])) {
-      final t = _text(o['id']);
-      if (!RegExp(r'^tt\d{5,10}$').hasMatch(t) || same(_text(o['name'])) != same(s.name)) continue;
-      final year = _int(RegExp(r'^\d{4}').firstMatch(_text(o['releaseInfo']))?[0]);
-      if (s.year == 0 || year == 0 || (year - s.year).abs() < 2) { id = t; break; }
-      if (show && second.isEmpty) second = t;                       // services often give the year of the last season
-    }
-    if (id.isEmpty) id = second;
-    if (id.isNotEmpty) _known[key] = id;
-    return id;
-  }
-
-  /// Lines made for another speed of the picture drift away from the voices.
-  static int _rank(Offer o, int fps) => (fps > 0 && o.fps > 0 && (o.fps - fps).abs() > 100 ? 2 : 0) + (o.deaf ? 1 : 0);
-  static List<Offer> _best(List<Offer> l, int fps, int most) => [for (var r = 0; r < 4; r++) ...l.where((o) => _rank(o, fps) == r)].take(most).toList();
-
-  Future<List<Offer>> _free(Sought s, String language, int fps) async {
-    final id = await imdb(s), codes = _three[language] ?? [language];
-    if (id.isEmpty) return const [];
-    final a = await _json('${at['subs']}/subtitles/${s.number > 0 ? 'series/$id:${s.season}:${s.number}' : 'movie/$id'}.json');
-    return _best([
-      for (final o in _list(a['subtitles'])) if (codes.contains(o['lang']) && _text(o['url']).startsWith('http')) () {
-        final name = _text(o['subtitleFileName']).replaceFirst(RegExp(r'\.(srt|sub|ass|ssa|vtt)$', caseSensitive: false), '');
-        return Offer(name, url: _text(o['url']), fps: _int(o['fpsMilli']), language: language, deaf: RegExp(r'\b(?:HI|SDH|CC)\b|hearing', caseSensitive: false).hasMatch(name));
-      }(),
-    ], fps, 15);
+  /// OpenSubtitles first, and SubDL when that has nothing.
+  Future<List<Offer>> find(Sought s, String language) async {
+    if (_os.isNotEmpty) { try { final l = await _own(s, language); if (l.isNotEmpty || _subdl.isEmpty) return l; } catch (_) { if (_subdl.isEmpty) rethrow; } }
+    return _subdl.isEmpty ? const [] : await _more(s, language);
   }
 
   Future<List<Offer>> _own(Sought s, String language) async {
@@ -204,12 +161,13 @@ class Online {
 
   /// SubDL answers only with a key of the person's own. Its files come zipped, sometimes a whole season in one.
   Future<List<Offer>> _more(Sought s, String language) async {
-    final id = await imdb(s).catchError((_) => ''), show = s.number > 0;
-    final q = [if (id.isEmpty) 'film_name=${Uri.encodeQueryComponent(s.name)}' else 'imdb_id=$id', if (id.isEmpty && !show && s.year > 0) 'year=${s.year}', show ? 'type=tv&season_number=${s.season}&episode_number=${s.number}' : 'type=movie', 'languages=${language.substring(0, 2).toUpperCase()}', 'subs_per_page=30', 'api_key=${Uri.encodeQueryComponent(_subdl)}'].join('&');
-    return _best([
+    final show = s.number > 0;
+    final q = ['film_name=${Uri.encodeQueryComponent(s.name)}', if (!show && s.year > 0) 'year=${s.year}', show ? 'type=tv&season_number=${s.season}&episode_number=${s.number}' : 'type=movie', 'languages=${language.substring(0, 2).toUpperCase()}', 'subs_per_page=30', 'api_key=${Uri.encodeQueryComponent(_subdl)}'].join('&');
+    final l = [
       for (final o in _list((await _json('${at['subdl']}/subtitles?$q'))['subtitles'])) if (_text(o['url']) case final u when u.isNotEmpty && (!show || _int(o['episode']) == 0 || _int(o['episode']) == s.number))
         Offer(_text(o['release_name']), url: u.startsWith('http') ? u : '${at['subdlfiles']}${u.startsWith('/') ? '' : '/'}$u', deaf: o['hi'] == true, from: 'SubDL', language: language, season: s.season, number: s.number),
-    ], 0, 10);
+    ];
+    return [...l.where((o) => !o.deaf), ...l.where((o) => o.deaf)].take(10).toList();
   }
 
   Future<Lines> fetch(Offer o, {double fps = 0}) async {

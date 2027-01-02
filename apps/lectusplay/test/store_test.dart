@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
+import 'package:lectusplay/releases.dart';
 import 'package:lectusplay/data.dart';
 import 'package:lectusplay/demo.dart';
-import 'package:lectusplay/scores.dart';
 import 'package:lectusplay/screens/title.dart';
 import 'package:lectusplay/shell.dart';
 import 'package:lectusplay/sport_art.dart';
@@ -21,16 +21,20 @@ void main() {
   String at(String n) => 'file:$from/$n';
 
   Library made() {
-    Demo.films.setAll(0, [for (final (i, (id, name, year, genre, plot)) in films.indexed) Item(id: Demo.films[i].id, kind: Kind.movie, name: name, poster: at('$id.jpg'), wide: at('$id-wide.jpg'), year: year, genre: genre, rating: i == 0 ? null : const [7.9, 7.4, 8.1, 7.6, 8.3][i % 5], minutes: 96 + i * 7, plot: plot, versions: Demo.films[i].versions, quality: i.isEven ? '4K' : 'Full HD', languages: 'EN')]);
+    Demo.films.setAll(0, [for (final (i, (id, name, year, genre, plot)) in films.indexed) Item(id: Demo.films[i].id, kind: Kind.movie, name: name, poster: at('$id.jpg'), wide: at('$id-wide.jpg'), year: year, genre: genre, rating: const [7.9, 7.4, 8.1, 7.6, 8.3][i % 5], minutes: 96 + i * 7, plot: plot, versions: Demo.films[i].versions, quality: i.isEven ? '4K' : 'Full HD', languages: 'EN')]);
     Demo.showsAll.setAll(0, [for (final (i, (id, name, plot)) in const [('keeper', 'The Keeper’s Log', 'Alone on a rock with a lamp and a radio, a keeper writes down everything the sea brings.'), ('rain', 'A House of Rain', 'A town learns what the river took.'), ('dawn', 'First Light', 'A harbour town before dawn.')].indexed)
       Item(id: Demo.showsAll[i].id, kind: Kind.show, name: name, poster: at('$id.jpg'), wide: at('$id-wide.jpg'), year: 2024 + i, genre: 'drama', seasons: 2 - i % 2, rating: const [8.2, 7.8, 7.5][i], plot: plot, versions: const [Version('a', 'English, Full HD')])]);
     sportArt.told.addAll({
       'Harbour City v Northgate': SportLook(one: 0xFF123A7A, two: 0xFF8A6611), 'Redmoor v Saint Alba': SportLook(one: 0xFF7A1428, two: 0xFF1F5A3E),
       'Lakeside v Eastferry': SportLook(one: 0xFF4A2A7A, two: 0xFF9A4A18),
       });
-    scores.told.addAll({'Harbour City v Northgate': const Score(state: 'in', minute: "67'", league: 'Premier Division', home: '2', away: '1'), 'Redmoor v Saint Alba': const Score(state: 'in', minute: "21'", league: 'League', home: '0', away: '0')});
     return Demo(at: DateTime(2026, 12, 28, 20, 59))..choose('livefirst', 'true');
   }
+
+  test('a copy from a store keeps films of one\u2019s own servers, and nothing of a TV service or a playlist', () async {
+    expect([for (final k in const ['home', 'folder', 'jellyfin', 'emby', 'plex', 'xtream', 'm3u', 'file', 'link', '']) Downs.ownServer(k)], [for (var i = 0; i < 10; i++) i < 5]);
+    expect([await Releases(mine: '1', system: 'ios').shop(), await Releases(mine: '1', system: 'linux').shop(), await Releases(mine: '1', system: 'macos').shop()], [true, false, false]);
+  });
 
   const sizes = [('play-phone', Size(360, 720), 3.0), ('play-tablet', Size(1280, 800), 2.0), ('iphone', Size(440, 956), 3.0), ('ipad', Size(1032, 1376), 2.0), ('mac', Size(1440, 900), 2.0)];
   for (final (n, s, sharp) in sizes) {

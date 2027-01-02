@@ -84,7 +84,7 @@ Future<void> options(BuildContext context, Item item, {VoidCallback? all, String
     if (r != null) (const Choice('Play from the start', icon: 'restart'), () => playItem(context, item, fromStart: true)),
     if (page) (const Choice('Details', icon: 'info'), () => Go.title(context, item)),
     (Choice(saved ? 'Remove from my list' : 'Save to my list', icon: saved ? 'heart_full' : 'heart'), () => lib.save(item.id, !saved)),
-    if (lib.downs.there && !show) lib.downs.of(item) == null ? (const Choice('Download', icon: 'download'), () => takeAlong(context, item, version: version)) : (const Choice('Your download', icon: 'download'), () => downMenu(context, lib.downs.of(item)!)),
+    if (lib.downs.may(item) && !show) lib.downs.of(item) == null ? (const Choice('Download', icon: 'download'), () => takeAlong(context, item, version: version)) : (const Choice('Your download', icon: 'download'), () => downMenu(context, lib.downs.of(item)!)),
     (Choice(done ? 'Mark as not watched' : 'Mark as watched', icon: done ? 'eye_off' : 'eye'), () => watched()),
     if (ownListsOf(lib) case final own?) (Choice('Rate', icon: 'star', note: own.rated(item) == 0 ? '' : '${own.rated(item)} of 10'), () => rateIt(context, item)),
     if (item.versions.length > 1) (const Choice('Versions', icon: 'version'), () => versions()),

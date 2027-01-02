@@ -157,6 +157,13 @@ final class Games {
     }
 
     /** A name without what one guide writes and another leaves out. */
+    private static boolean same(String a, String b) { return a.equals(b) || Math.min(a.length(), b.length()) > 3 && (a.contains(b) || b.contains(a)); }
+    /** The same two sides, in any order, within three hours. */
+    static boolean same(Game a, Game b, long now) {
+        if (a.away.isEmpty() || b.away.isEmpty() || Math.abs((a.start == 0 ? now : a.start) - (b.start == 0 ? now : b.start)) >= 3 * 3600000L) return false;
+        final String x = key(a.home), y = key(a.away), v = key(b.home), w = key(b.away);
+        return same(x, v) && same(y, w) || same(x, w) && same(y, v);
+    }
     static String key(String name) {
         StringBuilder all = new StringBuilder(), some = new StringBuilder();
         for (String w : name.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) { all.append(w); if (!PLAIN.contains(w)) some.append(w); }
@@ -338,13 +345,12 @@ final class Games {
         private final String a, b;
         private final int left, right;
         private final float round;
-        private final boolean two, apart;
+        private final boolean two;
         private final android.graphics.drawable.Drawable symbol;
-        /** `apart`: how it stands is written between the two. */
-        Duel(Ui ui, String home, String away, SportArt.Look k, android.graphics.drawable.Drawable symbol, boolean apart, float round) {
+        Duel(Ui ui, String home, String away, SportArt.Look k, android.graphics.drawable.Drawable symbol, float round) {
             two = !away.isEmpty();
             a = symbol == null ? letters(home) : ""; b = two ? letters(away) : ""; left = k.one; right = two ? k.two : k.one;
-            this.round = round; this.symbol = symbol; this.apart = apart;
+            this.round = round; this.symbol = symbol;
             p.setTypeface(ui.title("", 20).getTypeface());
             p.setTextAlign(android.graphics.Paint.Align.CENTER);
         }
@@ -376,8 +382,8 @@ final class Games {
             c.drawPath(all, p);
             p.setShader(null);
             if (symbol != null) { int z = Math.round(h * .25f), y = Math.round(h * .52f); symbol.setBounds(Math.round(x) - z, y - z, Math.round(x) + z, y + z); symbol.draw(c); }
-            crest(c, a, !two ? x : w * (apart ? .18f : .25f), h);
-            crest(c, b, w * (apart ? .82f : .75f), h);
+            crest(c, a, !two ? x : w * .25f, h);
+            crest(c, b, w * .75f, h);
             c.restore();
         }
         /** A shield with the letters: no marks of clubs, those belong to them. */
