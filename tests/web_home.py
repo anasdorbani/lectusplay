@@ -109,6 +109,8 @@ class Page:
             try: await b.click(force=True, timeout=5000 if more < 4 else LONG); break
             except Error:                               # drawn anew at that moment
                 if more == 4: raise
+                await self.g.wait_for_timeout(1500)
+                if not await b.count(): break           # the click did work, only late: a second one would hit whatever is there now
         await self.g.wait_for_timeout(150)
 
     async def type(self, label, text):
