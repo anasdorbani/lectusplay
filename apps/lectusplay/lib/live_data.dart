@@ -55,3 +55,7 @@ abstract interface class LiveLibrary {
   /// How many screens the service of this title allows at a time; 0 when it does not say.
   int screens(String id);
 }
+
+/// Another text as soon as the channels are others: a service switched on or off, an update, or somebody else.
+/// The pages of live TV stay open behind the others and ask again when it changes.
+String channelsOf(Library lib) => '${lib.me.id} ${[for (final s in lib.services) if (s.on) '${s.id} ${s.updated} ${s.channels}'].join(',')} ${lib.groups('live').join('|')}';

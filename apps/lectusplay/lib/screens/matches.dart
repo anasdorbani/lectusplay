@@ -269,14 +269,21 @@ class _MatchesState extends State<MatchesScreen> {
   List<Game>? all;
   String sport = '';
   late final Timer _minute = Timer.periodic(const Duration(minutes: 1), (_) { if (mounted) setState(() {}); });
+  String _from = '';
   @override
-  void initState() { super.initState(); _minute; _load(); }
+  void initState() { super.initState(); _minute; }
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final now = channelsOf(LibraryOf.of(context));
+    if (now != _from) { _from = now; unawaited(_load(now)); }
+  }
   @override
   void dispose() { _minute.cancel(); super.dispose(); }
-  Future<void> _load() async {
+  Future<void> _load(String from) async {
     var l = const <Game>[];
     try { l = await matchesOf(LibraryOf.read(context))?.matches() ?? const []; } catch (_) { /* then there are none */ }
-    if (!mounted) return;
+    if (!mounted || from != _from) return;
     setState(() => all = once(l, LibraryOf.read(context).now));
   }
 
@@ -382,16 +389,23 @@ class _LiveFrontState extends State<LiveFront> {
   bool? events;
   bool _any = false;
   @override
-  void didChangeDependencies() { super.didChangeDependencies(); if (events == null) unawaited(_look()); }
-  Future<void> _look() async {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final now = channelsOf(LibraryOf.of(context));
+    if (now != _from) { _from = now; unawaited(_look(now)); }
+  }
+  String _from = '';
+  Future<void> _look(String from) async {
     final lib = LibraryOf.read(context);
     if (lib.choice('livefirst', alone ? 'false' : 'true') != 'true') { if (mounted) setState(() => events ??= false); return; }
     final end = lib.now.add(const Duration(hours: 12)), reads = (matchesOf(lib)?.matches() ?? Future.value(const <Game>[])).then((l) => l.any((m) => m.start == null || m.start!.isBefore(end))).catchError((_) => false);
     // A guide that takes longer: first the channels, which show the way here as soon as it is read.
     final soon = await reads.timeout(const Duration(seconds: 2), onTimeout: () => false);
-    if (mounted) setState(() { _any = soon; events ??= soon; });
+    if (!mounted || from != _from) return;
+    setState(() { _any = soon; events ??= soon; });
     final any = soon || await reads;
-    if (mounted && any != _any) setState(() => _any = any);
+    // Another service may have no events at all: then its channels.
+    if (mounted && from == _from) setState(() { _any = any; if (!any) events = false; });
   }
   @override
   Widget build(BuildContext context) => switch (events) {

@@ -60,6 +60,7 @@ class _LiveScreenState extends State<LiveScreen> {
   Channel? _hid;
   int _hidAt = 0;
   late int _made = ownOf(lib)?.channelTurn ?? 0; // what was made of the channels, as it was last asked for
+  late String _from = channelsOf(lib); // the services that [channels] come from
   late final wide = _Wide(lib.now);
   Channel? chosen;
   Channel? _want;
@@ -106,6 +107,7 @@ class _LiveScreenState extends State<LiveScreen> {
     super.didChangeDependencies();
     LibraryOf.of(context);
     if (ownOf(lib)?.channelTurn case final n? when n != _made) { _made = n; if (_begun) _fresh(); }
+    if (channelsOf(lib) case final n when n != _from) { _from = n; if (_begun) _others(); }
     if (_begun && _byName != lib.byName) { _byName = lib.byName; _load(); }
     if (_region != lib.region) { _region = lib.region; _sift(); if (searching) _typed(field.text); _show(); }
     final seen = TickerMode.valuesOf(context).enabled;
@@ -217,6 +219,26 @@ class _LiveScreenState extends State<LiveScreen> {
     } catch (_) {}
   }
 
+  /// The services are others: their groups, their channels, and no picture from one that is switched off.
+  Future<void> _others() async {
+    bool off(Channel? c) => int.tryParse(c?.id.split(':').first ?? '') is int && !lib.services.any((s) => s.on && c!.id.startsWith('${s.id}:'));
+    if (off(chosen)) {
+      if (deck.playing?.live == true && !deck.kept) deck.close();
+      _hid = null; chosen = _want = null; trouble = '';
+    }
+    if (off(_before)) _before = null;
+    final g = group;
+    if (g.own.isEmpty && g != Place.recent) {
+      // A group that the other service has too stays open.
+      final there = {...lib.groups('live')};
+      if (g.inside != null || ![g.whole.isEmpty ? g.name : g.whole, ...g.from].any(there.contains)) group = Place(_firstGroup());
+    }
+    await _fresh();
+    if (!mounted) return;
+    if (searching) _typed(field.text);
+    if (chosen == null && _seen) _again();
+  }
+
   Future<void> _hide(Channel c) async {
     setState(() { _hidAt = math.max(0, channels?.indexWhere((x) => x.id == c.id) ?? 0); _hid = c; });
     if (!await did(context, ownOf(lib)!.hide([c.id], true)) && mounted) setState(() => _hid = null);
@@ -259,7 +281,10 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   /// Not after the sleep timer: then it waits for a press, or for coming back to this page.
-  void _again() { if (chosen case final c? when !PlayerScreen.slept && !deck.kept && deck.playing?.channel?.id != c.id) _play(c); }
+  void _again() {
+    if (chosen == null && channels?.firstOrNull != null && !PlayerScreen.slept && !deck.kept) { _play(channels!.first); return; }
+    if (chosen case final c? when !PlayerScreen.slept && !deck.kept && deck.playing?.channel?.id != c.id) _play(c);
+  }
 
   Future<void> _play(Channel c) async {
     if (_want?.id == c.id) return;
@@ -405,7 +430,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (widget.events case final back?) Padding(padding: const EdgeInsets.only(right: 10), child: Round('back', 'Live events', back)),
     Expanded(child: Align(alignment: Alignment.centerLeft, child: Press(
       label: '${group.name}, choose a group', onTap: _groups,
-      child: SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(size, 700))), const SizedBox(width: 8), Ic('down', size: size)]))))),
+      child: SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: group.name.length < 15 ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(group.name, maxLines: 1, style: type(size, 700))) : Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(size, 700))), const SizedBox(width: 8), Ic('down', size: size)]))))),
     Round('order', lib.byName ? 'Order: by name' : 'Order: by number', () { lib.byName = !lib.byName; say(context, lib.byName ? 'By name' : 'By number'); }, inner: 22, color: _none),
     Round('search', 'Search channels and programmes', _open, inner: 22, color: _none),
   ]);
@@ -449,7 +474,7 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   /// What is on, and what comes next. [short] keeps one line of it.
-  Widget _info(double size, {bool next = false, bool short = false, bool day = true, double line = 200}) => chosen == null ? const SizedBox.shrink() : Guided(chosen!, guides, builder: (context, g) {
+  Widget _info(double size, {int lines = 1, bool next = false, bool short = false, bool day = true, double line = 200}) => chosen == null ? const SizedBox.shrink() : Guided(chosen!, guides, builder: (context, g) {
     final c = chosen!, i = (g ?? const <Programme>[]).indexWhere((p) => p.on(lib.now)), now = i < 0 ? null : g![i], big = size > 25;
     final name = Text(short && now != null ? now.name : c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: short ? type(17, 700) : type(15, 600, Hue.soft));
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -461,7 +486,7 @@ class _LiveScreenState extends State<LiveScreen> {
       ])),
       if (!short) ...[
         SizedBox(height: size * .12),
-        Semantics(header: true, child: Text(now?.name ?? c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(size, 700, const Color(0xFFFFFFFF), (size * 1.18).roundToDouble(), size * -.01))),
+        Semantics(header: true, child: Text(now?.name ?? c.name, maxLines: lines, overflow: TextOverflow.ellipsis, style: type(size, 700, const Color(0xFFFFFFFF), (size * 1.18).roundToDouble(), size * -.01))),
         SizedBox(height: size * .36),
         if (now != null) Row(children: [
           Text(clock(now.start), style: type(14, 600, Hue.soft)), const SizedBox(width: 12), Flexible(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: line), child: Far(now.part(lib.now), height: 4))), const SizedBox(width: 12),
@@ -493,6 +518,8 @@ class _LiveScreenState extends State<LiveScreen> {
     switch (room) {
       case Room.phone when s.width > s.height: return (right(s.width * .664, s.height * .82), const Melt(left: .34, bottom: .42));
       case Room.phone when searching: final w = (s.width * .554).roundToDouble(); return (Rect.fromLTWH(s.width - w, safe.top, w, w * 9 / 16), const Melt(left: .34, top: .1, bottom: .3));
+      // Broad and low, such as an iPhone Duo that is closed: a lower picture at the right, or hardly a channel would be in sight.
+      case Room.phone when s.width > 430 && s.height < 720: final w = (s.height * .3 * 16 / 9).roundToDouble(); return (Rect.fromLTWH(s.width - w, safe.top, w, w * 9 / 16), const Melt(left: .3, top: .08, bottom: .32));
       case Room.phone || Room.upright: return (Rect.fromLTWH(0, safe.top, s.width, s.width * 9 / 16), const Melt(top: .08, bottom: .32));
       case Room.wide || Room.desk: final (w, h) = searching ? (.5, .5) : const [(.604, .56), (.667, .62), (.479, .43)][wide.level]; return (right(s.width * w, s.height * h), const Melt(left: .36, bottom: .42));
     }
@@ -556,7 +583,7 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget _upright(Rect home) => Padding(padding: EdgeInsets.only(top: home.bottom - 56), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     Padding(padding: const EdgeInsets.symmetric(horizontal: 36), child: _info(38, day: false, line: 300)), const SizedBox(height: 24),
     Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Padding(padding: const EdgeInsets.only(left: 36), child: searching ? _field() : _head(26)), const SizedBox(height: 10), const RegionChips(pad: EdgeInsets.only(left: 36), after: 10), Expanded(child: _list(EdgeInsets.fromLTRB(26, 0, 0, barSpace(context).bottom)))])),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Padding(padding: const EdgeInsets.only(left: 36), child: searching ? _field() : _head(26)), const SizedBox(height: 10), ClipRect(child: const RegionChips(pad: EdgeInsets.only(left: 36), after: 10)), Expanded(child: _list(EdgeInsets.fromLTRB(26, 0, 0, barSpace(context).bottom)))])),
       const SizedBox(width: 24),
       Expanded(child: Padding(padding: const EdgeInsets.only(right: 26, top: 54), child: _day(barSpace(context).bottom))),
     ])),
