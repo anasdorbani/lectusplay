@@ -1,6 +1,8 @@
 # Changes
 
-## Next
+## 0.5.2
+
+Live sport without the logos of clubs and leagues.
 
 - **No logos of clubs and leagues any more**, and no photos of events. Each team stands on its colours with a shield and its letters; a race, a fight night or a tournament has the symbol of its sport.
 - **TheSportsDB is not asked any more**, so no name of a team leaves your device. The switch for it in Settings is gone.
