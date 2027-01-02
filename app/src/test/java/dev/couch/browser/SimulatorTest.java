@@ -1733,6 +1733,8 @@ public class SimulatorTest {
         until(() -> !app.tv.games.week().isEmpty());
         Games.Game g = app.tv.games.week().get(0);
         assertEquals("Harbour City v Northgate", g.name());
+        // A day lasts until five in the morning, and the test service may have none left in its last hours.
+        org.junit.Assume.assumeFalse("no match before five in the morning", app.tv.games.today().isEmpty());
         until(() -> { HomeRows r = app.discover.rowsOfHome.now(); return r != null && r.rows.containsKey("Sport today"); });
         for (int i = 0; i < 20 && !label(focus()).startsWith("Harbour City v"); i++) press(DOWN);
         picture("tv-sport");
@@ -1776,7 +1778,9 @@ public class SimulatorTest {
         // The test service has a match every few hours: what is on top depends on the clock.
         final long now = System.currentTimeMillis();
         boolean on = app.tv.games.coming().stream().anyMatch(g -> g.start > 0 && g.now(now));
-        assertEquals(h.lines().toString(), on ? "Live now" : "Later today", h.lines().get(0));
+        boolean later = !app.tv.games.today().isEmpty();          // else the next one comes after five in the morning, when another day begins
+        if (on || later) assertEquals(h.lines().toString(), on ? "Live now" : "Later today", h.lines().get(0));
+        else assertTrue(h.lines().toString(), h.lines().contains("Today") && !h.lines().contains("Live now") && !h.lines().contains("Later today"));
         idle(); picture("tv-live-events");
         if (on) assertEquals("Watch", label(focus()));
         press(DOWN); idle(); picture("tv-live-events-row");
