@@ -21,6 +21,8 @@ def app():
     with ThreadPoolExecutor(3) as pool: list(pool.map(one, SIZES))
     for n, size in SIZES.items():
         for f in sorted((P / f'.toolchain/run/store-{n}/build/look/store').glob(n + '-*.png')): save(Image.open(f), f'{n}/{f.stem[len(n) + 1:]}.png', size)
+    # The size the App Store asks for first; it is the large iPhone in the same shape.
+    for f in sorted((OUT / 'iphone').glob('*.png')): save(Image.open(f).convert('RGB').resize((1206, 2622), Image.LANCZOS), 'iphone-medium/' + f.name, (1206, 2622))
 
 def tv():
     fake = subprocess.Popen([sys.executable, str(P / 'tests/fake_tv.py')], env=dict(os.environ, STUDIO=str(STUDIO)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -57,7 +57,15 @@ Google Play: Video Players & Editors. App Store: Entertainment, second Photo & V
 
 ## For the people who check it
 
-LectusPlay is a player and comes with no content. To try it without a login: open the app, choose the link or playlist, and type the address of the sample list given with this note. It holds only films that are free to show. Everything works without an account. The app connects to addresses the user types, which are often inside the home and without a certificate; this is why plain connections are allowed.
+LectusPlay is a media player. It comes with no content and needs no account.
+
+To try it: open the app, choose to add what you watch, then Playlist, and paste this link:
+https://anasdorbani.com/lectusplay/sample.m3u
+It holds seven free films of the Blender Foundation under Creative Commons licences. They appear in Movies.
+
+The app connects to addresses the user types. These are often inside the user's own home and without a certificate; this is why plain connections are allowed, and why the app asks for the local network.
+
+All films and teams in the screenshots are made up.
 
 ## Google Play: data safety
 
