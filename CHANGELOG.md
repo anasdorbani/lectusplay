@@ -1,6 +1,8 @@
 # Changes
 
-## Next
+## 0.6.0
+
+LectusPlay on your watch, and another service at once.
 
 - **Changing over to another service** works at once: channels, groups, live events and search are those of the other one, on the TV, phones and computers. Until now Live TV kept the old ones until the app was opened again.
 - **LectusPlay on the watch**, for Apple Watch and watches with Wear OS: play, pause, 10 seconds back or on, the next channel and the volume for your TV; what is on now on your favourite channels; and your match reminders, with “Watch on TV”.

@@ -1,6 +1,6 @@
 [package]
 name = "lectusplay-home"
-version = "0.5.3"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 description = "Keeps the LectusPlay apps of one home together. See docs/home.md."

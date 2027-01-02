@@ -2,7 +2,7 @@
 
 GitHub builds everything: `.github/workflows/release.yml`. `check.yml` runs the quick tests on every push.
 
-1. Put the same version into `app/build.gradle` (also a higher `versionCode`), `apps/lectusplay/pubspec.yaml` (also a higher number after the `+`) and `apps/home/Cargo.toml`. In `CHANGELOG.md` its part begins with `## 0.1.0`; the apps show the first lines of it.
+1. `apps/pack/bump.sh 0.1.0` gives every app the same version. The entries in the stores get it too. In `CHANGELOG.md` its part begins with `## 0.1.0`; the apps show the first lines of it.
 2. Try: on GitHub under Actions, release, "Run workflow". It builds all files and publishes nothing; they are at the end of the run's page, as `release`.
 3. Publish: `git tag v0.1.0 && git push origin v0.1.0`. The release appears when every file is there, never half.
 
