@@ -50,6 +50,11 @@
 			</array>
 		</dict>
 	</array>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.entertainment</string>
+	<!-- Only what the system gives: HTTPS -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>LectusPlay uses your Wi-Fi to keep your devices together, to play films of your own servers, and to be the remote of your TV.</string>
 </dict>

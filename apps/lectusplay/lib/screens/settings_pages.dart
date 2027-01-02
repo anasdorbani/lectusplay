@@ -390,7 +390,7 @@ class _AboutState extends State<AboutPane> {
   Widget build(BuildContext context) => _rows([
     Padding(padding: const EdgeInsets.only(top: 4, bottom: 14), child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [const Flexible(child: FittedBox(child: Logo(height: 40))), const SizedBox(width: 14), Text(version, style: type(17, 500, Hue.soft))])),
     // There the store does it, and a page is as new as its Home.
-    if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS) ...[
+    if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS && !Outside.receipt) ...[
       Line('reload', 'Look for a new version', onTap: busy ? null : _look, end: busy ? const SizedBox(width: 24, height: 24, child: Turning()) : null),
       _flip(context, 'bell', 'Tell me about new versions', 'updates'),
     ],

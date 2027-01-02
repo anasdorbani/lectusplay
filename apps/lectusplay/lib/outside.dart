@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,9 @@ import 'parts.dart';
 /// Opens a page in the browser of the device.
 abstract final class Outside {
   static const _phone = MethodChannel('lectusplay/install');
+
+  /// A copy from the Mac App Store carries a receipt. The store brings its new versions.
+  static final bool receipt = !kIsWeb && Platform.isMacOS && File('${File(Platform.resolvedExecutable).parent.parent.path}/_MASReceipt/receipt').existsSync();
 
   /// A test puts its own here.
   static Future<bool> Function(String url) open = _open;

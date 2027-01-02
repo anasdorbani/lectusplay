@@ -124,7 +124,7 @@ void main() {
 
   test('a copy from a store keeps films of one\u2019s own servers, and nothing of a TV service or a playlist', () async {
     expect([for (final k in const ['home', 'folder', 'jellyfin', 'emby', 'plex', 'xtream', 'm3u', 'file', 'link', '']) Downs.ownServer(k)], [for (var i = 0; i < 10; i++) i < 5]);
-    expect([await Releases(mine: '1', system: 'ios').shop(), await Releases(mine: '1', system: 'linux').shop(), await Releases(mine: '1', system: 'macos').shop()], [true, false, false]);
+    expect([await Releases(mine: '1', system: 'ios').shop(), await Releases(mine: '1', system: 'linux').shop(), await Releases(mine: '1', system: 'macos', receipt: false).shop(), await Releases(mine: '1', system: 'macos', receipt: true).shop()], [true, false, false, true]);
   });
 
   const sizes = [('play-phone', Size(360, 720), 3.0), ('play-tablet', Size(1280, 800), 2.0), ('iphone', Size(440, 956), 3.0), ('iphone-duo', Size(669, 951), 3.0), ('ipad', Size(1032, 1376), 2.0), ('mac', Size(1440, 900), 2.0)];

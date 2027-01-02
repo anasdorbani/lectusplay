@@ -5,13 +5,16 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
 import 'data.dart';
+import 'outside.dart';
 
 /// New versions of a copy that did not come from a store: found among the releases, fetched, checked, handed to the system.
 class Releases {
-  Releases({required this.mine, this.at = 'https://api.github.com/repos/anasdorbani/lectusplay/releases?per_page=20', String? system, String? image}) : system = system ?? Platform.operatingSystem, image = image ?? Platform.environment['APPIMAGE'] ?? '';
+  Releases({required this.mine, this.at = 'https://api.github.com/repos/anasdorbani/lectusplay/releases?per_page=20', String? system, String? image, bool? receipt}) : receipt = receipt ?? Outside.receipt, system = system ?? Platform.operatingSystem, image = image ?? Platform.environment['APPIMAGE'] ?? '';
   final String mine, at, system;
   /// Linux: the AppImage this copy runs from. Empty for one from a package.
   final String image;
+  /// Mac: came from the App Store.
+  final bool receipt;
   static const _phone = MethodChannel('lectusplay/install');
   String _url = '', _sum = '';
 
@@ -51,7 +54,7 @@ class Releases {
   ].take(4).toList();
 
   /// Came from a store, or from a package of Linux: that keeps it up to date.
-  Future<bool> fromStore() async => system == 'ios' || system == 'linux' && image.isEmpty || system == 'android' && await _phone.invokeMethod<bool>('store') == true;
+  Future<bool> fromStore() async => system == 'ios' || system == 'macos' && receipt || system == 'linux' && image.isEmpty || system == 'android' && await _phone.invokeMethod<bool>('store') == true;
 
   /// Came from the App Store or Google Play. Theirs are the rules about what may be kept (lib/loads.dart).
   Future<bool> shop() async => system != 'linux' && await fromStore();
