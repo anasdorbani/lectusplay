@@ -214,6 +214,7 @@ async def main(first, second, third, fourth):
             m = await browser(state=state)
             await m.open()
             await m.tap('Mia', exact=True)
+            await m.tap('Movies', exact=True)          # on Home it moves down when another browser has watched a channel meanwhile
             await m.tap('The General', exact=True)
             await m.sees('Version', 'Save to my list')
             await m.snap('title')

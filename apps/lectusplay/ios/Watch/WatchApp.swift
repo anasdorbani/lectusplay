@@ -3,7 +3,7 @@ import UserNotifications
 import WatchKit
 
 final class Delegate: NSObject, WKApplicationDelegate {
-  func applicationDidFinishLaunching() { if Sample.name == nil { Phone.one.begin() } }
+  func applicationDidFinishLaunching() { if let s = Sample.name { Sample.show(s, Model.shared) } else { Phone.one.begin() } }
   func handle(_ tasks: Set<WKRefreshBackgroundTask>) {
     for t in tasks { if let w = t as? WKWatchConnectivityRefreshBackgroundTask { Phone.one.wait(for: w) } else { t.setTaskCompletedWithSnapshot(false) } }
   }
@@ -42,7 +42,7 @@ struct Root: View {
         }.tabViewStyle(.verticalPage).background(.black)
           .navigationDestination(for: String.self) { ChannelPage(m: m, id: $0) }
       }.sheet(isPresented: $devices) { DevicesPage(m: m) }
-        .onAppear { if let s = Sample.name { Sample.show(s, m); devices = s == "devices" } }
+        .onAppear { devices = Sample.name == "devices" }
     }
   }
 }
