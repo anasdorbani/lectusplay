@@ -265,7 +265,7 @@ def guide():
     page('guide.html', 'How to use LectusPlay', 'The guide of LectusPlay: your own films on every device, LectusPlay Home as your private cloud, TV, the player, people, and what to do when something is wrong.', f'<main id="main" class="wrap start">\n{first}\n{find()}\n<div class="groups">{all_}</div>\n{moved}\n</main>', 'guide-start')
 
 def own(name): return read(R / 'src' / name)
-(R / 'icon.svg').write_text(read(BRAND / 'lectusplay-icon.svg'))
+(R / 'icon.svg').write_text(read(BRAND / 'lectusplay-icon.svg').replace('#6D28D9', '#2A1254'))  # the deep purple of the page
 page('index.html', 'LectusPlay: your own streaming service', 'Put your films, shows, music and live TV on a computer at home and watch them on every screen. Free and open source, and compared with Plex, Jellyfin, Emby, Kodi, TiviMate and UHF.', own('index.html'), 'front')
 page('download.html', 'Download LectusPlay', 'LectusPlay for Fire TV, Android, Windows, Mac, Linux and iPhone, and LectusPlay Home for a server in your house, with the steps for each.', own('download.html'))
 page('tv/index.html', 'LectusPlay for your TV', 'One button that gets LectusPlay on a Fire TV or Android TV.', own('tv.html'), 'tv-page', False)
