@@ -1,4 +1,4 @@
-"""Makes the pictures for Google Play and the App Store in out/store-pictures: python3 docs/store/make.py [app] [tv] [brand]
+"""Makes the pictures for Google Play and the App Store in out/store-pictures: python3 docs/store/make.py [app] [tv] [brand], or one size alone, such as iphone-duo
 Screens of the app itself with made-up teams, and films that docs/pictures/studio.py draws, so that nothing in them belongs to anybody else. Needs Pillow and numpy."""
 import os, pathlib, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -6,8 +6,8 @@ from PIL import Image, ImageDraw, ImageFont
 P = pathlib.Path(__file__).resolve().parents[2]
 OUT, STUDIO, SIM = P / 'out/store-pictures', P / 'out/studio', P / 'app/build/sim'
 want = set(sys.argv[1:]) or {'app', 'tv', 'brand'}
-# What each store asks for, and the largest number of pictures we give it
-SIZES = {'play-phone': (1080, 2160), 'play-tablet': (2560, 1600), 'iphone': (1320, 2868), 'ipad': (2064, 2752), 'mac': (2880, 1800)}
+# What each store asks for, and the largest number of pictures we give it. iphone-duo is the open screen of the iPhone that opens like a book.
+SIZES = {'play-phone': (1080, 2160), 'play-tablet': (2560, 1600), 'iphone': (1320, 2868), 'iphone-duo': (2007, 2853), 'ipad': (2064, 2752), 'mac': (2880, 1800)}
 
 def save(im, name, size=None):
     im = im.convert('RGB')                       # the stores take no transparent pictures
@@ -15,14 +15,15 @@ def save(im, name, size=None):
     (OUT / name).parent.mkdir(parents=True, exist_ok=True); im.save(OUT / name, optimize=True); print(name, im.size)
 
 def app():
+    sizes = {n: s for n, s in SIZES.items() if n in want or 'app' in want}
     def one(n):
-        r = subprocess.run(['bash', str(P / 'apps/t.sh'), 'store-' + n, 'test', 'test/store_test.dart', '--plain-name', n], env=dict(os.environ, STORE='1', STUDIO=str(STUDIO)), capture_output=True, text=True)
+        r = subprocess.run(['bash', str(P / 'apps/t.sh'), 'store-' + n, 'test', 'test/store_test.dart', '--name', f'^{n}$'], env=dict(os.environ, STORE='1', STUDIO=str(STUDIO)), capture_output=True, text=True)
         if r.returncode: sys.exit(r.stdout[-3000:])
-    with ThreadPoolExecutor(3) as pool: list(pool.map(one, SIZES))
-    for n, size in SIZES.items():
-        for f in sorted((P / f'.toolchain/run/store-{n}/build/look/store').glob(n + '-*.png')): save(Image.open(f), f'{n}/{f.stem[len(n) + 1:]}.png', size)
+    with ThreadPoolExecutor(3) as pool: list(pool.map(one, sizes))
+    for n, size in sizes.items():
+        for f in sorted((P / f'.toolchain/run/store-{n}/build/look/store').glob(n + '-[0-9]*.png')): save(Image.open(f), f'{n}/{f.stem[len(n) + 1:]}.png', size)
     # The size the App Store asks for first; it is the large iPhone in the same shape.
-    for f in sorted((OUT / 'iphone').glob('*.png')): save(Image.open(f).convert('RGB').resize((1206, 2622), Image.LANCZOS), 'iphone-medium/' + f.name, (1206, 2622))
+    for f in sorted((OUT / 'iphone').glob('*.png')) if 'iphone' in sizes else []: save(Image.open(f).convert('RGB').resize((1206, 2622), Image.LANCZOS), 'iphone-medium/' + f.name, (1206, 2622))
 
 def tv():
     fake = subprocess.Popen([sys.executable, str(P / 'tests/fake_tv.py')], env=dict(os.environ, STUDIO=str(STUDIO)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -49,4 +50,4 @@ def brand():
 if __name__ == '__main__':
     if not (STUDIO / 'tide.jpg').exists(): subprocess.run([sys.executable, str(P / 'docs/pictures/studio.py'), str(STUDIO)], env=dict(os.environ, TITLE='150'), check=True)
     for n, f in (('brand', brand), ('app', app), ('tv', tv)):
-        if n in want: f()
+        if n in want or n == 'app' and want & set(SIZES): f()

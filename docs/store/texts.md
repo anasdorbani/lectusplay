@@ -1,55 +1,78 @@
 # The texts for the stores
 
-One text for both stores. Nothing in it names another company's app, a TV provider or a real film: both stores refuse that.
+One text for both stores. It names no TV provider and no real film: both stores refuse that. Servers and kinds of login are named only to say what can be added, in the description and never in the title.
 
 ## Name
 
-LectusPlay: TV & Video Player
+LectusPlay IPTV & Video Player
 
 ## Subtitle, App Store (30)
 
-Your own streaming service
+Stream to every screen you own
 
 ## Short description, Google Play (80)
 
-Your films, shows, music and live TV from home, on every screen. Free, no ads.
+Fast, light IPTV player for M3U, Xtream, portals and your own films. No ads.
 
 ## Promotional text, App Store (170)
 
-Live events first: open Live TV and see what is on now and later today, with one press to watch it.
+Fast, light and complete: your IPTV and your own films in one app. Sync, the whole TV guide and reminders are included, with no ads and no subscription.
 
 ## Keywords, App Store (100)
 
-media,player,library,home,server,movies,shows,iptv,m3u,playlist,guide,epg,record,nas,cast,subtitles
+m3u,xtream,stalker,portal,playlist,live,tv,epg,guide,home,media,server,nas,movies,films,cast,sync
 
 ## Description (4000)
 
-LectusPlay turns the films, shows, music and channels you already have into your own streaming service.
+One fast, light app for your IPTV and your own films, on every screen you own. Everything is included: no ads, no watermark, no subscription.
 
-It comes empty. You add your own films, a media server you run, or the playlist or login of a TV service you pay for. LectusPlay sells no channels and has none to give.
+Stop on your phone and go on with the TV in the living room, even when they are different brands. LectusPlay runs on phones, tablets, computers and TVs, and in a browser.
 
-YOUR OWN FILMS
-Put your films on a computer at home with LectusPlay Home, which is free too. They appear with posters, stories, cast and ratings on your TV, phone, tablet and computer. Stop on one and go on with another.
+FAST AND LIGHT
+- Made for very big lists: search answers with every letter you type, also among 200,000 titles
+- Your lists stay on your device and are there when you open the app
+- Goes on by itself when the connection drops or an address stops working
+- A small app that does the work of several
 
-LIVE TV
-See what is on now and later today: matches, races and fights from your own guide, and all your channels one press away. Go back to programmes you missed, record them, and watch two or four channels at once when your service allows it.
+INCLUDED, NOT EXTRA
+- The same place, favourites and history on all your devices, with the free LectusPlay Home
+- The whole TV guide, as far as your service sends it
+- Reminders for matches and programmes
+- A profile for each person, and limits for children with a PIN
+- No ads and no paid version
 
-TAKE THEM ALONG
-Download a film or the next three episodes from your own server, and watch without a connection.
+WHAT YOU CAN ADD
+- M3U and M3U8 playlists, by link or as a file
+- Xtream login, also with several addresses
+- Stalker portal, with the MAC address your provider knows
+- TV guide (EPG) from your service, or your own XMLTV link
+- A single link to a film or a live stream
+- Jellyfin, Emby and Plex servers
+- Films, shows, music, photos and books from your own computer or NAS, with LectusPlay Home
+Add as many as you like. All of them share one search.
 
-FOR EVERYONE AT HOME
-A profile for each person, limits for children with a PIN, and your phone as the remote of the TV.
+IPTV AND LIVE TV
+- What is on now, with matches, races and fights from your own guide first
+- Go back to programmes you missed, when your service allows it
+- Record one programme or a whole series with LectusPlay Home
+- Two or four channels at once, when your service allows it
+- Groups, favourites, and languages you don't need left out
 
-MUSIC, PHOTOS AND BOOKS
-They are in the same library, with words to your songs and books to read or to listen to.
+STREAM FROM HOME
+- Put your films on a computer or NAS with LectusPlay Home
+- Posters, stories, cast and ratings come by themselves
+- Download films and episodes from your own server to watch without internet
+
+THE PLAYER
+- Audio tracks, subtitles and speed
+- Skip intros and credits where they are known
+- Small window, AirPlay, and sending to another screen
+- Your phone as the remote of the TV
 
 PRIVATE
-No account with us, no ads, no tracking. What you watch stays on your devices and on your own server.
+No account with us and no tracking. LectusPlay is open source under the MIT licence, so anyone can check.
 
-FREE
-Every feature, with nothing to buy inside. LectusPlay is open source under the MIT licence.
-
-You need the right to watch what you add. LectusPlay works with media you own or may use.
+LectusPlay comes empty. It sells no channels, films or playlists and has none to give. Add only what you have the right to watch. It belongs to none of the services and servers named here; their names are their owners'.
 Terms of use: https://anasdorbani.com/lectusplay/terms.html
 
 ## Category

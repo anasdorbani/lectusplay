@@ -1,8 +1,9 @@
 """Draws the made-up films, shows and matches that the moving app on the website shows: python3 docs/pictures/studio.py FOLDER
 Everything here is drawn from noise and simple shapes by this file. No photo, no poster, no name or mark of anybody else."""
-import math, os, pathlib, sys
+import json, math, os, pathlib, sys
 from multiprocessing import Pool
 import numpy as np
+import studio_more
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 P = pathlib.Path(__file__).resolve().parents[2]
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else P / 'tests/art/studio'
@@ -170,6 +171,7 @@ def ring(s, m):
 
 SCENES = [('tide', 'The Far Tide', tide), ('valley', 'Copper Valley', valley), ('city', 'Night Harbour', city), ('moons', 'Paper Moons', moons), ('dunes', 'The Glass Desert', dunes), ('north', 'Northlight', north), ('train', 'Last Train to Vale', train),
     ('rain', 'A House of Rain', rain), ('orchard', 'Red Orchard', orchard), ('ice', 'Under Ice', ice), ('summer', 'The Long Summer', summer), ('keeper', 'The Keeper’s Log', keeper), ('dawn', 'First Light', dawn), ('pitch', '', pitch), ('race', '', race), ('ring', '', ring)]
+SCENES += [(k, name, f) for k, name, _, _, _, _, f in studio_more.FILMS + studio_more.SHOWS]
 
 def one(i):
     k, name, f = SCENES[i]
@@ -187,4 +189,7 @@ def one(i):
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    with Pool(8) as p: print(*p.map(one, range(len(SCENES)), 1))
+    # ONLY=name,name draws some of them; what stands in titles.json fills the sample library for the pictures in the stores
+    only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else None
+    with Pool(8) as p: print(*p.map(one, [i for i, x in enumerate(SCENES) if not only or x[0] in only], 1))
+    (OUT / 'titles.json').write_text(json.dumps({k: [dict(zip(('id', 'name', 'year', 'genre', 'rating', 'plot'), x[:6])) for x in l] for k, l in (('films', studio_more.FILMS), ('shows', studio_more.SHOWS))}))

@@ -69,6 +69,7 @@ FILMS = [('Night of the Living Dead', 1968, 'HORROR', 'A group of strangers barr
  ("Gulliver's Travels", 1939, 'FAMILY', 'An animated sailor washes ashore among tiny people.', 'Jessica Dragonette', 6.6),
  ('Santa Fe Trail', 1940, 'WESTERN', 'Cavalry officers face unrest on the frontier.', 'Errol Flynn', 6.2),
  ('Detour', 1945, 'CRIME', 'A hitchhiker takes a dead man\'s identity.', 'Tom Neal, Ann Savage', 7.3)]
+CAST = 'Ada Marsh, Ines Vale, Tomas Reef, Greta Holm, Osei Bram, Lena Vik, Jon Hale, Mia Frost, Omar Said, Ruth Calder'
 STUDIO = os.environ.get('STUDIO')                         # the made-up films of docs/pictures/studio.py, for the pictures in the stores
 if STUDIO:
     m = [
@@ -76,12 +77,17 @@ if STUDIO:
         ('Northlight', 2025, 'SCI-FI', 'A night flight loses its way above the ice.', 'Mia Frost', 8.1, 'north'), ('Night Harbour', 2026, 'CRIME', 'One ship too many is moored in the port.', 'Ines Vale', 7.6, 'city'), ('Paper Moons', 2025, 'FAMILY', 'A farm on a small world gets a visitor.', 'Ada Marsh', 8.3, 'moons'),
         ('The Glass Desert', 2023, 'SCI-FI', 'A caravan follows an old map.', 'Tom Reed', 7.2, 'dunes'), ('Under Ice', 2024, 'THRILLER', 'A winter at the edge of a glacier.', 'Mia Frost', 7.5, 'ice'), ('Last Train to Vale', 2025, 'THRILLER', 'Somebody got on and nobody got off.', 'Jon Hale', 8.0, 'train'),
         ('Red Orchard', 2022, 'ROMANCE', 'Three brothers and one apple tree.', 'Jon Hale', 7.1, 'orchard'), ('The Long Summer', 2026, 'COMEDY', 'Nothing happens, and then it does.', 'Ada Marsh', 7.8, 'summer')]
+    MORE = json.load(open(f'{STUDIO}/titles.json')); of = {'science fiction': 'SCI-FI', 'adventure': 'ACTION', 'mystery': 'CRIME'}
+    m += [(x['name'], x['year'], of.get(x['genre'], x['genre'].upper()), x['plot'], 'Ada Marsh, Jon Hale', x['rating'], x['id']) for x in MORE['films']]
     FILMS = [x[:6] for x in m]
-    DRAWN = {**{1000 + k: x[6] for k, x in enumerate(m)}, **{1100 + k: x[6] for k, x in enumerate(m)}, **{1200 + k: x[6] for k, x in enumerate(m)}, 500: 'keeper', 501: 'rain', 502: 'dawn'}
+    DRAWN = {**{1000 + k: x[6] for k, x in enumerate(m)}, **{1100 + k: x[6] for k, x in enumerate(m)}, **{1200 + k: x[6] for k, x in enumerate(m)}, 500: 'keeper', 501: 'rain', 502: 'dawn', **{503 + k: x['id'] for k, x in enumerate(MORE['shows'])}}
 def sign(n): return f'http://HOST/icon/{sum(map(ord, n)) % 90}.png'
 LCATS = [('EN | NEWS', [('UK: Harbour News HD', 'harbour'), ('UK: Northline FHD', 'northline')]), ('EN | SPORTS', [('UK: Pitch One 4K', 'pitch'), ('UK: Pitch One HD', 'pitch'), ('UK: Court Two HD', 'court')]),
  ('EN | MOVIES', [('UK: Kino Classics HD', 'kino')]), ('EN | KIDS', [('UK: Little Kite', 'kite')]), ('EN | DOCUMENTARY', [('UK: Atlas Docs HD', 'atlas')]), ('EN | MUSIC', [('UK: Quiet Jazz', 'jazz')]),
  ('FR | GENERALISTES', [('FR - Canal du Port HD', 'port'), ('FR - Rive Gauche', 'rive')]), ('FR | SPORT', [('FR - Stade Un FHD', 'stade')]), ('AR | اخبار', [('AR: قناة الميناء', 'mina')]), ('XXX | ADULTS', [('Late Night', '')])]
+if STUDIO:                                                # as many channels as somebody has who watches every day
+    LCATS[0][1].extend([('UK: World Desk HD', 'harbour'), ('UK: City Report HD', 'northline')]); LCATS[1][1].extend([('UK: Court Three HD', 'court'), ('UK: Track Live HD', 'pitch'), ('UK: Ring Side HD', 'court')])
+    LCATS[2][1].extend([('UK: Kino Modern HD', 'kino'), ('UK: Late Reel HD', 'kino'), ('UK: Matinee HD', 'kino')]); LCATS[4][1].extend([('UK: Wild Atlas HD', 'atlas'), ('UK: Deep Blue HD', 'atlas')])
 SHOWS = {'pitch': ['Harbour City v Northgate', 'Full time', 'Rowing', 'Match of the week'], 'harbour': ['Evening news', 'Sport', 'Business tonight', 'The late report'], 'kino': ['Safety Last!', 'Shorts', 'The General', 'Nosferatu'],
  'atlas': ['Rivers of ice', 'The bridge builders', 'Salt'], 'kite': ['Bedtime stories', 'Lullabies'], 'jazz': ['Quiet jazz', 'Night piano']}
 
@@ -124,8 +130,8 @@ def on_apps():
 def series(many=False):
     S = [("EN - The Keeper's Log (2024)", 'A new lighthouse keeper finds the last one\'s diary, and an entry for tomorrow.', 'Drama', 200), ('EN - Match of the Week', 'Highlights from the harbour league.', 'Sport', 201), ('FR - Le Port (2021)', 'Une famille de pêcheurs.', 'Drame', 202)]
     if many: S += [(n, 'A trickster is caught by the office that keeps time in order.', 'Fantasy', c) for n, c in (('EN - Loki (2021) FHD', 200), ('|FR| LOKI S01', 202), ('4K-EN - Loki (2021)', 200), ('IT| Loki', 200), ('Loki (MULTI)', 200))]
-    if STUDIO: S = S[:1] + [('EN - A House of Rain (2025)', 'A town learns what the river took.', 'Drama', 200), ('EN - First Light (2026)', 'A harbour town before dawn.', 'Drama', 200)]
-    return [dict(num=i + 1, name=n, series_id=500 + i, cover=f'http://HOST/poster/{500+i}.jpg', plot=p, cast='Ada Marsh, Tom Reed', director='', genre=g, releaseDate='2024-02-01', last_modified='1766600000', rating='8.1', rating_5based=4, backdrop_path=[], youtube_trailer='', episode_run_time='1', category_id=str(c)) for i, (n, p, g, c) in enumerate(S)]
+    if STUDIO: S = S[:1] + [('EN - A House of Rain (2025)', 'A town learns what the river took.', 'Drama', 200), ('EN - First Light (2026)', 'A harbour town before dawn.', 'Drama', 200)] + [(f"EN - {x['name']} ({x['year']})", x['plot'], x['genre'].title(), 200) for x in MORE['shows']]
+    return [dict(num=i + 1, name=n, series_id=500 + i, cover=f'http://HOST/poster/{500+i}.jpg', plot=p, cast=CAST if STUDIO else 'Ada Marsh, Tom Reed', director='', genre=g, releaseDate='2024-02-01', last_modified='1766600000', rating='8.1', rating_5based=4, backdrop_path=[f'http://HOST/studio/{DRAWN[500 + i]}-wide.jpg'] if STUDIO and 500 + i in DRAWN else [], youtube_trailer='', episode_run_time='1', category_id=str(c)) for i, (n, p, g, c) in enumerate(S)]
 # The login "tongues": invented titles that come once for each language, each time under the name they have there.
 PIC = 'http://HOST/poster/%s/%s.jpg'
 def tongues(films):
@@ -144,7 +150,7 @@ def series_info(i):
     names = ['The Lamp Room', 'Fog Signal', 'A Light Offshore', 'Low Water', 'The Relief Boat', "Tomorrow's Entry"]
     eps = {str(s): [dict(id=str(i * 1000 + s * 100 + e + 1), episode_num=e + 1, title=f"EN - The Keeper's Log - S{s:02d}E{e+1:02d} - {names[e % 6]}", container_extension='mkv' if e == 0 else 'mp4', info=dict(duration_secs=2700 + e * 130 if ART else 180 if e == 0 else 50, plot='', movie_image=f'http://HOST/poster/{i}{e}.jpg', **(dict(intro_start='3', intro_end='00:00:12') if e == 2 else {}), **(dict(air_date=f'2024-0{s}-{7 + e:02d}') if e != 1 else {})), season=s, added=str(1700000000 + s * 10000000 + e * 604800) if i != 501 else '1766500000') for e in range(6 if s < 3 else 8)] for s in (1, 2, 3)}
     if i == 506: eps = {'1': eps['1'][:2]}                  # this version of the show has two episodes only
-    return dict(seasons=[], info=series()[min(i - 500, 2)], episodes=eps)
+    return dict(seasons=[], info=series()[i - 500 if STUDIO else min(i - 500, 2)], episodes=eps)
 
 def programmes(epg):
     names = SHOWS.get(epg, ['Morning', 'Afternoon', 'Evening', 'Night']); t = int(time.time()) // 86400 * 86400 - 2 * 86400; k = 0
@@ -329,7 +335,7 @@ class H(BaseHTTPRequestHandler):
 
     def vod(self, i):
         f = FILMS[i % 100] if 1000 <= i < 1300 and i % 100 < len(FILMS) else FILMS[1]
-        return {'info': dict(movie_image=f'http://HOST/poster/{i}.jpg', tmdb_id='77', name=f[0], releasedate=f'{f[1]}-01-10', plot=f[3], cast=f[4], director='Fritz Lang' if f[0] == 'Metropolis' else '', genre=f[2].title(), duration_secs=5700 if ART or STUDIO else 180, duration='00:03:00', rating=str(f[5]), youtube_trailer='', backdrop_path=[]), 'movie_data': dict(stream_id=i, container_extension='mkv')} if i < 90000 else {'info': [], 'movie_data': {}}
+        return {'info': dict(movie_image=f'http://HOST/poster/{i}.jpg', tmdb_id='77', name=f[0], releasedate=f'{f[1]}-01-10', plot=f[3], cast=CAST if STUDIO else f[4], director='Fritz Lang' if f[0] == 'Metropolis' else '', genre=f[2].title(), duration_secs=5700 if ART or STUDIO else 180, duration='00:03:00', rating=str(f[5]), youtube_trailer='', backdrop_path=[f'http://HOST/studio/{DRAWN[i]}-wide.jpg'] if STUDIO and i in DRAWN else []), 'movie_data': dict(stream_id=i, container_extension='mkv')} if i < 90000 else {'info': [], 'movie_data': {}}
     cache = {}
     def picture(self, name, icon, wide=False):
         i = name.split('.')[0]; i = int(i) if i.isdigit() else sum(map(ord, i)); k = i % 24
