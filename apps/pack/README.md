@@ -39,6 +39,7 @@ The Mac app is signed "ad hoc" and the Windows installer not at all, so both sys
 | `appletv.sh` | the app for Apple TV, unsigned, on a Mac, `docs/guide/apple-tv.md` |
 | `screens.sh` | the frame for the TVs of LG (.ipk) and Samsung (.wgt, unsigned), `docs/screens.md`. In a release since the one after 0.3.0 |
 | `musl.sh` | the C compiler that `home.sh` and the Docker image need for Linux |
+| `window.sh` | tries how the window of the Mac app opens, on a Mac |
 | `bump.sh 0.6.0` | gives every app the same new version |
 | `version.sh`, `notes.sh` | the version, and the text of the release |
 

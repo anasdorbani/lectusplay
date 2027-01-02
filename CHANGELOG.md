@@ -10,6 +10,7 @@ LectusPlay on your watch, and another service at once.
 - **iPhone Duo**: every page uses the room it has, closed, open and on its side, and what plays goes on while you open or close it.
 - **A phone that was turned on its side and back** has its upright pages again. Until now they could stay too wide.
 - **A book on the TV says “Go on reading”** as soon as you close it. Sometimes it still said “Read”.
+- **On a Mac the window opens as you left it**: the place, the size and the whole screen. The first time it is in the middle. Until now it could open small in the lower left corner each time.
 - **Search on phones and computers** always shows the programmes for what was typed last. When two searches overtook each other, there could be none.
 - **On the TV, one reminder for each match.** When two places looked at the same moment, a match could get two.
 - **On the TV, the poster in the player** no longer stays away when two places asked for it at the same moment.
