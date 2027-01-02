@@ -390,20 +390,21 @@ public class LibraryTest {
     @Test public void theFrameOfAPictureThatComesLater() throws Exception {
         open();
         add();
+        app.showSettings("Your devices"); seconds(10);                 // the lists are read again meanwhile, and give everything a new number
         Item t = show("The Keeper's Log");
         List<Play.Episode> l = Play.episodes(app.tv, t);
-        app.showSettings("Your devices"); seconds(10);
         for (File f : new File(app.getCacheDir(), "pics").listFiles()) f.delete();
         app.pics.trim(); app.pics.forgive();
-        Http.text(HOME + "/test/late?n=1");
+        Http.text(HOME + "/test/late?n=2");
         app.watch(Play.episode(app.tv, t, t, l, 2), 0); idle();
         PlayerScreen p = (PlayerScreen) app.screen();
         until("no empty frame", () -> !p.framed());
+        for (int i = 0; i < 2 && !p.framed(); i++) seconds(12);         // it is asked for again after 4 seconds, then after 8 and 16
         until("it came", p::framed);
         press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
         l.get(2).pic = "";
         app.watch(Play.episode(app.tv, t, t, l, 2), 0); rest();
-        assertTrue("the poster of the show", ((PlayerScreen) app.screen()).framed());
+        until("the poster of the show", ((PlayerScreen) app.screen())::framed);
         press(KeyEvent.KEYCODE_BACK); if (app.screen() instanceof PlayerScreen) press(KeyEvent.KEYCODE_BACK);
         Play x = Play.episode(app.tv, t, t, l, 2);
         x.icon = "";

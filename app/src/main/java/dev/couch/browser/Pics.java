@@ -50,6 +50,7 @@ final class Pics {
     /** Does it when the picture may be there, if it can still come and the view still wants it. */
     private void again(android.view.View v, String url, Runnable r) {
         Integer n = url == null ? null : tries.get(url);
+        if (url != null && n == null && !bad(url) && file(url).exists()) { main.post(() -> { if (url.equals(v.getTag(R.id.picture))) r.run(); }); return; }      // somebody else asked at the same time, and got it
         Long until = n == null || n > TRIES ? null : bad.get(url);
         if (until != null) main.postDelayed(() -> { if (url.equals(v.getTag(R.id.picture))) r.run(); }, Math.max(0, until - android.os.SystemClock.elapsedRealtime()) + 50);
     }
@@ -176,6 +177,7 @@ final class Pics {
         } catch (IOException | RuntimeException e) { t.delete(); throw e; }
         if (!t.renameTo(f)) t.delete();
         tries.remove(url);
+        bad.remove(url);
         if (++fetched % 400 == 0) tidy();                      // the app may stay open for weeks
         return f;
     }

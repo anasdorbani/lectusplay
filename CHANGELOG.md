@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- **On the TV, the poster in the player** no longer stays away when two places asked for it at the same moment.
+
 ## 0.5.3
 
 Clear rules, and only sources that allow it.
