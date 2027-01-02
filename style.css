@@ -54,7 +54,7 @@ footer p { max-width: 860px; margin-top: 18px; color: var(--dim); line-height: 1
 .get .act { margin-top: 8px; }
 .files { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .files li { position: relative; display: flex; flex-direction: column; min-height: 164px; padding: 26px 28px 24px; border-radius: 24px; background: var(--tile); transition: background-color .2s, transform .25s var(--ease); }
-.files li:last-child { grid-column: 1 / -1; min-height: 148px; }
+.files li:last-child { grid-column: span 2; min-height: 148px; }
 .files li > :first-child { width: 30px; height: 30px; margin-bottom: auto; color: #fff; }
 .files li > :last-child { position: absolute; right: 26px; top: 28px; color: var(--dim); }
 .files a { color: #fff; font-size: 1.3125rem; font-weight: 700; letter-spacing: -.01em; text-decoration: none; margin-top: 26px; }
@@ -224,7 +224,7 @@ td:first-child { color: #fff; font-weight: 600; min-width: 150px; }
   :root { --bar: 56px; }
   body { font-size: 1.0625rem; }
   .wrap { width: calc(100% - 40px); }
-  .files { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .files { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .files li:last-child { grid-column: auto; }
   .doc { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .toc { position: static; background: var(--tile); border-radius: 16px; }
   .toc summary { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 20px; font-weight: 600; cursor: pointer; list-style: none; }
@@ -253,7 +253,7 @@ td:first-child { color: #fff; font-weight: 600; min-width: 150px; }
   .top nav { gap: 0 20px; }
   .bar .logo { width: 34px; overflow: hidden; } .bar .logo svg { width: 142px; }
   .files li { min-height: 0; padding: 20px; flex-flow: row wrap; gap: 0 16px; grid-column: 1 / -1; align-items: center; border-radius: 18px; }
-  .files li:last-child { min-height: 0; } .files li > :first-child { margin: 0; } .files a { margin: 0; flex: 1; padding-right: 32px; font-size: 1.1875rem; } .files span { flex-basis: 100%; padding-left: 46px; }
+  .files li:last-child { min-height: 0; grid-column: 1 / -1; } .files li > :first-child { margin: 0; } .files a { margin: 0; flex: 1; padding-right: 32px; font-size: 1.1875rem; } .files span { flex-basis: 100%; padding-left: 46px; }
   .files li > :last-child { top: 22px; right: 20px; }
   .step h3 { font-size: 1.3125rem; } .step summary { min-height: 68px; }
   .cmd pre { padding: 20px 20px 68px; }

@@ -16,6 +16,7 @@ def svg(name, colour='#fff'):
 LOGO, MARK = svg('lectusplay-logo-dark.svg'), svg('lectusplay-mark-dark.svg')
 ICONS = dict(re.findall(r"^  '(\w+)': '(<svg.*?</svg>)'", read(P / 'apps/lectusplay/lib/icons.dart'), re.M))
 ICONS['load'] = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+ICONS['watch'] = '<svg viewBox="0 0 24 24"><path d="M12 10v2l1 1M16.13 7.66l-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05M7.88 16.36l.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0z" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 def icon(name): return ICONS[name].replace('<svg ', '<svg class="ic" aria-hidden="true" ', 1).replace('#fff', 'currentColor')
 def pic(m):
     """<!--pic:name|what it shows|sizes--> is a picture in two sizes; a fourth part says now for one that is seen at once."""
