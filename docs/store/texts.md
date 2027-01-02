@@ -1,6 +1,6 @@
 # The texts for the stores
 
-One text for both stores. It names no TV provider and no real film: both stores refuse that. Servers and kinds of login are named only to say what can be added, in the description and never in the title.
+One text for both stores. It names no TV provider and no real film: both stores refuse that. Servers and kinds of login are named only to say what can be added, in the description and never in the title. A line that begins with the name of a store is for that one only, without the name: neither store wants to read about the watches of the other.
 
 ## Name
 
@@ -68,6 +68,8 @@ THE PLAYER
 - Skip intros and credits where they are known
 - Small window, AirPlay, and sending to another screen
 - Your phone as the remote of the TV
+- App Store: Apple Watch: the remote, what is on now, and your match reminders on your wrist
+- Google Play: Wear OS: the remote, what is on now, and your match reminders on your wrist
 
 PRIVATE
 No account with us and no tracking. LectusPlay is open source under the MIT licence, so anyone can check.

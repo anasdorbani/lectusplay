@@ -28,10 +28,11 @@
 |---|---|
 | Fire TV, Android TV | [LectusPlay-TV.apk](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-TV.apk) |
 | Android phone or tablet | [LectusPlay-Android.apk](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-Android.apk) |
+| Watch with Wear OS, next to an Android phone | [LectusPlay-Wear.apk](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-Wear.apk) |
 | Windows | [LectusPlay-Windows.exe](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-Windows.exe) |
 | Mac | [LectusPlay-Mac.dmg](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-Mac.dmg) |
 | Linux | [LectusPlay-Linux.AppImage](https://github.com/anasdorbani/lectusplay/releases/latest/download/LectusPlay-Linux.AppImage) |
-| iPhone, iPad | Later, through TestFlight and the App Store |
+| iPhone, iPad, Apple Watch | Later, through TestFlight and the App Store |
 | In your browser, and for all your devices | LectusPlay Home: `docker run -d --name lectusplay-home --network host --restart unless-stopped -v lectusplay-home:/data ghcr.io/anasdorbani/lectusplay-home`, or [as a program](https://anasdorbani.github.io/lectusplay/download.html#program) |
 
 Then open `http://localhost:18333`, create your account, add your TV service, and watch. The [download page](https://anasdorbani.github.io/lectusplay/download.html) has the steps for each, such as the first opening on a Mac and the Downloader app on a Fire TV.

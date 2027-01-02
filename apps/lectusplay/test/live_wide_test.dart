@@ -190,6 +190,9 @@ void main() {
     final c = Full().samples[4];
     plans.word.value = Plan(id: 1, record: false, channel: c, title: 'The General', start: DateTime(2026, 12, 28, 21), stop: DateTime(2026, 12, 28, 22));
     await settle(t);
+    expect(find.text('The General starts at 21:00'), findsOneWidget, reason: 'somebody pressed the notification, ten minutes before');
+    plans.word.value = Plan(id: 1, record: false, channel: c, title: 'The General', start: DateTime(2026, 12, 28, 20, 45), stop: DateTime(2026, 12, 28, 22));
+    await settle(t);
     expect(find.text('The General is starting'), findsOneWidget);
     await t.tap(find.descendant(of: find.byType(LiveCard), matching: label('Watch')));
     await settle(t);

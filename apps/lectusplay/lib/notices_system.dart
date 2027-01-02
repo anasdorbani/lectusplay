@@ -4,7 +4,9 @@ import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/timezone.dart' as tz;
 
+import 'bells.dart' show Ring;
 import 'notices.dart';
 import 'rust/api/home.dart' show GuestOut;
 
@@ -19,7 +21,7 @@ void noticeAnswered(NotificationResponse r) => IsolateNameServer.lookupPortByNam
 class SystemNotices extends Notices {
   final _them = FlutterLocalNotificationsPlugin();
   bool _there = false;
-  static const _in = 'in', _no = 'no', _kind = 'join';
+  static const _in = 'in', _no = 'no', _kind = 'join', _bell = 'bell';
 
   static Future<void> start() async {
     final n = SystemNotices();
@@ -32,7 +34,8 @@ class SystemNotices extends Notices {
     const open = {DarwinNotificationActionOption.foreground};
     // It asks for nothing at the start: HomeFront does that when somebody has let a device in.
     DarwinInitializationSettings apple(Set<DarwinNotificationActionOption> no) => DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false, notificationCategories: [
-      DarwinNotificationCategory(_kind, actions: [DarwinNotificationAction.plain(_in, 'Let it in', options: open), DarwinNotificationAction.plain(_no, 'No', options: no)])]);
+      DarwinNotificationCategory(_kind, actions: [DarwinNotificationAction.plain(_in, 'Let it in', options: open), DarwinNotificationAction.plain(_no, 'No', options: no)]),
+      const DarwinNotificationCategory(_bell)]); // the page of a reminder on Apple Watch goes by this name (ios/Watch/WatchApp.swift)
     _there = await _them.initialize(
       settings: InitializationSettings(
         android: const AndroidInitializationSettings('note'),
@@ -55,7 +58,7 @@ class SystemNotices extends Notices {
     await look();
   }
 
-  void _heard(String? ask, String? action) { if (ask != null && ask.isNotEmpty) pressed(ask, switch (action) { _in => true, _no => false, _ => null }); }
+  void _heard(String? ask, String? action) { if (ask != null && ask.startsWith('bell ')) return rung(ask); if (ask != null && ask.isNotEmpty) pressed(ask, switch (action) { _in => true, _no => false, _ => null }); }
 
   @override
   bool get there => _there;
@@ -103,4 +106,26 @@ class SystemNotices extends Notices {
 
   @override
   void over(String ask) { if (_there) _them.cancel(id: _number(ask)).catchError((Object e) => debugPrint('notification: $e')); }
+
+  // ---- reminders. The moment is given in UTC: it stays right when somebody travels.
+  @override
+  bool get rings => _there && (Platform.isAndroid || Platform.isIOS);
+  @override
+  bool get quiet => Platform.isIOS;
+  @override
+  Future<Map<int, String>> waiting() async => {for (final p in await _them.pendingNotificationRequests()) if (p.payload?.startsWith('bell ') ?? false) p.id: p.payload!};
+  @override
+  Future<void> hush(int id) => _them.cancel(id: id);
+  @override
+  Future<void> ring(Ring r) async {
+    if (!allowed) return;
+    // To the minute where Android lets the app; else it may come a few minutes later, which is why it comes ten before.
+    final exact = Platform.isAndroid && (await _android?.canScheduleExactNotifications() ?? false);
+    try {
+      await _them.zonedSchedule(id: r.id, title: r.title, body: r.words, payload: r.payload, scheduledDate: tz.TZDateTime.from(r.at, tz.UTC), androidScheduleMode: exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails('bells', 'Reminders', channelDescription: 'A match or programme you asked to be told about', importance: Importance.high, priority: Priority.high, category: AndroidNotificationCategory.reminder),
+          iOS: DarwinNotificationDetails(categoryIdentifier: _bell, presentAlert: false, presentBanner: false, presentList: false, presentSound: false, interruptionLevel: InterruptionLevel.active)));
+    } catch (e) { debugPrint('reminder: $e'); }
+  }
 }

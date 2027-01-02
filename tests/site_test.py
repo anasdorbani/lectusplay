@@ -32,7 +32,7 @@ with sync_playwright() as p:
             g.goto((S / name).as_uri()); check(g.locator('#own').inner_text().endswith(words), f'{name}: the button for {words} says ' + g.locator('#own').inner_text())
         check(g.locator('#own').get_attribute('href').endswith(file), f'the button for {words} leads to ' + g.locator('#own').get_attribute('href')); g.close()
     c = b.new_context(java_script_enabled=False); g = c.new_page(); g.goto((S / 'download.html').as_uri())
-    check(g.locator('.files a:visible').count() == 7, 'without JavaScript the list is not there'); check(g.locator('#own').get_attribute('href') == '#all', 'without JavaScript the button leads nowhere'); c.close()
+    check(g.locator('.files a:visible').count() == 8, 'without JavaScript the list is not there'); check(g.locator('#own').get_attribute('href') == '#all', 'without JavaScript the button leads nowhere'); c.close()
     # Keys: every link and button is reached with Tab and shows it.
     g = b.new_page(viewport=dict(width=1440, height=900))
     for name in ('download.html', 'guide.html', 'guide/compare.html'):

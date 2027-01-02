@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'auto_backup.dart';
+import 'bells.dart';
 import 'data.dart';
 import 'demo.dart';
 import 'demo_music.dart';
@@ -17,6 +18,7 @@ import 'engines/media3_sound.dart';
 import 'engines/mpv.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
 import 'engines/mpv_sound.dart' if (dart.library.js_interop) 'engines/no_mpv.dart';
 import 'faces.dart';
+import 'go.dart';
 import 'home.dart' show HomeHere;
 import 'links.dart';
 import 'listen.dart';
@@ -39,6 +41,7 @@ import 'screens/watch_together.dart' show RoomFront;
 import 'small.dart';
 import 'start.dart';
 import 'version.dart';
+import 'watch.dart';
 import 'text_size.dart';
 
 /// With --dart-define=DEMO=true it shows sample titles, for designs.
@@ -63,7 +66,8 @@ Future<void> main(List<String> args) async {
   listen(library);
   AutoBackup.one = AutoBackup(() => library.kept, library.keep, library.backup, (mark) async => (await Folders.open(mark))?.path);
   Theme8.one.begin(library.choice('theme', 'Purple'));
-  unawaited(SystemNotices.start());
+  unawaited(SystemNotices.start().whenComplete(() => Bells.one = Bells(library, plans)..begin()));
+  Wrist.start(library, plans, open: LectusPlay.watch, front: () => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
   runApp(LectusPlay(library: library, start: true));
   WidgetsBinding.instance.addPostFrameCallback((_) => keepFresh(library));
 }
@@ -87,6 +91,14 @@ Stream<LicenseEntry> licences() async* {
 class LectusPlay extends StatelessWidget {
   const LectusPlay({super.key, required this.library, this.home, this.start = false});
   static var _pages = GlobalKey<NavigatorState>();
+
+  /// For a watch: the player opens on top of Home, as after a reminder.
+  static Future<void> watch({Item? item, Episode? episode, Channel? channel}) async {
+    final n = _pages.currentState;
+    if (n == null || !Start.inside) return;
+    n.popUntil((r) => r.isFirst);
+    if (n.overlay case final o?) await Go.play(o.context, item: item, episode: episode, channel: channel, ask: false);
+  }
 
   /// Escape goes back, wherever a page has no better use for it.
   static KeyEventResult _back(FocusNode _, KeyEvent k) {

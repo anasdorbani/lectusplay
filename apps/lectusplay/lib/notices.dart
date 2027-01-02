@@ -1,3 +1,4 @@
+import 'bells.dart' show Ring;
 import 'rust/api/home.dart' show GuestOut;
 
 /// What the system itself shows while the app is behind something else (lib/screens/devices.dart, HomeFront). This one shows nothing: browsers on http cannot, and tests need not.
@@ -30,4 +31,23 @@ class Notices {
 
   /// The question was answered, or its time is over.
   void over(String ask) {}
+
+  // ---- reminders, handed to the system ahead of time (lib/bells.dart)
+
+  /// This system can keep them while the app is closed.
+  bool get rings => false;
+
+  /// It says nothing while the app is in front.
+  bool get quiet => true;
+
+  /// What waits there now: its number and what it carries.
+  Future<Map<int, String>> waiting() async => const {};
+  Future<void> ring(Ring r) async {}
+  Future<void> hush(int id) async {}
+
+  /// Somebody pressed a reminder; also one that started the app.
+  void Function(String payload)? _bell;
+  String? _rang;
+  void bells(void Function(String payload)? to) { _bell = to; if (to != null) { if (_rang case final r?) { _rang = null; to(r); } } }
+  void rung(String payload) => _bell == null ? _rang = payload : _bell!(payload);
 }

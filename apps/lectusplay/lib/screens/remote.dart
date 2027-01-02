@@ -12,6 +12,7 @@ import '../tv_link.dart';
 import 'player.dart';
 import 'services.dart';
 import 'sign_in.dart';
+import '../watch.dart';
 
 class RemoteScreen extends StatefulWidget {
   const RemoteScreen({super.key});
@@ -149,6 +150,7 @@ class _RemoteState extends State<RemoteScreen> with WidgetsBindingObserver {
     Entry('Address on the TV', address, enabled: !busy, keyboard: TextInputType.url),
     Entry('The 4 numbers', code, enabled: !busy, keyboard: TextInputType.number, hints: const [AutofillHints.oneTimeCode], last: true, onDone: _connect, error: wrong.isEmpty ? null : wrong),
     primary(busy ? 'Connecting' : 'Connect', busy ? null : _connect),
+    if (Wrist.keeps(LibraryOf.of(context))) Press(onTap: () => setState(() => Wrist.one?.forget()), radius: 22, child: SizedBox(height: 44, child: Align(alignment: Alignment.centerLeft, child: Text('Forget the TV on my watch', style: type(15, 600, Hue.lilac))))),
   ]))]);
 
   Widget _remote(BuildContext context) {

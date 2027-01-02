@@ -22,4 +22,5 @@ LectusPlay opens and shows **Get started** and **Sign in to my home**. If you ha
 - A playlist can be a link or a file.
 - **Small window** keeps a film in a corner while you do something else.
 - The phone itself records while the app is open. LectusPlay Home records at any time.
+- A [watch with Wear OS](watch.md) can be the remote too.
 - The phone is also a [remote for your TV](phone-remote.md), and **Play on another screen** in the player sends what you watch there.

@@ -33,7 +33,7 @@ int _n(Object? v) => v is num ? v.toInt() : 0;
 
 /// Talks to the LectusPlay app on a TV in the same home network: the page its "Phone remote" serves, on port 8090.
 class TvLink extends ChangeNotifier {
-  /// One for the whole app, in memory only: address and pass are forgotten when the app closes.
+  /// One for the whole app, in memory only: address and pass are forgotten when the app closes. For a watch the phone's own safe keeps them (lib/watch.dart), until [forget].
   static TvLink one = TvLink();
 
   String host = '', page = '', said = '';
@@ -44,6 +44,9 @@ class TvLink extends ChangeNotifier {
   Uint8List? picture;
   String _pass = '', _pic = '';
   bool get connected => _pass.isNotEmpty;
+
+  /// For the phone's own safe only.
+  String get pass => _pass;
 
   late final _client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 5)

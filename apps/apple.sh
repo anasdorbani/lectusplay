@@ -42,5 +42,6 @@ cd "$app"
 case $what in
   macos) flutter build macos --release "$@" ;;
   ios) flutter build ios --release "$@" ;;
-  sim) flutter build ios --simulator --debug "$@" ;;
+  # With a watch app in it, Flutter wants to know for which simulator: SIM=its number, or the first one that is there.
+  sim) flutter -d "${SIM:-$(xcrun simctl list devices available | sed -nE 's/^ +iPhone.*\(([0-9A-F-]{36})\).*/\1/p' | head -1)}" build ios --simulator --debug "$@" ;;
 esac

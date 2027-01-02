@@ -26,6 +26,7 @@ The Mac app is signed "ad hoc" and the Windows installer not at all, so both sys
 | --- | --- |
 | `tools.sh` | fetches Flutter, Java, Gradle, Rust and the rest, in fixed versions with checksums. After changing a version here, change it for the local `.toolchain` too |
 | `apk.sh tv`, `apk.sh android`, `apk.sh play` | the two Android apps, and the bundle for Google Play |
+| `apk.sh wear`, `apk.sh wear-play` | the app for watches with Wear OS (`apps/wear`), signed with the key of the phone app, and its bundle for Google Play |
 | `core.sh TARGET` | the shared core for one kind of processor, so that all are built at the same time |
 | `ffmpeg.sh` | installs ffmpeg for the tests, from packages that were kept |
 | `part.py tv 2/4`, `part.py app 1/5` | which tests one of several computers runs |

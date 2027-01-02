@@ -19,6 +19,7 @@ Everything here is on every device, unless it says so. [What differs](#what-diff
 - [Search and history](#search-and-history)
 - [Look](#look)
 - [Phone remote](#phone-remote)
+- [Watch](#watch)
 - [Your devices](#your-devices)
 - [People and safety](#people-and-safety)
 - [Websites](#websites)
@@ -279,6 +280,18 @@ Phone remote in the TV's menu shows a QR code. Scan it with a phone on the same 
 - It works while LectusPlay is open on the TV. It can't start the app or switch the TV on.
 - Volume works if your TV lets the Fire TV change it.
 - Kids profiles and the PIN hold on the phone too.
+
+## Watch
+
+LectusPlay on Apple Watch and on watches with Wear OS, next to the app on the phone. Nothing plays on the watch itself. The [guide](docs/guide/watch.md) has the steps.
+
+| On the watch | What it does |
+|---|---|
+| Remote | Play and pause, 10 seconds back or on, the channel before and the next. The crown changes the volume. Also for the phone and for other screens |
+| On now | What your favourite channels show, with Watch on TV |
+| Reminders | The matches of your teams and the programmes you chose, also on the watch face |
+
+The phone answers the watch, also while the app on it is closed. The code of the TV stays on the phone.
 
 ## Your devices
 

@@ -15,5 +15,6 @@ There is an [unsigned file](https://github.com/anasdorbani/lectusplay/releases/l
 
 - It does not record itself, because the system stops apps in the background. LectusPlay Home can record.
 - It can be the home for other devices only while LectusPlay is open.
+- The [Apple Watch](watch.md) app comes with it: a remote, what is on, and your matches.
 - To [take a film along](downloads.md), keep LectusPlay open until it is there.
 - Notifications of other devices stop within seconds when you leave the app, unless sound is playing.

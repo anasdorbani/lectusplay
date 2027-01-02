@@ -17,7 +17,7 @@ import 'rust/api/live.dart' show freeBytes;
 
 /// A programme to record or to be told about, or a recording that is there.
 class Plan {
-  Plan({required this.id, required this.record, required this.channel, required this.title, required this.start, required this.stop, this.state = 'wait', this.file = '', this.bytes = 0, this.note = '', this.at = 0});
+  Plan({required this.id, required this.record, required this.channel, required this.title, required this.start, required this.stop, this.state = 'wait', this.file = '', this.bytes = 0, this.note = '', this.at = 0, this.rings = 0});
   final int id;
 
   /// Or only a reminder.
@@ -32,13 +32,16 @@ class Plan {
 
   /// Where watching it stopped, in seconds.
   int at;
+
+  /// When the system tells of a reminder, by its clock; 0 until that is known (lib/bells.dart).
+  int rings;
   bool get coming => state == 'wait' || state == 'now';
   bool get running => state == 'now';
 
   Plan.from(Map<String, dynamic> m) : this(id: m['id'] as int, record: m['record'] as bool, title: m['title'] as String, start: DateTime.fromMillisecondsSinceEpoch(m['start'] as int), stop: DateTime.fromMillisecondsSinceEpoch(m['stop'] as int),
-    state: m['state'] as String, file: m['file'] as String, bytes: m['bytes'] as int, note: m['note'] as String, at: m['at'] as int? ?? 0,
+    state: m['state'] as String, file: m['file'] as String, bytes: m['bytes'] as int, note: m['note'] as String, at: m['at'] as int? ?? 0, rings: m['rings'] as int? ?? 0,
     channel: Channel(id: m['channel'] as String, name: m['name'] as String, number: m['number'] as int? ?? 0, logo: m['logo'] as String? ?? '', color: m['color'] as int? ?? 0xFF3B4F8F));
-  Map<String, dynamic> toJson() => {'id': id, 'record': record, 'title': title, 'start': start.millisecondsSinceEpoch, 'stop': stop.millisecondsSinceEpoch, 'state': state, 'file': file, 'bytes': bytes, 'note': note, 'at': at,
+  Map<String, dynamic> toJson() => {'id': id, 'record': record, 'title': title, 'start': start.millisecondsSinceEpoch, 'stop': stop.millisecondsSinceEpoch, 'state': state, 'file': file, 'bytes': bytes, 'note': note, 'at': at, if (rings > 0) 'rings': rings,
     'channel': channel.id, 'name': channel.name, 'number': channel.number, 'logo': channel.logo, 'color': channel.color};
 }
 
@@ -166,6 +169,16 @@ class Plans extends ChangeNotifier {
     all.add(Plan(id: _id, record: false, channel: c, title: p.name, start: p.start, stop: p.end));
     _changed();
   }
+
+  /// The guide has it at another time now. Two reminders of one programme become one.
+  void move(Plan p, DateTime start, DateTime stop) {
+    if (!all.contains(p)) return;
+    if (all.any((x) => !identical(x, p) && x.coming && x.channel.id == p.channel.id && x.title == p.title && x.start == start)) { all.remove(p); } else { p..start = start..stop = stop..rings = 0; }
+    _changed();
+  }
+
+  /// Writes the list again, after something in it was changed from outside.
+  void keep() => _changed();
 
   /// Now, or when it is on. Without a programme it goes on for three hours, or until somebody stops it.
   Future<void> record(Channel c, [Programme? p]) async {

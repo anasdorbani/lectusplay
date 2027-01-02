@@ -12,6 +12,7 @@ LectusPlay plays your own films and shows on every device you have. LectusPlay H
 - [Apple TV](guide/apple-tv.md): Installed with Xcode from a Mac, until it is in the App Store.
 - [Roku](guide/roku.md): An app you put on it yourself, in developer mode.
 - [Android phone and tablet](guide/android.md): Install it, and what is different there.
+- [Watch](guide/watch.md): A remote on your wrist, what is on, and your matches.
 - [Windows, Mac and Linux](guide/computer.md): Install it, and get past the first question of the system.
 - [In a browser](guide/browser.md): Nothing to install. What plays there, and what needs the app.
 - [iPhone and iPad](guide/iphone.md): What works today, and what does not yet.

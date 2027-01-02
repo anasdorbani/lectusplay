@@ -3,9 +3,11 @@
 ## Next
 
 - **Changing over to another service** works at once: channels, groups, live events and search are those of the other one, on the TV, phones and computers. Until now Live TV kept the old ones until the app was opened again.
-- **LectusPlay on the watch**, for Wear OS: play, pause, 10 seconds back or on, the next channel and the volume for your TV; what is on now on your favourite channels; and your match reminders, with “Watch on TV”.
+- **LectusPlay on the watch**, for Apple Watch and watches with Wear OS: play, pause, 10 seconds back or on, the next channel and the volume for your TV; what is on now on your favourite channels; and your match reminders, with “Watch on TV”.
+- **Reminders on phones also come when LectusPlay is closed**, ten minutes before the match or programme begins. When the guide moves it, the reminder moves along as soon as the app is open again.
 - **iPhone Duo**: every page uses the room it has, closed, open and on its side, and what plays goes on while you open or close it.
 - **A phone that was turned on its side and back** has its upright pages again. Until now they could stay too wide.
+- **On the TV, one reminder for each match.** When two places looked at the same moment, a match could get two.
 - **On the TV, the poster in the player** no longer stays away when two places asked for it at the same moment.
 
 ## 0.5.3

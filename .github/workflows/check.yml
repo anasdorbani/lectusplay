@@ -241,6 +241,56 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'look-${{ strategy.job-index }}', path: apps/lectusplay/build/look, retention-days: 5, if-no-files-found: ignore }
 
+  # The Apple Watch app. Flutter is not needed for it; that it fits into the iPhone app shows in release.yml.
+  watch:
+    name: Apple Watch app
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app
+      WATCH_OUT: ${{ github.workspace }}/out/watch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: What the watch and the phone both know
+        run: apps/pack/watch.sh test
+      - name: The pages, drawn without a watch
+        run: apps/pack/watch.sh draw "$RUNNER_TEMP/shots/drawn.png"
+      - name: Build
+        run: apps/pack/watch.sh build
+      - name: Start it in the watch simulator and take pictures
+        run: |
+          xcrun simctl list runtimes | grep -q watchOS || xcodebuild -downloadPlatform watchOS
+          apps/pack/watch.sh shots "$RUNNER_TEMP/shots"
+      - name: How it looks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: watch, path: '${{ runner.temp }}/shots/*.png', retention-days: 14, if-no-files-found: ignore }
+
+  wear:
+    name: Watches with Wear OS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CENTRAL: https://maven-central.storage-download.googleapis.com/maven2 # as for the TV app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.m2/repository
+          key: wear-8.9-${{ hashFiles('apps/wear/*.gradle', 'apps/wear/app/build.gradle') }}
+          restore-keys: wear-8.9-
+      - run: apps/pack/tools.sh jdk gradle
+      - name: Test, also what the phone answers to the watch
+        run: cd apps/wear && ../pack/again.sh gradle --no-daemon --continue testDebugUnitTest lintDebug
+      - name: How it looked
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: wear-look, path: apps/wear/app/build/sim, retention-days: 5, if-no-files-found: ignore }
+
   tv:
     name: TV app ${{ matrix.part }}
     needs: talk

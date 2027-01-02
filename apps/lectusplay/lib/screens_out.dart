@@ -86,6 +86,12 @@ class Screens extends ChangeNotifier {
   /// Looks for them, and keeps looking while the list is open.
   void look() { if (_looks) return; _looks = true; looking = true; problem = ''; _ask(); }
   void rest() { _looks = false; _again?.cancel(); }
+
+  /// Asks Home one time, for a watch. An open list asks by itself.
+  Future<void> once() async {
+    if (_looks) return;
+    try { final j = await home.request('GET', _at('')) as Map; if (!_looks) { all = [for (final s in j['screens'] as List? ?? const []) if (s is Map) ScreenOut.read(s)].where((s) => !s.apple).toList(); notifyListeners(); } } catch (_) { /* then those known before */ }
+  }
   Future<void> _ask() async {
     try {
       final j = await home.request('GET', _at('')) as Map;
